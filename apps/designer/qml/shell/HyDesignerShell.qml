@@ -95,6 +95,11 @@ ApplicationWindow {
     property bool projectThemeEditable: true
     // 仅用户在 P06 真正切换过主题才为 true；未编辑时不向保存补丁携带 theme。
     property bool projectThemeEdited: false
+    // P06 只读工程资料的投影，来自唯一 Authority 的 canonical metadata；不另建事实源。
+    property string projectDocumentVersion: ""
+    property string projectDescription: ""
+    property string projectCreatedAt: ""
+    property string projectModifiedAt: ""
     // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
     property string lastOpenError: ""
     // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
@@ -114,6 +119,7 @@ ApplicationWindow {
         // #1177 #5：启动/重置时清空上一工程遗留的跨页状态，避免状态污染。
         root.currentProject = { projectId: "", name: "", status: "" }
         root.currentProjectFilePath = ""
+        root.refreshProjectMetadata(null)
         root.projectReady = false
         root._canvasLoadedProjectId = ""
         root.objectBindings = ({})
@@ -138,6 +144,15 @@ ApplicationWindow {
     property string _loadedPagesProjectId: ""
     property string statusMessage: ""
     function showStatus(msg) { root.statusMessage = (msg ? msg : "") }
+    // P06 只读信息的唯一刷新入口：从 Controller 的投影读取 canonical metadata，
+    // 不在 QML 侧维护第二份工程事实。author 不在 canonical metadata 中，P06 明确显示未记录。
+    function refreshProjectMetadata(doc) {
+        const p = (doc && doc.project) ? doc.project : ({})
+        root.projectDocumentVersion = typeof p.schemaVersion === "string" ? p.schemaVersion : ""
+        root.projectDescription = typeof p.description === "string" ? p.description : ""
+        root.projectCreatedAt = p.createdAt === undefined ? "" : String(p.createdAt)
+        root.projectModifiedAt = p.modifiedAt === undefined ? "" : String(p.modifiedAt)
+    }
     property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
     property string selectedObjectLabel: ""
     property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
@@ -915,6 +930,7 @@ ApplicationWindow {
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
             root.projectThemeEdited = false  // Theme 补丁已落盘，清除一次性编辑标记
+            if (hasAuthority) root.refreshProjectMetadata(ctrl.editingDocument)
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
             root.showStatus("已保存：" + savePath)
         } else {
@@ -1034,6 +1050,10 @@ ApplicationWindow {
                 root.projectThemeIndex = (typeof po.themeIndex === "number") ? po.themeIndex : 0
                 root.projectThemeEditable = (typeof po.themeEditable === "boolean") ? po.themeEditable : true
                 root.projectThemeEdited = !!po.themeEdited
+                root.refreshProjectMetadata({ project: {
+                    schemaVersion: po.docVersion, description: po.description,
+                    createdAt: po.createdAt, modifiedAt: po.modifiedAt
+                } })
                 // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
                 if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
                 root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
@@ -1069,6 +1089,7 @@ ApplicationWindow {
             root.projectThemeIndex = 0
             root.projectThemeEditable = true
             root.projectThemeEdited = false
+            root.refreshProjectMetadata(p)
             // #1177 决策①：新建空白 Designer 工程时播种一张可编辑的空白画面
             //（稳定 id / 默认名称"画面 1" / 空 items / 对应 entryPageId）。
             // 边界：仅此"新建工程"路径——已有工程的合法零页面状态不受影响；
@@ -1198,7 +1219,9 @@ ApplicationWindow {
             selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
             selLabel: root.selectedObjectLabel, target: root.projectTarget,
             targetExplicit: root.projectTargetExplicit, themeIndex: root.projectThemeIndex,
-            themeEditable: root.projectThemeEditable, themeEdited: root.projectThemeEdited
+            themeEditable: root.projectThemeEditable, themeEdited: root.projectThemeEdited,
+            docVersion: root.projectDocumentVersion, description: root.projectDescription,
+            createdAt: root.projectCreatedAt, modifiedAt: root.projectModifiedAt
         }
         root._pendingProject = { projectId: doc.project.projectId, name: doc.project.name }
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
@@ -1218,6 +1241,8 @@ ApplicationWindow {
             for (let ti = 0; ti < rawTags.length; ++ti) tagList.push(rawTags[ti])
         }
         root.projectTags = tagList
+        // P06 只读资料与同一份 canonical 文档同步刷新，保证显示与 .hy 一致。
+        root.refreshProjectMetadata(doc)
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
@@ -2217,6 +2242,14 @@ ApplicationWindow {
                 id: projectSettingsPageComponent
                 DesignerComponents.HyProjectPanel {
                     anchors.fill: parent
+                    tokens: HyTokens
+                    currentProjectName: root.currentProject.name || ""
+                    currentProjectVersion: root.projectDocumentVersion
+                    currentProjectDescription: root.projectDescription
+                    currentProjectCreated: root.projectCreatedAt
+                    currentProjectModified: root.projectModifiedAt
+                    projectTags: root.projectTags
+                    onOpenTagsRequested: root.activatePage("P14")
                     targetText: root.projectTarget
                     onTargetTextChanged: {
                         if (targetText !== root.projectTarget) {

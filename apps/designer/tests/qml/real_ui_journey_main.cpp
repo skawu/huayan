@@ -390,6 +390,31 @@ int main(int argc, char** argv)
               QStringLiteral("[REAL-COMMAND] navigate to P06 project settings"));
         QTest::qWait(300);
 
+        // P06 不再持有第二套工程事实：面板必须从 Shell（唯一 Authority 投影）读工程名与 Tag，
+        // 且不得保留任何可编辑的元数据/Tag TextField 伪装保存能力。
+        QQuickItem* settingsPanel = root->findChild<QQuickItem*>(QStringLiteral("projectSettingsPanel"));
+        check(settingsPanel != nullptr,
+              QStringLiteral("[REAL-UI] P06 settings panel instantiated"));
+        if (settingsPanel) {
+            const QString panelName = settingsPanel->property("currentProjectName").toString();
+            check(!panelName.isEmpty() && panelName == cur.value(QStringLiteral("name")).toString(),
+                  QStringLiteral("[C++-AUTHORITY] P06 project name matches active .hy: %1").arg(panelName));
+            const QVariantList panelTags = settingsPanel->property("projectTags").value<QVariantList>();
+            const QVariantList shellTags = root->property("projectTags").value<QVariantList>();
+            check(panelTags.size() == shellTags.size() && panelTags.size() > 0
+                  && panelTags.first().toMap().value(QStringLiteral("name")).toString()
+                     == shellTags.first().toMap().value(QStringLiteral("name")).toString(),
+                  QStringLiteral("[C++-AUTHORITY] P06 tags are the same P14 canonical tag facts (%1)").arg(panelTags.size()));
+            int fakeEditors = 0;
+            const QList<QQuickItem*> descendants = settingsPanel->findChildren<QQuickItem*>();
+            for (QQuickItem* child : descendants) {
+                if (child && QString::fromLatin1(child->metaObject()->className()).contains(QStringLiteral("TextField")))
+                    ++fakeEditors;
+            }
+            check(fakeEditors == 0,
+                  QStringLiteral("[REAL-UI] P06 has no fake editable metadata/tag fields (%1)").arg(fakeEditors));
+        }
+
         // ── 真实键盘切换工程设置 Target 下拉框（Designer → Touch HMI）──
         // HyProjectPanel.Target 经 shell.projectTarget 双向绑定 canonical presentation。
         QQuickItem* targetCombo = root->findChild<QQuickItem*>(QStringLiteral("projectTargetComboBox"));
@@ -436,6 +461,16 @@ int main(int argc, char** argv)
                       .arg(beforeTheme).arg(expectedTheme));
             check(root->property("projectDirty").toBool(),
                   QStringLiteral("[C++-AUTHORITY] Theme edit marked project dirty"));
+        }
+
+        QQuickItem* openTagsButton = root->findChild<QQuickItem*>(QStringLiteral("projectOpenTagsButton"));
+        check(openTagsButton != nullptr, QStringLiteral("[REAL-UI] P06 offers real P14 tag navigation"));
+        if (openTagsButton) {
+            check(QMetaObject::invokeMethod(openTagsButton, "clicked"),
+                  QStringLiteral("[REAL-COMMAND] P06 navigate to P14 tag authority"));
+            QTest::qWait(250);
+            check(root->property("activePageId").toString() == QStringLiteral("P14"),
+                  QStringLiteral("[REAL-NAV] P06 tag entry lands on P14"));
         }
 
         // P11：进入画布，真实鼠标点选构件 + 真实键盘改 Inspector label。

@@ -1292,6 +1292,8 @@ Rectangle {
             if (root.shellRoot) {
                 root.shellRoot.projectDirty = false
                 root.shellRoot.projectThemeEdited = false
+                if (typeof root.shellRoot.refreshProjectMetadata === "function")
+                    root.shellRoot.refreshProjectMetadata(projectDocumentController.editingDocument)
             }
             // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
             const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
