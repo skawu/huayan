@@ -526,18 +526,6 @@ int main(int argc, char** argv)
         std::printf("INFO: validationErrors=%lld\n", (long long)verrs.size());
         const QVariantList vwarn = root->property("validationWarnings").value<QVariantList>();
         const QVariantList vinf = root->property("validationInfos").value<QVariantList>();
-        if (verrs.isEmpty() && (!vwarn.isEmpty() || !vinf.isEmpty())) {
-            const bool routed = QMetaObject::invokeMethod(
-                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P19"))));
-            QTest::qWait(200);
-            QObject* hint = root->findChild<QObject*>(
-                QStringLiteral("validationSeverityEmptyHint"));
-            check(routed && hint && hint->property("visible").toBool(),
-                  QStringLiteral("[REAL-QML] P19 empty error tab guides to warnings/info"));
-            QMetaObject::invokeMethod(
-                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
-            QTest::qWait(160);
-        }
 
         // P15：真实键盘在绑定面板 sourcePath 输入 + 真实鼠标点「添加绑定」。
         // 保持在 P11：Inspector 的 binding tab 在 P11 右侧面板常驻；切到独立 P15 页
@@ -576,6 +564,18 @@ int main(int argc, char** argv)
         check(savedByMouse, QStringLiteral("[REAL-QML-COMMAND] saveActivePage invoked (toolbar delegate absent offscreen)"));
         QTest::qWait(400);
         check(QFile::exists(userCopy), QStringLiteral("[C++-AUTHORITY] save command wrote .hy to disk"));
+
+        // P19 空错误页引导必须在保存完成后再导航核对；保存前切离 P11 会重建画布，
+        // 使尚未落盘的 Inspector 编辑丢失，污染"真实 UI 保存→重启"闭环。
+        if (verrs.isEmpty() && (!vwarn.isEmpty() || !vinf.isEmpty())) {
+            const bool routed = QMetaObject::invokeMethod(
+                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P19"))));
+            QTest::qWait(200);
+            QObject* hint = root->findChild<QObject*>(
+                QStringLiteral("validationSeverityEmptyHint"));
+            check(routed && hint && hint->property("visible").toBool(),
+                  QStringLiteral("[REAL-QML] P19 empty error tab guides to warnings/info"));
+        }
 
         // P23：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
         // 然后真实鼠标点击页内「正式发布」按钮（objectName=p23RunPublishFormal，pageHost 树内）。
