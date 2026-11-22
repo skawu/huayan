@@ -1492,13 +1492,10 @@ void ProjectDocumentController::setRepositoryForTesting(
 
 void ProjectDocumentController::initService()
 {
-    // 存储根目录：默认 ~/.huayan/
-    std::filesystem::path homeRoot = std::filesystem::path(
-#ifdef _WIN32
-        std::getenv("USERPROFILE") ? std::getenv("USERPROFILE") :
-#endif
-        std::getenv("HOME") ? std::getenv("HOME") : "."
-    ) / ".huayan";
+    // 存储根目录：默认 ~/.huayan/。Qt 返回 Unicode 用户主目录，
+    // 统一经 toFsPath() 转换；不能把 Windows 窄字节 USERPROFILE
+    // 直接交给 std::filesystem::path（非 ASCII 用户名会损坏）。
+    const std::filesystem::path homeRoot = toFsPath(QDir::homePath()) / ".huayan";
 
     // 初始化工程 repository
     auto projectRoot = homeRoot / "engineering-projects";
