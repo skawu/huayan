@@ -304,6 +304,31 @@ int main(int argc, char* argv[])
                 .arg(opened).arg(created).arg(duplicateRejected).arg(dirty)
                 .arg(saved).arg(correct).toLocal8Bit().constData());
 
+        // Regression: create a SECOND point in P14, return to P11 and save
+        // from the canvas toolbar path. That save must not silently drop the
+        // unsaved P14 definition or falsely clear the dirty marker.
+        const QVariantMap secondDefinition{
+            {QStringLiteral("name"), QStringLiteral("pump.flow")},
+            {QStringLiteral("dataType"), QStringLiteral("double")},
+            {QStringLiteral("unit"), QStringLiteral("m3/h")}};
+        const bool secondCreated = eng::invokeBoolArgs(
+            p14, "submitPoint", QVariantList{secondDefinition});
+        const bool dirtyBeforeCanvasSave = window->property("projectDirty").toBool();
+        eng::activateP11(window);
+        const bool canvasSaved = eng::invokeBoolArgs(window, "saveActivePage", {});
+        const QVariantList bothTags = controller.loadProject(newPath)
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("tags")).toList();
+        bool secondPersisted = false;
+        for (const QVariant &tag : bothTags) {
+            if (tag.toMap().value(QStringLiteral("name")).toString()
+                    == QStringLiteral("pump.flow")) secondPersisted = true;
+        }
+        eng::check(secondCreated && dirtyBeforeCanvasSave && canvasSaved
+                       && bothTags.size() == 2 && secondPersisted
+                       && !window->property("projectDirty").toBool(),
+            "P14 point survives P14-to-P11 canvas Save and canonical reopen");
+
         // A missing source must block validation despite process-global
         // TagManager or sample catalog state.
         QVariantMap doc = controller.editingDocument();
