@@ -259,6 +259,11 @@ int main(int argc, char *argv[])
                   "E4: second pump is a genuine draft ObjectInstance, not a copied widget",
                   QString("instance=%1").arg(secondPump.value(QStringLiteral("id")).toString()));
 
+    // A component-asset edit and an industrial type edit share definitions,
+    // but MUST NOT overwrite each other's subkeys.
+    const bool componentSaved = controller.saveUserComponentType(
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("test.component.keep")},
+                    {QStringLiteral("name"), QStringLiteral("Retained component")}});
     const bool objectSaved = controller.saveEditingProject(work);
     QFile objectFile(work);
     const bool objectFileOpen = objectFile.open(QIODevice::ReadOnly);
@@ -272,7 +277,13 @@ int main(int argc, char *argv[])
     const QJsonArray diskInstances = objects.value(QStringLiteral("instances")).toArray();
     const QJsonObject recordedInstance = diskInstances.isEmpty() ? QJsonObject() : diskInstances.first().toObject();
     const QJsonObject typeRef = recordedInstance.value(QStringLiteral("typeRef")).toObject();
-    all &= okStep(objectSaved && objectFileOpen && diskTypes.size() == 1
+    bool componentKept = false;
+    for (const QJsonValue &cv : definitions.value(QStringLiteral("componentTypes")).toArray()) {
+        if (cv.toObject().value(QStringLiteral("id")).toString()
+                == QStringLiteral("test.component.keep")) componentKept = true;
+    }
+    all &= okStep(componentSaved && objectSaved && objectFileOpen
+                      && componentKept && diskTypes.size() == 1
                       && diskInstances.size() == 1
                       && typeRef.value(QStringLiteral("id")).toString()
                           == type.value(QStringLiteral("id")).toString()
@@ -282,6 +293,14 @@ int main(int argc, char *argv[])
                   "E5: canonical .hy persists type/version/member overrides without tagMap",
                   QString("saved=%1 types=%2 instances=%3")
                       .arg(objectSaved).arg(diskTypes.size()).arg(diskInstances.size()));
+
+    const QVariantMap deniedPackage = controller.exportRuntimePackage(
+        work, QDir::tempPath() + QStringLiteral("/draft-object-must-not-publish.hyr"));
+    all &= okStep(!deniedPackage.value(QStringLiteral("ok")).toBool()
+                      && deniedPackage.value(QStringLiteral("errorCode")).toString()
+                          == QStringLiteral("OBJECT_MODEL_DRAFT_UNPUBLISHABLE"),
+                  "E5b: draft industrial objects cannot masquerade as executable runtime package",
+                  deniedPackage.value(QStringLiteral("errorCode")).toString());
 
     root->setProperty("projectDirty", false);
     const bool objectReopened = invoke1(root, "openProjectAt", QVariant(work));
