@@ -441,6 +441,96 @@ int main(int argc, char *argv[])
                   QString("reopened=%1 applications=%2").arg(appReopened)
                       .arg(controller.editingApplicationInstances().size()));
 
+    // Design-time measurement connection is explicitly owned by the
+    // engineering application. It references the stable object/member IDs and
+    // creates a separate point identity; it is NOT a runtime sample.
+    const int beforeWrongMember = controller.editingRevision();
+    const QVariantMap wrongMember = controller.createEditingMeasurementConnectionDraft(
+        appId, thirdId, pressureMemberId, QStringLiteral("pump2.bad-map"), beforeWrongMember);
+    all &= okStep(wrongMember.isEmpty() &&
+                      controller.editingRevision() == beforeWrongMember,
+                  "G1: configurable parameter cannot be disguised as a live measurement", {});
+
+    const QVariantMap connection = controller.createEditingMeasurementConnectionDraft(
+        appId, thirdId, measuredMemberId,
+        QStringLiteral("pump2.outlet_pressure"), controller.editingRevision());
+    const QVariantMap createdPoint = connection.value(QStringLiteral("point")).toMap();
+    const QString connectionId = connection.value(QStringLiteral("id")).toString();
+    const QString createdPointId = createdPoint.value(QStringLiteral("id")).toString();
+    all &= okStep(!connectionId.isEmpty() && !createdPointId.isEmpty() &&
+                  connection.value(QStringLiteral("resolution")).toString()
+                      == QStringLiteral("Unresolved") &&
+                  !createdPoint.contains(QStringLiteral("value")) &&
+                  connection.value(QStringLiteral("target")).toMap()
+                      .value(QStringLiteral("memberId")).toString() == measuredMemberId,
+                  "G2: stable measurement point and unresolved member connection have no fake value",
+                  QString("connection=%1 point=%2").arg(connectionId, createdPointId));
+
+    const int beforeDuplicateConnection = controller.editingRevision();
+    const QVariantMap duplicateConnection = controller.createEditingMeasurementConnectionDraft(
+        appId, thirdId, measuredMemberId,
+        QStringLiteral("pump2.outlet_pressure.duplicate"), beforeDuplicateConnection);
+    all &= okStep(duplicateConnection.isEmpty() &&
+                  controller.editingRevision() == beforeDuplicateConnection,
+                  "G3: one object member cannot silently bind to two different points", {});
+
+    const QVariantMap linkedValidation =
+        controller.validateDesignerDocument(controller.editingDocument());
+    bool unresolvedConnection = false, invalidConnection = false;
+    for (const QVariant &v : linkedValidation.value(QStringLiteral("warnings")).toList()) {
+        if (v.toMap().value(QStringLiteral("code")).toString()
+                == QStringLiteral("MEMBER_CONNECTION_UNRESOLVED")) unresolvedConnection = true;
+    }
+    for (const QVariant &v : linkedValidation.value(QStringLiteral("errors")).toList()) {
+        if (v.toMap().value(QStringLiteral("code")).toString()
+                == QStringLiteral("MEMBER_CONNECTION_REFERENCE_INVALID")) invalidConnection = true;
+    }
+    all &= okStep(unresolvedConnection && !invalidConnection,
+                  "G4: point-to-object reference resolves without claiming live readiness",
+                  QString("unresolvedWarning=%1 invalid=%2")
+                      .arg(unresolvedConnection).arg(invalidConnection));
+
+    const bool linkedSaved = controller.saveEditingProject(work);
+    QFile linkedFile(work);
+    const bool linkedFileOpen = linkedFile.open(QIODevice::ReadOnly);
+    const QJsonObject linkedRoot = linkedFileOpen
+        ? QJsonDocument::fromJson(linkedFile.readAll()).object() : QJsonObject();
+    if (linkedFileOpen) linkedFile.close();
+    const QJsonObject linkedContent = linkedRoot.value(QStringLiteral("content")).toObject();
+    const QJsonObject linkedData = linkedContent.value(QStringLiteral("data")).toObject();
+    const QJsonArray persistedConnections = linkedData.value(QStringLiteral("objectMemberConnections")).toArray();
+    const QJsonArray persistedPoints = linkedData.value(QStringLiteral("tags")).toArray();
+    bool pointPersisted = false;
+    for (const QJsonValue &v : persistedPoints) {
+        const QJsonObject point = v.toObject();
+        if (point.value(QStringLiteral("id")).toString() == createdPointId &&
+            point.value(QStringLiteral("name")).toString() ==
+                QStringLiteral("pump2.outlet_pressure") &&
+            !point.contains(QStringLiteral("value")))
+            pointPersisted = true;
+    }
+    all &= okStep(linkedSaved && linkedFileOpen && pointPersisted &&
+                      persistedConnections.size() == 1 &&
+                      persistedConnections.first().toObject()
+                          .value(QStringLiteral("id")).toString() == connectionId &&
+                      linkedContent.value(QStringLiteral("presentation")).toObject()
+                          .value(QStringLiteral("pages")).toArray().size() == 2,
+                  "G5: canonical save preserves measurement connection, point and older pages",
+                  QString("saved=%1 point=%2 links=%3")
+                      .arg(linkedSaved).arg(pointPersisted).arg(persistedConnections.size()));
+
+    root->setProperty("projectDirty", false);
+    const bool linkedReopened = invoke1(root, "openProjectAt", QVariant(work));
+    spin(200);
+    all &= okStep(linkedReopened &&
+                      controller.editingMeasurementConnections().size() == 1 &&
+                      controller.editingMeasurementConnections().first().toMap()
+                          .value(QStringLiteral("id")).toString() == connectionId &&
+                      controller.editingApplicationInstances().size() == 1,
+                  "G6: stable measurement relation survives full project reopen",
+                  QString("reopened=%1 links=%2").arg(linkedReopened)
+                      .arg(controller.editingMeasurementConnections().size()));
+
     std::printf("%s FIRSTUSE-FLOW\n", all ? "PASS" : "FAIL");
     return all ? 0 : 1;
 }
