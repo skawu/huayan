@@ -202,7 +202,12 @@ Rectangle {
                                 font.pixelSize: 11
                             }
                         }
-                        TapHandler { onTapped: root.selectedId = itemRow.modelData.id }
+                        TapHandler {
+                            onTapped: {
+                                root.selectedId = itemRow.modelData.id
+                                renameField.text = root.pageTitle(itemRow.modelData)
+                            }
+                        }
                     }
                     ScrollBar.vertical: ScrollBar {}
                 }
