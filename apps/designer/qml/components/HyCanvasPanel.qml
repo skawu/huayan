@@ -601,7 +601,7 @@ Rectangle {
         }
         MenuSeparator { }
         MenuItem {
-            text: "再制（Ctrl+D）"
+            text: "复制图元（保留原绑定，Ctrl+D）"
             enabled: root.selectedWidgetIndex >= 0
             onTriggered: root.duplicateSelectedWidget()
         }
@@ -1059,7 +1059,10 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
-        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+            root.shellRoot.guideDuplicatedWidget(copy.id)
+        }
     }
     function updateWidgetPos(index, x, y) {
         if (index < 0 || index >= canvasWidgets.length) return

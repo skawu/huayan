@@ -31,7 +31,8 @@ Rectangle {
     // #1177 GUI 打磨：壳级选中类型（P07/P08 选中类型、P09 点击实例均写入），用于高亮其 where-used 分组。
     property string highlightedType: (typeof shellRoot !== "undefined" && shellRoot) ? shellRoot.selectedComponentType : ""
     function reload() {
-        root.instances = shellRoot ? (shellRoot.lastCanvasWidgets || []) : []
+        root.instances = shellRoot && typeof shellRoot.projectModelInstances === "function"
+            ? shellRoot.projectModelInstances() : []
         const map = {}; const names = {}; const byType = {}
         if (typeof projectDocumentController !== "undefined" && projectDocumentController) {
             const uc = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
@@ -65,8 +66,8 @@ Rectangle {
         root.driftedCount = totalDrifted
     }
     Connections {
-        target: shellRoot
-        function onLastCanvasWidgetsChanged() { if (shellRoot) root.reload() }
+        target: projectDocumentController
+        function onEditingDocumentChanged() { root.reload() }
     }
     // #1177 GUI 打磨：用户类型被编辑/保存/导入（userComponentsChanged）后，where-used 摘要即时反映
     // 类型最新显示名与版本（与 P08 同源刷新），保证影响分析所见即定义端当前态。
@@ -88,7 +89,8 @@ Rectangle {
         if (typeof root.shellRoot === "undefined" || !root.shellRoot || !w) return
         root.shellRoot.pendingHighlightWidgetId = w.id || ""
         root.shellRoot.selectedComponentType = w.componentType || w.assetId || ""
-        root.shellRoot.activatePage("P11")
+        if (w._pageId) root.shellRoot.openCanvasScreen(w._pageId)
+        else root.shellRoot.activatePage("P11")
     }
 
     Component.onCompleted: root.reload()
@@ -105,13 +107,7 @@ Rectangle {
                 Text { text: "模型实例与影响"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
                 Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
-                // #1177 版本化模板：批量升级所有漂移实例（去 P11 应用）。
-                Button {
-                    visible: root.driftedCount > 0
-                    text: "全部升级（" + root.driftedCount + "）"
-                    font.family: HyPrototypeTheme.bodyFont
-                    onClicked: { if (root.shellRoot) { root.shellRoot.pendingUpgradeWidgetId = "__ALL__"; root.shellRoot.activatePage("P11") } }
-                }
+                // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
                 Button { text: "去 P11 画布"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.shellRoot) root.shellRoot.activatePage("P11") } }
             }
         }
@@ -121,7 +117,7 @@ Rectangle {
             color: root.panelAltColor
             Text {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
-                text: "变更影响：在 P07 改用户类型默认 → P11 落位实例钉定该版本快照（重载不自动覆盖）；内置资产默认随类型传播、可经画布「冻结」钉定；类型升级后此处标记「待升级」，可逐实例或批量「升级」采纳新默认。"
+                text: "统计当前工程全部画面的图元实例及类型版本。点击实例可定位到所属画面；升级逐实例执行，不把单画面操作误称为跨页批量修改。"
                 color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
             }
         }
@@ -158,12 +154,19 @@ Rectangle {
                         color: modelData.drifted > 0 ? root.accentColor : root.successColor
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                     }
-                    // #1177 GUI 打磨：按类型批量删除该类型在画布的全部实例（去 P11 应用），缩容即所见即所得。
                     Button {
                         visible: modelData.count > 0
-                        text: "删除全部实例"
+                        text: "定位同类实例"
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
-                        onClicked: { if (root.shellRoot) { root.shellRoot.pendingDeleteType = modelData.id; root.shellRoot.activatePage("P11") } }
+                        onClicked: {
+                            for (let i = 0; i < root.instances.length; ++i) {
+                                const w = root.instances[i]
+                                if ((w.componentType || w.assetId || "") === modelData.id) {
+                                    root.goToWidget(w)
+                                    break
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -195,7 +198,7 @@ Rectangle {
                     Column {
                         Layout.fillWidth: true
                         MouseArea { anchors.fill: parent; onClicked: root.goToWidget(modelData) }
-                        Text { text: (modelData.label || modelData.id || ""); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
+                        Text { text: (modelData.label || modelData.id || "") + " · " + (modelData._pageTitle || modelData._pageId || "未知画面"); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
                         Text {
                             text: (modelData.inherit === false)
                                 ? ("已冻结 · 钉定 v" + (modelData.sourceVersion || "?"))
@@ -215,7 +218,12 @@ Rectangle {
                         visible: root.isDrifted(modelData)
                         text: "升级"
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
-                        onClicked: { if (root.shellRoot) { root.shellRoot.pendingUpgradeWidgetId = modelData.id; root.shellRoot.activatePage("P11") } }
+                        onClicked: {
+                            if (!root.shellRoot) return
+                            root.shellRoot.pendingUpgradeWidgetId = modelData.id
+                            if (modelData._pageId) root.shellRoot.openCanvasScreen(modelData._pageId)
+                            else root.shellRoot.activatePage("P11")
+                        }
                     }
                     Button {
                         text: "定位"
@@ -223,7 +231,7 @@ Rectangle {
                         onClicked: root.goToWidget(modelData)
                     }
                     Text {
-                        text: "↳ 继承 " + ((modelData.bindingModels || []).length) + " 条默认绑定"
+                        text: "↳ 含 " + ((modelData.bindingModels || []).length) + " 条绑定（当前工程按图元内联，尚非实例继承）"
                         color: root.isDrifted(modelData) ? root.accentColor : root.successColor
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                     }

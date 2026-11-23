@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Dialogs
+import QtCore
 import Huayan.DesignSystem 1.0
 import "../workspaces" as Workspaces
 import "../components" as DesignerComponents
@@ -54,6 +55,12 @@ ApplicationWindow {
     // 实现「类型→实例实时联动」。与 pendingHighlight* 不同：本属性不被导航清理，跨页保持。
     property string selectedComponentType: ""
 
+    // 复制画面图元的诚实提示：保留原绑定不等于创建了新的设备对象实例。
+    function guideDuplicatedWidget(widgetId) {
+        root.activeInspectorTab = "binding"
+        root.pendingHighlightWidgetId = String(widgetId || "")
+        root.showStatus("已复制图元：新图元仍引用原设备点位。请在右侧绑定页逐项改绑或新建本设备点位；此操作不创建新的设备对象实例。")
+    }
     // #1177 U1：真正打开/创建单一 canonical 工程（接入已有 projectDocumentController），
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
     property var currentProject: ({})
@@ -98,6 +105,53 @@ ApplicationWindow {
                 break
             }
         }
+    }
+    // 最近工程的「继续编辑」：只持久化导航上下文（工作区页/画面/选中对象），
+    // 工程事实仍由 ProjectDocumentController 单独持有，QML 不建第二份工程权威。
+    // 仅在 P01「继续开发」显式入口恢复；普通打开/保存重开仍从工程概览进入。
+    property bool _restoreContextOnOpen: false
+    Settings {
+        id: workContextSettings
+        category: "Designer.WorkContext"
+        property string byProject: ""
+    }
+    function currentScreenId() {
+        const canvas = pageHost.item
+        if (!canvas || typeof canvas.currentPageIndex !== "number") return ""
+        const pages = root._loadedPages || []
+        const idx = canvas.currentPageIndex
+        return (idx >= 0 && idx < pages.length && pages[idx]) ? String(pages[idx].id || "") : ""
+    }
+    function rememberWorkContext() {
+        if (!root.projectReady || !root.currentProject || !root.currentProject.projectId) return
+        let map = {}
+        try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { map = {} }
+        map[String(root.currentProject.projectId)] = {
+            pageId: String(root.activePageId || ""),
+            screenId: root.currentScreenId(),
+            widgetId: String(root.selectedObjectId || "")
+        }
+        workContextSettings.byProject = JSON.stringify(map)
+    }
+    function selectWidgetWhenReady(id, tries) {
+        if (!id || tries <= 0) return
+        if (root.selectWidgetById(id)) return
+        Qt.callLater(function () { root.selectWidgetWhenReady(id, tries - 1) })
+    }
+    function restoreWorkContext(projectId) {
+        if (!projectId) return false
+        let map = {}
+        try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { return false }
+        const ctx = map[String(projectId)]
+        if (!ctx || !ctx.pageId) return false
+        root.activatePage(String(ctx.pageId))
+        if (ctx.pageId === "P11" && ctx.screenId) {
+            root.openCanvasScreen(String(ctx.screenId))
+            root.selectWidgetWhenReady(String(ctx.widgetId || ""), 8)
+        } else if (ctx.widgetId) {
+            root.selectWidgetWhenReady(String(ctx.widgetId), 8)
+        }
+        return true
     }
     property var realDataSources: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
@@ -168,6 +222,33 @@ ApplicationWindow {
     // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
     // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
     property var _loadedPages: []
+    // 只读、即时的全工程实例投影：P08/P09 统计与定位必须来自当前编辑权威，
+    // 不能拿最后一次进入 P11 的画布快照冒充整个工程（含其它画面）。
+    function projectModelInstances() {
+        const cur = root.currentProject || {}
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !cur.projectId || !ctrl || !ctrl.hasEditingSession) return []
+        const doc = ctrl.editingDocument || {}
+        const project = doc.project || {}
+        if (String(project.projectId || "") !== String(cur.projectId)) return []
+        const out = []
+        const pages = project.pages || []
+        for (let i = 0; i < pages.length; ++i) {
+            const page = pages[i] || {}
+            const pageId = String(page.id || "")
+            if (!pageId) continue
+            const items = page.items || []
+            for (let j = 0; j < items.length; ++j) {
+                const item = items[j]
+                if (!item || !item.id) continue
+                out.push(Object.assign({}, item, {
+                    _pageId: pageId,
+                    _pageTitle: String(page.title || pageId)
+                }))
+            }
+        }
+        return out
+    }
     // #1177 P0-3：页面缓存所属工程身份；仅当与 currentProject.projectId 一致时才允许落盘，
     // 禁止把工程 A 的页面缓存写入工程 B。
     property string _loadedPagesProjectId: ""
@@ -694,9 +775,19 @@ ApplicationWindow {
         root.validationRan = true
         return allErrors
     }
-    // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
+    // 从问题行跳回对象：带画面身份的问题直接进入所属画面并选中对象；
+    // 仅有对象身份的历史问题仍进入原目标页（如 P15 绑定管理），保持既有语义。
     function jumpToIssue(issue) {
         if (!issue) return
+        const sid = issue.pageId ? String(issue.pageId) : ""
+        if (issue.objectId && sid) {
+            root.selectedObjectId = String(issue.objectId)
+            root.pendingHighlightWidgetId = String(issue.objectId)
+            root.activeInspectorTab = "binding"
+            root.openCanvasScreen(sid)
+            root.selectWidgetWhenReady(String(issue.objectId), 8)
+            return
+        }
         if (issue.objectId) root.selectedObjectId = issue.objectId
         root.activatePage(issue.targetPageId || "P14")
     }
@@ -1076,8 +1167,10 @@ ApplicationWindow {
         if (root.activePageId !== "P11") return
         if (!root.projectReady || !root.currentProject || !root.currentProject.projectId) return
         const it = pageHost.item
+        // Loader 在工作区导航后可能新建画布对象；仅比较工程 ID 会漏掉这个新实例。
+        const canvasNeedsLoad = it && (!it._loadedPages || it._loadedPages.length === 0)
         if (it && typeof it.loadCanvasLayout === "function"
-                && root._canvasLoadedProjectId !== root.currentProject.projectId) {
+                && (root._canvasLoadedProjectId !== root.currentProject.projectId || canvasNeedsLoad)) {
             const ok = it.loadCanvasLayout()
             if (ok) {
                 root._canvasLoadedProjectId = root.currentProject.projectId
@@ -1096,6 +1189,7 @@ ApplicationWindow {
         // Only clear the old editor when creation actually succeeds. A failed
         // create must not erase the still-open project's tags or bindings.
         if (p && p.projectId) {
+            root.rememberWorkContext()
             root.objectBindings = ({})
             root.projectTags = []
             root.lastCanvasWidgets = []
@@ -1166,6 +1260,10 @@ ApplicationWindow {
     // 用户从概览进入主画面时 ensureCanvasLoaded 按工程身份投影画布（_canvasLoadedProjectId 守卫）。
     // #1177 P0-B Task1：openProjectAt 为调度入口——存在未保存修改时先进入 保存/放弃/取消 确认；
     // 实际打开逻辑见 _doOpen。
+    function openRecentProject(filePath) {
+        root._restoreContextOnOpen = true
+        return root.openProjectAt(filePath)
+    }
     function openProjectAt(filePath) {
         if (!projectDocumentController || !filePath) return false
         if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
@@ -1191,6 +1289,7 @@ ApplicationWindow {
             root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
             return false
         }
+        root.rememberWorkContext()
         return true
     }
     // #1177 P0-B Task1：用户选择「取消」→ 保留当前工程（含未保存修改），不执行待定动作（含退出则保持应用打开）。
@@ -1226,6 +1325,7 @@ ApplicationWindow {
         } else if (act === "new") {
             root.createAndOpenNewProject(root._pendingNewName)
         } else if (act === "exit") {
+            root.rememberWorkContext()
             root._exitRequested = true
             root._allowClose = true
             if (root.allowRealQuit !== false) root.close()
@@ -1255,6 +1355,8 @@ ApplicationWindow {
     // 用户进入 P11 时再按需载入，会话就绪不再依赖画布（见 ensureCanvasLoaded）。
     function _doOpen(filePath) {
         if (!projectDocumentController || !filePath) return false
+        const shouldRestoreContext = root._restoreContextOnOpen
+        root._restoreContextOnOpen = false
         const doc = projectDocumentController.loadProject(filePath)
         if (!(doc && doc.project && doc.project.projectId)) {
             root.lastOpenError = "打开失败：未读取到工程身份 " + filePath
@@ -1273,6 +1375,8 @@ ApplicationWindow {
             root.showStatus(root.lastOpenError)
             return false
         }
+        // 打开前记住上一工程的最后有效工作位置；工程事实仍只在 Controller。
+        root.rememberWorkContext()
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
         root.pendingCanvasWidgetLabel = ""
         root.pendingCanvasObjectId = ""
@@ -1335,6 +1439,8 @@ ApplicationWindow {
         root.refreshRecentProjects()
         root.refreshProjectStructure()     // P04/P05/P10 全工程事实来自刚建立的权威会话
         root.activatePage("P04")           // 首次着陆工程概览；主画面由概览入口按 entryPageId 进入
+        // 最近工程继续编辑：有可靠上次上下文时直接回到该工作位置，否则保留概览入口。
+        if (shouldRestoreContext) root.restoreWorkContext(String(doc.project.projectId))
         return true
     }
     // #1177 闭环：真实「打开工程」经标准文件对话框由用户显式选择 .hy，再 openProjectAt 载入，
@@ -2216,7 +2322,7 @@ ApplicationWindow {
                     onNewProjectRequested: root.activatePage("P02")
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openBundledSample()
-                    onOpenRecentRequested: root.openProjectAt(filePath)     // 载入用户选中的最近工程
+                    onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
                     // P01 preview is an engineering action, not a shortcut to
                     // an unrelated mock page when no canonical project exists.
                     onRunProjectRequested: {
@@ -2618,12 +2724,13 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             visible: root.validationRan && root.asNativeArray(root.validationErrors).length === 0
                             text: {
+                                if (root.validationStale) return "校验结果已过期：工程自上次校验后已修改，请重新校验。"
                                 const infos = root.asNativeArray(root.validationInfos)
                                 return infos.length > 0
                                     ? ("校验通过：" + String(infos[0].message || "未发现阻断问题。"))
                                     : "校验通过：未发现阻断问题。"
                             }
-                            color: HyTokens.stateGood
+                            color: root.validationStale ? HyTokens.stateWarning : HyTokens.stateGood
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeBody
                             wrapMode: Text.WordWrap
@@ -2637,11 +2744,18 @@ ApplicationWindow {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 text: "• " + String((modelData && modelData.message) ? modelData.message : "")
+                                    + ((modelData && (modelData.pageId || modelData.objectId)) ? "  ↩ 点击定位" : "")
                                 color: (modelData && modelData.level === "warning")
                                     ? HyTokens.stateWarning : HyTokens.stateCritical
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: HyTokens.fontSizeBody
                                 wrapMode: Text.WordWrap
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: !!(modelData && (modelData.pageId || modelData.objectId))
+                                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                    onClicked: root.jumpToIssue(modelData)
+                                }
                             }
                         }
                         Item { Layout.fillHeight: true }
