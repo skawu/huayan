@@ -1092,19 +1092,20 @@ ApplicationWindow {
     }
     function createAndOpenNewProject(name) {
         if (!projectDocumentController) return
-        // #1177 #5：新建前先清空上一工程遗留的跨页状态。
-        root.objectBindings = ({})
-        root.projectTags = []
-        root.selectedObjectId = ""
-        root.selectedObjectBindableProperties = []
-        root.selectedObjectLabel = ""
-        root._canvasLoadedProjectId = ""
-        root._loadedPages = []
-        root._loadedPagesProjectId = ""
         let p = {}
         try { p = projectDocumentController.createProject(name || "未命名工程", "原型优先演示工程", "designer") || {} } catch (e) { p = {} }
-        // #1177 #2：创建成功才更新工程身份、置就绪并进入画布；失败不得谎称就绪或进入 P11。
+        // Only clear the old editor when creation actually succeeds. A failed
+        // create must not erase the still-open project's tags or bindings.
         if (p && p.projectId) {
+            root.objectBindings = ({})
+            root.projectTags = []
+            root.lastCanvasWidgets = []
+            root.selectedObjectId = ""
+            root.selectedObjectBindableProperties = []
+            root.selectedObjectLabel = ""
+            root._canvasLoadedProjectId = ""
+            root._loadedPages = []
+            root._loadedPagesProjectId = ""
             root.currentProject = { projectId: p.projectId, name: p.name, status: p.status || "" }
             root.currentProjectFilePath = projectDocumentController.projectFilePath(p.projectId)
             // 新工程没有历史 theme/target 形态：回到可编辑默认态，不继承上一工程的显式标记。
