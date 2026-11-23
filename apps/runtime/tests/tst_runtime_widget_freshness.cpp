@@ -182,6 +182,14 @@ void checkIndustrialComponentState(QQmlEngine& engine)
                   && pumpText("pumpValveValue") == QStringLiteral("65%"),
               "pump: design preview keeps configured values without pretending measurement");
 
+        // Real Runtime with no bindings must not be treated as Designer preview.
+        pump->setProperty("boundProperties", QVariantMap());
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("—")
+                  && pumpText("pumpPressureValue") == QString::fromUtf8("—")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pumpText("pumpValveValue") == QString::fromUtf8("—"),
+              "pump: zero-binding Runtime context suppresses all configured defaults");
+
         // Runtime: only flowRate/dischargePressure are bound in the reference pump.
         QVariantMap bound;
         bound.insert(QStringLiteral("flowRate"), true);

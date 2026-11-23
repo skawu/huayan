@@ -49,9 +49,10 @@ Item {
         keeps the light DesignSystem palette used by the Designer preview. */
     property var theme: null
 
-    /*! Properties actually backed by a project binding. HyRuntimeScene fills
-        this from bindingModels.sourceRef. A null/empty map means design-time
-        preview, where the configured values are intentionally visible. */
+    /*! Runtime binding context filled by HyRuntimeScene from bindingModels.sourceRef.
+        null = Designer component preview (show configured properties).
+        {} = real Runtime widget with no declared measurement binding (show no data).
+        nonempty map = only listed properties have live measurements. */
     property var boundProperties: null
 
     // Runtime sample state, conservatively projected by HyRuntimeScene from
@@ -84,9 +85,10 @@ Item {
         tagQuality === 1 ? themeColor("themeDanger", "#B71C1C") :
         themeColor("themeWarning", "#E65100")
 
+    // Presence of a Runtime context is distinct from having any bindings.
+    // A completely unbound Runtime pump must not turn default 0/100% into readings.
     readonly property bool __hasBindings:
         boundProperties !== null && boundProperties !== undefined
-        && Object.keys(boundProperties).length > 0
 
     // ── State colour palette (per SVG-migration spec) ──
     readonly property var __colors: [

@@ -534,6 +534,11 @@ Item {
             widget.theme = sceneRoot
         }
         applyPropertyMap(widget, resolvedProperties)
+        // Even a widget with ZERO bindingModels is a Runtime widget, not a
+        // Designer preview. Seed an explicit empty binding context so unbound
+        // configured values cannot masquerade as observed measurements.
+        if ("boundProperties" in widget)
+            widget.boundProperties = ({})
         if (itemData.id) {
             widgetById[itemData.id] = widget
         }
