@@ -421,10 +421,22 @@ int main(int argc, char *argv[])
     root->setProperty("projectDirty", false);
     const bool appReopened = invoke1(root, "openProjectAt", QVariant(work));
     spin(200);
+    const QVariantList reopenedAppModels = controller.editingApplicationInstances();
+    const QVariantMap reopenedApp = reopenedAppModels.isEmpty()
+        ? QVariantMap{} : reopenedAppModels.constFirst().toMap();
+    const QVariantList reopenedAssignments = reopenedApp.value(QStringLiteral("roleAssignments")).toList();
+    QStringList assignedObjectIds;
+    for (const QVariant &av : reopenedAssignments)
+        assignedObjectIds.append(av.toMap().value(QStringLiteral("objectInstanceId")).toString());
     all &= okStep(appReopened && controller.editingApplicationDefinitions().size() == 1
-                      && controller.editingApplicationInstances().size() == 1
-                      && controller.editingApplicationInstances().first().toMap()
-                          .value(QStringLiteral("roleAssignments")).toList().size() == 2,
+                      && reopenedAppModels.size() == 1
+                      && reopenedApp.value(QStringLiteral("id")).toString() == appId
+                      && reopenedApp.value(QStringLiteral("definitionRef")).toMap()
+                          .value(QStringLiteral("id")).toString()
+                              == app.value(QStringLiteral("applicationDefinitionId")).toString()
+                      && reopenedAssignments.size() == 2
+                      && assignedObjectIds.contains(retainedPump.value(QStringLiteral("id")).toString())
+                      && assignedObjectIds.contains(thirdId),
                   "F5: application and two real object references survive reopen",
                   QString("reopened=%1 applications=%2").arg(appReopened)
                       .arg(controller.editingApplicationInstances().size()));
