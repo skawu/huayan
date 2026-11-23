@@ -1042,8 +1042,12 @@ ApplicationWindow {
                 root._canvasLoadedProjectId = root.currentProject.projectId
                 // currentProject 已在 _doOpen 写入；此处仅敲定会话就绪状态（#1177 #3 一致性）。
                 root.projectReady = true
-                root.projectDirty = false   // #1177 P0-B Task1：成功打开后无未保存修改
-                root.lastOpenError = ""      // #1177 P0-B Task1：成功打开清除失败标记
+                // Only an explicit open establishes a clean disk baseline.
+                // Returning from another workspace must not clear unsaved edits.
+                if (root._pendingProject) {
+                    root.projectDirty = false
+                    root.lastOpenError = ""
+                }
                 root.refreshRecentProjects()
                 root.refreshProjectStructure()   // #1177 包 C：同步真实画面/数据源供 P05/P13
                 root._pendingProject = null
@@ -1389,7 +1393,16 @@ ApplicationWindow {
         let ds = []
         if (projectDocumentController && root.currentProjectFilePath) {
             try {
-                const doc = projectDocumentController.loadProject(root.currentProjectFilePath)
+                // Read live page/data projections from the editing authority.
+                // Re-reading disk here may show stale pages and reload user
+                // component definitions while the current project is dirty.
+                const editing = projectDocumentController.hasEditingSession
+                    ? projectDocumentController.editingDocument : null
+                const curId = (root.currentProject || {}).projectId || ""
+                const sameProject = editing && editing.project
+                    && String(editing.project.projectId || "") === String(curId)
+                const doc = sameProject ? editing
+                    : projectDocumentController.loadProject(root.currentProjectFilePath)
                 if (doc && doc.project) {
                     const ps = doc.project.pages
                     if (ps && typeof ps.length === "number") {
