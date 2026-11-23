@@ -769,6 +769,9 @@ ApplicationWindow {
             return Object.assign({}, pg, { items: items })
         })
         return {
+            // Pass through the authority-owned model slots for validation;
+            // do not synthesize another object/definition state in QML.
+            canonicalContent: src && src.canonicalContent ? src.canonicalContent : ({}),
             project: {
                 projectId: cur.projectId || "",
                 name: cur.name || "",
