@@ -199,6 +199,42 @@ int main(int argc, char* argv[])
             QStringLiteral("reopen after save: projectId=%1 widgets=%2").arg(curId).arg(n).toLocal8Bit().constData());
     }
 
+    // Removing the final widget is an explicit user action, not an empty
+    // loader projection. It must survive canonical save and reopen.
+    {
+        QObject* canvas = eng::canvasItem(window);
+        const QVariantList existing = eng::canvasWidgets(window);
+        const QString widgetId = existing.isEmpty() ? QString()
+            : existing.constFirst().toMap().value(QStringLiteral("id")).toString();
+        const QVariantList removeIds{widgetId};
+        const bool requested = !widgetId.isEmpty() && eng::invokeVoidArgs(
+            canvas, "removeCanvasWidgetsByIds", QVariantList{QVariant(removeIds)});
+        QTest::qWait(100);
+        const QVariantList authorityPages = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("pages")).toList();
+        const bool authorityEmpty = !authorityPages.isEmpty()
+            && authorityPages.constFirst().toMap()
+                   .value(QStringLiteral("items")).toList().isEmpty();
+        const bool visiblyEmpty = eng::canvasWidgets(window).isEmpty();
+        const bool dirty = window->property("projectDirty").toBool();
+        const bool saved = eng::invokeVoid0(window, "saveActivePage");
+        QTest::qWait(100);
+        const QVariantList savedPages = controller.loadProject(newPath)
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("pages")).toList();
+        const bool diskEmpty = !savedPages.isEmpty()
+            && savedPages.constFirst().toMap()
+                   .value(QStringLiteral("items")).toList().isEmpty();
+        eng::openAndLoad(window, newPath);
+        const bool reopenedEmpty = eng::canvasWidgets(window).isEmpty();
+        eng::check(requested && authorityEmpty && visiblyEmpty && dirty
+                       && saved && diskEmpty && reopenedEmpty,
+            QStringLiteral("delete final widget: requested=%1 authority=%2 canvas=%3 dirty=%4 saved=%5 disk=%6 reopened=%7")
+                .arg(requested).arg(authorityEmpty).arg(visiblyEmpty).arg(dirty)
+                .arg(saved).arg(diskEmpty).arg(reopenedEmpty).toLocal8Bit().constData());
+    }
+
     // ── C 续：核对真实仓库未被污染（运行前后正式 AppData 工程库无新增）──
     const QStringList afterEng = listDir(realEngRepo);
     const QStringList afterDes = listDir(realDesignerDir);
