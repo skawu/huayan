@@ -1672,7 +1672,12 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     //    写出——仅当已加载过工程（新建或打开）且用户确有增删（dirty）时才覆盖基线 definitions，
     //    否则保留基线 definitions 原值，避免无编辑时把既有 definitions 改写（破坏非拥有 slot 保真）。
     if (m_hasLoadedDefinitions && m_userComponentTypesDirty) {
-        canonical.content.definitions = serializeUserComponentTypes();
+        const std::string merged = serializeUserComponentTypes(canonical.content.definitions);
+        if (merged.empty()) {
+            setLastError(QStringLiteral("PROJECT_DEFINITIONS_INVALID"));
+            return false;  // Never replace an unreadable definitions slot with componentTypes alone.
+        }
+        canonical.content.definitions = merged;
     }
 
 
@@ -3857,13 +3862,26 @@ void ProjectDocumentController::loadUserComponentTypesFromCanonical(const std::s
     }
 }
 
-std::string ProjectDocumentController::serializeUserComponentTypes() const
+std::string ProjectDocumentController::serializeUserComponentTypes(
+    const std::string &baselineDefinitionsJson) const
 {
+    // componentTypes and industrial objectTypes have different owners.
+    // A component edit is a subkey patch, never a replacement for content.definitions.
     QJsonObject root;
-    QJsonArray arr;
-    for (const auto &v : m_userComponentTypes) {
-        arr.append(QJsonValue::fromVariant(v));
+    if (!baselineDefinitionsJson.empty()) {
+        QJsonParseError parseError;
+        const QJsonDocument parsed = QJsonDocument::fromJson(
+            QByteArray::fromStdString(baselineDefinitionsJson), &parseError);
+        if (parseError.error != QJsonParseError::NoError || !parsed.isObject())
+            return {};
+        root = parsed.object();
     }
+    const QJsonValue existing = root.value(QStringLiteral("componentTypes"));
+    if (!existing.isUndefined() && !existing.isArray())
+        return {};
+    QJsonArray arr;
+    for (const auto &v : m_userComponentTypes)
+        arr.append(QJsonValue::fromVariant(v));
     root.insert(QStringLiteral("componentTypes"), arr);
     return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
