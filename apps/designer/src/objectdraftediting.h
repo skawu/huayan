@@ -82,21 +82,6 @@ inline bool mergeEditedSubkey(std::string *canonicalSlot, const QVariantMap &doc
     return true;
 }
 
-// Draft industrial objects have no complete application-member mapping or
-// RuntimeSnapshot projection yet. Never silently package them as executable.
-inline bool hasUnresolvedIndustrialDrafts(const QByteArray &canonicalBytes)
-{
-    const QJsonDocument doc = QJsonDocument::fromJson(canonicalBytes);
-    if (!doc.isObject()) return false;  // Ordinary canonical reader rejects this separately.
-    const QJsonObject content = doc.object().value(QStringLiteral("content")).toObject();
-    const QJsonObject definitions = content.value(QStringLiteral("definitions")).toObject();
-    const QJsonObject objects = content.value(QStringLiteral("objects")).toObject();
-    const QJsonValue types = definitions.value(QStringLiteral("objectTypes"));
-    const QJsonValue instances = objects.value(QStringLiteral("instances"));
-    return (!types.isUndefined() && (!types.isArray() || !types.toArray().isEmpty()))
-        || (!instances.isUndefined() && (!instances.isArray() || !instances.toArray().isEmpty()));
-}
-
 inline std::optional<domain::engineering::ObjectScalar> readScalar(
     const QJsonValue &value, domain::engineering::ObjectValueType type)
 {
