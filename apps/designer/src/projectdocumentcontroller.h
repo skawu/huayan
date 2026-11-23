@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QObject>
+#include <QByteArray>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
@@ -102,6 +103,17 @@ public:
     // beginEditing：loadProject 成功后把整份 UI 投影交给 C++ 持有，此后所有编辑与保存
     // 都以本权威为准；QML 的 canvasWidgets / objectBindings / _loadedPages 只作投影缓存。
     Q_INVOKABLE bool beginEditing(const QVariantMap &document);
+    // Industrial-object editing goes through the same revisioned ProjectDocument
+    // authority as screens and bindings, not through a second QML model.
+    // Only draft ObjectTypeDefinition / ObjectInstance are supported here.
+    Q_INVOKABLE QVariantList editingObjectTypes() const;
+    Q_INVOKABLE QVariantList editingObjectInstances() const;
+    Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
+                                                         int expectedRevision);
+    Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
+                                                          const QString &name,
+                                                          const QVariantMap &parameterOverrides,
+                                                          int expectedRevision);
     /// 兼容接口：仅用于会话初始化/迁移。正式保存路径禁止调用——它会整份覆盖权威。
     Q_INVOKABLE bool replaceEditingDocument(const QVariantMap &document);
     Q_INVOKABLE void endEditing();
@@ -279,6 +291,12 @@ private:
     bool m_hasLoadedDefinitions{false};
     bool m_userComponentTypesDirty{false};
     void loadUserComponentTypesFromCanonical(const std::string &definitionsJson);
+    // Exact subkey snapshots prevent overwriting concurrent changes in target .hy.
+    bool m_objectTypesDirty{false};
+    bool m_objectInstancesDirty{false};
+    QByteArray m_objectTypesBaseline;
+    QByteArray m_objectInstancesBaseline;
+    void resetObjectDraftEditingBaseline();
     std::string serializeUserComponentTypes(const std::string &baselineDefinitionsJson) const;
     // #1177 版本化模板：把版本号补丁号 +1（解析失败则归零后自增）。
     QString bumpVersionPatch(const QString &ver) const;
