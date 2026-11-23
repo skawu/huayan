@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Huayan application-owned object member connection draft sub-contract",
+  "description": "Validates content.data.objectMemberConnections, whose source point is newly defined in content.data.tags. Resolution remains Unresolved until data source, timing, quality propagation and runtime projection are verified. A connection is NOT an ObjectInstance parameter override.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "objectMemberConnections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/connection"
+      }
+    }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "pointId"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "projectPoint"
+          ]
+        },
+        "pointId": {
+          "$ref": "#/definitions/id"
+        }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "objectInstanceId",
+        "memberId",
+        "typeVersion"
+      ],
+      "properties": {
+        "objectInstanceId": {
+          "$ref": "#/definitions/id"
+        },
+        "memberId": {
+          "$ref": "#/definitions/id"
+        },
+        "typeVersion": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "connection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "applicationInstanceId",
+        "roleAssignmentId",
+        "source",
+        "target",
+        "direction",
+        "formation",
+        "resolution"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "applicationInstanceId": {
+          "$ref": "#/definitions/id"
+        },
+        "roleAssignmentId": {
+          "$ref": "#/definitions/id"
+        },
+        "source": {
+          "$ref": "#/definitions/source"
+        },
+        "target": {
+          "$ref": "#/definitions/target"
+        },
+        "direction": {
+          "enum": [
+            "Read"
+          ]
+        },
+        "formation": {
+          "enum": [
+            "Direct"
+          ]
+        },
+        "resolution": {
+          "enum": [
+            "Unresolved"
+          ]
+        }
+      }
+    }
+  }
+}
