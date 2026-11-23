@@ -138,6 +138,27 @@ int main(int argc, char* argv[])
         QTest::qWait(100);
         const int afterAdd = eng::canvasWidgets(window).size();
         const bool dirtyAfterAdd = window->property("projectDirty").toBool();
+
+        // An ordinary workspace round-trip must not reload the prior disk
+        // snapshot, discard the new widget, or claim that it was saved.
+        const bool openedDataWorkspace = eng::invokeBool(
+            window, "activatePage", QVariant(QStringLiteral("P14")));
+        QTest::qWait(80);
+        eng::activateP11(window);
+        QTest::qWait(120);
+        const int afterRoundTrip = eng::canvasWidgets(window).size();
+        const bool dirtyAfterRoundTrip = window->property("projectDirty").toBool();
+        const QVariantMap editing = controller.editingDocument();
+        const QVariantList editingPages = editing.value(QStringLiteral("project"))
+                                             .toMap().value(QStringLiteral("pages")).toList();
+        const int authoritativeItems = editingPages.isEmpty() ? -1
+            : editingPages.constFirst().toMap().value(QStringLiteral("items")).toList().size();
+        eng::check(openedDataWorkspace && afterRoundTrip == 1
+                       && dirtyAfterRoundTrip && authoritativeItems == 1,
+            QStringLiteral("workspace return: nav=%1 canvas=%2 dirty=%3 authority=%4")
+                .arg(openedDataWorkspace).arg(afterRoundTrip)
+                .arg(dirtyAfterRoundTrip).arg(authoritativeItems).toLocal8Bit().constData());
+
         eng::invokeVoid0(window, "saveActivePage");
         QTest::qWait(200);
         const bool existsAfterSave = QFile::exists(newPath);
