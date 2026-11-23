@@ -270,6 +270,73 @@ int main(int argc, char* argv[])
                    "P13 delete persists as an empty canonical dataSources list");
     }
 
+    // P14 user flow: create a typed point definition in the live project,
+    // reject duplicate names, preserve "no sample value" in canonical storage.
+    {
+        const bool opened = eng::invokeBool(
+            window, "activatePage", QVariant(QStringLiteral("P14")));
+        QTest::qWait(100);
+        QObject* p14 = eng::canvasItem(window);
+        const QVariantMap definition{
+            {QStringLiteral("name"), QStringLiteral("pump.pressure")},
+            {QStringLiteral("dataType"), QStringLiteral("double")},
+            {QStringLiteral("unit"), QStringLiteral("MPa")},
+            {QStringLiteral("description"), QStringLiteral("出口压力")}};
+        const bool created = eng::invokeBoolArgs(
+            p14, "submitPoint", QVariantList{definition});
+        const bool duplicateRejected = !eng::invokeBoolArgs(
+            p14, "submitPoint", QVariantList{definition});
+        const bool dirty = window->property("projectDirty").toBool();
+        const bool saved = eng::invokeBoolArgs(window, "saveActivePage", {});
+        const QVariantList diskTags = controller.loadProject(newPath)
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("tags")).toList();
+        const QVariantMap stored = diskTags.isEmpty() ? QVariantMap{}
+            : diskTags.constFirst().toMap();
+        const bool correct = diskTags.size() == 1
+            && stored.value(QStringLiteral("name")).toString()
+                == QStringLiteral("pump.pressure")
+            && stored.value(QStringLiteral("dataType")).toString()
+                == QStringLiteral("double")
+            && !stored.contains(QStringLiteral("value"));
+        eng::check(opened && created && duplicateRejected && dirty && saved && correct,
+            QStringLiteral("P14 point definition: opened=%1 created=%2 duplicate=%3 dirty=%4 saved=%5 canonical=%6")
+                .arg(opened).arg(created).arg(duplicateRejected).arg(dirty)
+                .arg(saved).arg(correct).toLocal8Bit().constData());
+
+        // A missing source must block validation despite process-global
+        // TagManager or sample catalog state.
+        QVariantMap doc = controller.editingDocument();
+        QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+        QVariantList pages = project.value(QStringLiteral("pages")).toList();
+        if (!pages.isEmpty()) {
+            QVariantMap page = pages.first().toMap();
+            QVariantList items = page.value(QStringLiteral("items")).toList();
+            if (!items.isEmpty()) {
+                QVariantMap item = items.first().toMap();
+                item.insert(QStringLiteral("bindingModels"), QVariantList{
+                    QVariantMap{
+                        {QStringLiteral("sourceRef"), QStringLiteral("point.does.not.exist")},
+                        {QStringLiteral("targetProperty"), QStringLiteral("value")}}});
+                items[0] = item;
+                page.insert(QStringLiteral("items"), items);
+                pages[0] = page;
+                project.insert(QStringLiteral("pages"), pages);
+            }
+        }
+        const QVariantMap result = controller.validateDesignerDocument(
+            QVariantMap{{QStringLiteral("project"), project}});
+        bool rejectedMissing = false;
+        for (const QVariant &issue : result.value(QStringLiteral("errors")).toList()) {
+            if (issue.toMap().value(QStringLiteral("code")).toString()
+                    == QStringLiteral("BINDING_SOURCE_NOT_FOUND")) {
+                rejectedMissing = true;
+                break;
+            }
+        }
+        eng::check(rejectedMissing, "P19 validation rejects a binding to an absent engineering tag");
+    }
+
     // 重开（模拟完全退出后新进程打开同一工程）：经真实 Controller + 画布 loadCanvasLayout。
     eng::openAndLoad(window, newPath);
     {
