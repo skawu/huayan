@@ -43,6 +43,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QSet>
 #include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -4039,6 +4040,127 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         if (tag.value(QStringLiteral("unit")).toString().isEmpty()) {
             warnings.append(issue(QStringLiteral("warning"), QStringLiteral("TAG_WITHOUT_UNIT"),
                                   QStringLiteral("点位缺少单位：") + name));
+        }
+    }
+
+    // A data connection is owned by the engineering application. It can only
+    // reference a stable point identity and the exact instance/member identity.
+    // Name-based lookups, quality guesses and fake Runtime readiness are banned.
+    QJsonObject data;
+    if (!dr::sessionSlot(document, QStringLiteral("data"), &data)) {
+        errors.append(issue(QStringLiteral("error"),
+            QStringLiteral("MEMBER_CONNECTION_DATA_SLOT_INVALID"),
+            QStringLiteral("对象测量连接工程数据无法解析。")));
+    } else {
+        const auto rawConnections = data.value(QStringLiteral("objectMemberConnections"));
+        if (!rawConnections.isUndefined() && !rawConnections.isArray()) {
+            errors.append(issue(QStringLiteral("error"),
+                QStringLiteral("MEMBER_CONNECTION_STRUCTURE_INVALID"),
+                QStringLiteral("对象测量连接集合结构非法。")));
+        } else if (rawConnections.isArray() && !rawConnections.toArray().isEmpty()) {
+            QSet<QString> connectionIds;
+            QSet<QString> uniqueTargets;
+            for (const auto &v : rawConnections.toArray()) {
+                if (!v.isObject()) {
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("MEMBER_CONNECTION_REFERENCE_INVALID"),
+                        QStringLiteral("存在非法测量连接记录。")));
+                    continue;
+                }
+                const auto connection = v.toObject();
+                const QString id = connection.value(QStringLiteral("id")).toString();
+                const QString appId = connection.value(QStringLiteral("applicationInstanceId")).toString();
+                const QString assignmentId = connection.value(QStringLiteral("roleAssignmentId")).toString();
+                const auto source = connection.value(QStringLiteral("source")).toObject();
+                const auto target = connection.value(QStringLiteral("target")).toObject();
+                const QString pointId = source.value(QStringLiteral("pointId")).toString();
+                const QString objectId = target.value(QStringLiteral("objectInstanceId")).toString();
+                const QString memberId = target.value(QStringLiteral("memberId")).toString();
+                const QString key = appId + QStringLiteral("/") + objectId +
+                                    QStringLiteral("/") + memberId;
+                bool valid = ad::isUuid(QJsonValue(id)) &&
+                    ad::isUuid(QJsonValue(assignmentId)) &&
+                    ad::isUuid(QJsonValue(appId)) &&
+                    ad::isUuid(QJsonValue(pointId)) &&
+                    ad::isUuid(QJsonValue(objectId)) &&
+                    ad::isUuid(QJsonValue(memberId)) &&
+                    source.value(QStringLiteral("kind")).toString() == QStringLiteral("projectPoint") &&
+                    connection.value(QStringLiteral("direction")).toString() == QStringLiteral("Read") &&
+                    connection.value(QStringLiteral("formation")).toString() == QStringLiteral("Direct") &&
+                    connection.value(QStringLiteral("resolution")).toString() == QStringLiteral("Unresolved") &&
+                    !connectionIds.contains(id) && !uniqueTargets.contains(key);
+                connectionIds.insert(id);
+                uniqueTargets.insert(key);
+                bool pointExists = false;
+                for (const QVariant &pv : tags) {
+                    if (pv.toMap().value(QStringLiteral("id")).toString() == pointId) {
+                        pointExists = true;
+                        break;
+                    }
+                }
+                valid = valid && pointExists;
+                if (validDefinitions && validObjects && validApps) {
+                    const auto obj = ad::findInstance(
+                        objects.value(QStringLiteral("instances")).toArray(), objectId);
+                    const auto app = ad::findInstance(
+                        applications.value(QStringLiteral("applicationInstances")).toArray(), appId);
+                    const auto appDef = ad::findExactDefinition(
+                        definitions.value(QStringLiteral("applicationDefinitions")).toArray(),
+                        app.value(QStringLiteral("definitionRef")).toObject());
+                    valid = valid && !obj.isEmpty() && !app.isEmpty() && !appDef.isEmpty()
+                        && target.value(QStringLiteral("typeVersion")) ==
+                            obj.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("version"));
+                    bool assigned = false;
+                    if (valid) {
+                        for (const auto &av : app.value(QStringLiteral("roleAssignments")).toArray()) {
+                            const auto assignment = av.toObject();
+                            if (assignment.value(QStringLiteral("id")).toString() == assignmentId
+                                && assignment.value(QStringLiteral("objectInstanceId")).toString() == objectId) {
+                                for (const auto &rv : appDef.value(QStringLiteral("roles")).toArray()) {
+                                    if (rv.toObject().value(QStringLiteral("id")) ==
+                                            assignment.value(QStringLiteral("roleId")) &&
+                                        rv.toObject().value(QStringLiteral("typeRef")).toObject() ==
+                                            obj.value(QStringLiteral("typeRef")).toObject())
+                                        assigned = true;
+                                }
+                            }
+                        }
+                    }
+                    valid = valid && assigned;
+                    bool validMember = false;
+                    if (valid) {
+                        for (const auto &tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
+                            const auto type = tv.toObject();
+                            if (type.value(QStringLiteral("id")) !=
+                                    obj.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("id")) ||
+                                type.value(QStringLiteral("version")) !=
+                                    obj.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("version")))
+                                continue;
+                            huayan::domain::engineering::ObjectTypeDefinition parsed;
+                            if (!dr::parseObjectType(type, &parsed)) continue;
+                            for (const auto &member : parsed.members) {
+                                if (member.id.value == memberId.toStdString() &&
+                                    member.category == huayan::domain::engineering::ObjectMemberCategory::Measurement)
+                                    validMember = true;
+                            }
+                        }
+                    }
+                    valid = valid && validMember;
+                } else {
+                    valid = false;
+                }
+                if (!valid) {
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("MEMBER_CONNECTION_REFERENCE_INVALID"),
+                        QStringLiteral("测量连接的工程应用、对象成员或独立点位引用无效。"),
+                        {}, objectId));
+                } else {
+                    warnings.append(issue(QStringLiteral("warning"),
+                        QStringLiteral("MEMBER_CONNECTION_UNRESOLVED"),
+                        QStringLiteral("测量点位已关联对象成员，但尚未建立真实采集、时间与质量传播，运行时不得显示现场值。"),
+                        {}, objectId));
+                }
+            }
         }
     }
 
