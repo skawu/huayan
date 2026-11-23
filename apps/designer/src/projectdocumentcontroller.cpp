@@ -2289,8 +2289,10 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
             break;
         }
     }
-    if (target < 0 && pages.size() == 1) target = 0;
-    if (target < 0) return false;
+    if (target < 0) {
+        setLastError(QStringLiteral("工程画面标识不匹配，拒绝写入"));
+        return false;
+    }
     QVariantMap page = pages.at(target).toMap();
     const QVariantList baselineItems = page.value(QStringLiteral("items")).toList();
     // fail-closed：权威页有对象但投影为空时，通常是画布尚未加载/被 Loader 卸载，
