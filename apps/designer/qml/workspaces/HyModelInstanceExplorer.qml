@@ -23,6 +23,70 @@ Rectangle {
     // 由壳注入：用于跨页导航（去 P11）与读取画布实例快照（lastCanvasWidgets）。
     property var shellRoot: null
 
+    property var applications: []
+    property var applicationDefinitions: []
+    property int selectedObjectIndex: 0
+    property int selectedApplicationIndex: 0
+    property string newApplicationName: ""
+    property int applicationCapacity: 2
+    property string applicationStatus: ""
+    function reloadApplications() {
+        root.applicationDefinitions = projectDocumentController
+            ? projectDocumentController.editingApplicationDefinitions() : []
+        root.applications = projectDocumentController
+            ? projectDocumentController.editingApplicationInstances() : []
+        if (root.selectedApplicationIndex >= root.applications.length)
+            root.selectedApplicationIndex = 0
+    }
+    function createMonitoringApplication() {
+        const object = root.industrialObjects[root.selectedObjectIndex]
+        if (!object || !root.newApplicationName.trim() || !root.shellRoot ||
+                !root.shellRoot.projectReady) {
+            root.applicationStatus = "请先选择工业对象，填写监控应用名称"
+            return
+        }
+        const app = projectDocumentController.createEditingMonitoringApplicationDraft(
+            root.newApplicationName.trim(), object.id, root.applicationCapacity,
+            projectDocumentController.editingRevision)
+        if (!app || !app.id) {
+            root.applicationStatus = "创建失败：" + projectDocumentController.lastError
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.reloadApplications()
+        root.selectedApplicationIndex = root.applications.length - 1
+        root.applicationStatus = "已建立监控应用并分配首台设备。点位与现场数据尚未映射。"
+    }
+    function assignSelectedObject() {
+        const app = root.applications[root.selectedApplicationIndex]
+        const object = root.industrialObjects[root.selectedObjectIndex]
+        if (!app || !object) {
+            root.applicationStatus = "请选择工程应用和待加入的工业对象"
+            return
+        }
+        let roleId = ""
+        for (let i = 0; i < root.applicationDefinitions.length; ++i) {
+            const d = root.applicationDefinitions[i]
+            if (d.id === app.definitionRef.id &&
+                    d.version === app.definitionRef.version) {
+                roleId = d.roles && d.roles.length ? d.roles[0].id : ""
+                break
+            }
+        }
+        if (!roleId) {
+            root.applicationStatus = "应用角色定义缺失，请检查工程引用"
+            return
+        }
+        const assigned = projectDocumentController.assignEditingObjectToApplicationRole(
+            app.id, roleId, object.id, projectDocumentController.editingRevision)
+        if (!assigned || !assigned.id) {
+            root.applicationStatus = "分配失败：" + projectDocumentController.lastError
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.reloadApplications()
+        root.applicationStatus = "已分配 " + object.name + "。继续保存工程；成员数据映射尚未完成。"
+    }
     property var industrialObjectTypes: []
     property var industrialObjects: []
     property int selectedIndustrialTypeIndex: 0
@@ -121,6 +185,7 @@ Rectangle {
         root.typeSummary = summary
         root.driftedCount = totalDrifted
         root.reloadIndustrialObjects()
+        root.reloadApplications()
     }
     Connections {
         target: projectDocumentController
@@ -266,6 +331,79 @@ Rectangle {
                             + " · 草稿"
                     }).join("    |    ")
                     color: root.inkColor; font.pixelSize: 11; wrapMode: Text.WordWrap
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(188, appCol.implicitHeight + 18)
+            color: root.panelAltColor
+            border.color: root.borderColor
+            ColumnLayout {
+                id: appCol
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                spacing: 6
+                Text {
+                    text: "工业应用 · 对象角色分配"
+                    color: root.inkColor; font.bold: true; font.pixelSize: 14
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "以当前工业对象建立监控应用，随后将其他同类型设备分配到监控角色。不复制设备成员，不改现场点位，也不表示已投运。"
+                    color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ComboBox {
+                        Layout.preferredWidth: 150
+                        model: root.industrialObjects.map(function(o) { return o.name })
+                        enabled: root.industrialObjects.length > 0
+                        currentIndex: root.selectedObjectIndex
+                        onActivated: function(index) { root.selectedObjectIndex = index }
+                    }
+                    TextField {
+                        Layout.fillWidth: true
+                        placeholderText: "监控应用名称"
+                        text: root.newApplicationName
+                        onTextEdited: root.newApplicationName = text
+                    }
+                    SpinBox {
+                        from: 1; to: 64
+                        value: root.applicationCapacity
+                        onValueModified: root.applicationCapacity = value
+                        ToolTip.visible: hovered
+                        ToolTip.text: "应用监控角色最多可分配的设备数量"
+                    }
+                    Button {
+                        text: "建立监控应用"
+                        enabled: root.industrialObjects.length > 0
+                        onClicked: root.createMonitoringApplication()
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: root.applications.map(function(a) {
+                            return a.name + " · " + (a.roleAssignments || []).length + " 台对象"
+                        })
+                        enabled: root.applications.length > 0
+                        currentIndex: root.selectedApplicationIndex
+                        onActivated: function(index) { root.selectedApplicationIndex = index }
+                    }
+                    Button {
+                        text: "将所选对象加入应用"
+                        enabled: root.applications.length > 0 &&
+                                 root.industrialObjects.length > 0
+                        onClicked: root.assignSelectedObject()
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.applicationStatus.length > 0
+                    text: root.applicationStatus
+                    color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
                 }
             }
         }
