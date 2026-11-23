@@ -25,6 +25,61 @@ Rectangle {
 
     property var applications: []
     property var applicationDefinitions: []
+    property var measurementConnections: []
+    property var selectedMeasurementMembers: []
+    property int selectedMeasurementIndex: 0
+    property string newMeasurementPointName: ""
+    property string measurementStatus: ""
+    function openMeasurementDialog() {
+        const object = root.industrialObjects[root.selectedObjectIndex]
+        const app = root.applications[root.selectedApplicationIndex]
+        if (!object || !app) {
+            root.applicationStatus = "请先选择应用和具体工业对象"
+            return
+        }
+        let match = null
+        for (let i = 0; i < root.industrialObjectTypes.length; ++i) {
+            const t = root.industrialObjectTypes[i]
+            if (t.id === object.typeRef.id && t.version === object.typeRef.version) {
+                match = t
+                break
+            }
+        }
+        root.selectedMeasurementMembers = match
+            ? (match.members || []).filter(function(m) { return m.category === "measurement" }) : []
+        if (root.selectedMeasurementMembers.length === 0) {
+            root.applicationStatus = "对象类型没有可用于数据映射的测量成员"
+            return
+        }
+        root.selectedMeasurementIndex = 0
+        root.newMeasurementPointName = ""
+        root.measurementStatus = ""
+        measurementDialog.open()
+    }
+    function createMeasurementConnection() {
+        const app = root.applications[root.selectedApplicationIndex]
+        const object = root.industrialObjects[root.selectedObjectIndex]
+        const member = root.selectedMeasurementMembers[root.selectedMeasurementIndex]
+        if (!app || !object || !member) return
+        const result = projectDocumentController.createEditingMeasurementConnectionDraft(
+            app.id, object.id, member.id, root.newMeasurementPointName.trim(),
+            projectDocumentController.editingRevision)
+        if (!result || !result.id) {
+            root.measurementStatus = "关联失败：" + projectDocumentController.lastError
+            return
+        }
+        // Use the same authority projection as the other point-editing flows.
+        // Do not retain a parallel QML point catalog.
+        const doc = projectDocumentController.editingDocument || {}
+        if (root.shellRoot && doc.project) {
+            root.shellRoot.projectTags = doc.project.tags || []
+            root.shellRoot.projectDirty = true
+        }
+        root.applicationStatus = object.name + " 的「" + member.name
+            + "」已建立独立点位连接（尚未配置真实采集，当前无实时数据）。"
+        root.reloadApplications()
+        measurementDialog.close()
+    }
     property int selectedObjectIndex: 0
     property int selectedApplicationIndex: 0
     property string newApplicationName: ""
@@ -35,6 +90,8 @@ Rectangle {
             ? projectDocumentController.editingApplicationDefinitions() : []
         root.applications = projectDocumentController
             ? projectDocumentController.editingApplicationInstances() : []
+        root.measurementConnections = projectDocumentController
+            ? projectDocumentController.editingMeasurementConnections() : []
         if (root.selectedApplicationIndex >= root.applications.length)
             root.selectedApplicationIndex = 0
     }
@@ -109,6 +166,8 @@ Rectangle {
             ? projectDocumentController.editingObjectInstances() : []
         if (root.selectedIndustrialTypeIndex >= root.industrialObjectTypes.length)
             root.selectedIndustrialTypeIndex = 0
+        if (root.selectedObjectIndex >= root.industrialObjects.length)
+            root.selectedObjectIndex = 0
     }
     function createIndustrialObject() {
         const type = root.currentIndustrialType()
@@ -398,6 +457,12 @@ Rectangle {
                                  root.industrialObjects.length > 0
                         onClicked: root.assignSelectedObject()
                     }
+                    Button {
+                        text: "关联测量点位"
+                        enabled: root.applications.length > 0 &&
+                                 root.industrialObjects.length > 0
+                        onClicked: root.openMeasurementDialog()
+                    }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -538,4 +603,51 @@ Rectangle {
             }
         }
     }
+    Dialog {
+        id: measurementDialog
+        parent: Overlay.overlay
+        x: parent ? (parent.width - width) / 2 : 0
+        y: parent ? (parent.height - height) / 2 : 0
+        width: 510
+        modal: true
+        title: "关联工业对象测量成员"
+        standardButtons: Dialog.Cancel
+        ColumnLayout {
+            width: parent.width
+            spacing: 9
+            Text {
+                Layout.fillWidth: true
+                text: "为选中的工程对象测量成员新增独立点位。此操作只建立工程设计连接，不能证明采集已连接、已观测或实时有效。"
+                wrapMode: Text.WordWrap
+                color: root.inkColor
+            }
+            ComboBox {
+                Layout.fillWidth: true
+                model: root.selectedMeasurementMembers.map(function(m) {
+                    return m.name + (m.unit ? "（" + m.unit + "）" : "")
+                })
+                currentIndex: root.selectedMeasurementIndex
+                onActivated: function(index) { root.selectedMeasurementIndex = index }
+            }
+            TextField {
+                Layout.fillWidth: true
+                placeholderText: "新点位名称（必须与现有点位不同）"
+                text: root.newMeasurementPointName
+                onTextEdited: root.newMeasurementPointName = text
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.measurementStatus
+                visible: root.measurementStatus.length > 0
+                color: root.accentColor
+                wrapMode: Text.WordWrap
+            }
+            Button {
+                text: "新增点位并建立连接"
+                enabled: root.newMeasurementPointName.trim().length > 0
+                onClicked: root.createMeasurementConnection()
+            }
+        }
+    }
+
 }
