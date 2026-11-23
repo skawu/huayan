@@ -1865,7 +1865,8 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
     }
     const QByteArray raw = src.readAll();
     src.close();
-    if (huayan::designer::objectdraft::hasUnresolvedIndustrialDrafts(raw)) {
+    if (huayan::designer::hasUnprojectedIndustrialObjects(
+            QJsonDocument::fromJson(raw).object())) {
         const QString error = QStringLiteral(
             "工程包含未完成的工业对象类型/实例草稿；必须完成成员解析、数据映射和运行投影后才能构建 RuntimePackage");
         result.insert(QStringLiteral("errorCode"), QStringLiteral("OBJECT_MODEL_DRAFT_UNPUBLISHABLE"));
@@ -1933,8 +1934,8 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
     }
     const std::string source = sourceFile.readAll().toStdString();
     sourceFile.close();
-    if (huayan::designer::objectdraft::hasUnresolvedIndustrialDrafts(
-            QByteArray::fromStdString(source))) {
+    if (huayan::designer::hasUnprojectedIndustrialObjects(
+            QJsonDocument::fromJson(QByteArray::fromStdString(source)).object())) {
         return fail(QStringLiteral("OBJECT_MODEL_DRAFT_UNPUBLISHABLE"),
                     QStringLiteral("工业对象模型仍为草稿，缺少运行投影与成员绑定校验，禁止正式发布"));
     }
