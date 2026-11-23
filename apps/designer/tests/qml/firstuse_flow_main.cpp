@@ -208,6 +208,12 @@ int main(int argc, char *argv[])
     // Industrial-object draft vertical slice. The old sample's widgets stay
     // presentation-only; none are silently promoted to industrial instances.
     const int originalVisualCount = root->property("overviewElementCount").toInt();
+    all &= okStep(originalVisualCount == 12
+                      && controller.editingObjectTypes().isEmpty()
+                      && controller.editingObjectInstances().isEmpty(),
+                  "E0: legacy visual widgets are not automatically promoted to industrial objects",
+                  QString("visuals=%1 industrialObjects=%2")
+                      .arg(originalVisualCount).arg(controller.editingObjectInstances().size()));
     const QVariantMap pumpTypeRequest{
         {QStringLiteral("name"), QStringLiteral("离心泵")},
         {QStringLiteral("members"), QVariantList{
