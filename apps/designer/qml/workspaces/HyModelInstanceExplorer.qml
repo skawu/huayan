@@ -76,7 +76,7 @@ Rectangle {
             root.shellRoot.projectDirty = true
         }
         root.applicationStatus = object.name + " 的「" + member.name
-            + "」已建立独立点位连接（尚未配置真实采集，当前无实时数据）。"
+            + "」已建立独立点位连接。真实采集和画面组件尚未接线，当前无现场数据。"
         root.reloadApplications()
         measurementDialog.close()
     }
@@ -396,7 +396,7 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(188, appCol.implicitHeight + 18)
+            Layout.preferredHeight: Math.min(212, appCol.implicitHeight + 18)
             color: root.panelAltColor
             border.color: root.borderColor
             ColumnLayout {
@@ -463,6 +463,11 @@ Rectangle {
                                  root.industrialObjects.length > 0
                         onClicked: root.openMeasurementDialog()
                     }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: root.measurementConnections.length + " 条成员—点位设计连接 · 采集未解析 · 画面组件未关联"
+                    color: root.mutedColor; font.pixelSize: 11
                 }
                 Text {
                     Layout.fillWidth: true
