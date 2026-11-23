@@ -106,6 +106,11 @@ huayan_designer_add_qml_test(FirstuseFlow firstuse_flow_main.cpp)
 target_compile_definitions(HuayanDesignerFirstuseFlow PRIVATE
     PUMP_SAMPLE_PATH="${HUAYAN_DESIGNER_DIR}/../../examples/projects/pump-station-monitoring-canonical.hy")
 
+# ── 领域导航：用真实业务流证明设备复用/定位/绑定不靠 Pxx 页面跳转串联 ──
+huayan_designer_add_qml_test(DomainNavigation domain_navigation_main.cpp)
+target_compile_definitions(HuayanDesignerDomainNavigation PRIVATE
+    PUMP_SAMPLE_PATH="${HUAYAN_DESIGNER_DIR}/../../examples/projects/pump-station-monitoring-canonical.hy")
+
 # ── 2d) #1177/#2991 闭环真实运行证据：加载生产壳 → 建工程 → 加图元+绑定 → 保存 → 重开 → 断言恢复 ──
 huayan_designer_add_qml_test(ClosedLoop closed_loop_main.cpp)
 

@@ -296,7 +296,7 @@ Rectangle {
                         Layout.fillWidth: true
                         enabled: root.hasProject && !!root.selectedPage()
                         onClicked: {
-                            if (root.hostShell) root.hostShell.openCanvasScreen(root.selectedPage().id)
+                            if (root.hostShell) root.hostShell.navigateTo("screen.canvas", { screenId: root.selectedPage().id })
                         }
                     }
                     Button {

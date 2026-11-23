@@ -1,0 +1,154 @@
+// 领域导航意图专项：用真实生产壳驱动「实例影响 → 定位画面对象 → 问题回到对象 → 绑定编辑器」
+// 的连续业务流。测试只通过 navigateTo(intent, context) 驱动，Pxx 仅作为兼容路由结果的断言。
+// 证据边界：offscreen、真实 QML/Controller；非人工可见 GUI 验收。
+#include <QCoreApplication>
+#include <QDir>
+#include <QEventLoop>
+#include <QFile>
+#include <QGuiApplication>
+#include <QMetaObject>
+#include <QObject>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#include <QTimer>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <iostream>
+
+#include "projectdocumentcontroller.h"
+
+namespace {
+void spin(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
+bool step(QObject *root, const char *name, const QString &intent, const QVariantMap &ctx)
+{
+    QVariant result;
+    const bool ok = QMetaObject::invokeMethod(root, "navigateTo",
+        Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, QVariant(intent)),
+        Q_ARG(QVariant, QVariant::fromValue(ctx)));
+    const bool pass = ok && result.toBool();
+    std::printf("%s %s :: intent=%s ok=%d result=%s\n", pass ? "[PASS]" : "[FAIL]",
+                name, intent, ok, result.toString().toUtf8().constData());
+    return pass;
+}
+
+bool check(bool cond, const char *name, const QString &detail)
+{
+    std::printf("%s %s :: %s\n", cond ? "[PASS]" : "[FAIL]", name,
+                detail.toUtf8().constData());
+    return cond;
+}
+} // namespace
+
+int main(int argc, char *argv[])
+{
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    ProjectDocumentController controller;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        std::printf("FAIL: shell did not load\n");
+        return 1;
+    }
+    QObject *root = engine.rootObjects().constFirst();
+    if (!root || root->objectName() != QStringLiteral("HyDesignerShell")) {
+        std::printf("FAIL: root not HyDesignerShell\n");
+        return 1;
+    }
+
+    const QString work = QDir::tempPath() + QStringLiteral("/domain-navigation-pump.hy");
+    QFile::remove(work);
+    if (!QFile::copy(QStringLiteral(PUMP_SAMPLE_PATH), work)) {
+        std::printf("FAIL: cannot copy pump sample\n");
+        return 1;
+    }
+
+    bool all = true;
+    QVariant openResult;
+    const bool openOk = QMetaObject::invokeMethod(root, "openProjectAt",
+        Q_RETURN_ARG(QVariant, openResult), Q_ARG(QVariant, QVariant(work)));
+    spin(250);
+    all &= check(openOk && openResult.toBool() && root->property("projectReady").toBool(),
+                 "open-copy", "real pump copy loaded through ProjectDocumentController");
+    const QString entry = root->property("overviewEntryPageId").toString();
+
+    QVariantMap noCtx;
+    all &= step(root, "navigate-model-instances", "model.instances", noCtx);
+    spin(250);
+    QObject *host = root->findChild<QObject *>(QStringLiteral("pageHost"));
+    QObject *hostItem = host ? host->property("item").value<QObject *>() : nullptr;
+    const QString className = hostItem ? QString::fromLatin1(hostItem->metaObject()->className()) : QString();
+    all &= check(root->property("activePageId").toString() == QStringLiteral("P09")
+                     && className.contains(QStringLiteral("HyP09ModelInstancePage")),
+                 "compat-route-p09",
+                 QString("page=%1 type=%2").arg(root->property("activePageId").toString(), className));
+    QVariant instances;
+    const bool gotInstances = QMetaObject::invokeMethod(root, "projectModelInstances",
+        Q_RETURN_ARG(QVariant, instances));
+    all &= check(gotInstances && instances.toList().size() > 0,
+                 "all-project-instance-projection",
+                 QString("instances=%1").arg(instances.toList().size()));
+
+    QVariantMap locate;
+    locate.insert(QStringLiteral("screenId"), entry);
+    locate.insert(QStringLiteral("widgetId"), QStringLiteral("pump-01"));
+    all &= step(root, "locate-instance", "model.instance.locate", locate);
+    spin(1200);
+    QObject *canvasHost = root->findChild<QObject *>(QStringLiteral("pageHost"));
+    QObject *canvas = canvasHost ? canvasHost->property("item").value<QObject *>() : nullptr;
+    const QString loaded = canvas
+        ? canvas->property("pageModel").toList().value(0).toMap()
+              .value(QStringLiteral("templateName")).toString()
+        : QString();
+    all &= check(root->property("activePageId").toString() == QStringLiteral("P11")
+                     && loaded == entry
+                     && root->property("selectedObjectId").toString() == QStringLiteral("pump-01"),
+                 "locate-returns-to-owning-screen",
+                 QString("page=%1 screen=%2 entry=%3 selected=%4")
+                     .arg(root->property("activePageId").toString(), loaded, entry,
+                          root->property("selectedObjectId").toString()));
+
+    QVariantMap issue;
+    issue.insert(QStringLiteral("pageId"), entry);
+    issue.insert(QStringLiteral("objectId"), QStringLiteral("pump-01"));
+    all &= step(root, "navigate-validation-issue", "validation.issue", issue);
+    spin(250);
+    all &= check(root->property("activePageId").toString() == QStringLiteral("P11")
+                     && root->property("selectedObjectId").toString() == QStringLiteral("pump-01")
+                     && root->property("activeInspectorTab").toString() == QStringLiteral("binding"),
+                 "validation-issue-returns-to-object",
+                 QString("page=%1 selected=%2 tab=%3")
+                     .arg(root->property("activePageId").toString(),
+                          root->property("selectedObjectId").toString(),
+                          root->property("activeInspectorTab").toString()));
+
+    QVariantMap bindingCtx;
+    bindingCtx.insert(QStringLiteral("widgetId"), QStringLiteral("pump-01"));
+    all &= step(root, "navigate-binding-editor", "bindings", bindingCtx);
+    spin(250);
+    all &= check(root->property("activePageId").toString() == QStringLiteral("P15")
+                     && root->property("selectedObjectId").toString() == QStringLiteral("pump-01"),
+                 "compat-route-bindings",
+                 QString("page=%1 selected=%2")
+                     .arg(root->property("activePageId").toString(),
+                          root->property("selectedObjectId").toString()));
+
+    std::printf("%s\n", all ? "DOMAIN_NAVIGATION_PASS" : "DOMAIN_NAVIGATION_FAIL");
+    return all ? 0 : 1;
+}

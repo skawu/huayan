@@ -7,6 +7,7 @@ import QtQuick.Shapes
 import QtQuick.Dialogs
 import QtCore
 import Huayan.DesignSystem 1.0
+import "DesignerIntents.js" as Intents
 import "../workspaces" as Workspaces
 import "../components" as DesignerComponents
 
@@ -87,23 +88,55 @@ ApplicationWindow {
     // 最近保存时间：projectModifiedAt 来自 canonical 投影（agentId/project 修改时间），无可靠事实时为空。
     readonly property string overviewSavedAt: root.projectModifiedAt || ""
     property string pendingCanvasPageId: ""
+    property string pendingCanvasWidgetId: ""
+    // 兼容入口：旧调用方仍传工程画面 id；内部语义已改为领域意图。
     function openCanvasScreen(pageId) {
-        if (!root.projectReady || !pageId) return
-        root.pendingCanvasPageId = pageId
-        root.activatePage("P11")
-        Qt.callLater(root.selectPendingCanvasPage)
+        return root.navigateTo("screen.canvas", { screenId: pageId })
+    }
+    // 领域导航：业务代码表达用户目的与上下文；Pxx 仅由 Intents 适配为兼容路由键。
+    function navigateTo(intent, context) {
+        const target = Intents.resolve(intent, context)
+        if (!target) {
+            root.showStatus("无法定位目标：" + String(intent || ""))
+            return false
+        }
+        const canvasPage = Intents.legacyPage("canvas")
+        if (target.pageId === canvasPage && !root.projectReady) return false
+        if (target.pageId === canvasPage && target.screenId) {
+            root.pendingCanvasPageId = String(target.screenId)
+            if (target.widgetId) {
+                root.pendingHighlightWidgetId = String(target.widgetId)
+                root.pendingCanvasWidgetId = String(target.widgetId)
+                root.selectedObjectId = String(target.widgetId)
+            }
+            if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
+            root.activatePage(canvasPage)
+            Qt.callLater(root.selectPendingCanvasPage)
+            return true
+        }
+        if (target.widgetId) root.selectedObjectId = String(target.widgetId)
+        if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
+        return root.activatePage(target.pageId)
     }
     function selectPendingCanvasPage() {
-        if (!root.pendingCanvasPageId || root.activePageId !== "P11") return
+        const canvasPage = Intents.legacyPage("canvas")
+        if (!root.pendingCanvasPageId || root.activePageId !== canvasPage) return
         const canvas = pageHost.item
         if (!canvas || typeof canvas.applyPageIndex !== "function") return
         const pages = root._loadedPages || []
+        let matched = false
         for (let i = 0; i < pages.length; ++i) {
             if (pages[i].id === root.pendingCanvasPageId) {
                 canvas.applyPageIndex(i)
                 root.pendingCanvasPageId = ""
+                matched = true
                 break
             }
+        }
+        // applyPageIndex 会重建 widget 选择态；对象定位必须在其完成之后再恢复。
+        if (matched && root.pendingCanvasWidgetId) {
+            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, 8)
+            root.pendingCanvasWidgetId = ""
         }
     }
     // 最近工程的「继续编辑」：只持久化导航上下文（工作区页/画面/选中对象），
@@ -127,31 +160,50 @@ ApplicationWindow {
         let map = {}
         try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { map = {} }
         map[String(root.currentProject.projectId)] = {
-            pageId: String(root.activePageId || ""),
+            intent: Intents.intentForLegacyPage(root.activePageId),
+            legacyPageId: String(root.activePageId || ""),
             screenId: root.currentScreenId(),
             widgetId: String(root.selectedObjectId || "")
         }
         workContextSettings.byProject = JSON.stringify(map)
     }
+    // 画布是异步 Loader：选中重试必须按时间等待，不能在同一事件循环里用 callLater 空转。
+    Timer {
+        id: selectionRetryTimer
+        interval: 80
+        repeat: true
+        property string pendingWidgetId: ""
+        property int attemptsLeft: 0
+        onTriggered: {
+            const done = root.selectWidgetById(pendingWidgetId) || --attemptsLeft <= 0
+            if (done) {
+                stop()
+                pendingWidgetId = ""
+                attemptsLeft = 0
+            }
+        }
+        function schedule(id, attempts) {
+            pendingWidgetId = String(id || "")
+            attemptsLeft = Math.max(0, attempts || 0)
+            if (pendingWidgetId && attemptsLeft > 0) start()
+            else stop()
+        }
+    }
     function selectWidgetWhenReady(id, tries) {
-        if (!id || tries <= 0) return
-        if (root.selectWidgetById(id)) return
-        Qt.callLater(function () { root.selectWidgetWhenReady(id, tries - 1) })
+        selectionRetryTimer.schedule(id, tries)
     }
     function restoreWorkContext(projectId) {
         if (!projectId) return false
         let map = {}
         try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { return false }
         const ctx = map[String(projectId)]
-        if (!ctx || !ctx.pageId) return false
-        root.activatePage(String(ctx.pageId))
-        if (ctx.pageId === "P11" && ctx.screenId) {
-            root.openCanvasScreen(String(ctx.screenId))
-            root.selectWidgetWhenReady(String(ctx.widgetId || ""), 8)
-        } else if (ctx.widgetId) {
-            root.selectWidgetWhenReady(String(ctx.widgetId), 8)
-        }
-        return true
+        if (!ctx) return false
+        return root.navigateTo("workContext.restore", {
+            intent: ctx.intent || "",
+            legacyPageId: ctx.legacyPageId || ctx.pageId || "",
+            screenId: ctx.screenId || "",
+            widgetId: ctx.widgetId || ""
+        })
     }
     property var realDataSources: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
@@ -317,7 +369,7 @@ ApplicationWindow {
         // across the Loader boundary; never let P11 rotate a random type.
         root.pendingCanvasWidgetInfo = Object.assign(
             { type: String(type || "") }, widgetInfo || {})
-        root.activatePage("P11")
+        root.navigateTo("screen.canvas", {})
         return oid
     }
     // #1177 版本化模板：P09「变更影响」升级某画布实例到类型当前定义时，记录待升级实例并跳 P11，
@@ -327,7 +379,7 @@ ApplicationWindow {
     function insertSharedKit(kitInfo) {
         if (!projectDocumentController) return
         root.pendingCanvasKitInfo = kitInfo || {}
-        root.activatePage("P11")
+        root.navigateTo("screen.canvas", {})
     }
     // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
     // 形状与 HyIndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
@@ -775,21 +827,11 @@ ApplicationWindow {
         root.validationRan = true
         return allErrors
     }
-    // 从问题行跳回对象：带画面身份的问题直接进入所属画面并选中对象；
-    // 仅有对象身份的历史问题仍进入原目标页（如 P15 绑定管理），保持既有语义。
+    // 从问题行按领域意图回到对象：带画面身份的问题直接进入所属画面并选中对象；
+    // 仅有对象身份的历史问题保留原目标路由语义（如绑定编辑器）。
     function jumpToIssue(issue) {
         if (!issue) return
-        const sid = issue.pageId ? String(issue.pageId) : ""
-        if (issue.objectId && sid) {
-            root.selectedObjectId = String(issue.objectId)
-            root.pendingHighlightWidgetId = String(issue.objectId)
-            root.activeInspectorTab = "binding"
-            root.openCanvasScreen(sid)
-            root.selectWidgetWhenReady(String(issue.objectId), 8)
-            return
-        }
-        if (issue.objectId) root.selectedObjectId = issue.objectId
-        root.activatePage(issue.targetPageId || "P14")
+        return root.navigateTo("validation.issue", issue)
     }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
     // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
@@ -2127,9 +2169,9 @@ ApplicationWindow {
                 workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
                 activePageId: root.activePageId
                 onPageActivated: function(pageId) { root.activatePage(pageId) }
-                onScreenResourceActivated: root.activatePage("P11")
-                onTagResourceActivated: root.activatePage("P14")
-                onOverviewActivated: root.activatePage("P04")
+                onScreenResourceActivated: function(screenId) { root.navigateTo("screen.canvas", { screenId: screenId }) }
+                onTagResourceActivated: function(tagName) { root.navigateTo("tags") }
+                onOverviewActivated: root.navigateTo("project.overview")
             }
         }
 
@@ -2236,8 +2278,8 @@ ApplicationWindow {
                     case "P04": return overviewPageComponent
                     case "P06": return projectSettingsPageComponent
                     case "P07": return modelBrowserPageComponent
-                    case "P08": return modelTypeDefPageComponent
-                    case "P09": return modelInstancePageComponent
+                    case "P08": return modelDefinitionEditorComponent
+                    case "P09": return modelInstanceExplorerComponent
                     case "P11": return canvasEditorPageComponent
                     case "P10": return pageManagerPageComponent
                     case "P12": return componentLibraryPageComponent
@@ -2363,14 +2405,11 @@ ApplicationWindow {
                     pageCount: root.overviewPageCount
                     elementCount: root.overviewElementCount
                     // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
-                    onBackToWelcomeRequested: root.activatePage("P01")
+                    onBackToWelcomeRequested: root.navigateTo("project.entry")
                     // 「打开主画面」进入工程默认画面（entryPageId），不是无条件落到画布首页。
-                    onOpenCanvasRequested: {
-                        if (root.overviewEntryPageId) root.openCanvasScreen(root.overviewEntryPageId)
-                        else root.activatePage("P11")
-                    }
-                    onOpenLibraryRequested: root.activatePage("P12")
-                    onRunValidationRequested: root.activatePage("P19")
+                    onOpenCanvasRequested: root.navigateTo("screen.canvas", { screenId: root.overviewEntryPageId })
+                    onOpenLibraryRequested: root.navigateTo("component.library")
+                    onRunValidationRequested: root.navigateTo("validation")
                     }
             }
 
@@ -2383,8 +2422,8 @@ ApplicationWindow {
             // 为单一组件源，使 P07 定义的类型也进入 P12 库并可拖拽实例化（继承类型默认）。
 
             Component {
-                // P08 模型定义编辑器（历史文件名曾误作 P07ModelTypeDefinitions）。
-                id: modelTypeDefPageComponent
+                // 领域实现：HyModelDefinitionEditor；此处实例化旧类型名仅为兼容路由与测试身份。
+                id: modelDefinitionEditorComponent
                 Workspaces.HyP08ModelDefinitionEditorPage { anchors.fill: parent; shellRoot: root }
             }
 
@@ -2395,7 +2434,8 @@ ApplicationWindow {
             }
 
             Component {
-                id: modelInstancePageComponent
+                // 领域实现：HyModelInstanceExplorer；旧类型名仅作兼容路由与测试身份。
+                id: modelInstanceExplorerComponent
                 Workspaces.HyP09ModelInstancePage { anchors.fill: parent; shellRoot: root }
             }
 

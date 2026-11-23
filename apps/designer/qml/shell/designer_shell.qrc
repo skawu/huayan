@@ -1,10 +1,13 @@
 <RCC>
     <qresource prefix="/">
         <file alias="apps/designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
+        <file alias="apps/designer/qml/shell/DesignerIntents.js">DesignerIntents.js</file>
         <file alias="apps/designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP03ProjectImportPage.qml">../workspaces/HyP03ProjectImportPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP05ProjectStructurePage.qml">../workspaces/HyP05ProjectStructurePage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP07ModelBrowserPage.qml">../workspaces/HyP07ModelBrowserPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyModelDefinitionEditor.qml">../workspaces/HyModelDefinitionEditor.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyModelInstanceExplorer.qml">../workspaces/HyModelInstanceExplorer.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP08ModelDefinitionEditorPage.qml">../workspaces/HyP08ModelDefinitionEditorPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP09ModelInstancePage.qml">../workspaces/HyP09ModelInstancePage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyP10PageManagerPage.qml">../workspaces/HyP10PageManagerPage.qml</file>
