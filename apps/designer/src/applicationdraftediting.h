@@ -11,6 +11,8 @@
 #include <QString>
 #include <QVariantList>
 
+#include <cmath>
+
 namespace huayan::designer::applicationdraft {
 
 namespace eng = huayan::domain::engineering;
