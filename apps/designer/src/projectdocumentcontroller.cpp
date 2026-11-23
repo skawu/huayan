@@ -1608,6 +1608,18 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     canonical.content.presentation = mergeUiEditsIntoCanonicalPresentation(
         canonical.content.presentation, projectMap,
         m_authorizedEditingSave ? m_deletedEditingPageIds : QStringList{});
+    // If this session created a point together with an object-member
+    // connection, reject intervening edits to the canonical point catalog.
+    if (m_measurementConnectionsDirty) {
+        namespace dr = huayan::designer::objectdraft;
+        QJsonObject diskData;
+        if (!dr::parseSlot(canonical.content.data, &diskData) ||
+            dr::subkeySignature(diskData, QStringLiteral("tags")) !=
+                m_tagDefinitionsBaseline) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_TAGS_CONCURRENT_CHANGE"));
+            return false;
+        }
+    }
     canonical.content.data =
         mergeDesignerOwnedDataFromUi(canonical.content.data, projectMap);
     canonical.content.monitoring =
@@ -1684,7 +1696,8 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         canonical.content.definitions = merged;
     }
     if (m_objectTypesDirty || m_objectInstancesDirty ||
-        m_applicationDefinitionsDirty || m_applicationInstancesDirty) {
+        m_applicationDefinitionsDirty || m_applicationInstancesDirty ||
+        m_measurementConnectionsDirty) {
         namespace draft = huayan::designer::objectdraft;
         QString mergeError;
         if (m_objectTypesDirty &&
@@ -1714,6 +1727,14 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
                                      QStringLiteral("applications"),
                                      QStringLiteral("applicationInstances"),
                                      m_applicationInstancesBaseline, &mergeError)) {
+            setLastError(mergeError);
+            return false;
+        }
+        if (m_measurementConnectionsDirty &&
+            !draft::mergeEditedSubkey(&canonical.content.data, document,
+                                     QStringLiteral("data"),
+                                     QStringLiteral("objectMemberConnections"),
+                                     m_measurementConnectionsBaseline, &mergeError)) {
             setLastError(mergeError);
             return false;
         }
@@ -2804,11 +2825,17 @@ void ProjectDocumentController::resetObjectDraftEditingBaseline()
     QJsonObject definitions;
     QJsonObject objects;
     QJsonObject applications;
+    QJsonObject data;
     // An invalid slot is never silently rewritten; the editing commands and
     // writer will reject it before they mutate the canonical document.
     (void)draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions);
     (void)draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects);
     (void)draft::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications);
+    (void)draft::sessionSlot(m_editingDocument, QStringLiteral("data"), &data);
+    m_measurementConnectionsBaseline = draft::subkeySignature(
+        data, QStringLiteral("objectMemberConnections"));
+    m_tagDefinitionsBaseline = draft::subkeySignature(data, QStringLiteral("tags"));
+    m_measurementConnectionsDirty = false;
     m_applicationDefinitionsBaseline = draft::subkeySignature(
         definitions, QStringLiteral("applicationDefinitions"));
     m_applicationInstancesBaseline = draft::subkeySignature(
@@ -3514,6 +3541,9 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
         m_objectInstancesDirty = false;
         m_applicationDefinitionsDirty = false;
         m_applicationInstancesDirty = false;
+        m_measurementConnectionsDirty = false;
+        m_measurementConnectionsBaseline.clear();
+        m_tagDefinitionsBaseline.clear();
         m_applicationDefinitionsBaseline.clear();
         m_applicationInstancesBaseline.clear();
         m_objectTypesBaseline.clear();
