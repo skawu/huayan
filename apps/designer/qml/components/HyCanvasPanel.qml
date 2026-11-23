@@ -179,6 +179,27 @@ Rectangle {
         }
         return ok
     }
+    // A user deletion that empties the page must be explicit. Never grant
+    // empty-page permission to generic load/reprojection events.
+    function allowExplicitEmptyPage(nextWidgets) {
+        if (nextWidgets.length !== 0 || canvasWidgets.length === 0) return true
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession) return true
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!page.id || typeof ctrl.clearEditingPageItems !== "function") {
+            root.showStatus("删除失败：找不到当前工程画面")
+            return false
+        }
+        root._syncingFromController = true
+        let ok = false
+        try {
+            ok = ctrl.clearEditingPageItems(page.id, ctrl.editingRevision)
+        } finally {
+            root._syncingFromController = false
+        }
+        if (!ok) root.showStatus("删除失败：" + (ctrl.lastError || "工程页面已发生变化"))
+        return ok
+    }
     function reloadFromEditingDocument() {
         if (!projectDocumentController || !projectDocumentController.hasEditingSession) return
         const doc = projectDocumentController.editingDocument
@@ -369,6 +390,7 @@ Rectangle {
         root._redoStack = []          // 新编辑使重做历史失效
     }
     function _restoreSnapshot(snap) {
+        if (!root.allowExplicitEmptyPage(snap)) return false
         root._undoSuppressed = true
         try {
             root.canvasWidgets = snap
@@ -379,6 +401,7 @@ Rectangle {
         } finally {
             root._undoSuppressed = false
         }
+        return true
     }
     function undo() {
         if (root._undoStack.length === 0) return false
@@ -386,9 +409,9 @@ Rectangle {
         const prev = stack.pop()
         const redoStack = root._redoStack.slice()
         redoStack.push(root._snapshotWidgets())
+        if (!root._restoreSnapshot(prev)) return false
         root._undoStack = stack
         root._redoStack = redoStack
-        root._restoreSnapshot(prev)
         return true
     }
     function redo() {
@@ -397,9 +420,9 @@ Rectangle {
         const next = redoStack.pop()
         const stack = root._undoStack.slice()
         stack.push(root._snapshotWidgets())
+        if (!root._restoreSnapshot(next)) return false
         root._redoStack = redoStack
         root._undoStack = stack
-        root._restoreSnapshot(next)
         return true
     }
     // 方向键微调：dx/dy 为画布坐标增量（按住 Shift 走 10px）。
@@ -645,8 +668,9 @@ Rectangle {
     // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
     function removeCanvasWidgetsByType(typeId) {
         if (!typeId) return
-        root._pushUndo()
         const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
+        if (!root.allowExplicitEmptyPage(arr)) return
+        root._pushUndo()
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
@@ -683,10 +707,11 @@ Rectangle {
     function clearWidgetSelection() { root.selectedWidgetIds = [] }
     function removeCanvasWidgetsByIds(ids) {
         if (!ids || !ids.length) return
-        root._pushUndo()
         const set = {}
         for (const id of ids) set[id] = true
         const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
+        if (!root.allowExplicitEmptyPage(arr)) return
+        root._pushUndo()
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
@@ -1015,9 +1040,10 @@ Rectangle {
     }
     function removeSelectedWidget() {
         if (selectedWidgetIndex < 0) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next.splice(selectedWidgetIndex, 1)
+        if (!root.allowExplicitEmptyPage(next)) return
+        root._pushUndo()
         canvasWidgets = next
         selectedWidgetIndex = -1
         applyWidgetSelection()
