@@ -270,6 +270,17 @@ int main(int argc, char *argv[])
     const bool componentSaved = controller.saveUserComponentType(
         QVariantMap{{QStringLiteral("id"), QStringLiteral("test.component.keep")},
                     {QStringLiteral("name"), QStringLiteral("Retained component")}});
+    const QVariantMap modelValidation =
+        controller.validateDesignerDocument(controller.editingDocument());
+    bool unresolvedWarning = false;
+    for (const QVariant &warning : modelValidation.value(QStringLiteral("warnings")).toList()) {
+        if (warning.toMap().value(QStringLiteral("code")).toString()
+                == QStringLiteral("OBJECT_MODEL_DRAFT_UNPUBLISHABLE"))
+            unresolvedWarning = true;
+    }
+    all &= okStep(unresolvedWarning, "E4b: validation exposes unpublished industrial-object drafts",
+                  QString("warn=%1").arg(unresolvedWarning));
+
     const bool objectSaved = controller.saveEditingProject(work);
     QFile objectFile(work);
     const bool objectFileOpen = objectFile.open(QIODevice::ReadOnly);
