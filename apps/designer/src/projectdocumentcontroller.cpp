@@ -2986,6 +2986,10 @@ QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
     QJsonArray connections = existingConnections.toArray();
     connections.append(connection);
     data.insert(QStringLiteral("objectMemberConnections"), connections);
+    // The Qt editing projection and the canonical data-slot projection must
+    // agree *before* commit. Otherwise after the first save a later connection
+    // would falsely fail the tag-subkey optimistic-concurrency check.
+    data.insert(QStringLiteral("tags"), QJsonArray::fromVariantList(tags));
 
     // Two related facts staged before the one authority notification. The new
     // point is a DESIGN definition; no sample value, source timestamp or quality.
