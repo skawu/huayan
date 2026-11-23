@@ -202,6 +202,11 @@ Rectangle {
                                 ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
                             border.width: 1
 
+                            // Row selection is behind its Delete control, not over it.
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: root.selectedId = modelData.id
+                            }
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: 10
@@ -237,7 +242,7 @@ Rectangle {
                                     }
                                 }
                                 Text {
-                                    visible: !root.readOnly
+                                    visible: root.canEdit
                                     text: "删除"
                                     color: HyPrototypeTheme.dangerRed
                                     font.family: HyPrototypeTheme.bodyFont
@@ -245,23 +250,17 @@ Rectangle {
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
+                                        enabled: root.canEdit
                                         onClicked: {
-                                            const next = []
-                                            for (let i = 0; i < root.sources.length; ++i) {
-                                                if (root.sources[i].id !== modelData.id) next.push(root.sources[i])
-                                            }
-                                            root.sources = next
-                                            if (root.selectedId === modelData.id) {
-                                                root.selectedId = next.length > 0 ? next[0].id : ""
-                                            }
-                                            root.testResult = ""
+                                            const removed = root.hostShell.deleteProjectDataSource(modelData.id)
+                                            root.feedback = removed
+                                                ? "已删除数据源定义，请保存工程"
+                                                : (root.hostShell.statusMessage || "删除数据源失败")
+                                            if (removed && root.selectedId === modelData.id)
+                                                root.selectedId = root.sources.length ? root.sources[0].id : ""
                                         }
                                     }
                                 }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.selectedId = modelData.id
                             }
                         }
                     }
@@ -347,25 +346,25 @@ Rectangle {
                                                 const src = root.selectedSource()
                                                 return src ? String(src[modelData.key]) : ""
                                             }
-                                            readOnly: root.readOnly
+                                            readOnly: !root.canEdit || modelData.key === "credential"
+                                                || modelData.key === "description"
                                             color: HyPrototypeTheme.textPrimary
                                             font.family: modelData.key === "host" || modelData.key === "port"
                                                 ? HyPrototypeTheme.monoFont : HyPrototypeTheme.bodyFont
                                             font.pixelSize: 12
                                             selectByMouse: true
-                                            onTextEdited: {
+                                            onEditingFinished: {
                                                 const src = root.selectedSource()
-                                                if (!src || root.readOnly) return
-                                                const next = root.sources.slice()
-                                                for (let i = 0; i < next.length; ++i) {
-                                                    if (next[i].id === src.id) {
-                                                        const patch = {}
-                                                        patch[modelData.key] = text
-                                                        next[i] = Object.assign({}, next[i], patch)
-                                                        break
-                                                    }
-                                                }
-                                                root.sources = next
+                                                if (!src || !root.canEdit) return
+                                                const key = modelData.key
+                                                const field = key === "name" ? "label"
+                                                    : key === "host" ? "config.host"
+                                                    : key === "port" ? "config.port"
+                                                    : key === "protocol" ? "type" : ""
+                                                if (!field) return
+                                                const value = key === "protocol" ? root.protocolType(text) : text
+                                                if (!root.updateField(src.id, field, value))
+                                                    text = String(src[key])
                                             }
                                         }
                                     }
@@ -379,31 +378,26 @@ Rectangle {
                                 spacing: HyPrototypeTheme.spacingSm
 
                                 Rectangle {
-                                    implicitWidth: testBtnText.implicitWidth + 24
+                                    implicitWidth: enabledText.implicitWidth + 24
                                     implicitHeight: 30
                                     radius: HyPrototypeTheme.radiusSm
-                                    color: (root.readOnly || !root.simulationPreviewEnabled || root.testResult === "testing" || !root.selectedSource())
-                                        ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
+                                    color: root.canEdit && root.selectedSource()
+                                        ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
                                     Text {
-                                        id: testBtnText
+                                        id: enabledText
                                         anchors.centerIn: parent
-                                        text: !root.simulationPreviewEnabled
-                                            ? "测试连接（模拟禁用）"
-                                            : (root.testResult === "testing"
-                                                ? "测试中 " + Math.round(root.testProgress / 12 * 100) + "%"
-                                                : "测试连接")
+                                        text: root.selectedSource() && root.selectedSource().status === "enabled"
+                                            ? "停用定义" : "启用定义"
                                         color: HyPrototypeTheme.onAccentText
                                         font.family: HyPrototypeTheme.bodyFont
                                         font.pixelSize: 12
                                     }
                                     MouseArea {
                                         anchors.fill: parent
-                                        enabled: !root.readOnly && root.simulationPreviewEnabled && root.testResult !== "testing" && !!root.selectedSource()
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        enabled: root.canEdit && !!root.selectedSource()
                                         onClicked: {
-                                            root.testResult = "testing"
-                                            root.testProgress = 0
-                                            testTimer.start()
+                                            const src = root.selectedSource()
+                                            if (src) root.updateField(src.id, "enabled", src.status !== "enabled")
                                         }
                                     }
                                 }
@@ -432,12 +426,8 @@ Rectangle {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    visible: root.testResult === "ok" || root.testResult === "fail"
-                                    text: root.testResult === "ok"
-                                        ? "连接成功（模拟）： broker 可达，TLS 关闭。"
-                                        : "连接失败（模拟）： 网关不可达——错误沿数据质量传播，不伪造 Good。"
-                                    color: root.testResult === "ok"
-                                        ? HyPrototypeTheme.success : HyPrototypeTheme.dangerRed
+                                    text: "仅保存连接定义；实际连接与凭据由 Runtime Adapter 管理。"
+                                    color: HyPrototypeTheme.textSecondary
                                     font.family: HyPrototypeTheme.bodyFont
                                     font.pixelSize: 12
                                     wrapMode: Text.WordWrap
@@ -446,8 +436,8 @@ Rectangle {
 
                             Text {
                                 Layout.fillWidth: true
-                                visible: !root.simulationPreviewEnabled
-                                text: "真实接入模式：连接由 Adapter 真实建立，原型不执行模拟连接测试。"
+                                visible: true
+                                text: "未执行真实连接测试；启用定义不代表设备在线。"
                                 color: HyPrototypeTheme.textSecondary
                                 font.family: HyPrototypeTheme.bodyFont
                                 font.pixelSize: 11
