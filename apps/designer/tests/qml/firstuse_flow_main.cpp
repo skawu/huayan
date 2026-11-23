@@ -379,6 +379,22 @@ int main(int argc, char *argv[])
     all &= okStep(refusedFull.isEmpty() && controller.editingRevision() == fullRevision,
                   "F3: full application role rejects extra pump without changing revision", {});
 
+    const QVariantMap appValidation =
+        controller.validateDesignerDocument(controller.editingDocument());
+    bool appDraftWarning = false;
+    bool roleUnresolvedError = false;
+    for (const QVariant &v : appValidation.value(QStringLiteral("warnings")).toList()) {
+        if (v.toMap().value(QStringLiteral("code")).toString()
+                == QStringLiteral("APPLICATION_DRAFT_UNPUBLISHABLE")) appDraftWarning = true;
+    }
+    for (const QVariant &v : appValidation.value(QStringLiteral("errors")).toList()) {
+        if (v.toMap().value(QStringLiteral("code")).toString()
+                == QStringLiteral("APPLICATION_ROLE_TARGET_UNRESOLVED")) roleUnresolvedError = true;
+    }
+    all &= okStep(appDraftWarning && !roleUnresolvedError,
+                  "F3b: actual two-pump role references resolve, but remain unpublished",
+                  QString("warning=%1 unresolved=%2").arg(appDraftWarning).arg(roleUnresolvedError));
+
     const bool applicationSaved = controller.saveEditingProject(work);
     QFile appFile(work);
     const bool appFileOpen = appFile.open(QIODevice::ReadOnly);
