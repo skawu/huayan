@@ -125,6 +125,13 @@ public:
     Q_INVOKABLE QVariantMap createEditingMonitoringApplicationDraft(
         const QString &name, const QString &objectInstanceId,
         int maxObjects, int expectedRevision);
+    // Create one stable engineering point and connect it to a measurement
+    // member of an object assigned to this application. This is a design-time
+    // unresolved connection, never a simulated or observed runtime value.
+    Q_INVOKABLE QVariantMap createEditingMeasurementConnectionDraft(
+        const QString &applicationId, const QString &objectInstanceId,
+        const QString &memberId, const QString &pointName, int expectedRevision);
+    Q_INVOKABLE QVariantList editingMeasurementConnections() const;
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
@@ -316,6 +323,9 @@ private:
     bool m_applicationInstancesDirty{false};
     QByteArray m_applicationDefinitionsBaseline;
     QByteArray m_applicationInstancesBaseline;
+    bool m_measurementConnectionsDirty{false};
+    QByteArray m_measurementConnectionsBaseline;
+    QByteArray m_tagDefinitionsBaseline;
     QByteArray m_objectTypesBaseline;
     QByteArray m_objectInstancesBaseline;
     void resetObjectDraftEditingBaseline();
