@@ -3687,6 +3687,128 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         }
     }
 
+    // Draft applications resolve roles against concrete object/type identities,
+    // not widget IDs, display names, field paths or live connectivity.
+    namespace ad = huayan::designer::applicationdraft;
+    namespace dr = huayan::designer::objectdraft;
+    QJsonObject applications;
+    const bool validApps = dr::sessionSlot(
+        document, QStringLiteral("applications"), &applications);
+    if (!validApps || !validDefinitions || !validObjects) {
+        errors.append(issue(QStringLiteral("error"),
+            QStringLiteral("APPLICATION_MODEL_SLOT_INVALID"),
+            QStringLiteral("应用工程域数据无效，不能校验对象角色关系。")));
+    } else {
+        const auto defs = definitions.value(QStringLiteral("applicationDefinitions"));
+        const auto apps = applications.value(QStringLiteral("applicationInstances"));
+        const auto types = definitions.value(QStringLiteral("objectTypes"));
+        const auto objs = objects.value(QStringLiteral("instances"));
+        if ((!defs.isUndefined() && !defs.isArray()) ||
+            (!apps.isUndefined() && !apps.isArray()) ||
+            (!types.isUndefined() && !types.isArray()) ||
+            (!objs.isUndefined() && !objs.isArray())) {
+            errors.append(issue(QStringLiteral("error"),
+                QStringLiteral("APPLICATION_STRUCTURE_INVALID"),
+                QStringLiteral("工业应用定义、工程实例或对象集合结构错误。")));
+        } else if ((!defs.isUndefined() && !defs.toArray().isEmpty()) ||
+                   (!apps.isUndefined() && !apps.toArray().isEmpty())) {
+            warnings.append(issue(QStringLiteral("warning"),
+                QStringLiteral("APPLICATION_DRAFT_UNPUBLISHABLE"),
+                QStringLiteral("工业应用角色分配仍是工程草稿；成员数据连接、表现引用和 Runtime 投影尚未闭环。")));
+            const auto definitionsArray = defs.toArray();
+            const auto appsArray = apps.toArray();
+            for (const auto &defValue : definitionsArray) {
+                if (!defValue.isObject() || !ad::isDraftDefinition(defValue.toObject())) {
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("APPLICATION_DEFINITION_INVALID"),
+                        QStringLiteral("存在格式非法的工业应用定义。")));
+                    continue;
+                }
+                for (const auto &roleValue : defValue.toObject().value(
+                         QStringLiteral("roles")).toArray()) {
+                    const auto role = roleValue.toObject();
+                    if (!ad::resolvesDraftType(types.toArray(),
+                            role.value(QStringLiteral("typeRef")).toObject())) {
+                        errors.append(issue(QStringLiteral("error"),
+                            QStringLiteral("APPLICATION_ROLE_TYPE_UNRESOLVED"),
+                            QStringLiteral("应用角色引用的对象类型或版本无法解析。")));
+                    }
+                }
+            }
+            for (const auto &appValue : appsArray) {
+                if (!appValue.isObject()) {
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("APPLICATION_INSTANCE_INVALID"),
+                        QStringLiteral("工业应用实例记录格式无效。")));
+                    continue;
+                }
+                const auto app = appValue.toObject();
+                const auto def = ad::findExactDefinition(definitionsArray,
+                    app.value(QStringLiteral("definitionRef")).toObject());
+                const auto assigned = app.value(QStringLiteral("roleAssignments"));
+                if (def.isEmpty() || app.value(QStringLiteral("status")).toString()
+                        != QStringLiteral("draft") || !assigned.isArray() ||
+                    !ad::uniqueRoleAssignments(assigned.toArray())) {
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("APPLICATION_BINDING_INVALID"),
+                        QStringLiteral("工业应用实例的定义版本或角色分配无效。"),
+                        {}, app.value(QStringLiteral("id")).toString()));
+                    continue;
+                }
+                for (const auto &roleValue : def.value(QStringLiteral("roles")).toArray()) {
+                    const auto role = roleValue.toObject();
+                    const QString roleId = role.value(QStringLiteral("id")).toString();
+                    int count = 0;
+                    for (const auto &assignmentValue : assigned.toArray()) {
+                        const auto assignment = assignmentValue.toObject();
+                        if (assignment.value(QStringLiteral("roleId")).toString() != roleId)
+                            continue;
+                        ++count;
+                        const auto target = ad::findInstance(objs.toArray(),
+                            assignment.value(QStringLiteral("objectInstanceId")).toString());
+                        if (target.isEmpty() || target.value(QStringLiteral("typeRef")).toObject()
+                                != role.value(QStringLiteral("typeRef")).toObject()) {
+                            errors.append(issue(QStringLiteral("error"),
+                                QStringLiteral("APPLICATION_ROLE_TARGET_UNRESOLVED"),
+                                QStringLiteral("应用角色对应对象不存在或类型版本不匹配。"),
+                                {}, app.value(QStringLiteral("id")).toString()));
+                        }
+                    }
+                    if (count > role.value(QStringLiteral("max")).toInt()) {
+                        errors.append(issue(QStringLiteral("error"),
+                            QStringLiteral("APPLICATION_ROLE_CARDINALITY_EXCEEDED"),
+                            QStringLiteral("工业应用对象角色超过允许数量。"),
+                            {}, app.value(QStringLiteral("id")).toString()));
+                    } else if (count < role.value(QStringLiteral("min")).toInt()) {
+                        warnings.append(issue(QStringLiteral("warning"),
+                            QStringLiteral("APPLICATION_ROLE_INCOMPLETE"),
+                            QStringLiteral("工业应用尚未分配所有必需对象角色。"),
+                            {}, app.value(QStringLiteral("id")).toString()));
+                    }
+                }
+                // Assignments for roles no longer present must not disappear
+                // just because the visible role list has changed.
+                for (const auto &assignmentValue : assigned.toArray()) {
+                    const auto assignment = assignmentValue.toObject();
+                    bool roleKnown = false;
+                    for (const auto &roleValue : def.value(QStringLiteral("roles")).toArray()) {
+                        if (roleValue.toObject().value(QStringLiteral("id")) ==
+                            assignment.value(QStringLiteral("roleId"))) {
+                            roleKnown = true;
+                            break;
+                        }
+                    }
+                    if (!roleKnown) {
+                        errors.append(issue(QStringLiteral("error"),
+                            QStringLiteral("APPLICATION_ROLE_REFERENCE_MISSING"),
+                            QStringLiteral("应用实例包含找不到定义的角色分配。"),
+                            {}, app.value(QStringLiteral("id")).toString()));
+                    }
+                }
+            }
+        }
+    }
+
     QStringList tagNames;
     for (const QVariant &tv : tags) {
         const QVariantMap tag = tv.toMap();
