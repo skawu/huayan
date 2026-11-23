@@ -28,6 +28,19 @@ struct RuntimePackageBuildResult {
     qint64 size = 0;       // 落盘字节数
 };
 
+// A draft object has no resolved application-member/data projection. Treat a
+// malformed object subkey as unresolved too. Shared by CLI and Designer export.
+inline bool hasUnprojectedIndustrialObjects(const QJsonObject &root)
+{
+    const QJsonObject content = root.value(QStringLiteral("content")).toObject();
+    const QJsonObject definitions = content.value(QStringLiteral("definitions")).toObject();
+    const QJsonObject objects = content.value(QStringLiteral("objects")).toObject();
+    const QJsonValue types = definitions.value(QStringLiteral("objectTypes"));
+    const QJsonValue instances = objects.value(QStringLiteral("instances"));
+    return (!types.isUndefined() && (!types.isArray() || !types.toArray().isEmpty()))
+        || (!instances.isUndefined() && (!instances.isArray() || !instances.toArray().isEmpty()));
+}
+
 inline RuntimePackageBuildResult buildRuntimePackage(
     const QByteArray& canonicalSourceJson, const QString& outPath)
 {
@@ -44,6 +57,11 @@ inline RuntimePackageBuildResult buildRuntimePackage(
     }
     if (!doc.isObject()) {
         r.error = QStringLiteral("canonical JSON is not an object");
+        return r;
+    }
+    if (hasUnprojectedIndustrialObjects(doc.object())) {
+        r.error = QStringLiteral(
+            "OBJECT_MODEL_DRAFT_UNPUBLISHABLE: industrial object drafts lack member resolution and RuntimeSnapshot projection");
         return r;
     }
 
