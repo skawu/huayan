@@ -19,6 +19,10 @@ Rectangle {
         if (!renameField.activeFocus)
             renameField.text = root.pageTitle(root.selectedPage())
     }
+    onFilteredPagesChanged: {
+        if (!renameField.activeFocus)
+            renameField.text = root.pageTitle(root.selectedPage())
+    }
     readonly property bool hasProject: !!(hostShell && hostShell.projectReady
                                          && projectDocumentController.hasEditingSession)
     readonly property var pages: {
@@ -42,9 +46,11 @@ Rectangle {
     }
     function pageTitle(page) { return page ? String(page.title || page.id || "未命名画面") : "" }
     function selectedPage() {
-        for (let i = 0; i < pages.length; ++i)
-            if (pages[i].id === selectedId) return pages[i]
-        return pages.length ? pages[0] : null
+        // Actions must target a visible page. When a search has no matches,
+        // do not silently rename or delete the hidden first page.
+        for (let i = 0; i < filteredPages.length; ++i)
+            if (filteredPages[i].id === selectedId) return filteredPages[i]
+        return filteredPages.length ? filteredPages[0] : null
     }
     function canChange() {
         if (!hasProject || !hostShell.currentProjectFilePath) {
@@ -86,7 +92,10 @@ Rectangle {
             return
         }
         selectedId = result.id
-        if (saveChange("已创建并保存：" + title)) newPageName.clear()
+        if (saveChange("已创建并保存：" + title)) {
+            newPageName.clear()
+            searchField.clear() // make the newly selected page visible
+        }
     }
     function renamePage() {
         if (!canChange()) return
