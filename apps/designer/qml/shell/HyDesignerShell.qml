@@ -2769,11 +2769,14 @@ ApplicationWindow {
                             text: {
                                 if (root.validationStale) return "校验结果已过期：工程自上次校验后已修改，请重新校验。"
                                 const infos = root.asNativeArray(root.validationInfos)
-                                return infos.length > 0
-                                    ? ("校验通过：" + String(infos[0].message || "未发现阻断问题。"))
-                                    : "校验通过：未发现阻断问题。"
+                                const hasWarnings = root.asNativeArray(root.validationWarnings).length > 0
+                                const summary = infos.length > 0
+                                    ? String(infos[0].message || "未发现阻断问题。")
+                                    : "未发现阻断问题。"
+                                return (hasWarnings ? "校验完成（存在警告）：" : "校验通过：") + summary
                             }
-                            color: root.validationStale ? HyTokens.stateWarning : HyTokens.stateGood
+                            color: root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
+                                ? HyTokens.stateWarning : HyTokens.stateGood
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeBody
                             wrapMode: Text.WordWrap
