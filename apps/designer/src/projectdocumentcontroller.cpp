@@ -2819,6 +2819,190 @@ QVariantMap ProjectDocumentController::createEditingMonitoringApplicationDraft(
     return result;
 }
 
+QVariantList ProjectDocumentController::editingMeasurementConnections() const
+{
+    QJsonObject data;
+    if (!huayan::designer::objectdraft::sessionSlot(
+            m_editingDocument, QStringLiteral("data"), &data)) return {};
+    return data.value(QStringLiteral("objectMemberConnections")).toArray().toVariantList();
+}
+
+QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
+    const QString &applicationId, const QString &objectInstanceId,
+    const QString &memberId, const QString &pointName, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    namespace ad = huayan::designer::applicationdraft;
+    namespace eng = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_STALE_EDITING_REVISION"));
+        return {};
+    }
+    const QString point = pointName.trimmed();
+    if (point.isEmpty()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_POINT_NAME_REQUIRED"));
+        return {};
+    }
+    QJsonObject definitions, objects, applications, data;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_SLOT_INVALID"));
+        return {};
+    }
+    const QJsonValue typeDefs = definitions.value(QStringLiteral("objectTypes"));
+    const QJsonValue objectInstances = objects.value(QStringLiteral("instances"));
+    const QJsonValue appDefs = definitions.value(QStringLiteral("applicationDefinitions"));
+    const QJsonValue appInstances = applications.value(QStringLiteral("applicationInstances"));
+    const QJsonValue existingConnections = data.value(QStringLiteral("objectMemberConnections"));
+    if (!typeDefs.isArray() || !objectInstances.isArray() || !appDefs.isArray() ||
+        !appInstances.isArray() ||
+        (!existingConnections.isUndefined() && !existingConnections.isArray())) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_STRUCTURE_INVALID"));
+        return {};
+    }
+    const QJsonObject object = ad::findInstance(objectInstances.toArray(), objectInstanceId);
+    const QJsonObject application = ad::findInstance(appInstances.toArray(), applicationId);
+    if (object.isEmpty() || application.isEmpty()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_TARGET_NOT_FOUND"));
+        return {};
+    }
+    const QJsonObject typeRef = object.value(QStringLiteral("typeRef")).toObject();
+    const QJsonObject appDef = ad::findExactDefinition(
+        appDefs.toArray(), application.value(QStringLiteral("definitionRef")).toObject());
+    if (appDef.isEmpty() || !ad::resolvesDraftType(typeDefs.toArray(), typeRef)) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_DEFINITION_UNRESOLVED"));
+        return {};
+    }
+    QString assignmentId;
+    int assignmentCount = 0;
+    QJsonObject role;
+    const QJsonArray assignments = application.value(QStringLiteral("roleAssignments")).toArray();
+    if (!ad::uniqueRoleAssignments(assignments)) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_ROLE_BINDINGS_INVALID"));
+        return {};
+    }
+    for (const auto &v : assignments) {
+        const QJsonObject assignment = v.toObject();
+        if (assignment.value(QStringLiteral("objectInstanceId")).toString() != objectInstanceId)
+            continue;
+        for (const auto &rv : appDef.value(QStringLiteral("roles")).toArray()) {
+            const auto r = rv.toObject();
+            if (r.value(QStringLiteral("id")) == assignment.value(QStringLiteral("roleId"))
+                && r.value(QStringLiteral("typeRef")).toObject() == typeRef) {
+                assignmentId = assignment.value(QStringLiteral("id")).toString();
+                role = r;
+                ++assignmentCount;
+            }
+        }
+    }
+    // Ambiguity is not a valid source of engineering member identity.
+    if (assignmentCount != 1 || !ad::isUuid(QJsonValue(assignmentId))) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_ROLE_UNRESOLVED"));
+        return {};
+    }
+
+    eng::ObjectTypeDefinition resolvedType;
+    int typesMatched = 0;
+    for (const auto &v : typeDefs.toArray()) {
+        const auto candidate = v.toObject();
+        if (candidate.value(QStringLiteral("id")) == typeRef.value(QStringLiteral("id")) &&
+            candidate.value(QStringLiteral("version")) == typeRef.value(QStringLiteral("version"))) {
+            if (!dr::parseObjectType(candidate, &resolvedType)) {
+                setLastError(QStringLiteral("MEMBER_CONNECTION_TYPE_INVALID"));
+                return {};
+            }
+            ++typesMatched;
+        }
+    }
+    if (typesMatched != 1) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_TYPE_AMBIGUOUS"));
+        return {};
+    }
+    const eng::ObjectMemberDefinition *member = nullptr;
+    for (const auto &m : resolvedType.members) {
+        if (m.id.value == memberId.toStdString()) {
+            member = &m;
+            break;
+        }
+    }
+    if (!member || member->category != eng::ObjectMemberCategory::Measurement) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_NOT_MEASUREMENT"));
+        return {};
+    }
+    QVariantMap project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    for (const auto &v : tags) {
+        if (v.toMap().value(QStringLiteral("name")).toString() == point) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_POINT_NAME_EXISTS"));
+            return {};
+        }
+    }
+    for (const auto &v : existingConnections.toArray()) {
+        if (!v.isObject()) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_EXISTING_INVALID"));
+            return {};
+        }
+        const auto other = v.toObject();
+        const auto endpoint = other.value(QStringLiteral("target")).toObject();
+        if (other.value(QStringLiteral("applicationInstanceId")).toString() == applicationId &&
+            endpoint.value(QStringLiteral("objectInstanceId")).toString() == objectInstanceId &&
+            endpoint.value(QStringLiteral("memberId")).toString() == memberId) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_ALREADY_EXISTS"));
+            return {};
+        }
+    }
+    const QString pointId = QString::fromStdString(eng::generateCanonicalId().value);
+    const QString connectionId = QString::fromStdString(eng::generateCanonicalId().value);
+    QString dataType = QStringLiteral("double");
+    if (member->valueType == eng::ObjectValueType::Integer) dataType = QStringLiteral("int");
+    else if (member->valueType == eng::ObjectValueType::Boolean) dataType = QStringLiteral("bool");
+    else if (member->valueType == eng::ObjectValueType::String) dataType = QStringLiteral("string");
+    QVariantMap tag{{QStringLiteral("id"), pointId},
+                    {QStringLiteral("name"), point},
+                    {QStringLiteral("dataType"), dataType},
+                    {QStringLiteral("unit"), QString::fromStdString(member->unit)}};
+    tags.append(tag);
+    project.insert(QStringLiteral("tags"), tags);
+    QJsonObject source{
+        {QStringLiteral("kind"), QStringLiteral("projectPoint")},
+        {QStringLiteral("pointId"), pointId}
+    };
+    QJsonObject target{
+        {QStringLiteral("objectInstanceId"), objectInstanceId},
+        {QStringLiteral("memberId"), memberId},
+        {QStringLiteral("typeVersion"), typeRef.value(QStringLiteral("version"))}
+    };
+    QJsonObject connection{
+        {QStringLiteral("id"), connectionId},
+        {QStringLiteral("applicationInstanceId"), applicationId},
+        {QStringLiteral("roleAssignmentId"), assignmentId},
+        {QStringLiteral("source"), source},
+        {QStringLiteral("target"), target},
+        {QStringLiteral("direction"), QStringLiteral("Read")},
+        {QStringLiteral("formation"), QStringLiteral("Direct")},
+        {QStringLiteral("resolution"), QStringLiteral("Unresolved")}
+    };
+    QJsonArray connections = existingConnections.toArray();
+    connections.append(connection);
+    data.insert(QStringLiteral("objectMemberConnections"), connections);
+
+    // Two related facts staged before the one authority notification. The new
+    // point is a DESIGN definition; no sample value, source timestamp or quality.
+    m_editingDocument.insert(QStringLiteral("project"),
+                             QVariantMap(project));
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);
+    m_measurementConnectionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    QVariantMap result = connection.toVariantMap();
+    result.insert(QStringLiteral("point"), tag);
+    return result;
+}
+
 void ProjectDocumentController::resetObjectDraftEditingBaseline()
 {
     namespace draft = huayan::designer::objectdraft;
