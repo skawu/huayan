@@ -34,7 +34,8 @@ Rectangle {
     // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时，统计其当前画布实例数，提示保存后的影响范围（与 P11 同源）。
     readonly property int editImpactCount: (function () {
         if (!root.selectedId || typeof root.shellRoot === "undefined" || !root.shellRoot) return 0
-        const lw = root.shellRoot.lastCanvasWidgets || []
+        const lw = typeof root.shellRoot.projectModelInstances === "function"
+            ? root.shellRoot.projectModelInstances() : []
         let n = 0
         for (let i = 0; i < lw.length; ++i)
             if ((lw[i].componentType || lw[i].assetId || "") === root.selectedId) n++
