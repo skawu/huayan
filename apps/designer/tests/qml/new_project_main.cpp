@@ -206,6 +206,46 @@ int main(int argc, char* argv[])
                 .arg(sessionPages.size()).arg(diskPages.size()).toLocal8Bit().constData());
     }
 
+    // P09 must count all engineering pages, not only the last visited
+    // canvas. Navigate to the empty second page, then locate the instance
+    // stored on the first page through P09's user-facing entry.
+    {
+        const QVariantList pages = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("pages")).toList();
+        const QString firstPageId = pages.size() >= 2
+            ? pages.constFirst().toMap().value(QStringLiteral("id")).toString() : QString();
+        const QString secondPageId = pages.size() >= 2
+            ? pages.at(1).toMap().value(QStringLiteral("id")).toString() : QString();
+        const bool secondRequested = !secondPageId.isEmpty()
+            && eng::invokeVoidArgs(window, "openCanvasScreen", QVariantList{secondPageId});
+        QTest::qWait(150);
+        const bool secondEmpty = eng::canvasWidgets(window).isEmpty();
+        const bool p09Opened = eng::invokeBool(
+            window, "activatePage", QVariant(QStringLiteral("P09")));
+        QTest::qWait(120);
+        QObject* p09 = eng::canvasItem(window);
+        const QVariantList instances = p09
+            ? p09->property("instances").toList() : QVariantList();
+        const QVariantMap first = instances.isEmpty()
+            ? QVariantMap{} : instances.constFirst().toMap();
+        const bool sourcePageCorrect = first.value(QStringLiteral("_pageId")).toString()
+            == firstPageId;
+        const bool located = p09 && !instances.isEmpty()
+            && eng::invokeVoidArgs(p09, "goToWidget", QVariantList{first});
+        QTest::qWait(180);
+        QObject* canvas = eng::canvasItem(window);
+        const bool backToFirst = canvas && canvas->property("currentPageIndex").toInt() == 0
+            && eng::canvasWidgets(window).size() == 1;
+        eng::check(secondRequested && secondEmpty && p09Opened
+                       && instances.size() == 1 && sourcePageCorrect
+                       && located && backToFirst,
+            QStringLiteral("P09 cross-page where-used: second=%1 empty=%2 opened=%3 instances=%4 source=%5 locate=%6 returned=%7")
+                .arg(secondRequested).arg(secondEmpty).arg(p09Opened)
+                .arg(instances.size()).arg(sourcePageCorrect)
+                .arg(located).arg(backToFirst).toLocal8Bit().constData());
+    }
+
     // P13 user operation: create and edit a real source definition, reject
     // invalid ports, save to canonical dataSources, then delete and save.
     // No broker connection or credential is fabricated by this flow.
