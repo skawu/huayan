@@ -159,6 +159,23 @@ int main(int argc, char* argv[])
                 .arg(openedDataWorkspace).arg(afterRoundTrip)
                 .arg(dirtyAfterRoundTrip).arg(authoritativeItems).toLocal8Bit().constData());
 
+        // A stale/foreign page ID must never fall back to the sole page.
+        const int beforeWrongPageRevision = controller.editingRevision();
+        const QVariantList beforeWrongPageItems = editingPages.constFirst().toMap()
+            .value(QStringLiteral("items")).toList();
+        const bool wrongPageRejected = !controller.syncEditingPageItems(
+            QStringLiteral("page-not-in-this-project"), beforeWrongPageItems,
+            beforeWrongPageRevision);
+        const QVariantList afterWrongPagePages = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("pages")).toList();
+        const bool wrongPageUnchanged = controller.editingRevision() == beforeWrongPageRevision
+            && !afterWrongPagePages.isEmpty()
+            && afterWrongPagePages.constFirst().toMap()
+                   .value(QStringLiteral("items")).toList() == beforeWrongPageItems;
+        eng::check(wrongPageRejected && wrongPageUnchanged,
+            "stale page identity rejected without altering the only page");
+
         eng::invokeVoid0(window, "saveActivePage");
         QTest::qWait(200);
         const bool existsAfterSave = QFile::exists(newPath);
