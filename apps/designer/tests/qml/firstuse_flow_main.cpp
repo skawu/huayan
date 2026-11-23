@@ -340,12 +340,12 @@ int main(int argc, char *argv[])
     const QVariantMap retainedPump = reopenedObjects.isEmpty()
         ? QVariantMap{} : reopenedObjects.constFirst().toMap();
     const int appStartRevision = controller.editingRevision();
-    const QVariantMap app = controller.createEditingMonitoringApplicationDraft(
+    const QVariantMap appDraft = controller.createEditingMonitoringApplicationDraft(
         QStringLiteral("泵站监控"), retainedPump.value(QStringLiteral("id")).toString(),
         2, appStartRevision);
-    const QString appId = app.value(QStringLiteral("id")).toString();
-    const QString roleId = app.value(QStringLiteral("roleId")).toString();
-    const QVariantList firstAssignments = app.value(QStringLiteral("roleAssignments")).toList();
+    const QString appId = appDraft.value(QStringLiteral("id")).toString();
+    const QString roleId = appDraft.value(QStringLiteral("roleId")).toString();
+    const QVariantList firstAssignments = appDraft.value(QStringLiteral("roleAssignments")).toList();
     all &= okStep(!appId.isEmpty() && !roleId.isEmpty()
                       && firstAssignments.size() == 1
                       && controller.editingRevision() == appStartRevision + 1,
@@ -433,7 +433,7 @@ int main(int argc, char *argv[])
                       && reopenedApp.value(QStringLiteral("id")).toString() == appId
                       && reopenedApp.value(QStringLiteral("definitionRef")).toMap()
                           .value(QStringLiteral("id")).toString()
-                              == app.value(QStringLiteral("applicationDefinitionId")).toString()
+                              == appDraft.value(QStringLiteral("applicationDefinitionId")).toString()
                       && reopenedAssignments.size() == 2
                       && assignedObjectIds.contains(retainedPump.value(QStringLiteral("id")).toString())
                       && assignedObjectIds.contains(thirdId),
