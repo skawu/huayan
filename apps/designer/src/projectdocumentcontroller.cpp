@@ -2470,6 +2470,239 @@ QVariantMap ProjectDocumentController::instantiateEditingObjectDraft(
     return result;
 }
 
+QVariantList ProjectDocumentController::editingApplicationDefinitions() const
+{
+    QJsonObject definitions;
+    if (!huayan::designer::objectdraft::sessionSlot(
+            m_editingDocument, QStringLiteral("definitions"), &definitions)) return {};
+    return definitions.value(QStringLiteral("applicationDefinitions")).toArray().toVariantList();
+}
+
+QVariantList ProjectDocumentController::editingApplicationInstances() const
+{
+    QJsonObject applications;
+    if (!huayan::designer::objectdraft::sessionSlot(
+            m_editingDocument, QStringLiteral("applications"), &applications)) return {};
+    return applications.value(QStringLiteral("applicationInstances")).toArray().toVariantList();
+}
+
+QVariantMap ProjectDocumentController::createEditingApplicationDefinitionDraft(
+    const QVariantMap &definition, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    namespace ad = huayan::designer::applicationdraft;
+    namespace eng = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("APPLICATION_STALE_EDITING_REVISION"));
+        return {};
+    }
+    QJsonObject definitions;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions)) {
+        setLastError(QStringLiteral("APPLICATION_DEFINITIONS_SLOT_INVALID"));
+        return {};
+    }
+    const auto existing = definitions.value(QStringLiteral("applicationDefinitions"));
+    const auto objectTypes = definitions.value(QStringLiteral("objectTypes"));
+    if ((!existing.isUndefined() && !existing.isArray()) || !objectTypes.isArray()) {
+        setLastError(QStringLiteral("APPLICATION_DEFINITION_INPUT_INVALID"));
+        return {};
+    }
+    const auto requested = QJsonObject::fromVariantMap(definition);
+    QJsonObject normalized;
+    normalized.insert(QStringLiteral("id"), QString::fromStdString(eng::generateCanonicalId().value));
+    normalized.insert(QStringLiteral("version"), QStringLiteral("1.0.0"));
+    normalized.insert(QStringLiteral("name"), requested.value(QStringLiteral("name")));
+    normalized.insert(QStringLiteral("status"), QStringLiteral("draft"));
+    const auto inputRoles = requested.value(QStringLiteral("roles"));
+    if (!inputRoles.isArray() || inputRoles.toArray().isEmpty()) {
+        setLastError(QStringLiteral("APPLICATION_ROLES_REQUIRED"));
+        return {};
+    }
+    QJsonArray roles;
+    for (const auto &v : inputRoles.toArray()) {
+        if (!v.isObject()) {
+            setLastError(QStringLiteral("APPLICATION_ROLE_INVALID"));
+            return {};
+        }
+        const auto inputRole = v.toObject();
+        const auto ref = inputRole.value(QStringLiteral("typeRef")).toObject();
+        if (!ad::resolvesDraftType(objectTypes.toArray(), ref)) {
+            setLastError(QStringLiteral("APPLICATION_ROLE_TYPE_UNRESOLVED"));
+            return {};
+        }
+        QJsonObject role;
+        role.insert(QStringLiteral("id"), QString::fromStdString(eng::generateCanonicalId().value));
+        role.insert(QStringLiteral("name"), inputRole.value(QStringLiteral("name")));
+        role.insert(QStringLiteral("typeRef"), ref);
+        role.insert(QStringLiteral("min"), inputRole.value(QStringLiteral("min")));
+        role.insert(QStringLiteral("max"), inputRole.value(QStringLiteral("max")));
+        roles.append(role);
+    }
+    normalized.insert(QStringLiteral("roles"), roles);
+    if (!ad::isDraftDefinition(normalized)) {
+        setLastError(QStringLiteral("APPLICATION_DEFINITION_CONTRACT_INVALID"));
+        return {};
+    }
+    QJsonArray updated = existing.toArray();
+    updated.append(normalized);
+    definitions.insert(QStringLiteral("applicationDefinitions"), updated);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("definitions"), definitions);
+    m_applicationDefinitionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return normalized.toVariantMap();
+}
+
+QVariantMap ProjectDocumentController::instantiateEditingApplicationDraft(
+    const QString &definitionId, const QString &version, const QString &name,
+    int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    namespace ad = huayan::designer::applicationdraft;
+    namespace eng = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("APPLICATION_STALE_EDITING_REVISION"));
+        return {};
+    }
+    if (name.trimmed().isEmpty()) {
+        setLastError(QStringLiteral("APPLICATION_INSTANCE_NAME_REQUIRED"));
+        return {};
+    }
+    QJsonObject definitions, applications;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications)) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_SLOT_INVALID"));
+        return {};
+    }
+    const auto defined = definitions.value(QStringLiteral("applicationDefinitions"));
+    const auto instances = applications.value(QStringLiteral("applicationInstances"));
+    if (!defined.isArray() || (!instances.isUndefined() && !instances.isArray())) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_STRUCTURE_INVALID"));
+        return {};
+    }
+    const QJsonObject ref{{QStringLiteral("id"), definitionId},
+                          {QStringLiteral("version"), version}};
+    if (ad::findExactDefinition(defined.toArray(), ref).isEmpty()) {
+        setLastError(QStringLiteral("APPLICATION_DEFINITION_VERSION_UNRESOLVED"));
+        return {};
+    }
+    QJsonObject instance;
+    instance.insert(QStringLiteral("id"), QString::fromStdString(eng::generateCanonicalId().value));
+    instance.insert(QStringLiteral("name"), name.trimmed());
+    instance.insert(QStringLiteral("status"), QStringLiteral("draft"));
+    instance.insert(QStringLiteral("definitionRef"), ref);
+    instance.insert(QStringLiteral("roleAssignments"), QJsonArray());
+    QJsonArray updated = instances.toArray();
+    updated.append(instance);
+    applications.insert(QStringLiteral("applicationInstances"), updated);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("applications"), applications);
+    m_applicationInstancesDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return instance.toVariantMap();
+}
+
+QVariantMap ProjectDocumentController::assignEditingObjectToApplicationRole(
+    const QString &applicationId, const QString &roleId, const QString &objectInstanceId,
+    int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    namespace ad = huayan::designer::applicationdraft;
+    namespace eng = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("APPLICATION_STALE_EDITING_REVISION"));
+        return {};
+    }
+    QJsonObject definitions, applications, objects;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects)) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_SLOT_INVALID"));
+        return {};
+    }
+    const auto defined = definitions.value(QStringLiteral("applicationDefinitions"));
+    const auto current = applications.value(QStringLiteral("applicationInstances"));
+    const auto availableObjects = objects.value(QStringLiteral("instances"));
+    if (!defined.isArray() || !current.isArray() || !availableObjects.isArray()) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_STRUCTURE_INVALID"));
+        return {};
+    }
+    const auto app = ad::findInstance(current.toArray(), applicationId);
+    const auto object = ad::findInstance(availableObjects.toArray(), objectInstanceId);
+    if (app.isEmpty() || object.isEmpty()) {
+        setLastError(QStringLiteral("APPLICATION_OR_OBJECT_NOT_FOUND"));
+        return {};
+    }
+    const auto definition = ad::findExactDefinition(
+        defined.toArray(), app.value(QStringLiteral("definitionRef")).toObject());
+    if (definition.isEmpty()) {
+        setLastError(QStringLiteral("APPLICATION_DEFINITION_UNRESOLVED"));
+        return {};
+    }
+    QJsonObject role;
+    int matches = 0;
+    for (const auto &v : definition.value(QStringLiteral("roles")).toArray()) {
+        const auto r = v.toObject();
+        if (r.value(QStringLiteral("id")).toString() == roleId) {
+            role = r;
+            ++matches;
+        }
+    }
+    if (matches != 1 || object.value(QStringLiteral("typeRef")).toObject() !=
+            role.value(QStringLiteral("typeRef")).toObject()) {
+        setLastError(QStringLiteral("APPLICATION_ROLE_OBJECT_TYPE_MISMATCH"));
+        return {};
+    }
+    const auto inputAssignments = app.value(QStringLiteral("roleAssignments"));
+    if (!inputAssignments.isArray() ||
+        !ad::uniqueRoleAssignments(inputAssignments.toArray())) {
+        setLastError(QStringLiteral("APPLICATION_ASSIGNMENTS_INVALID"));
+        return {};
+    }
+    int roleCount = 0;
+    for (const auto &v : inputAssignments.toArray()) {
+        const auto existing = v.toObject();
+        if (existing.value(QStringLiteral("roleId")).toString() == roleId) {
+            if (existing.value(QStringLiteral("objectInstanceId")).toString() ==
+                    objectInstanceId) {
+                setLastError(QStringLiteral("APPLICATION_ROLE_DUPLICATE_ASSIGNMENT"));
+                return {};
+            }
+            ++roleCount;
+        }
+    }
+    if (roleCount >= role.value(QStringLiteral("max")).toInt()) {
+        setLastError(QStringLiteral("APPLICATION_ROLE_CAPACITY_EXCEEDED"));
+        return {};
+    }
+    QJsonObject assignment{
+        {QStringLiteral("id"), QString::fromStdString(eng::generateCanonicalId().value)},
+        {QStringLiteral("roleId"), roleId},
+        {QStringLiteral("objectInstanceId"), objectInstanceId}
+    };
+    QJsonArray assignments = inputAssignments.toArray();
+    assignments.append(assignment);
+    QJsonArray updated;
+    for (const auto &v : current.toArray()) {
+        auto entry = v.toObject();
+        if (entry.value(QStringLiteral("id")).toString() == applicationId)
+            entry.insert(QStringLiteral("roleAssignments"), assignments);
+        updated.append(entry);
+    }
+    applications.insert(QStringLiteral("applicationInstances"), updated);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("applications"), applications);
+    m_applicationInstancesDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return assignment.toVariantMap();
+}
+
 void ProjectDocumentController::resetObjectDraftEditingBaseline()
 {
     namespace draft = huayan::designer::objectdraft;
