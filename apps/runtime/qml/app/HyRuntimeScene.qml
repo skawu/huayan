@@ -298,6 +298,11 @@ Item {
             // Uncertain, independent of the freshness/connection axis.
             target.tagQuality = sq === "good" ? 0 : sq === "bad" ? 1 : 2
         }
+        // 连接轴独立传递（TagConnectivity 字符串），不得与质量/新鲜度互相代替。
+        // 图元据此区分「离线」「重连后尚未取得新样本」。
+        if ("tagConnectivity" in target) {
+            target.tagConnectivity = (info.connectivity || "unknown").toString().toLowerCase()
+        }
     }
 
     // Widgets bind by bindingModels.sourceRef, often without a tagName property.
@@ -315,6 +320,8 @@ Item {
         let stale = false
         let anyBad = false
         let uncertain = false
+        let anyOffline = false
+        let anyConnected = false
         for (const tagName of tags) {
             const info = tagSignalSourceRef
                 && typeof tagSignalSourceRef.getTagInfo === "function"
@@ -326,11 +333,19 @@ Item {
                 ? String(info.sampleQuality).toLowerCase() : ""
             if (quality === "bad") anyBad = true
             else if (quality !== "good") uncertain = true
+            const conn = info && info.connectivity ? String(info.connectivity).toLowerCase() : "unknown"
+            if (conn === "disconnected" || conn === "error") anyOffline = true
+            else if (conn === "connected" || conn === "connecting") anyConnected = true
         }
         if ("tagFreshness" in target)
             target.tagFreshness = neverObserved ? "never-observed" : stale ? "stale" : "fresh"
         if ("tagQuality" in target)
             target.tagQuality = anyBad ? 1 : uncertain ? 2 : 0
+        // 连接轴独立投影；「重连后尚未取得新样本」= stale + connected，靠双轴区分而非伪造 Good。
+        if ("tagConnectivity" in target) {
+            target.tagConnectivity = anyOffline ? "disconnected"
+                : anyConnected ? "connected" : "unknown"
+        }
     }
 
     function syncTagValue(target) {

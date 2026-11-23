@@ -570,12 +570,17 @@ Item {
             goodCount = 0; staleCount = 0; badCount = 0; unknownCount = 0; offlineCount = 0
             const names = allTagNames
             for (var i = 0; i < names.length; i++) {
-                var info = tagManager.getTagInfo(names[i])
-                var q = info && info.quality ? info.quality : ""
-                if (q === "good") goodCount++
-                else if (q === "stale") staleCount++
-                else if (q === "bad") badCount++
-                else if (q === "disconnected") offlineCount++
+                const info = tagManager.getTagInfo(names[i])
+                if (!info || Object.keys(info).length === 0) { unknownCount++; continue }
+                // Canonical 三轴分类，不用 legacy int quality 与字符串比较（那样恒落 unknown）。
+                const conn = (info.connectivity || "unknown").toString()
+                const fresh = (info.freshness || "never-observed").toString()
+                const sq = (info.sampleQuality || "unknown").toString()
+                if (conn === "disconnected" || conn === "error") { offlineCount++; continue }
+                if (fresh === "never-observed") { unknownCount++; continue }
+                if (fresh === "stale") { staleCount++; continue }
+                if (sq === "good") goodCount++
+                else if (sq === "bad") badCount++
                 else unknownCount++
             }
         }
@@ -695,7 +700,7 @@ Item {
                 RuntimeComponents.HyTagMetadataDisplay {
                     objectName: "runtimeDiagnosticTagMetadata"
                     width: parent.width
-                    height: 110
+                    height: 168
                     visible: diagnosticsOverlay.selectedDiagnosticTag !== ""
                     dataBridge: typeof runtimeDataBridge !== "undefined" ? runtimeDataBridge : null
                     tagName: diagnosticsOverlay.selectedDiagnosticTag

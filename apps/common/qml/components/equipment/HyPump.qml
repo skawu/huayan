@@ -60,6 +60,11 @@ Item {
     // a live running/normal claim until fresh Good evidence arrives.
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
+    // 连接轴（TagConnectivity 字符串），由 HyRuntimeScene 独立投影。
+    property string tagConnectivity: "unknown"
+    readonly property bool __offline: tagConnectivity === "disconnected" || tagConnectivity === "error"
+    readonly property bool __reconnectPending:
+        tagFreshness === "stale" && (tagConnectivity === "connected" || tagConnectivity === "connecting")
 
     implicitWidth: 120
     implicitHeight: 120
@@ -74,12 +79,16 @@ Item {
     readonly property bool __effectiveIsRunning: __hasLiveQuality && isRunning
     readonly property bool __effectiveHasAlarm: __hasLiveQuality && hasAlarm
     readonly property string __qualityLabel:
-        tagFreshness === "never-observed" ? "无数据" :
-        tagFreshness === "stale" ? "陈旧" :
-        tagQuality === 0 ? "Good" :
-        tagQuality === 1 ? "BAD" : "Uncertain"
+        tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
+        __offline ? "离线·保留值" :
+        __reconnectPending ? "重连待新样本" :
+        tagFreshness === "stale" ? "陈旧·历史" :
+        tagQuality === 0 ? "新鲜·Good" :
+        tagQuality === 1 ? "新鲜·BAD" : "Uncertain"
     readonly property color __qualityColor:
         tagFreshness === "never-observed" ? themeColor("themeMuted", "#9E9E9E") :
+        __offline ? themeColor("themeDanger", "#B71C1C") :
+        __reconnectPending ? themeColor("themeWarning", "#FFA500") :
         tagFreshness === "stale" ? themeColor("themeWarning", "#FFA500") :
         tagQuality === 0 ? themeColor("themeSuccess", "#1B5E20") :
         tagQuality === 1 ? themeColor("themeDanger", "#B71C1C") :
@@ -165,8 +174,9 @@ Item {
             return observedText
         if (!root.__isBound(name) || root.tagFreshness === "never-observed")
             return "—"
+        // 断线/陈旧保留值一律标历史；重连未收新样本继续保持历史标识，绝不冒充实时。
         if (root.tagFreshness === "stale")
-            return observedText + " · 陈旧"
+            return observedText + (root.__offline ? " · 离线历史" : " · 陈旧")
         if (root.tagQuality === 1)
             return observedText + " BAD"
         if (root.tagQuality === 2)

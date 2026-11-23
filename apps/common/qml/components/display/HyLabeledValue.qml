@@ -16,6 +16,11 @@ Rectangle {
     // them masquerade as a live Good measurement.
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
+    // 连接轴由 HyRuntimeScene 独立投影；stale+connected=重连待新样本，offline=断线。
+    property string tagConnectivity: "unknown"
+    readonly property bool __offline: tagConnectivity === "disconnected" || tagConnectivity === "error"
+    readonly property bool __reconnectPending:
+        tagFreshness === "stale" && (tagConnectivity === "connected" || tagConnectivity === "connecting")
     property color panelColor: HyThemeTokens.colorBgBase
     property color lineColor: HyThemeTokens.pageSurfacePanelRaised
     property color labelColor: HyThemeTokens.pageTextMuted
@@ -32,16 +37,29 @@ Rectangle {
     }
     readonly property bool __hasObservedValue:
         tagFreshness === "fresh" || tagFreshness === "stale"
-    readonly property string __displayValue: __hasObservedValue ? value : "—"
+    function __formatReading(v) {
+        const n = Number(v)
+        if (isNaN(n) || v === "" || v === null || v === undefined) return String(v === null || v === undefined ? "—" : v)
+        return String(Math.round(n * 1000) / 1000)
+    }
+    readonly property string __displayValue:
+        !__hasObservedValue ? "—" :
+        (tagFreshness === "stale" || __offline
+            ? __formatReading(value) + " · 历史"
+            : __formatReading(value))
     readonly property bool __statusVisible:
-        tagFreshness === "fresh" && tagQuality === 0 && status.length > 0
+        tagFreshness === "fresh" && tagQuality === 0 && !__offline && status.length > 0
     readonly property string __qualityLabel:
-        tagFreshness === "never-observed" ? "无数据" :
-        tagFreshness === "stale" ? "陈旧" :
-        tagQuality === 0 ? "Good" :
-        tagQuality === 1 ? "BAD" : "Uncertain"
+        tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
+        __offline ? "离线·保留值" :
+        __reconnectPending ? "重连待新样本" :
+        tagFreshness === "stale" ? "陈旧·历史" :
+        tagQuality === 0 ? "新鲜·Good" :
+        tagQuality === 1 ? "新鲜·BAD" : "Uncertain"
     readonly property color __qualityColor:
         tagFreshness === "never-observed" ? HyThemeTokens.colorTextSecondary :
+        __offline ? HyThemeTokens.pageDangerSoft :
+        __reconnectPending ? HyThemeTokens.pageWarning :
         tagFreshness === "stale" ? HyThemeTokens.pageWarning :
         tagQuality === 0 ? HyThemeTokens.pageSuccess :
         tagQuality === 1 ? HyThemeTokens.pageDangerSoft : HyThemeTokens.pageWarning
