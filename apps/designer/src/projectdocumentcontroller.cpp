@@ -3302,6 +3302,32 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     const QVariantList pages = project.value(QStringLiteral("pages")).toList();
     const QVariantList tags = project.value(QStringLiteral("tags")).toList();
 
+    QJsonObject definitions;
+    QJsonObject objects;
+    const bool validDefinitions = huayan::designer::objectdraft::sessionSlot(
+        document, QStringLiteral("definitions"), &definitions);
+    const bool validObjects = huayan::designer::objectdraft::sessionSlot(
+        document, QStringLiteral("objects"), &objects);
+    if (!validDefinitions || !validObjects) {
+        errors.append(issue(QStringLiteral("error"),
+            QStringLiteral("OBJECT_MODEL_SLOT_INVALID"),
+            QStringLiteral("工业对象工程域数据无效，无法安全完成校验。")));
+    } else {
+        const QJsonValue types = definitions.value(QStringLiteral("objectTypes"));
+        const QJsonValue instances = objects.value(QStringLiteral("instances"));
+        if ((!types.isUndefined() && !types.isArray()) ||
+            (!instances.isUndefined() && !instances.isArray())) {
+            errors.append(issue(QStringLiteral("error"),
+                QStringLiteral("OBJECT_MODEL_STRUCTURE_INVALID"),
+                QStringLiteral("工业对象类型或实例集合结构无效。")));
+        } else if ((!types.isUndefined() && !types.toArray().isEmpty()) ||
+                   (!instances.isUndefined() && !instances.toArray().isEmpty())) {
+            warnings.append(issue(QStringLiteral("warning"),
+                QStringLiteral("OBJECT_MODEL_DRAFT_UNPUBLISHABLE"),
+                QStringLiteral("工业对象类型/实例仍为草稿；数据映射与 Runtime 投影尚未完成，工程可继续编辑但不可发布。")));
+        }
+    }
+
     QStringList tagNames;
     for (const QVariant &tv : tags) {
         const QVariantMap tag = tv.toMap();
