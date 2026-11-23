@@ -23,6 +23,62 @@ Rectangle {
     // 由壳注入：用于跨页导航（去 P11）与读取画布实例快照（lastCanvasWidgets）。
     property var shellRoot: null
 
+    property var industrialObjectTypes: []
+    property var industrialObjects: []
+    property int selectedIndustrialTypeIndex: 0
+    property var parameterInputs: ({})
+    property string newObjectName: ""
+    property string industrialObjectStatus: ""
+    function currentIndustrialType() {
+        return root.industrialObjectTypes[root.selectedIndustrialTypeIndex] || null
+    }
+    function configurableMembers() {
+        const type = root.currentIndustrialType()
+        return type ? (type.members || []).filter(function (m) {
+            return m.configurable === true && m.category !== "measurement"
+        }) : []
+    }
+    function reloadIndustrialObjects() {
+        root.industrialObjectTypes = projectDocumentController
+            ? projectDocumentController.editingObjectTypes() : []
+        root.industrialObjects = projectDocumentController
+            ? projectDocumentController.editingObjectInstances() : []
+        if (root.selectedIndustrialTypeIndex >= root.industrialObjectTypes.length)
+            root.selectedIndustrialTypeIndex = 0
+    }
+    function createIndustrialObject() {
+        const type = root.currentIndustrialType()
+        if (!type || !root.shellRoot || !root.shellRoot.projectReady) return
+        if (!root.newObjectName.trim()) {
+            root.industrialObjectStatus = "请输入具体设备名称"
+            return
+        }
+        const overrides = {}
+        const members = root.configurableMembers()
+        for (let i = 0; i < members.length; ++i) {
+            const m = members[i]
+            const entered = root.parameterInputs[m.id]
+            if (entered === undefined || String(entered).trim() === "") continue
+            const n = Number(entered)
+            if (!isFinite(n) || (m.valueType === "integer" && Math.floor(n) !== n)) {
+                root.industrialObjectStatus = "参数「" + m.name + "」不是合法数字"
+                return
+            }
+            overrides[m.id] = n
+        }
+        const instance = projectDocumentController.instantiateEditingObjectDraft(
+            type.id, type.version, root.newObjectName.trim(), overrides,
+            projectDocumentController.editingRevision)
+        if (!instance || !instance.id) {
+            root.industrialObjectStatus = "实例创建失败：" + projectDocumentController.lastError
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.industrialObjectStatus = "已创建对象实例草稿（保存工程后持久化）；现场点位与画面尚未关联。"
+        root.newObjectName = ""
+        root.parameterInputs = ({})
+        root.reloadIndustrialObjects()
+    }
     property var instances: []
     property var typeVersions: ({})     // 类型 id（用户类型 ∪ 内置资产）→ 当前版本
     property var typeNames: ({})        // 类型 id → 显示名
@@ -64,6 +120,7 @@ Rectangle {
         root.typeNames = names
         root.typeSummary = summary
         root.driftedCount = totalDrifted
+        root.reloadIndustrialObjects()
     }
     Connections {
         target: projectDocumentController
@@ -120,6 +177,96 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
                 text: "统计当前工程全部画面的图元实例及类型版本。点击实例可定位到所属画面；升级逐实例执行，不把单画面操作误称为跨页批量修改。"
                 color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(240, industrialCol.implicitHeight + 18)
+            color: root.panelColor
+            border.color: root.borderColor
+            ColumnLayout {
+                id: industrialCol
+                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                spacing: 6
+                Text {
+                    text: "工程工业对象 · " + root.industrialObjects.length + " 个实例（草稿）"
+                    color: root.inkColor; font.bold: true; font.pixelSize: 14
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "这里创建具体工业对象，与下方「画布图元实例」不同。对象拥有类型版本和受控参数，但尚未建立数据连接和表现关联，不代表已投运。"
+                    color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ComboBox {
+                        Layout.preferredWidth: 240
+                        enabled: root.industrialObjectTypes.length > 0
+                        model: root.industrialObjectTypes.map(function (t) {
+                            return t.name + " · v" + t.version
+                        })
+                        currentIndex: root.selectedIndustrialTypeIndex
+                        onActivated: function(index) {
+                            root.selectedIndustrialTypeIndex = index
+                            root.parameterInputs = ({})
+                        }
+                    }
+                    TextField {
+                        Layout.fillWidth: true
+                        placeholderText: "具体设备名称，如：2# 泵"
+                        text: root.newObjectName
+                        onTextEdited: root.newObjectName = text
+                    }
+                    Button {
+                        text: "建立对象实例"
+                        enabled: root.industrialObjectTypes.length > 0
+                            && !!root.shellRoot && root.shellRoot.projectReady
+                        onClicked: root.createIndustrialObject()
+                    }
+                }
+                Repeater {
+                    model: root.configurableMembers()
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.preferredWidth: 155
+                            text: modelData.name + " · " + modelData.valueType
+                            color: root.inkColor; font.pixelSize: 11
+                        }
+                        TextField {
+                            Layout.fillWidth: true
+                            placeholderText: "实例参数覆盖值（不填则继承定义）"
+                            onTextEdited: {
+                                const next = Object.assign({}, root.parameterInputs)
+                                next[modelData.id] = text
+                                root.parameterInputs = next
+                            }
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.industrialObjectTypes.length === 0
+                    text: "当前工程尚无工业对象类型，请先在「模型定义」中建立对象类型草稿。"
+                    color: root.mutedColor; font.pixelSize: 11
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.industrialObjectStatus.length > 0
+                    text: root.industrialObjectStatus
+                    color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.industrialObjects.length > 0
+                    text: root.industrialObjects.map(function (o) {
+                        return o.name + " · 类型版本 " + (o.typeRef ? o.typeRef.version : "?")
+                            + " · 草稿"
+                    }).join("    |    ")
+                    color: root.inkColor; font.pixelSize: 11; wrapMode: Text.WordWrap
+                }
             }
         }
 
