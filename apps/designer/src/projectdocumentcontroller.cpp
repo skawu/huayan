@@ -2393,6 +2393,71 @@ bool ProjectDocumentController::removeEditingPage(const QString &pageId, int exp
     return true;
 }
 
+bool ProjectDocumentController::renameEditingPage(const QString &pageId,
+                                                  const QString &title,
+                                                  int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return false;
+    }
+    const QString label = title.trimmed();
+    if (label.isEmpty()) {
+        setLastError(QStringLiteral("画面名称不能为空"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    for (int i = 0; i < pages.size(); ++i) {
+        QVariantMap page = pages.at(i).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        if (page.value(QStringLiteral("title")).toString() == label) return true;
+        page.insert(QStringLiteral("title"), label);
+        pages[i] = page;
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        return true;
+    }
+    setLastError(QStringLiteral("待重命名画面不存在"));
+    return false;
+}
+
+bool ProjectDocumentController::setEditingEntryPage(const QString &pageId,
+                                                    int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    bool found = false;
+    for (const QVariant &page : pages) {
+        if (page.toMap().value(QStringLiteral("id")).toString() == pageId) {
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        setLastError(QStringLiteral("起始画面不存在"));
+        return false;
+    }
+    if (project.value(QStringLiteral("entryPageId")).toString() == pageId) return true;
+    project.insert(QStringLiteral("entryPageId"), pageId);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
 bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
                                                       int expectedRevision)
 {

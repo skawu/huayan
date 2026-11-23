@@ -1,9 +1,5 @@
 pragma ComponentBehavior: Bound
 
-// P10 页面管理（#1177 第一阶段：目的建设页面）
-// 职责：创建、组织和选择页面及其导航关系（IA 基线任务）。
-// 交互：新建/选择/重命名/复制/删除页面卡片；搜索过滤；网格/列表视图；
-//       选中页面的导航关系（上级/下一页）编辑。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,462 +8,290 @@ import "../prototype"
 Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
-
-    property var pages: [
-        { id: "pg-overview", name: "总览画面", kind: "dashboard", modified: "2026-10-20", start: true },
-        { id: "pg-pumproom", name: "泵房监控画面", kind: "monitor", modified: "2026-10-21", start: false },
-        { id: "pg-alarm", name: "告警画面", kind: "alarm", modified: "2026-10-19", start: false },
-        { id: "pg-trend", name: "趋势画面", kind: "trend", modified: "2026-10-18", start: false },
-        { id: "pg-report", name: "报表画面", kind: "report", modified: "2026-10-15", start: false }
-    ]
-    property string selectedId: "pg-pumproom"
-    property string searchText: ""
-    property bool gridView: true
-    property string renameBuffer: ""
-
-    readonly property var kindLabel: ({
-        "dashboard": "总览", "monitor": "监控", "alarm": "告警", "trend": "趋势", "report": "报表"
-    })
-
-    function visiblePages() {
-        const t = root.searchText.trimmed()
-        if (!t) return root.pages
-        return root.pages.filter(function (p) { return p.name.indexOf(t) >= 0 })
+    property var hostShell: null
+    property string selectedId: ""
+    property string feedback: ""
+    readonly property bool hasProject: !!(hostShell && hostShell.projectReady
+                                         && projectDocumentController.hasEditingSession)
+    readonly property var pages: {
+        if (!hasProject) return []
+        const doc = projectDocumentController.editingDocument || {}
+        const source = (doc.project || {}).pages || []
+        const result = []
+        for (let i = 0; i < source.length; ++i) result.push(source[i])
+        return result
     }
+    readonly property string entryPageId: {
+        const doc = hasProject ? projectDocumentController.editingDocument : {}
+        return String((doc.project || {}).entryPageId || "")
+    }
+    readonly property var filteredPages: {
+        const query = searchField.text.trim().toLocaleLowerCase()
+        if (!query) return pages
+        return pages.filter(function (page) {
+            return pageTitle(page).toLocaleLowerCase().indexOf(query) >= 0
+        })
+    }
+    function pageTitle(page) { return page ? String(page.title || page.id || "未命名画面") : "" }
     function selectedPage() {
-        for (let i = 0; i < root.pages.length; ++i) if (root.pages[i].id === root.selectedId) return root.pages[i]
-        return null
+        for (let i = 0; i < pages.length; ++i)
+            if (pages[i].id === selectedId) return pages[i]
+        return pages.length ? pages[0] : null
     }
-    function patchSelected(fields) {
-        const next = root.pages.slice()
-        for (let i = 0; i < next.length; ++i) {
-            if (next[i].id === root.selectedId) { next[i] = Object.assign({}, next[i], fields); break }
+    function canChange() {
+        if (!hasProject || !hostShell.currentProjectFilePath) {
+            feedback = "请先通过顶部新建或打开工程"
+            return false
         }
-        root.pages = next
+        if (hostShell.projectDirty) {
+            feedback = "工程有未保存修改，请先保存工程，再操作画面"
+            return false
+        }
+        return true
+    }
+    function saveChange(note) {
+        const ctrl = projectDocumentController
+        if (!ctrl.saveEditingProject(hostShell.currentProjectFilePath)) {
+            hostShell.projectDirty = true
+            feedback = "保存失败：" + (ctrl.lastError || "写入工程文件失败")
+            return false
+        }
+        const source = (ctrl.editingDocument.project || {}).pages || []
+        const current = []
+        for (let i = 0; i < source.length; ++i) current.push(source[i])
+        hostShell._loadedPages = current
+        hostShell._loadedPagesProjectId = hostShell.currentProject.projectId
+        hostShell._canvasLoadedProjectId = ""
+        hostShell.projectDirty = false
+        hostShell.refreshProjectStructure()
+        hostShell.showStatus(note)
+        feedback = note
+        return true
+    }
+    function addPage() {
+        if (!canChange()) return
+        const title = newPageName.text.trim() || ("新页面 " + (pages.length + 1))
+        const result = projectDocumentController.addEditingPage(
+            title, projectDocumentController.editingRevision)
+        if (!result || !result.id) {
+            feedback = projectDocumentController.lastError || "创建画面失败"
+            return
+        }
+        selectedId = result.id
+        if (saveChange("已创建并保存：" + title)) newPageName.clear()
+    }
+    function renamePage() {
+        if (!canChange()) return
+        const page = selectedPage()
+        if (!page) return
+        const newTitle = renameField.text.trim()
+        if (!projectDocumentController.renameEditingPage(
+                page.id, newTitle, projectDocumentController.editingRevision)) {
+            feedback = projectDocumentController.lastError || "重命名失败"
+            return
+        }
+        saveChange("已保存画面名称：" + newTitle)
+    }
+    function changeEntry() {
+        if (!canChange()) return
+        const page = selectedPage()
+        if (!page) return
+        if (!projectDocumentController.setEditingEntryPage(
+                page.id, projectDocumentController.editingRevision)) {
+            feedback = projectDocumentController.lastError || "设置起始画面失败"
+            return
+        }
+        saveChange("已设为起始画面：" + pageTitle(page))
+    }
+    function deletePage() {
+        if (!canChange()) return
+        const page = selectedPage()
+        if (!page) return
+        if (!projectDocumentController.removeEditingPage(
+                page.id, projectDocumentController.editingRevision)) {
+            feedback = projectDocumentController.lastError || "删除画面失败"
+            return
+        }
+        selectedId = ""
+        saveChange("已删除画面并保存")
     }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: HyPrototypeTheme.marginPage + 6
         spacing: HyPrototypeTheme.spacingMd
-
+        Text {
+            text: "页面管理"
+            font.pixelSize: 18
+            font.bold: true
+            color: HyPrototypeTheme.textPrimary
+        }
+        Text {
+            Layout.fillWidth: true
+            text: root.hasProject
+                ? "管理当前工程的真实画面。修改会保存到当前 .hy 工程文件。"
+                : "当前未打开工程。请先点击顶部的“新建”或“打开”。"
+            font.pixelSize: 12
+            color: HyPrototypeTheme.textSecondary
+            wrapMode: Text.WordWrap
+        }
         RowLayout {
             Layout.fillWidth: true
-            ColumnLayout {
+            TextField {
+                id: newPageName
+                enabled: root.hasProject
+                Layout.preferredWidth: 210
+                placeholderText: "新画面名称"
+            }
+            Button {
+                text: "新建画面"
+                enabled: root.hasProject
+                onClicked: root.addPage()
+            }
+            TextField {
+                id: searchField
+                enabled: root.hasProject
                 Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    text: "P10 · 页面管理"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.headingFont
-                    font.pixelSize: 18
-                    font.bold: true
-                }
-                Text {
-                    text: "创建、组织和选择页面及其导航关系；页面身份稳定，跨工作区保持选择上下文。"
-                    color: HyPrototypeTheme.textSecondary
-                    font.family: HyPrototypeTheme.bodyFont
-                    font.pixelSize: 12
-                }
+                placeholderText: "搜索当前工程画面"
+            }
+            Button {
+                text: "打开工程"
+                visible: !root.hasProject
+                onClicked: { if (root.hostShell) root.hostShell.requestOpenProjectFile() }
             }
         }
-
-        // ── 工具条 ──────────────────────────────────────────────────────
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: HyPrototypeTheme.spacingSm
-
-            Rectangle {
-                implicitWidth: newBtnText.implicitWidth + 24
-                implicitHeight: 30
-                radius: HyPrototypeTheme.radiusSm
-                color: HyPrototypeTheme.primaryBlue
-                Text {
-                    id: newBtnText
-                    anchors.centerIn: parent
-                    text: "＋ 新建页面"
-                    color: HyPrototypeTheme.onAccentText
-                    font.family: HyPrototypeTheme.bodyFont
-                    font.pixelSize: 12
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        const n = root.pages.length + 1
-                        const p = { id: "pg-new-" + n, name: "新页面 " + n, kind: "monitor", modified: "2026-10-22", start: false }
-                        root.pages = root.pages.concat([p])
-                        root.selectedId = p.id
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.maximumWidth: 280
-                implicitHeight: 30
-                radius: HyPrototypeTheme.radiusSm
-                color: HyPrototypeTheme.bgLight
-                border.color: HyPrototypeTheme.borderLight
-                border.width: 1
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    spacing: 6
-                    Text { text: "⌕"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 13 }
-                    TextInput {
-                        Layout.fillWidth: true
-                        text: root.searchText
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
-                        font.pixelSize: 12
-                        selectByMouse: true
-                        onTextEdited: root.searchText = text
-                    }
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            Rectangle {
-                implicitWidth: viewBtnText.implicitWidth + 24
-                implicitHeight: 30
-                radius: HyPrototypeTheme.radiusSm
-                color: HyPrototypeTheme.bgLight
-                border.color: HyPrototypeTheme.borderLight
-                border.width: 1
-                Text {
-                    id: viewBtnText
-                    anchors.centerIn: parent
-                    text: root.gridView ? "切换为列表" : "切换为网格"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.bodyFont
-                    font.pixelSize: 12
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.gridView = !root.gridView
-                }
-            }
-        }
-
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: HyPrototypeTheme.spacingMd
-
-            // ── 页面网格 / 列表 ─────────────────────────────────────────
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
                 border.color: HyPrototypeTheme.borderLight
-                border.width: 1
-
-                ScrollView {
-                    id: pageScroll
+                color: HyPrototypeTheme.panelLight
+                ListView {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
+                    anchors.margins: 8
                     clip: true
-
-                    GridLayout {
-                        visible: root.gridView
-                        width: pageScroll.width
-                        columns: Math.max(2, Math.floor(width / 260))
-                        columnSpacing: HyPrototypeTheme.spacingSm
-                        rowSpacing: HyPrototypeTheme.spacingSm
-
-                        Repeater {
-                            model: root.visiblePages()
-                            delegate: Rectangle {
-                                required property var modelData
+                    spacing: 4
+                    model: root.filteredPages
+                    delegate: Rectangle {
+                        id: itemRow
+                        required property var modelData
+                        readonly property bool active: root.selectedPage()
+                            && modelData.id === root.selectedPage().id
+                        width: ListView.view.width
+                        height: 52
+                        radius: HyPrototypeTheme.radiusSm
+                        color: active ? HyPrototypeTheme.tableRowHover : HyPrototypeTheme.bgLight
+                        border.color: active ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            Text {
+                                text: root.pageTitle(itemRow.modelData)
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 108
-                                radius: HyPrototypeTheme.radiusMd
-                                color: modelData.id === root.selectedId ? HyPrototypeTheme.tableRowHover : HyPrototypeTheme.bgLight
-                                border.color: modelData.id === root.selectedId ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
-                                border.width: 1
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 10
-                                    spacing: 6
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-                                        Rectangle {
-                                            implicitWidth: kindText.implicitWidth + 12
-                                            implicitHeight: 20
-                                            radius: 10
-                                            color: HyPrototypeTheme.primaryBlue
-                                            Text {
-                                                id: kindText
-                                                anchors.centerIn: parent
-                                                text: root.kindLabel[modelData.kind] || modelData.kind
-                                                color: HyPrototypeTheme.onAccentText
-                                                font.family: HyPrototypeTheme.bodyFont
-                                                font.pixelSize: 10
-                                            }
-                                        }
-                                        Text {
-                                            visible: modelData.start
-                                            text: "起始页"
-                                            color: HyPrototypeTheme.success
-                                            font.family: HyPrototypeTheme.bodyFont
-                                            font.pixelSize: 10
-                                        }
-                                        Item { Layout.fillWidth: true }
-                                        Text {
-                                            text: modelData.modified
-                                            color: HyPrototypeTheme.textSecondary
-                                            font.family: HyPrototypeTheme.monoFont
-                                            font.pixelSize: 10
-                                        }
-                                    }
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: modelData.name
-                                        color: HyPrototypeTheme.textPrimary
-                                        font.family: HyPrototypeTheme.bodyFont
-                                        font.pixelSize: 14
-                                        font.bold: true
-                                        elide: Text.ElideRight
-                                    }
-                                    Item { Layout.fillHeight: true }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 12
-                                        Text {
-                                            text: "复制"
-                                            color: HyPrototypeTheme.primaryBlue
-                                            font.family: HyPrototypeTheme.bodyFont
-                                            font.pixelSize: 11
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    const n = root.pages.length + 1
-                                                    const p = Object.assign({}, modelData, {
-                                                        id: "pg-copy-" + n, name: modelData.name + " 副本", start: false
-                                                    })
-                                                    root.pages = root.pages.concat([p])
-                                                }
-                                            }
-                                        }
-                                        Text {
-                                            text: "删除"
-                                            color: HyPrototypeTheme.dangerRed
-                                            font.family: HyPrototypeTheme.bodyFont
-                                            font.pixelSize: 11
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: {
-                                                    const next = []
-                                                    for (let i = 0; i < root.pages.length; ++i)
-                                                        if (root.pages[i].id !== modelData.id) next.push(root.pages[i])
-                                                    root.pages = next
-                                                    if (root.selectedId === modelData.id)
-                                                        root.selectedId = next.length > 0 ? next[0].id : ""
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.selectedId = modelData.id
-                                }
+                                font.pixelSize: 13
+                                color: HyPrototypeTheme.textPrimary
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                text: itemRow.modelData.id === root.entryPageId ? "起始画面" : ""
+                                color: HyPrototypeTheme.success
+                                font.pixelSize: 11
                             }
                         }
+                        TapHandler { onTapped: root.selectedId = itemRow.modelData.id }
                     }
-
-                    // 列表视图
-                    ListView {
-                        visible: !root.gridView
-                        width: pageScroll.width
-                        model: root.visiblePages()
-                        spacing: 4
-                        delegate: Rectangle {
-                            required property var modelData
-                            width: ListView.view.width
-                            implicitHeight: 40
-                            radius: HyPrototypeTheme.radiusSm
-                            color: modelData.id === root.selectedId ? HyPrototypeTheme.tableRowHover : HyPrototypeTheme.bgLight
-                            border.color: modelData.id === root.selectedId ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
-                            border.width: 1
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 10
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.name + (modelData.start ? "（起始页）" : "")
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.bodyFont
-                                    font.pixelSize: 12
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    text: root.kindLabel[modelData.kind] || modelData.kind
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.bodyFont
-                                    font.pixelSize: 11
-                                }
-                                Text {
-                                    text: modelData.modified
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.monoFont
-                                    font.pixelSize: 11
-                                }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.selectedId = modelData.id
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: root.visiblePages().length === 0
-                        text: root.pages.length === 0 ? "暂无页面，点击「新建页面」开始。" : "没有匹配「" + root.searchText + "」的页面。"
-                        color: HyPrototypeTheme.textSecondary
-                        font.family: HyPrototypeTheme.bodyFont
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignHCenter
-                    }
+                    ScrollBar.vertical: ScrollBar {}
+                }
+                Text {
+                    anchors.centerIn: parent
+                    visible: root.filteredPages.length === 0
+                    text: !root.hasProject ? "请先打开工程"
+                        : root.pages.length === 0 ? "暂无画面，点击新建画面"
+                        : "没有匹配的画面"
+                    color: HyPrototypeTheme.textSecondary
                 }
             }
-
-            // ── 右：选中页面属性与导航 ──────────────────────────────────
             Rectangle {
-                Layout.preferredWidth: 300
+                Layout.preferredWidth: 286
                 Layout.fillHeight: true
                 radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
                 border.color: HyPrototypeTheme.borderLight
-                border.width: 1
+                color: HyPrototypeTheme.panelLight
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
-
+                    anchors.margins: 12
+                    spacing: 10
                     Text {
-                        text: "页面属性"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
-                        font.pixelSize: 13
+                        text: "画面属性"
+                        font.pixelSize: 14
                         font.bold: true
+                        color: HyPrototypeTheme.textPrimary
                     }
-
                     Text {
-                        text: "名称"
+                        text: root.selectedPage() ? "页面 ID：" + root.selectedPage().id : "未选择画面"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WrapAnywhere
                         color: HyPrototypeTheme.textSecondary
-                        font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 11
                     }
-                    Rectangle {
+                    TextField {
+                        id: renameField
                         Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: HyPrototypeTheme.radiusSm
-                        color: HyPrototypeTheme.bgLight
-                        border.color: HyPrototypeTheme.borderLight
-                        border.width: 1
-                        TextInput {
-                            id: nameInput
-                            anchors.fill: parent
-                            anchors.margins: 8
-                            text: root.selectedPage() ? root.selectedPage().name : ""
-                            color: HyPrototypeTheme.textPrimary
-                            font.family: HyPrototypeTheme.bodyFont
-                            font.pixelSize: 12
-                            selectByMouse: true
-                            onTextEdited: root.patchSelected({ name: text })
-                        }
+                        enabled: root.hasProject && !!root.selectedPage()
+                        text: root.pageTitle(root.selectedPage())
                     }
-
-                    Rectangle {
+                    Button {
+                        text: "保存画面名称"
                         Layout.fillWidth: true
-                        implicitHeight: 30
-                        radius: HyPrototypeTheme.radiusSm
-                        color: (root.selectedPage() && root.selectedPage().start) ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
-                        Text {
-                            anchors.centerIn: parent
-                            text: (root.selectedPage() && root.selectedPage().start) ? "✓ 起始页面" : "设为起始页面"
-                            color: HyPrototypeTheme.onAccentText
-                            font.family: HyPrototypeTheme.bodyFont
-                            font.pixelSize: 12
-                        }
-                        MouseArea {
-                            anchors.fill: parent
-                            enabled: !!(root.selectedPage() && !root.selectedPage().start)
-                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                            onClicked: {
-                                const next = root.pages.slice()
-                                for (let i = 0; i < next.length; ++i)
-                                    next[i] = Object.assign({}, next[i], { start: next[i].id === root.selectedId })
-                                root.pages = next
-                            }
-                        }
+                        enabled: root.hasProject && !!root.selectedPage()
+                        onClicked: root.renamePage()
                     }
-
-                    Text {
-                        Layout.topMargin: HyPrototypeTheme.spacingSm
-                        text: "导航关系"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
-                        font.pixelSize: 12
-                        font.bold: true
-                    }
-                    Repeater {
-                        model: [
-                            { role: "上级", hint: "泵房监控画面 → 总览画面" },
-                            { role: "下一页", hint: "泵房监控画面 → 告警画面" }
-                        ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: 46
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.bgLight
-                            border.color: HyPrototypeTheme.borderLight
-                            border.width: 1
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                Text {
-                                    Layout.preferredWidth: 48
-                                    text: modelData.role
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.bodyFont
-                                    font.pixelSize: 11
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.hint
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.bodyFont
-                                    font.pixelSize: 11
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-                        }
-                    }
-                    Text {
+                    Button {
+                        text: root.selectedPage() && root.selectedPage().id === root.entryPageId
+                            ? "当前起始画面" : "设为起始画面"
                         Layout.fillWidth: true
-                        text: "导航关系在 P05 工程结构与导航配置中维护；此处只读展示。"
-                        color: HyPrototypeTheme.textSecondary
-                        font.family: HyPrototypeTheme.bodyFont
-                        font.pixelSize: 10
-                        wrapMode: Text.WordWrap
+                        enabled: root.hasProject && !!root.selectedPage()
+                            && root.selectedPage().id !== root.entryPageId
+                        onClicked: root.changeEntry()
+                    }
+                    Button {
+                        text: "在画布中打开"
+                        Layout.fillWidth: true
+                        enabled: root.hasProject && !!root.selectedPage()
+                        onClicked: {
+                            if (root.hostShell) root.hostShell.openCanvasScreen(root.selectedPage().id)
+                        }
+                    }
+                    Button {
+                        text: "删除画面"
+                        Layout.fillWidth: true
+                        enabled: root.hasProject && root.pages.length > 1
+                        onClicked: deleteDialog.open()
                     }
                     Item { Layout.fillHeight: true }
                 }
             }
         }
+        Text {
+            Layout.fillWidth: true
+            text: root.feedback
+            visible: root.feedback.length > 0
+            color: HyPrototypeTheme.textSecondary
+            font.pixelSize: 12
+            wrapMode: Text.WordWrap
+        }
+    }
+    Dialog {
+        id: deleteDialog
+        modal: true
+        anchors.centerIn: parent
+        title: "确认删除画面"
+        standardButtons: Dialog.Yes | Dialog.No
+        Text { text: "删除该画面及其全部对象？" }
+        onAccepted: root.deletePage()
     }
 }

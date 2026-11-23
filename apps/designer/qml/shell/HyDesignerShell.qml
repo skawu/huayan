@@ -71,6 +71,26 @@ ApplicationWindow {
     property bool captureReviewMode: false
     // #1177 包 C：P05/P13 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
     property var realProjectPages: []
+    property string pendingCanvasPageId: ""
+    function openCanvasScreen(pageId) {
+        if (!root.projectReady || !pageId) return
+        root.pendingCanvasPageId = pageId
+        root.activatePage("P11")
+        Qt.callLater(root.selectPendingCanvasPage)
+    }
+    function selectPendingCanvasPage() {
+        if (!root.pendingCanvasPageId || root.activePageId !== "P11") return
+        const canvas = pageHost.item
+        if (!canvas || typeof canvas.applyPageIndex !== "function") return
+        const pages = root._loadedPages || []
+        for (let i = 0; i < pages.length; ++i) {
+            if (pages[i].id === root.pendingCanvasPageId) {
+                canvas.applyPageIndex(i)
+                root.pendingCanvasPageId = ""
+                break
+            }
+        }
+    }
     property var realDataSources: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
     // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
@@ -2032,6 +2052,7 @@ ApplicationWindow {
                     if (root.activePageId === "P11" && pageHost.item
                             && typeof pageHost.item.loadCanvasLayout === "function") {
                         root.ensureCanvasLoaded()
+                        root.selectPendingCanvasPage()
                     }
                     // #1177：同步隔离模拟预览开关给画布。
                     if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
@@ -2208,7 +2229,10 @@ ApplicationWindow {
 
             Component {
                 id: pageManagerPageComponent
-                Workspaces.HyP10PageManagerPage { anchors.fill: parent }
+                Workspaces.HyP10PageManagerPage {
+                    anchors.fill: parent
+                    hostShell: root
+                }
             }
 
             Component {
