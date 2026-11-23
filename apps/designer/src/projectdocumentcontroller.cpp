@@ -2212,6 +2212,21 @@ QVariantList mergeBindingProjectionById(const QVariantList &baseline,
 }
 } // namespace
 
+void ProjectDocumentController::resetObjectDraftEditingBaseline()
+{
+    namespace draft = huayan::designer::objectdraft;
+    QJsonObject definitions;
+    QJsonObject objects;
+    // An invalid slot is never silently rewritten; the editing commands and
+    // writer will reject it before they mutate the canonical document.
+    (void)draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions);
+    (void)draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects);
+    m_objectTypesBaseline = draft::subkeySignature(definitions, QStringLiteral("objectTypes"));
+    m_objectInstancesBaseline = draft::subkeySignature(objects, QStringLiteral("instances"));
+    m_objectTypesDirty = false;
+    m_objectInstancesDirty = false;
+}
+
 bool ProjectDocumentController::beginEditing(const QVariantMap &document)
 {
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) {
@@ -2220,6 +2235,7 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
     }
     m_deletedEditingPageIds.clear();
     m_editingDocument = document;
+    resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
     emit editingDocumentChanged();
@@ -2231,6 +2247,7 @@ bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &docume
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
     m_deletedEditingPageIds.clear();
     m_editingDocument = document;
+    resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
     return true;
@@ -2241,6 +2258,7 @@ void ProjectDocumentController::endEditing()
     if (m_editingDocument.isEmpty()) return;
     m_deletedEditingPageIds.clear();
     m_editingDocument.clear();
+    resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
     emit editingDocumentChanged();
@@ -2831,6 +2849,7 @@ bool ProjectDocumentController::saveEditingProject(const QString &filePath)
         savedProject.remove(QStringLiteral("themeEdited"));
         savedDoc.insert(QStringLiteral("project"), savedProject);
         m_editingDocument = savedDoc;
+        resetObjectDraftEditingBaseline();
     }
     return ok;
 }
@@ -2896,6 +2915,10 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
         m_userComponentTypes.clear();
         m_hasLoadedDefinitions = true;
         m_userComponentTypesDirty = false;
+        m_objectTypesDirty = false;
+        m_objectInstancesDirty = false;
+        m_objectTypesBaseline.clear();
+        m_objectInstancesBaseline.clear();
 
         QVariantMap result;
         result["projectId"]   = fromStd(meta.id.value);
