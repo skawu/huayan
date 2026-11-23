@@ -2703,6 +2703,101 @@ QVariantMap ProjectDocumentController::assignEditingObjectToApplicationRole(
     return assignment.toVariantMap();
 }
 
+QVariantMap ProjectDocumentController::createEditingMonitoringApplicationDraft(
+    const QString &name, const QString &objectInstanceId, int maxObjects,
+    int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    namespace ad = huayan::designer::applicationdraft;
+    namespace eng = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("APPLICATION_STALE_EDITING_REVISION"));
+        return {};
+    }
+    if (name.trimmed().isEmpty() || maxObjects < 1 || maxObjects > 100000) {
+        setLastError(QStringLiteral("APPLICATION_SETUP_INVALID"));
+        return {};
+    }
+    QJsonObject definitions, applications, objects;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications) ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects)) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_SLOT_INVALID"));
+        return {};
+    }
+    const QJsonValue existingDefs = definitions.value(QStringLiteral("applicationDefinitions"));
+    const QJsonValue existingApps = applications.value(QStringLiteral("applicationInstances"));
+    const QJsonValue types = definitions.value(QStringLiteral("objectTypes"));
+    const QJsonValue objectInstances = objects.value(QStringLiteral("instances"));
+    if ((!existingDefs.isUndefined() && !existingDefs.isArray()) ||
+        (!existingApps.isUndefined() && !existingApps.isArray()) ||
+        !types.isArray() || !objectInstances.isArray()) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_STRUCTURE_INVALID"));
+        return {};
+    }
+    const QJsonObject object = ad::findInstance(objectInstances.toArray(), objectInstanceId);
+    const QJsonObject typeRef = object.value(QStringLiteral("typeRef")).toObject();
+    if (object.isEmpty() || !ad::resolvesDraftType(types.toArray(), typeRef)) {
+        setLastError(QStringLiteral("APPLICATION_TARGET_OBJECT_UNRESOLVED"));
+        return {};
+    }
+    const QString roleId = QString::fromStdString(eng::generateCanonicalId().value);
+    const QString definitionId = QString::fromStdString(eng::generateCanonicalId().value);
+    const QString applicationId = QString::fromStdString(eng::generateCanonicalId().value);
+    const QString assignmentId = QString::fromStdString(eng::generateCanonicalId().value);
+    const QJsonObject role{
+        {QStringLiteral("id"), roleId},
+        {QStringLiteral("name"), QStringLiteral("监控对象")},
+        {QStringLiteral("typeRef"), typeRef},
+        {QStringLiteral("min"), 1},
+        {QStringLiteral("max"), maxObjects}
+    };
+    const QJsonObject definition{
+        {QStringLiteral("id"), definitionId},
+        {QStringLiteral("name"), name.trimmed()},
+        {QStringLiteral("version"), QStringLiteral("1.0.0")},
+        {QStringLiteral("status"), QStringLiteral("draft")},
+        {QStringLiteral("roles"), QJsonArray{role}}
+    };
+    if (!ad::isDraftDefinition(definition)) {
+        setLastError(QStringLiteral("APPLICATION_DEFINITION_CONTRACT_INVALID"));
+        return {};
+    }
+    const QJsonObject ref{{QStringLiteral("id"), definitionId},
+                          {QStringLiteral("version"), QStringLiteral("1.0.0")}};
+    const QJsonObject assignment{
+        {QStringLiteral("id"), assignmentId},
+        {QStringLiteral("roleId"), roleId},
+        {QStringLiteral("objectInstanceId"), objectInstanceId}
+    };
+    const QJsonObject application{
+        {QStringLiteral("id"), applicationId},
+        {QStringLiteral("name"), name.trimmed()},
+        {QStringLiteral("status"), QStringLiteral("draft")},
+        {QStringLiteral("definitionRef"), ref},
+        {QStringLiteral("roleAssignments"), QJsonArray{assignment}}
+    };
+    // Stage both slots first; publish one authority mutation and one revision.
+    QJsonArray defs = existingDefs.toArray();
+    QJsonArray apps = existingApps.toArray();
+    defs.append(definition);
+    apps.append(application);
+    definitions.insert(QStringLiteral("applicationDefinitions"), defs);
+    applications.insert(QStringLiteral("applicationInstances"), apps);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("definitions"), definitions);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("applications"), applications);
+    m_applicationDefinitionsDirty = true;
+    m_applicationInstancesDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    QVariantMap result = application.toVariantMap();
+    result.insert(QStringLiteral("roleId"), roleId);
+    result.insert(QStringLiteral("applicationDefinitionId"), definitionId);
+    return result;
+}
+
 void ProjectDocumentController::resetObjectDraftEditingBaseline()
 {
     namespace draft = huayan::designer::objectdraft;
