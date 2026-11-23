@@ -116,6 +116,21 @@ int main(int argc, char* argv[])
                 .arg(newId).arg(ready).arg(existsBeforeSave).arg(underTemp).toLocal8Bit().constData());
     }
 
+    // A different missing path that merely contains the current project ID
+    // must not masquerade as a successfully opened engineering file.
+    // The exact first-save path may still read the unsaved editing session.
+    {
+        const QString unrelated = QDir(tmp.path()).filePath(
+            QStringLiteral("missing-") + newId + QStringLiteral(".hy"));
+        const QVariantMap refused = controller.loadProject(unrelated);
+        const QVariantMap initial = controller.loadProject(newPath);
+        const QString initialId = initial.value(QStringLiteral("project"))
+                                      .toMap().value(QStringLiteral("projectId")).toString();
+        eng::check(refused.isEmpty() && initialId == newId,
+            QStringLiteral("first-save load boundary: wrongPathRejected=%1 exactPathHasIdentity=%2")
+                .arg(refused.isEmpty()).arg(initialId == newId).toLocal8Bit().constData());
+    }
+
     // ── 4. 添加组件 → 保存 → 重开恢复 ──
     {
         QObject* p11 = eng::canvasItem(window);
