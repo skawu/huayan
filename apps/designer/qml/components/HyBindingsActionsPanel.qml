@@ -961,7 +961,10 @@ Rectangle {
             fb = parsed.value
         }
         if (hostShell) {
-            hostShell.bindTagToSelectedObject(tag, prop, sp, fb)
+            if (!hostShell.bindTagToSelectedObject(tag, prop, sp, fb)) {
+                root.bindingFallbackError = hostShell.statusMessage || "绑定失败：点位不属于当前工程"
+                return
+            }
         } else if (root.selectedItem && root.selectedItem.nodeData) {
             if (!root.selectedItem.nodeData.bindings) root.selectedItem.nodeData.bindings = {}
             const local = { tag: tag, sourcePath: root.bindingSourcePath }
