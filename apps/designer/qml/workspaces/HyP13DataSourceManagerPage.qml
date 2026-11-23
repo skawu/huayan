@@ -18,6 +18,7 @@ Rectangle {
     property var hostShell: null
     property var projectDataSources: []
     property string feedback: ""
+    property string pendingDeleteSourceId: ""
     readonly property bool hasProject: !!(hostShell && hostShell.projectReady)
     readonly property bool canEdit: hasProject && !readOnly
     property var sources: []
@@ -271,7 +272,10 @@ Rectangle {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         enabled: root.canEdit
-                                        onClicked: root.removeSource(modelData.id)
+                                        onClicked: {
+                                            root.pendingDeleteSourceId = modelData.id
+                                            deleteSourceDialog.open()
+                                        }
                                     }
                                 }
                             }
@@ -513,5 +517,24 @@ Rectangle {
                 }
             }
         }
+    }
+
+    Dialog {
+        id: deleteSourceDialog
+        title: "确认删除数据源"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.Yes | Dialog.No
+        Text {
+            text: "删除当前连接定义？保存工程后才会写入文件。"
+            color: HyPrototypeTheme.textPrimary
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: {
+            const id = root.pendingDeleteSourceId
+            root.pendingDeleteSourceId = ""
+            if (id.length > 0) root.removeSource(id)
+        }
+        onRejected: root.pendingDeleteSourceId = ""
     }
 }
