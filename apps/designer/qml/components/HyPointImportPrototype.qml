@@ -65,8 +65,9 @@ Rectangle {
                 if (!ref) continue
                 const prop = (b && typeof b === "object") ? b.targetProperty : ""
                 const tagOk = root.tagExists(ref)
-                if (tagOk) { healthy++; usage[ref] = (usage[ref] || 0) + 1 }
-                else { dangling.push({ objectId: oid, propertyName: prop || "", sourceRef: String(ref) }) }
+                usage[ref] = (usage[ref] || 0) + 1
+                if (tagOk) healthy++
+                else dangling.push({ objectId: oid, propertyName: prop || "", sourceRef: String(ref) })
             }
         }
         const total = healthy + dangling.length
