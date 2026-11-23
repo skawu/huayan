@@ -206,6 +206,70 @@ int main(int argc, char* argv[])
                 .arg(sessionPages.size()).arg(diskPages.size()).toLocal8Bit().constData());
     }
 
+    // P13 user operation: create and edit a real source definition, reject
+    // invalid ports, save to canonical dataSources, then delete and save.
+    // No broker connection or credential is fabricated by this flow.
+    {
+        const bool opened = eng::invokeBool(
+            window, "activatePage", QVariant(QStringLiteral("P13")));
+        QTest::qWait(120);
+        QObject* p13 = eng::canvasItem(window);
+        QVariant createdId;
+        const bool invoked = p13 && QMetaObject::invokeMethod(
+            p13, "addSource", Qt::DirectConnection, Q_RETURN_ARG(QVariant, createdId));
+        const QString id = createdId.toString();
+        const bool renamed = !id.isEmpty() && eng::invokeBoolArgs(
+            p13, "updateField", QVariantList{id, QStringLiteral("label"),
+                QStringLiteral("主泵 MQTT")});
+        const bool hostSet = !id.isEmpty() && eng::invokeBoolArgs(
+            p13, "updateField", QVariantList{id, QStringLiteral("config.host"),
+                QStringLiteral("broker.example")});
+        const int revisionBeforeInvalid = controller.editingRevision();
+        const bool invalidRejected = !id.isEmpty() && !eng::invokeBoolArgs(
+            p13, "updateField", QVariantList{id, QStringLiteral("config.port"),
+                QStringLiteral("70000")});
+        const bool invalidKeptRevision = controller.editingRevision() == revisionBeforeInvalid;
+        const bool enabled = !id.isEmpty() && eng::invokeBoolArgs(
+            p13, "updateField", QVariantList{id, QStringLiteral("enabled"), true});
+        const QVariantList sessionSources = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("dataSources")).toList();
+        const QVariantMap definition = sessionSources.isEmpty()
+            ? QVariantMap{} : sessionSources.constFirst().toMap();
+        const QVariantMap config = definition.value(QStringLiteral("config")).toMap();
+        const bool draftCorrect = sessionSources.size() == 1
+            && definition.value(QStringLiteral("id")).toString() == id
+            && definition.value(QStringLiteral("label")).toString() == QStringLiteral("主泵 MQTT")
+            && config.value(QStringLiteral("host")).toString() == QStringLiteral("broker.example")
+            && config.value(QStringLiteral("port")).toInt() == 1883
+            && definition.value(QStringLiteral("enabled")).toBool()
+            && !definition.contains(QStringLiteral("credential"));
+        const bool dirty = window->property("projectDirty").toBool();
+        const bool saved = eng::invokeBoolArgs(window, "saveActivePage", {});
+        const QVariantList diskSources = controller.loadProject(newPath)
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("dataSources")).toList();
+        const bool diskCorrect = diskSources.size() == 1
+            && diskSources.constFirst().toMap() == definition;
+        eng::check(opened && invoked && renamed && hostSet && invalidRejected
+                       && invalidKeptRevision && enabled && draftCorrect
+                       && dirty && saved && diskCorrect,
+            QStringLiteral("P13 source CRUD/save: opened=%1 create=%2 rename=%3 host=%4 invalid=%5 revSafe=%6 enabled=%7 draft=%8 dirty=%9 saved=%10 disk=%11")
+                .arg(opened).arg(invoked).arg(renamed).arg(hostSet)
+                .arg(invalidRejected).arg(invalidKeptRevision).arg(enabled)
+                .arg(draftCorrect).arg(dirty).arg(saved).arg(diskCorrect)
+                .toLocal8Bit().constData());
+
+        const bool removed = !id.isEmpty() && eng::invokeBoolArgs(
+            p13, "removeSource", QVariantList{id});
+        const bool deleteSaved = eng::invokeBoolArgs(window, "saveActivePage", {});
+        const QVariantList afterDelete = controller.loadProject(newPath)
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("dataSources")).toList();
+        eng::check(removed && deleteSaved && afterDelete.isEmpty(),
+                   "P13 delete persists as an empty canonical dataSources list");
+    }
+
     // 重开（模拟完全退出后新进程打开同一工程）：经真实 Controller + 画布 loadCanvasLayout。
     eng::openAndLoad(window, newPath);
     {
