@@ -389,6 +389,7 @@ Item {
                             width: parent.width
                             spacing: 8
                             Button {
+                                objectName: "runtimeBrokerConnectButton"
                                 text: brokerSettingsDialog.linked ? "断开"
                                       : (brokerSettingsDialog.packageRestricted
                                          && !brokerSettingsDialog.brokerAuthorized)

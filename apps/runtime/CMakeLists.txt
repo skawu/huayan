@@ -248,6 +248,30 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     add_test(NAME runtime-widget-freshness
              COMMAND HuayanRuntimeWidgetFreshnessTest)
 
+    # #3102 / PR #3097：真实 Runtime QML 的连接设置按钮/受控 Dialog QTest。
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    qt_add_executable(HuayanRuntimeBrokerSettingsTest
+        tests/tst_runtime_broker_settings.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeBrokerSettingsTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        Qt6::QuickDialogs2
+        Qt6::Test
+    )
+    target_compile_features(HuayanRuntimeBrokerSettingsTest PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeBrokerSettingsTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-broker-settings
+             COMMAND HuayanRuntimeBrokerSettingsTest)
+
     # #1177 阶段② / AGENTS.md 硬规则：受控动作按钮诚实标注（模拟执行/未接入真实设备）。
     # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化 HyButton 并断言
     # __actionLive / actionStateLabel 在未接入 vs 已接入两种情形正确切换。
