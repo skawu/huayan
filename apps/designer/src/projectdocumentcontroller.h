@@ -111,6 +111,7 @@ public:
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
+                                                          const QString &typeVersion,
                                                           const QString &name,
                                                           const QVariantMap &parameterOverrides,
                                                           int expectedRevision);
