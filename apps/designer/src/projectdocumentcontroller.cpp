@@ -4,6 +4,7 @@
 // persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
 
 #include "projectdocumentcontroller.h"
+#include "objectdraftediting.h"
 #include "runtimepackageexporter.h"
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
@@ -709,6 +710,7 @@ QVariantMap canonicalDocumentToQt(
     // C++→QML→save 流不丢失——canonical content 是权威真值，兼容镜像
     // （derived ProjectModel）只作补充。普通保存时该 content 会被原样回写。
     QVariantMap content;
+    content["definitions"] = qf(doc.content.definitions);
     content["objects"] = qf(doc.content.objects);
     content["presentation"] = qf(doc.content.presentation);
     content["data"] = qf(doc.content.data);
@@ -1679,7 +1681,24 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         }
         canonical.content.definitions = merged;
     }
-
+    if (m_objectTypesDirty || m_objectInstancesDirty) {
+        namespace draft = huayan::designer::objectdraft;
+        QString mergeError;
+        if (m_objectTypesDirty &&
+            !draft::mergeEditedSubkey(&canonical.content.definitions, document,
+                                     QStringLiteral("definitions"), QStringLiteral("objectTypes"),
+                                     m_objectTypesBaseline, &mergeError)) {
+            setLastError(mergeError);
+            return false;
+        }
+        if (m_objectInstancesDirty &&
+            !draft::mergeEditedSubkey(&canonical.content.objects, document,
+                                     QStringLiteral("objects"), QStringLiteral("instances"),
+                                     m_objectInstancesBaseline, &mergeError)) {
+            setLastError(mergeError);
+            return false;
+        }
+    }
 
     //    Designer 不再自行编排 serialize+commit+decode（D2/D5）；ordinary save 始终
     //    提交由 C++ canonical adapter 组装的 content 权威（既有目标基于完整读回的
