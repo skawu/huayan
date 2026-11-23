@@ -2019,7 +2019,11 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
                                           .toMap()
                                           .value(QStringLiteral("projectId"))
                                           .toString();
-            if (!editingId.isEmpty() && filePath.contains(editingId)) {
+            // Only the exact, not-yet-persisted new-project path may read
+            // from the editing session. A missing or unreadable unrelated
+            // path containing the project ID must remain a failed open.
+            if (!editingId.isEmpty() && !source.exists()
+                && QDir::cleanPath(filePath) == QDir::cleanPath(projectFilePath(editingId))) {
                 setLastError(QString());
                 return m_editingDocument;
             }
