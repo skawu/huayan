@@ -519,11 +519,26 @@ int main(int argc, char *argv[])
                   QString("saved=%1 point=%2 links=%3")
                       .arg(linkedSaved).arg(pointPersisted).arg(persistedConnections.size()));
 
+    // Repeat in the SAME editing session after a successful save. The session
+    // baseline must advance with tags; otherwise this second real pump mapping
+    // would be falsely rejected as an external concurrent edit.
+    const QVariantMap firstPumpConnection = controller.createEditingMeasurementConnectionDraft(
+        appId, retainedPump.value(QStringLiteral("id")).toString(), measuredMemberId,
+        QStringLiteral("pump1.outlet_pressure"), controller.editingRevision());
+    const QString otherPointId = firstPumpConnection.value(QStringLiteral("point")).toMap()
+                                     .value(QStringLiteral("id")).toString();
+    const bool secondSaved = controller.saveEditingProject(work);
+    all &= okStep(!otherPointId.isEmpty() && otherPointId != createdPointId &&
+                      secondSaved && controller.editingMeasurementConnections().size() == 2,
+                  "G5b: second pump has an independent point and second consecutive save works",
+                  QString("secondPoint=%1 save=%2 links=%3").arg(otherPointId)
+                      .arg(secondSaved).arg(controller.editingMeasurementConnections().size()));
+
     root->setProperty("projectDirty", false);
     const bool linkedReopened = invoke1(root, "openProjectAt", QVariant(work));
     spin(200);
     all &= okStep(linkedReopened &&
-                      controller.editingMeasurementConnections().size() == 1 &&
+                      controller.editingMeasurementConnections().size() == 2 &&
                       controller.editingMeasurementConnections().first().toMap()
                           .value(QStringLiteral("id")).toString() == connectionId &&
                       controller.editingApplicationInstances().size() == 1,
