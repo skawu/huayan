@@ -513,8 +513,8 @@ int main(int argc, char *argv[])
                       persistedConnections.size() == 1 &&
                       persistedConnections.first().toObject()
                           .value(QStringLiteral("id")).toString() == connectionId &&
-                      linkedContent.value(QStringLiteral("presentation")).toObject()
-                          .value(QStringLiteral("pages")).toArray().size() == 2,
+                      linkedContent.value(QStringLiteral("presentation")).toObject() ==
+                          appContent.value(QStringLiteral("presentation")).toObject(),
                   "G5: canonical save preserves measurement connection, point and older pages",
                   QString("saved=%1 point=%2 links=%3")
                       .arg(linkedSaved).arg(pointPersisted).arg(persistedConnections.size()));
