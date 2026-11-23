@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 // P13 数据源管理（#1177 第一阶段：目的建设页面）
 // 职责：配置外部数据源连接定义——Designer 不直接控制现场设备（IA 基线）。
-// 参考泵工程贯穿：北翼中央泵房监控工程的 MQTT Broker + 模拟驱动两个数据源。
-// 交互：列表选择、新增、删除、连接测试（模拟）、只读切换、状态目录演示。
+// 交互：真实工程数据源的新增、编辑、删除，保存后重开可恢复。
+// Designer 只编辑连接定义，不进行现场连接或管理设备凭据。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -13,10 +13,13 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
-    // ── 真实工程数据源：由壳层注入 projectDataSources（来自唯一权威控制器），
-    //    不再使用固定演示源。本地 sources 为可读写投影（原型编辑不回写 canonical，
-    //    与 #1177 U4 模拟/真实边界一致）；无数据源时如实显示空状态。
+    // Display projection of the active ProjectDocument editing authority.
+    // Mutations are dispatched to the shell; this page owns no durable source list.
+    property var hostShell: null
     property var projectDataSources: []
+    property string feedback: ""
+    readonly property bool hasProject: !!(hostShell && hostShell.projectReady)
+    readonly property bool canEdit: hasProject && !readOnly
     property var sources: []
     readonly property var normalizedSources: (root.projectDataSources || []).map(function (d) {
         const cfg = (d && d.config) || {}
@@ -29,9 +32,9 @@ Rectangle {
             id: (d && d.id) || "",
             name: (d && d.label) || (d && d.id) || "数据源",
             protocol: protoLabel[type] || (type || "未知"),
-            host: cfg.host || cfg.endpoint || "—",
+            host: (cfg.host !== undefined ? cfg.host : (cfg.endpoint !== undefined ? cfg.endpoint : "")),
             port: (typeof cfg.port === "number") ? cfg.port : 0,
-            credential: "—",
+            credential: "由 Adapter 安全管理",
             // #1177 U4 边界：enabled 仅表示数据源已启用，不等于已建立真实连接；
             // 真实连接态须由 Adapter 验证后才可标“已连接”，原型不模拟连接测试。
             status: (d && d.enabled) ? "enabled" : "disabled",
@@ -43,11 +46,21 @@ Rectangle {
     Component.onCompleted: root.sources = root.normalizedSources
     property string selectedId: sources.length > 0 ? sources[0].id : ""
     property bool readOnly: false
-    // #1177 U4 边界：「连接测试（模拟）」只在全局「模拟预览」模式下可用；
-    // REAL 模式下连接由 Adapter 真实建立，原型不模拟测试（与 P20 一致）。
     property bool simulationPreviewEnabled: true
-    property string testResult: ""      // "" | "testing" | "ok" | "fail"
-    property int testProgress: 0
+    function protocolType(value) {
+        const mapping = {
+            "MQTT": "mqtt", "Modbus TCP": "modbusTcp",
+            "Modbus RTU": "modbusRtu", "OPC UA": "opcua",
+            "模拟": "mock", "静态": "static"
+        }
+        return mapping[String(value).trim()] || String(value).trim()
+    }
+    function updateField(id, field, value) {
+        if (!canEdit || !hostShell) return false
+        const ok = hostShell.updateProjectDataSource(id, field, value)
+        feedback = ok ? "数据源已修改，请保存工程" : (hostShell.statusMessage || "数据源修改被拒绝")
+        return ok
+    }
 
     readonly property var statusMeta: ({
         "connected": { label: "已连接", color: HyPrototypeTheme.success },
@@ -65,20 +78,6 @@ Rectangle {
     }
     function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
     function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyPrototypeTheme.textSecondary }
-
-    Timer {
-        id: testTimer
-        interval: 60
-        repeat: true
-        onTriggered: {
-            root.testProgress += 1
-            if (root.testProgress >= 12) {
-                testTimer.stop()
-                const src = root.selectedSource()
-                root.testResult = (src && src.status === "error") ? "fail" : "ok"
-            }
-        }
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -118,8 +117,8 @@ Rectangle {
                 Text {
                     id: stateChipText
                     anchors.centerIn: parent
-                    text: root.readOnly ? "只读" : "可编辑"
-                    color: root.readOnly ? HyPrototypeTheme.textSecondary : HyPrototypeTheme.primaryBlue
+                    text: !root.hasProject ? "未打开工程" : (root.readOnly ? "只读" : "可编辑")
+                    color: !root.canEdit ? HyPrototypeTheme.textSecondary : HyPrototypeTheme.primaryBlue
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
                 }
@@ -159,7 +158,7 @@ Rectangle {
                             implicitWidth: 64
                             implicitHeight: 26
                             radius: HyPrototypeTheme.radiusSm
-                            color: root.readOnly ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
+                            color: !root.canEdit ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
                             Text {
                                 anchors.centerIn: parent
                                 text: "新增"
@@ -169,25 +168,16 @@ Rectangle {
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: !root.readOnly
-                                cursorShape: !root.readOnly ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                enabled: root.canEdit
+                                cursorShape: root.canEdit ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
-                                    const n = root.sources.length + 1
-                                    const src = {
-                                        id: "ds-new-" + n,
-                                        name: "新数据源 " + n,
-                                        protocol: "MQTT",
-                                        host: "192.168.10." + (50 + n),
-                                        port: 1883,
-                                        credential: "—",
-                                        status: "disconnected",
-                                        description: "待配置"
+                                    const src = root.hostShell.createProjectDataSource()
+                                    if (src && src.id) {
+                                        root.selectedId = src.id
+                                        root.feedback = "数据源已新增，请填写名称与地址后保存工程"
+                                    } else {
+                                        root.feedback = root.hostShell.statusMessage || "新建数据源失败"
                                     }
-                                    const next = root.sources.slice()
-                                    next.push(src)
-                                    root.sources = next
-                                    root.selectedId = src.id
-                                    root.testResult = ""
                                 }
                             }
                         }
