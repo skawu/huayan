@@ -115,6 +115,9 @@ public:
     /// expectedRevision 与当前修订不符时拒绝（陈旧投影 / 并发编辑冲突，fail-closed）。
     Q_INVOKABLE bool syncEditingPageItems(const QString &pageId, const QVariantList &items,
                                           int expectedRevision);
+    /// Explicit user deletion of the final item on a page. A generic empty
+    /// canvas projection must still be rejected by syncEditingPageItems.
+    Q_INVOKABLE bool clearEditingPageItems(const QString &pageId, int expectedRevision);
     /// Canonical page lifecycle. Page identity and page list mutations are
     /// owned by the editing authority, not by temporary QML tab projections.
     /// A failed/stale operation leaves the editing document unchanged.
