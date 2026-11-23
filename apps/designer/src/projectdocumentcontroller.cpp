@@ -3087,6 +3087,7 @@ bool ProjectDocumentController::saveEditingProject(const QString &filePath)
         savedProject.remove(QStringLiteral("themeEdited"));
         savedDoc.insert(QStringLiteral("project"), savedProject);
         m_editingDocument = savedDoc;
+        m_userComponentTypesDirty = false;
         resetObjectDraftEditingBaseline();
     }
     return ok;
