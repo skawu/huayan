@@ -1065,8 +1065,13 @@ ApplicationWindow {
         if (root.activePageId !== "P11") return
         if (!root.currentProject || !root.currentProject.projectId) return
         const it = pageHost.item
+        // The Loader creates a fresh P11 object after workspace navigation.
+        // The project ID guard alone is insufficient: the new canvas must read
+        // the live editing authority even when the project identity is unchanged.
+        const canvasNeedsLoad = it && (!it._loadedPages || it._loadedPages.length === 0)
         if (it && typeof it.loadCanvasLayout === "function"
-                && root._canvasLoadedProjectId !== root.currentProject.projectId) {
+                && (root._canvasLoadedProjectId !== root.currentProject.projectId
+                    || canvasNeedsLoad)) {
             const ok = it.loadCanvasLayout()
             // #1177 P0-B #3：仅当画布真实载入成功才敲定会话；失败则回滚到打开前的旧工程
             // （保留原身份与未保存数据），保证工程会话与画布加载状态一致、打开失败不标记成功。
