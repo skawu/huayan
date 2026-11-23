@@ -76,6 +76,26 @@ Rectangle {
         }
         return null
     }
+    function addSource() {
+        if (!canEdit || !hostShell) return ""
+        const source = hostShell.createProjectDataSource()
+        if (source && source.id) {
+            selectedId = source.id
+            feedback = "已新增连接定义，请配置后保存工程"
+            return source.id
+        }
+        feedback = hostShell.statusMessage || "新增数据源失败"
+        return ""
+    }
+    function removeSource(sourceId) {
+        if (!canEdit || !hostShell) return false
+        const removed = hostShell.deleteProjectDataSource(sourceId)
+        feedback = removed ? "已删除连接定义，请保存工程"
+            : (hostShell.statusMessage || "删除数据源失败")
+        if (removed && selectedId === sourceId)
+            selectedId = sources.length ? sources[0].id : ""
+        return removed
+    }
     function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
     function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyPrototypeTheme.textSecondary }
 
@@ -125,6 +145,14 @@ Rectangle {
             }
         }
 
+        Text {
+            Layout.fillWidth: true
+            visible: root.feedback.length > 0
+            text: root.feedback
+            color: HyPrototypeTheme.textSecondary
+            wrapMode: Text.WordWrap
+            font.pixelSize: 12
+        }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -170,15 +198,7 @@ Rectangle {
                                 anchors.fill: parent
                                 enabled: root.canEdit
                                 cursorShape: root.canEdit ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
-                                    const src = root.hostShell.createProjectDataSource()
-                                    if (src && src.id) {
-                                        root.selectedId = src.id
-                                        root.feedback = "数据源已新增，请填写名称与地址后保存工程"
-                                    } else {
-                                        root.feedback = root.hostShell.statusMessage || "新建数据源失败"
-                                    }
-                                }
+                                onClicked: root.addSource()
                             }
                         }
                     }
@@ -251,14 +271,7 @@ Rectangle {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         enabled: root.canEdit
-                                        onClicked: {
-                                            const removed = root.hostShell.deleteProjectDataSource(modelData.id)
-                                            root.feedback = removed
-                                                ? "已删除数据源定义，请保存工程"
-                                                : (root.hostShell.statusMessage || "删除数据源失败")
-                                            if (removed && root.selectedId === modelData.id)
-                                                root.selectedId = root.sources.length ? root.sources[0].id : ""
-                                        }
+                                        onClicked: root.removeSource(modelData.id)
                                     }
                                 }
                             }
@@ -270,7 +283,9 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.topMargin: 20
                         visible: root.sources.length === 0
-                        text: "暂无数据源。点击「新增」创建第一个连接定义。"
+                        text: root.hasProject
+                            ? "暂无数据源。点击「新增」创建第一个连接定义。"
+                            : "请先新建或打开工程，再配置数据源。"
                         color: HyPrototypeTheme.textSecondary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 12
@@ -353,8 +368,14 @@ Rectangle {
                                                 ? HyPrototypeTheme.monoFont : HyPrototypeTheme.bodyFont
                                             font.pixelSize: 12
                                             selectByMouse: true
+                                            property string editingSourceId: ""
+                                            onActiveFocusChanged: {
+                                                if (activeFocus) editingSourceId = root.selectedId
+                                            }
                                             onEditingFinished: {
-                                                const src = root.selectedSource()
+                                                const src = root.sources.find(function(d) {
+                                                    return d.id === editingSourceId
+                                                })
                                                 if (!src || !root.canEdit) return
                                                 const key = modelData.key
                                                 const field = key === "name" ? "label"
