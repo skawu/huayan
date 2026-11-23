@@ -331,6 +331,88 @@ int main(int argc, char *argv[])
                       .arg(controller.editingObjectInstances().size())
                       .arg(root->property("overviewElementCount").toInt()));
 
+    // Application-domain vertical: distinct definition and engineering instance
+    // with stable object-role assignments. No tag/address is embedded in objects.
+    const QVariantList reopenedTypes = controller.editingObjectTypes();
+    const QVariantList reopenedObjects = controller.editingObjectInstances();
+    const QVariantMap retainedType = reopenedTypes.isEmpty()
+        ? QVariantMap{} : reopenedTypes.constFirst().toMap();
+    const QVariantMap retainedPump = reopenedObjects.isEmpty()
+        ? QVariantMap{} : reopenedObjects.constFirst().toMap();
+    const int appStartRevision = controller.editingRevision();
+    const QVariantMap app = controller.createEditingMonitoringApplicationDraft(
+        QStringLiteral("泵站监控"), retainedPump.value(QStringLiteral("id")).toString(),
+        2, appStartRevision);
+    const QString appId = app.value(QStringLiteral("id")).toString();
+    const QString roleId = app.value(QStringLiteral("roleId")).toString();
+    const QVariantList firstAssignments = app.value(QStringLiteral("roleAssignments")).toList();
+    all &= okStep(!appId.isEmpty() && !roleId.isEmpty()
+                      && firstAssignments.size() == 1
+                      && controller.editingRevision() == appStartRevision + 1,
+                  "F1: app definition + instance + first pump role are a single revision",
+                  QString("app=%1 role=%2 assigned=%3").arg(appId).arg(roleId)
+                      .arg(firstAssignments.size()));
+
+    const QVariantMap thirdPump = controller.instantiateEditingObjectDraft(
+        retainedType.value(QStringLiteral("id")).toString(), QStringLiteral("1.0.0"),
+        QStringLiteral("1# 泵"), QVariantMap{}, controller.editingRevision());
+    const QString thirdId = thirdPump.value(QStringLiteral("id")).toString();
+    const int assignmentRevision = controller.editingRevision();
+    const QVariantMap assigned = controller.assignEditingObjectToApplicationRole(
+        appId, roleId, thirdId, assignmentRevision);
+    const QVariantMap refusedDuplicate = controller.assignEditingObjectToApplicationRole(
+        appId, roleId, thirdId, controller.editingRevision());
+    const bool duplicateUnchanged = controller.editingRevision() == assignmentRevision + 1;
+    all &= okStep(!assigned.value(QStringLiteral("id")).toString().isEmpty()
+                      && refusedDuplicate.isEmpty() && duplicateUnchanged,
+                  "F2: second pump role assignment succeeds; duplicate fails without mutation",
+                  QString("assigned=%1 duplicate=%2").arg(!assigned.isEmpty())
+                      .arg(!refusedDuplicate.isEmpty()));
+
+    // Over-capacity assignment is not allowed, even for a valid same-type object.
+    const QVariantMap fourthPump = controller.instantiateEditingObjectDraft(
+        retainedType.value(QStringLiteral("id")).toString(), QStringLiteral("1.0.0"),
+        QStringLiteral("3# 泵"), QVariantMap{}, controller.editingRevision());
+    const int fullRevision = controller.editingRevision();
+    const QVariantMap refusedFull = controller.assignEditingObjectToApplicationRole(
+        appId, roleId, fourthPump.value(QStringLiteral("id")).toString(), fullRevision);
+    all &= okStep(refusedFull.isEmpty() && controller.editingRevision() == fullRevision,
+                  "F3: full application role rejects extra pump without changing revision", {});
+
+    const bool applicationSaved = controller.saveEditingProject(work);
+    QFile appFile(work);
+    const bool appFileOpen = appFile.open(QIODevice::ReadOnly);
+    const QJsonObject appJson = appFileOpen
+        ? QJsonDocument::fromJson(appFile.readAll()).object() : QJsonObject();
+    if (appFileOpen) appFile.close();
+    const QJsonObject appContent = appJson.value(QStringLiteral("content")).toObject();
+    const QJsonObject definitionsAfter = appContent.value(QStringLiteral("definitions")).toObject();
+    const QJsonObject applicationsAfter = appContent.value(QStringLiteral("applications")).toObject();
+    const QJsonArray persistedDefs = definitionsAfter.value(QStringLiteral("applicationDefinitions")).toArray();
+    const QJsonArray persistedApps = applicationsAfter.value(QStringLiteral("applicationInstances")).toArray();
+    const QJsonObject storedApp = persistedApps.isEmpty() ? QJsonObject() : persistedApps.first().toObject();
+    const QJsonArray storedAssignments = storedApp.value(QStringLiteral("roleAssignments")).toArray();
+    all &= okStep(applicationSaved && appFileOpen && persistedDefs.size() == 1
+                      && persistedApps.size() == 1 && storedAssignments.size() == 2
+                      && definitionsAfter.value(QStringLiteral("objectTypes")).toArray().size() == 1
+                      && appContent.value(QStringLiteral("presentation")).toObject()
+                          .value(QStringLiteral("pages")).toArray().size() == 2,
+                  "F4: save preserves application and object definitions and original pages",
+                  QString("saved=%1 appdefs=%2 apps=%3 assigned=%4")
+                      .arg(applicationSaved).arg(persistedDefs.size())
+                      .arg(persistedApps.size()).arg(storedAssignments.size()));
+
+    root->setProperty("projectDirty", false);
+    const bool appReopened = invoke1(root, "openProjectAt", QVariant(work));
+    spin(200);
+    all &= okStep(appReopened && controller.editingApplicationDefinitions().size() == 1
+                      && controller.editingApplicationInstances().size() == 1
+                      && controller.editingApplicationInstances().first().toMap()
+                          .value(QStringLiteral("roleAssignments")).toList().size() == 2,
+                  "F5: application and two real object references survive reopen",
+                  QString("reopened=%1 applications=%2").arg(appReopened)
+                      .arg(controller.editingApplicationInstances().size()));
+
     std::printf("%s FIRSTUSE-FLOW\n", all ? "PASS" : "FAIL");
     return all ? 0 : 1;
 }
