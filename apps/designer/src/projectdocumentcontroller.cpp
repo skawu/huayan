@@ -2497,6 +2497,144 @@ bool ProjectDocumentController::setEditingEntryPage(const QString &pageId,
     return true;
 }
 
+QVariantMap ProjectDocumentController::addEditingDataSource(int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
+    QString id;
+    do {
+        id = QStringLiteral("ds-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } while (std::any_of(sources.cbegin(), sources.cend(), [&id](const QVariant &v) {
+        return v.toMap().value(QStringLiteral("id")).toString() == id;
+    }));
+    // No network connection or credential is implied by a design-time definition.
+    const QVariantMap created{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("label"), QStringLiteral("新数据源")},
+        {QStringLiteral("type"), QStringLiteral("mqtt")},
+        {QStringLiteral("enabled"), false},
+        {QStringLiteral("config"), QVariantMap{
+            {QStringLiteral("host"), QString()},
+            {QStringLiteral("port"), 1883}}},
+        {QStringLiteral("tagMappings"), QVariantList{}}};
+    sources.append(created);
+    project.insert(QStringLiteral("dataSources"), sources);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return created;
+}
+
+bool ProjectDocumentController::updateEditingDataSource(
+    const QString &sourceId, const QString &field,
+    const QVariant &value, int expectedRevision)
+{
+    if (!hasEditingSession() || sourceId.isEmpty() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
+    for (int i = 0; i < sources.size(); ++i) {
+        QVariantMap source = sources.at(i).toMap();
+        if (source.value(QStringLiteral("id")).toString() != sourceId) continue;
+        if (field == QStringLiteral("label")) {
+            if (value.metaType().id() != QMetaType::QString || value.toString().trimmed().isEmpty()) {
+                setLastError(QStringLiteral("数据源名称不能为空"));
+                return false;
+            }
+            source.insert(QStringLiteral("label"), value.toString().trimmed());
+        } else if (field == QStringLiteral("config.host")) {
+            if (value.metaType().id() != QMetaType::QString) {
+                setLastError(QStringLiteral("数据源地址必须是文本"));
+                return false;
+            }
+            QVariantMap config = source.value(QStringLiteral("config")).toMap();
+            config.insert(QStringLiteral("host"), value.toString().trimmed());
+            source.insert(QStringLiteral("config"), config);
+        } else if (field == QStringLiteral("config.port")) {
+            bool ok = false;
+            const int port = value.toInt(&ok);
+            if (!ok || port < 1 || port > 65535) {
+                setLastError(QStringLiteral("端口必须为 1–65535 的整数"));
+                return false;
+            }
+            QVariantMap config = source.value(QStringLiteral("config")).toMap();
+            config.insert(QStringLiteral("port"), port);
+            source.insert(QStringLiteral("config"), config);
+        } else if (field == QStringLiteral("type")) {
+            const QStringList types{
+                QStringLiteral("mqtt"), QStringLiteral("modbusTcp"),
+                QStringLiteral("modbusRtu"), QStringLiteral("opcua"),
+                QStringLiteral("mock"), QStringLiteral("static")};
+            if (value.metaType().id() != QMetaType::QString || !types.contains(value.toString())) {
+                setLastError(QStringLiteral("未知的数据源协议类型"));
+                return false;
+            }
+            source.insert(QStringLiteral("type"), value);
+        } else if (field == QStringLiteral("enabled")) {
+            if (value.metaType().id() != QMetaType::Bool) {
+                setLastError(QStringLiteral("数据源启用状态必须是布尔值"));
+                return false;
+            }
+            source.insert(QStringLiteral("enabled"), value);
+        } else {
+            setLastError(QStringLiteral("不允许编辑该数据源字段"));
+            return false;
+        }
+        if (source == sources.at(i).toMap()) {
+            setLastError(QString());
+            return true;
+        }
+        sources[i] = source;
+        project.insert(QStringLiteral("dataSources"), sources);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        setLastError(QString());
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        return true;
+    }
+    setLastError(QStringLiteral("数据源标识不存在，拒绝修改"));
+    return false;
+}
+
+bool ProjectDocumentController::removeEditingDataSource(
+    const QString &sourceId, int expectedRevision)
+{
+    if (!hasEditingSession() || sourceId.isEmpty() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
+    for (int i = 0; i < sources.size(); ++i) {
+        if (sources.at(i).toMap().value(QStringLiteral("id")).toString() != sourceId) continue;
+        sources.removeAt(i);
+        project.insert(QStringLiteral("dataSources"), sources);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        setLastError(QString());
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        return true;
+    }
+    setLastError(QStringLiteral("待删除的数据源不存在"));
+    return false;
+}
+
 bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
                                                       int expectedRevision)
 {
