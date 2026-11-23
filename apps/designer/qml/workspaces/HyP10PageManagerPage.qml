@@ -11,6 +11,14 @@ Rectangle {
     property var hostShell: null
     property string selectedId: ""
     property string feedback: ""
+    onSelectedIdChanged: {
+        if (!renameField.activeFocus)
+            renameField.text = root.pageTitle(root.selectedPage())
+    }
+    onPagesChanged: {
+        if (!renameField.activeFocus)
+            renameField.text = root.pageTitle(root.selectedPage())
+    }
     readonly property bool hasProject: !!(hostShell && hostShell.projectReady
                                          && projectDocumentController.hasEditingSession)
     readonly property var pages: {
@@ -202,12 +210,7 @@ Rectangle {
                                 font.pixelSize: 11
                             }
                         }
-                        TapHandler {
-                            onTapped: {
-                                root.selectedId = itemRow.modelData.id
-                                renameField.text = root.pageTitle(itemRow.modelData)
-                            }
-                        }
+                        TapHandler { onTapped: root.selectedId = itemRow.modelData.id }
                     }
                     ScrollBar.vertical: ScrollBar {}
                 }

@@ -143,6 +143,7 @@ ApplicationWindow {
         root.projectReady = false
         root._canvasLoadedProjectId = ""
         root.objectBindings = ({})
+        root.projectTags = []
         root._loadedPages = []
         root._loadedPagesProjectId = ""
         root.selectedObjectId = ""
@@ -1062,6 +1063,7 @@ ApplicationWindow {
                 root.currentProjectFilePath = po.path
                 root.projectReady = po.ready
                 root.objectBindings = po.bindings
+                root.projectTags = po.tags || []
                 root.selectedObjectId = po.selId
                 root.selectedObjectBindableProperties = po.selProps
                 root.selectedObjectLabel = po.selLabel
@@ -1076,6 +1078,7 @@ ApplicationWindow {
                 } })
                 // 重新载入 A：恢复画布内容与 Controller 内部状态（用户定义类型等）。
                 if (it && typeof it.loadCanvasLayout === "function") it.loadCanvasLayout()
+                root.refreshProjectStructure()
                 root._canvasLoadedProjectId = (po.project && po.project.projectId) ? po.project.projectId : ""
                 root._pendingProject = null
                 root._preOpen = null
@@ -1091,6 +1094,7 @@ ApplicationWindow {
         if (!projectDocumentController) return
         // #1177 #5：新建前先清空上一工程遗留的跨页状态。
         root.objectBindings = ({})
+        root.projectTags = []
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
@@ -1140,6 +1144,10 @@ ApplicationWindow {
                 // 画布经 loadProject 的「会话回退」读取该默认画面。
                 if (typeof projectDocumentController.beginEditing === "function")
                     projectDocumentController.beginEditing(seedDoc)
+                // The first page already belongs to the C++ editing authority.
+                // Project Overview -> Save must work before P11 is ever opened.
+                root._loadedPages = [firstPage]
+                root._loadedPagesProjectId = pid
             }
             root.projectReady = true
             root.projectDirty = false   // 新建工程为干净状态
@@ -1236,7 +1244,7 @@ ApplicationWindow {
         root._preOpen = {
             project: root.currentProject, path: root.currentProjectFilePath,
             ready: root.projectReady, bindings: root.objectBindings,
-            selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
+            tags: root.projectTags, selId: root.selectedObjectId, selProps: root.selectedObjectBindableProperties,
             selLabel: root.selectedObjectLabel, target: root.projectTarget,
             targetExplicit: root.projectTargetExplicit, themeIndex: root.projectThemeIndex,
             themeEditable: root.projectThemeEditable, themeEdited: root.projectThemeEdited,
