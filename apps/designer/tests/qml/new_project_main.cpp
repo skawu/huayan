@@ -167,6 +167,28 @@ int main(int argc, char* argv[])
                 .arg(added).arg(afterAdd).arg(dirtyAfterAdd).arg(existsAfterSave).toLocal8Bit().constData());
     }
 
+    // P10 must manage the same editable project and persist a newly created
+    // page to the real .hy, rather than showing local demo-only pages.
+    {
+        const bool p10Opened = eng::invokeBool(
+            window, "activatePage", QVariant(QStringLiteral("P10")));
+        QTest::qWait(120);
+        QObject* p10 = eng::canvasItem(window);
+        const bool created = eng::invokeVoid0(p10, "addPage");
+        QTest::qWait(120);
+        const QVariantList sessionPages = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("pages")).toList();
+        const QVariantList diskPages = controller.loadProject(newPath)
+            .value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("pages")).toList();
+        eng::check(p10Opened && created && sessionPages.size() == 2
+                       && diskPages.size() == 2 && !window->property("projectDirty").toBool(),
+            QStringLiteral("P10 real add/save: opened=%1 invoked=%2 session=%3 disk=%4")
+                .arg(p10Opened).arg(created)
+                .arg(sessionPages.size()).arg(diskPages.size()).toLocal8Bit().constData());
+    }
+
     // 重开（模拟完全退出后新进程打开同一工程）：经真实 Controller + 画布 loadCanvasLayout。
     eng::openAndLoad(window, newPath);
     {
