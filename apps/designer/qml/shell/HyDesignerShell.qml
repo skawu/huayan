@@ -1387,6 +1387,48 @@ ApplicationWindow {
             return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "工程" }
         })
     }
+    // P13 edits go through the same live ProjectDocument authority as P10/P11.
+    // The ordinary project Save command commits these changes to content.data.
+    function createProjectDataSource() {
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) {
+            root.showStatus("请先新建或打开工程")
+            return ({})
+        }
+        const created = ctrl.addEditingDataSource(ctrl.editingRevision)
+        if (!created || !created.id) {
+            root.showStatus("新增数据源失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return ({})
+        }
+        root.projectDirty = true
+        root.refreshProjectStructure()
+        root.showStatus("已新增数据源，保存工程后写入文件")
+        return created
+    }
+    function updateProjectDataSource(sourceId, field, value) {
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return false
+        if (!ctrl.updateEditingDataSource(sourceId, field, value, ctrl.editingRevision)) {
+            root.showStatus("数据源修改失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        root.projectDirty = true
+        root.refreshProjectStructure()
+        root.showStatus("数据源定义已修改，保存工程后写入文件")
+        return true
+    }
+    function deleteProjectDataSource(sourceId) {
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return false
+        if (!ctrl.removeEditingDataSource(sourceId, ctrl.editingRevision)) {
+            root.showStatus("删除数据源失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        root.projectDirty = true
+        root.refreshProjectStructure()
+        root.showStatus("数据源定义已删除，保存工程后生效")
+        return true
+    }
     // #1177 包 C：从唯一权威控制器载入当前工程的真实画面与数据源，供 P05/P13 绑定（不缓存假事实）。
     function refreshProjectStructure() {
         let pages = []
@@ -2228,6 +2270,7 @@ ApplicationWindow {
                 id: dataSourcePageComponent
                 Workspaces.HyP13DataSourceManagerPage {
                     anchors.fill: parent
+                    hostShell: root
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     // #1177 包 C：绑定真实工程数据源（来自唯一权威控制器），不再使用固定演示源。
                     projectDataSources: root.realDataSources
