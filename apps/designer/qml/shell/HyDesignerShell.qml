@@ -258,7 +258,12 @@ ApplicationWindow {
         }
     }
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
-        if (root.selectedObjectId.length === 0 || !sourceRef) return
+        if (!root.projectReady || root.selectedObjectId.length === 0 || !sourceRef)
+            return false
+        if (root.projectTagNames().indexOf(String(sourceRef)) < 0) {
+            root.showStatus("绑定失败：当前工程不存在点位 " + sourceRef)
+            return false
+        }
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
         const tgt = targetProperty || String(sourceRef)
         const prev = root.objectBindings[root.selectedObjectId] || []
@@ -324,6 +329,7 @@ ApplicationWindow {
                 }
             }
         }
+        return true
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
@@ -2398,7 +2404,6 @@ ApplicationWindow {
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     // #1177 新建点位：点位定义是工程事实投影；页面只发意图，写入由壳执行。
                     projectTags: root.projectTags
-                    onCreatePointRequested: function (def) { root.addProjectTag(def) }
                 }
             }
 
