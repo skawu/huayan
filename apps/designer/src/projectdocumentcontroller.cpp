@@ -5,6 +5,7 @@
 
 #include "projectdocumentcontroller.h"
 #include "objectdraftediting.h"
+#include "applicationdraftediting.h"
 #include "runtimepackageexporter.h"
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
@@ -711,6 +712,7 @@ QVariantMap canonicalDocumentToQt(
     // （derived ProjectModel）只作补充。普通保存时该 content 会被原样回写。
     QVariantMap content;
     content["definitions"] = qf(doc.content.definitions);
+    content["applications"] = qf(doc.content.applications);
     content["objects"] = qf(doc.content.objects);
     content["presentation"] = qf(doc.content.presentation);
     content["data"] = qf(doc.content.data);
@@ -1681,7 +1683,8 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         }
         canonical.content.definitions = merged;
     }
-    if (m_objectTypesDirty || m_objectInstancesDirty) {
+    if (m_objectTypesDirty || m_objectInstancesDirty ||
+        m_applicationDefinitionsDirty || m_applicationInstancesDirty) {
         namespace draft = huayan::designer::objectdraft;
         QString mergeError;
         if (m_objectTypesDirty &&
@@ -1695,6 +1698,22 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
             !draft::mergeEditedSubkey(&canonical.content.objects, document,
                                      QStringLiteral("objects"), QStringLiteral("instances"),
                                      m_objectInstancesBaseline, &mergeError)) {
+            setLastError(mergeError);
+            return false;
+        }
+        if (m_applicationDefinitionsDirty &&
+            !draft::mergeEditedSubkey(&canonical.content.definitions, document,
+                                     QStringLiteral("definitions"),
+                                     QStringLiteral("applicationDefinitions"),
+                                     m_applicationDefinitionsBaseline, &mergeError)) {
+            setLastError(mergeError);
+            return false;
+        }
+        if (m_applicationInstancesDirty &&
+            !draft::mergeEditedSubkey(&canonical.content.applications, document,
+                                     QStringLiteral("applications"),
+                                     QStringLiteral("applicationInstances"),
+                                     m_applicationInstancesBaseline, &mergeError)) {
             setLastError(mergeError);
             return false;
         }
@@ -2456,10 +2475,18 @@ void ProjectDocumentController::resetObjectDraftEditingBaseline()
     namespace draft = huayan::designer::objectdraft;
     QJsonObject definitions;
     QJsonObject objects;
+    QJsonObject applications;
     // An invalid slot is never silently rewritten; the editing commands and
     // writer will reject it before they mutate the canonical document.
     (void)draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions);
     (void)draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects);
+    (void)draft::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications);
+    m_applicationDefinitionsBaseline = draft::subkeySignature(
+        definitions, QStringLiteral("applicationDefinitions"));
+    m_applicationInstancesBaseline = draft::subkeySignature(
+        applications, QStringLiteral("applicationInstances"));
+    m_applicationDefinitionsDirty = false;
+    m_applicationInstancesDirty = false;
     m_objectTypesBaseline = draft::subkeySignature(definitions, QStringLiteral("objectTypes"));
     m_objectInstancesBaseline = draft::subkeySignature(objects, QStringLiteral("instances"));
     m_objectTypesDirty = false;
@@ -3157,6 +3184,10 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
         m_userComponentTypesDirty = false;
         m_objectTypesDirty = false;
         m_objectInstancesDirty = false;
+        m_applicationDefinitionsDirty = false;
+        m_applicationInstancesDirty = false;
+        m_applicationDefinitionsBaseline.clear();
+        m_applicationInstancesBaseline.clear();
         m_objectTypesBaseline.clear();
         m_objectInstancesBaseline.clear();
 
