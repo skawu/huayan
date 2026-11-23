@@ -2312,6 +2312,39 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
     return true;
 }
 
+bool ProjectDocumentController::clearEditingPageItems(const QString &pageId, int expectedRevision)
+{
+    if (!hasEditingSession() || pageId.isEmpty()) {
+        setLastError(QStringLiteral("没有可编辑的工程画面"));
+        return false;
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画布投影已过期，拒绝删除组件"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    for (int i = 0; i < pages.size(); ++i) {
+        QVariantMap page = pages.at(i).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        if (page.value(QStringLiteral("items")).toList().isEmpty())
+            return true;
+        page.insert(QStringLiteral("items"), QVariantList{});
+        pages[i] = page;
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        setLastError(QString());
+        return true;
+    }
+    setLastError(QStringLiteral("待清空的工程画面不存在"));
+    return false;
+}
+
 QVariantMap ProjectDocumentController::addEditingPage(const QString &title, int expectedRevision)
 {
     if (!hasEditingSession()) {
