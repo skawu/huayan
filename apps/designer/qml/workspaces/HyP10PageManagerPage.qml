@@ -132,6 +132,22 @@ Rectangle {
         selectedId = ""
         saveChange("已删除画面并保存")
     }
+    // 复制画面：经唯一 Authority 复制页面尺寸/图元/Binding，重新分配页面与图元身份，
+    // 不覆盖默认画面；随后保存到当前 .hy，使复制结果在重开后真实存在。
+    function duplicatePage() {
+        if (!canChange()) return
+        const page = selectedPage()
+        if (!page) return
+        const result = projectDocumentController.duplicateEditingPage(
+            page.id, projectDocumentController.editingRevision)
+        if (!result || !result.id) {
+            feedback = projectDocumentController.lastError || "复制画面失败"
+            return
+        }
+        selectedId = result.id
+        if (saveChange("已复制画面并保存：" + (result.title || result.id)))
+            searchField.clear() // 让新复制的画面可见
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -282,6 +298,12 @@ Rectangle {
                         onClicked: {
                             if (root.hostShell) root.hostShell.openCanvasScreen(root.selectedPage().id)
                         }
+                    }
+                    Button {
+                        text: "复制画面"
+                        Layout.fillWidth: true
+                        enabled: root.hasProject && !!root.selectedPage()
+                        onClicked: root.duplicatePage()
                     }
                     Button {
                         text: "删除画面"

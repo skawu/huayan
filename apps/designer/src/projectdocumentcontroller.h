@@ -122,6 +122,9 @@ public:
     /// owned by the editing authority, not by temporary QML tab projections.
     /// A failed/stale operation leaves the editing document unchanged.
     Q_INVOKABLE QVariantMap addEditingPage(const QString &title, int expectedRevision);
+    /// 复制一个画面为新的稳定页面：保留尺寸/图元配置与 Binding 来源，重新分配页面与图元
+    /// 身份以避免冲突；不改变 entryPageId（不自动覆盖默认画面）。失败返回空 map。
+    Q_INVOKABLE QVariantMap duplicateEditingPage(const QString &sourcePageId, int expectedRevision);
     Q_INVOKABLE bool removeEditingPage(const QString &pageId, int expectedRevision);
     Q_INVOKABLE bool renameEditingPage(const QString &pageId, const QString &title,
                                       int expectedRevision);

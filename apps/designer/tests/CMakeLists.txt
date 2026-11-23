@@ -101,6 +101,11 @@ endif()
 set_tests_properties(Designer.Shell.Evidence PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
 
+# ── 首次使用闭环专项（任务 A-D）：落 P04 + 概览事实 + 验证失效 + 复制画面 + 重开保真 ──
+huayan_designer_add_qml_test(FirstuseFlow firstuse_flow_main.cpp)
+target_compile_definitions(HuayanDesignerFirstuseFlow PRIVATE
+    PUMP_SAMPLE_PATH="${HUAYAN_DESIGNER_DIR}/../../examples/projects/pump-station-monitoring-canonical.hy")
+
 # ── 2d) #1177/#2991 闭环真实运行证据：加载生产壳 → 建工程 → 加图元+绑定 → 保存 → 重开 → 断言恢复 ──
 huayan_designer_add_qml_test(ClosedLoop closed_loop_main.cpp)
 

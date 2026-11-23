@@ -2388,6 +2388,71 @@ QVariantMap ProjectDocumentController::addEditingPage(const QString &title, int 
     return page;
 }
 
+QVariantMap ProjectDocumentController::duplicateEditingPage(const QString &sourcePageId,
+                                                              int expectedRevision)
+{
+    if (!hasEditingSession() || sourcePageId.isEmpty()) {
+        setLastError(QStringLiteral("未选择有效工程画面"));
+        return {};
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    int sourceIndex = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == sourcePageId) {
+            sourceIndex = i;
+            break;
+        }
+    }
+    if (sourceIndex < 0) {
+        setLastError(QStringLiteral("要复制的画面不存在"));
+        return {};
+    }
+    QVariantMap source = pages.at(sourceIndex).toMap();
+
+    // 新页面稳定 ID（避免与现有页面冲突）。
+    QString pageId;
+    do {
+        pageId = QStringLiteral("page-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } while (std::any_of(pages.cbegin(), pages.cend(), [&pageId](const QVariant &item) {
+        return item.toMap().value(QStringLiteral("id")).toString() == pageId;
+    }));
+
+    // 图元整体复制但重新分配对象身份，避免与源画面 id 冲突；Binding 来源（sourceRef/
+    // targetProperty）保持原样——它们指向点位而非对象身份，复制后仍然有效。
+    QVariantList newItems;
+    const QVariantList sourceItems = source.value(QStringLiteral("items")).toList();
+    newItems.reserve(sourceItems.size());
+    for (const QVariant &itemVar : sourceItems) {
+        QVariantMap item = itemVar.toMap();
+        item.insert(QStringLiteral("id"),
+                    QStringLiteral("obj-") + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        newItems.append(item);
+    }
+
+    QVariantMap copy = source;
+    const QString sourceTitle = source.value(QStringLiteral("title")).toString();
+    copy.insert(QStringLiteral("id"), pageId);
+    copy.insert(QStringLiteral("title"), sourceTitle.isEmpty()
+                    ? QStringLiteral("画面副本") : sourceTitle + QStringLiteral(" 副本"));
+    copy.insert(QStringLiteral("items"), newItems);
+
+    pages.insert(sourceIndex + 1, copy);
+    project.insert(QStringLiteral("pages"), pages);
+    // 不改动 entryPageId：复制画面绝不覆盖当前默认画面。
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return copy;
+}
+
 bool ProjectDocumentController::removeEditingPage(const QString &pageId, int expectedRevision)
 {
     if (!hasEditingSession() || pageId.isEmpty()) {

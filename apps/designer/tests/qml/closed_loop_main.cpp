@@ -382,8 +382,9 @@ int main(int argc, char* argv[])
             }
         }
 
-        // 阶段 D：重新打开（经 loadProject + 进入 P11 触发 ensureCanvasLoaded 重载）。
+        // 阶段 D：重新打开（loadProject 在打开层敲定会话并落 P04，显式进主画面投影画布）。
         invoke1(root, "openProjectAt", QVariant(projectPath));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
         QTimer::singleShot(800, &app, [&, projectPath]() {
             QObject* canvas2 = findCanvas(root);
             if (canvas2 == nullptr) {
