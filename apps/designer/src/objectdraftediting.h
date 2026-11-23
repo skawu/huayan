@@ -107,8 +107,7 @@ inline std::optional<domain::engineering::ObjectScalar> readScalar(
     if (type == ObjectValueType::Integer && value.isDouble()) {
         const double n = value.toDouble();
         if (std::isfinite(n) && std::floor(n) == n &&
-            n >= static_cast<double>(std::numeric_limits<std::int64_t>::min()) &&
-            n < 9223372036854775808.0)
+            n >= -9007199254740991.0 && n <= 9007199254740991.0)
             return ObjectScalar{static_cast<std::int64_t>(n)};
     }
     if (type == ObjectValueType::Number && value.isDouble() &&
