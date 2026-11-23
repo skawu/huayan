@@ -205,6 +205,96 @@ int main(int argc, char *argv[])
                       .arg(root->property("activePageId").toString())
                       .arg(root->property("lastOpenError").toString()));
 
+    // Industrial-object draft vertical slice. The old sample's widgets stay
+    // presentation-only; none are silently promoted to industrial instances.
+    const int originalVisualCount = root->property("overviewElementCount").toInt();
+    const QVariantMap pumpTypeRequest{
+        {QStringLiteral("name"), QStringLiteral("离心泵")},
+        {QStringLiteral("members"), QVariantList{
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("额定压力")},
+                        {QStringLiteral("category"), QStringLiteral("parameter")},
+                        {QStringLiteral("valueType"), QStringLiteral("number")},
+                        {QStringLiteral("configurable"), true},
+                        {QStringLiteral("unit"), QStringLiteral("MPa")}},
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("出口压力")},
+                        {QStringLiteral("category"), QStringLiteral("measurement")},
+                        {QStringLiteral("valueType"), QStringLiteral("number")},
+                        {QStringLiteral("configurable"), false},
+                        {QStringLiteral("unit"), QStringLiteral("MPa")}}}
+        }
+    };
+    const int typeRevision = controller.editingRevision();
+    const QVariantMap type = controller.createEditingObjectTypeDraft(pumpTypeRequest, typeRevision);
+    const QVariantList typeMembers = type.value(QStringLiteral("members")).toList();
+    const QString pressureMemberId = typeMembers.value(0).toMap().value(QStringLiteral("id")).toString();
+    const QString measuredMemberId = typeMembers.value(1).toMap().value(QStringLiteral("id")).toString();
+    all &= okStep(!type.value(QStringLiteral("id")).toString().isEmpty()
+                  && typeMembers.size() == 2 && controller.editingRevision() == typeRevision + 1,
+                  "E1: object type draft gets stable type and member identities",
+                  QString("id=%1 members=%2").arg(type.value(QStringLiteral("id")).toString())
+                                                .arg(typeMembers.size()));
+
+    const int beforeStale = controller.editingRevision();
+    const QVariantMap stale = controller.instantiateEditingObjectDraft(
+        type.value(QStringLiteral("id")).toString(), QStringLiteral("1.0.0"),
+        QStringLiteral("2# 泵"), QVariantMap{{pressureMemberId, 1.6}}, typeRevision);
+    all &= okStep(stale.isEmpty() && controller.editingRevision() == beforeStale,
+                  "E2: stale revision cannot create an object instance",
+                  QString("revision=%1").arg(beforeStale));
+
+    const QVariantMap badMeasurement = controller.instantiateEditingObjectDraft(
+        type.value(QStringLiteral("id")).toString(), QStringLiteral("1.0.0"),
+        QStringLiteral("2# 泵"), QVariantMap{{measuredMemberId, 86.5}},
+        controller.editingRevision());
+    all &= okStep(badMeasurement.isEmpty() && controller.editingRevision() == beforeStale,
+                  "E3: measurement cannot be overridden by instance configuration", {});
+
+    const QVariantMap secondPump = controller.instantiateEditingObjectDraft(
+        type.value(QStringLiteral("id")).toString(), QStringLiteral("1.0.0"),
+        QStringLiteral("2# 泵"), QVariantMap{{pressureMemberId, 1.6}},
+        controller.editingRevision());
+    all &= okStep(!secondPump.value(QStringLiteral("id")).toString().isEmpty()
+                  && secondPump.value(QStringLiteral("status")).toString() == QStringLiteral("draft")
+                  && controller.editingObjectInstances().size() == 1,
+                  "E4: second pump is a genuine draft ObjectInstance, not a copied widget",
+                  QString("instance=%1").arg(secondPump.value(QStringLiteral("id")).toString()));
+
+    const bool objectSaved = controller.saveEditingProject(work);
+    QFile objectFile(work);
+    const bool objectFileOpen = objectFile.open(QIODevice::ReadOnly);
+    const QJsonObject objectRoot = objectFileOpen
+        ? QJsonDocument::fromJson(objectFile.readAll()).object() : QJsonObject();
+    if (objectFileOpen) objectFile.close();
+    const QJsonObject objectContent = objectRoot.value(QStringLiteral("content")).toObject();
+    const QJsonObject definitions = objectContent.value(QStringLiteral("definitions")).toObject();
+    const QJsonObject objects = objectContent.value(QStringLiteral("objects")).toObject();
+    const QJsonArray diskTypes = definitions.value(QStringLiteral("objectTypes")).toArray();
+    const QJsonArray diskInstances = objects.value(QStringLiteral("instances")).toArray();
+    const QJsonObject recordedInstance = diskInstances.isEmpty() ? QJsonObject() : diskInstances.first().toObject();
+    const QJsonObject typeRef = recordedInstance.value(QStringLiteral("typeRef")).toObject();
+    all &= okStep(objectSaved && objectFileOpen && diskTypes.size() == 1
+                      && diskInstances.size() == 1
+                      && typeRef.value(QStringLiteral("id")).toString()
+                          == type.value(QStringLiteral("id")).toString()
+                      && typeRef.value(QStringLiteral("version")).toString() == QStringLiteral("1.0.0")
+                      && recordedInstance.value(QStringLiteral("parameterValues")).toObject()
+                          .value(pressureMemberId).toDouble() == 1.6,
+                  "E5: canonical .hy persists type/version/member overrides without tagMap",
+                  QString("saved=%1 types=%2 instances=%3")
+                      .arg(objectSaved).arg(diskTypes.size()).arg(diskInstances.size()));
+
+    root->setProperty("projectDirty", false);
+    const bool objectReopened = invoke1(root, "openProjectAt", QVariant(work));
+    spin(200);
+    all &= okStep(objectReopened && controller.editingObjectTypes().size() == 1
+                      && controller.editingObjectInstances().size() == 1
+                      && root->property("overviewElementCount").toInt() == originalVisualCount,
+                  "E6: reopen preserves objects and old sample graphics independently",
+                  QString("reopened=%1 types=%2 instances=%3 visuals=%4")
+                      .arg(objectReopened).arg(controller.editingObjectTypes().size())
+                      .arg(controller.editingObjectInstances().size())
+                      .arg(root->property("overviewElementCount").toInt()));
+
     std::printf("%s FIRSTUSE-FLOW\n", all ? "PASS" : "FAIL");
     return all ? 0 : 1;
 }
