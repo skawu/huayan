@@ -108,6 +108,18 @@ public:
     // Only draft ObjectTypeDefinition / ObjectInstance are supported here.
     Q_INVOKABLE QVariantList editingObjectTypes() const;
     Q_INVOKABLE QVariantList editingObjectInstances() const;
+    // Application definitions and engineering instances are distinct domain facts.
+    // All three commands use the same expected-revision editing authority.
+    Q_INVOKABLE QVariantList editingApplicationDefinitions() const;
+    Q_INVOKABLE QVariantList editingApplicationInstances() const;
+    Q_INVOKABLE QVariantMap createEditingApplicationDefinitionDraft(
+        const QVariantMap &definition, int expectedRevision);
+    Q_INVOKABLE QVariantMap instantiateEditingApplicationDraft(
+        const QString &definitionId, const QString &version, const QString &name,
+        int expectedRevision);
+    Q_INVOKABLE QVariantMap assignEditingObjectToApplicationRole(
+        const QString &applicationId, const QString &roleId,
+        const QString &objectInstanceId, int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
@@ -295,6 +307,10 @@ private:
     // Exact subkey snapshots prevent overwriting concurrent changes in target .hy.
     bool m_objectTypesDirty{false};
     bool m_objectInstancesDirty{false};
+    bool m_applicationDefinitionsDirty{false};
+    bool m_applicationInstancesDirty{false};
+    QByteArray m_applicationDefinitionsBaseline;
+    QByteArray m_applicationInstancesBaseline;
     QByteArray m_objectTypesBaseline;
     QByteArray m_objectInstancesBaseline;
     void resetObjectDraftEditingBaseline();
