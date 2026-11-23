@@ -516,9 +516,7 @@ ApplicationWindow {
         return root.openProjectAt(String(userCopy))
     }
 
-    // #1177 U4 可诊断性（审查要求：移除 Binding source → P19 显示明确问题并可跳回具体对象）。
-    // tagCatalog = 工程当前已导入的点表（数据源）；绑定若引用其中不存在的 tag，即“Binding source 被移除”。
-    property var tagCatalog: ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
+    // Binding validity comes only from the active project's tag definitions.
     // #1177 新建点位：工程点位定义的 QML 投影，唯一权威是 canonical `content.data.tags`。
     // 读取来自 loadProject 的 project.tags；新增只改本投影并置 dirty，由「保存」统一落盘。
     property var projectTags: []
@@ -532,27 +530,42 @@ ApplicationWindow {
     }
     // P14 只发意图（createPointRequested），此处执行工程事实变更。
     function addProjectTag(def) {
-        if (!def || !def.name) return false
+        if (!root.projectReady || !root.currentProject.projectId) {
+            root.showStatus("请先新建或打开工程，再定义点位")
+            return false
+        }
+        if (!def || !def.name) {
+            root.showStatus("点位名称不能为空")
+            return false
+        }
         const name = String(def.name).trim()
-        if (name.length === 0) return false
+        if (name.length === 0) {
+            root.showStatus("点位名称不能为空")
+            return false
+        }
+        if (["double", "int", "bool", "string"].indexOf(String(def.dataType || "")) < 0) {
+            root.showStatus("不支持的点位数据类型")
+            return false
+        }
         const next = root.projectTags.slice()
         for (let i = 0; i < next.length; ++i) {
-            if (String(next[i].name) === name) return false   // 名称唯一，拒绝重复
+            if (String(next[i].name) === name) {
+                root.showStatus("点位名称已存在：" + name)
+                return false
+            }
         }
-        next.push({
+        const created = {
             name: name,
-            dataType: def.dataType || "double",
+            dataType: def.dataType,
             unit: def.unit || "",
-            description: def.description || "",
-            value: (def.value === undefined) ? 0 : def.value
-        })
+            description: def.description || ""
+        }
+        // Design-time definitions have no invented runtime sample value.
+        if (def.value !== undefined) created.value = def.value
+        next.push(created)
         root.projectTags = next
         root.projectDirty = true
-        // 同步进程内服务仅用于校验/预览；绝不作为持久化权威（真正落盘走 content.data.tags）。
-        if (typeof tagManager !== "undefined" && tagManager
-                && typeof tagManager.registerTag === "function") {
-            try { tagManager.registerTag(name, def.dataType || "double") } catch (e) {}
-        }
+        root.showStatus("已新增点位定义：" + name + "（请保存工程）")
         return true
     }
     property var validationErrors: []
@@ -560,42 +573,27 @@ ApplicationWindow {
     property var validationInfos: []
     // 区分「尚未运行校验」与「校验通过」，避免默认显示假成功。
     property bool validationRan: false
-    // P14「无点位演示」开关调用：true=恢复点目录；false=清空（模拟数据源被移除）。
-    function setPointsAvailable(available) {
-        root.tagCatalog = available
-            ? ["pump.current", "tank.level", "motor.status", "valve.position", "flow.rate", "pump.vibration"]
-            : []
-    }
     // #1177：构造「只读」的当前编辑工程投影供真实校验使用（与保存同源，但不落盘、
     // 不改缓存、不触发 commitProject 的质量门与状态写回）。
     function buildValidationDocument() {
         const cur = root.currentProject || {}
-        const cached = root._loadedPages || []
-        let pages = cached.map(function (pg) {
-            return {
-                id: pg.id,
-                title: pg.title,
-                width: pg.width,
-                height: pg.height,
-                items: root.asNativeArray(pg.items)
-            }
+        const ctrl = projectDocumentController
+        const editing = ctrl && ctrl.hasEditingSession ? ctrl.editingDocument : null
+        const same = editing && editing.project
+            && String(editing.project.projectId || "") === String(cur.projectId || "")
+        const src = same ? editing : (ctrl && root.currentProjectFilePath
+            ? ctrl.loadProject(root.currentProjectFilePath) : null)
+        const project = src && src.project ? src.project : ({})
+        const entryPageId = String(project.entryPageId || "")
+        // Validate current engineering facts, including unsaved P15 binding intent.
+        const pages = root.asNativeArray(project.pages).map(function (pg) {
+            const items = root.asNativeArray(pg.items).map(function (it) {
+                return Object.assign({}, it, {
+                    bindingModels: root.mergeBindingsForSave(it, root.objectBindings)
+                })
+            })
+            return Object.assign({}, pg, { items: items })
         })
-        let entryPageId = ""
-        if (projectDocumentController && typeof projectDocumentController.loadProject === "function") {
-            const src = projectDocumentController.loadProject(root.currentProjectFilePath)
-            if (src && src.project) {
-                if (typeof src.project.entryPageId === "string")
-                    entryPageId = src.project.entryPageId
-                // 未访问过画布时 _loadedPages 为空：回退到权威文档已保存的页面，
-                // 否则校验会显示「0 个画面页」这种假象。
-                if (pages.length === 0) {
-                    const sp = src.project.pages
-                    if (sp && typeof sp.length === "number") {
-                        for (let si = 0; si < sp.length; ++si) pages.push(sp[si])
-                    }
-                }
-            }
-        }
         return {
             project: {
                 projectId: cur.projectId || "",
@@ -617,9 +615,7 @@ ApplicationWindow {
             for (const b of binds) {
                 const ref = (b && typeof b === "object") ? b.sourceRef : b
                 if (!ref) continue
-                const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
-                                || (root.tagCatalog.indexOf(ref) >= 0)
-                                || (root.projectTagNames().indexOf(ref) >= 0)
+                const tagExists = root.projectTagNames().indexOf(String(ref)) >= 0
                 if (!tagExists) {
                     errs.push({
                         level: "error",
@@ -2403,7 +2399,6 @@ ApplicationWindow {
                     // #1177 新建点位：点位定义是工程事实投影；页面只发意图，写入由壳执行。
                     projectTags: root.projectTags
                     onCreatePointRequested: function (def) { root.addProjectTag(def) }
-                    onPointsAvailabilityChanged: root.setPointsAvailable
                 }
             }
 
