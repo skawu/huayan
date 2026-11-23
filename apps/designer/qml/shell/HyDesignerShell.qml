@@ -160,6 +160,36 @@ ApplicationWindow {
     // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
     // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
     property var _loadedPages: []
+    // Read-only, per-request projection for P08/P09; ProjectDocument remains
+    // the only authority. A last-visited canvas snapshot cannot describe all
+    // pages or another project's instances.
+    function projectModelInstances() {
+        const cur = root.currentProject || {}
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !cur.projectId || !ctrl || !ctrl.hasEditingSession)
+            return []
+        const doc = ctrl.editingDocument || {}
+        const project = doc.project || {}
+        if (String(project.projectId || "") !== String(cur.projectId))
+            return []
+        const out = []
+        const pages = project.pages || []
+        for (let i = 0; i < pages.length; ++i) {
+            const page = pages[i] || {}
+            const pageId = String(page.id || "")
+            if (!pageId) continue
+            const items = page.items || []
+            for (let j = 0; j < items.length; ++j) {
+                const item = items[j]
+                if (!item || !item.id) continue
+                out.push(Object.assign({}, item, {
+                    _pageId: pageId,
+                    _pageTitle: String(page.title || pageId)
+                }))
+            }
+        }
+        return out
+    }
     // #1177 P0-3：页面缓存所属工程身份；仅当与 currentProject.projectId 一致时才允许落盘，
     // 禁止把工程 A 的页面缓存写入工程 B。
     property string _loadedPagesProjectId: ""
