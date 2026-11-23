@@ -1758,10 +1758,12 @@ Rectangle {
         }
         // #1177 #3：默认进入工程 entryPageId 对应画面；缺失时取第一页。
         const entryId = (doc.project && doc.project.entryPageId) ? doc.project.entryPageId : ""
+        const requestedPageId = root.shellRoot && root.shellRoot.pendingCanvasPageId
+            ? root.shellRoot.pendingCanvasPageId : entryId
         let entryIdx = 0
-        if (entryId) {
+        if (requestedPageId) {
             for (let i = 0; i < pages.length; i++) {
-                if (pages[i] && pages[i].id === entryId) { entryIdx = i; break }
+                if (pages[i] && pages[i].id === requestedPageId) { entryIdx = i; break }
             }
         }
         if (pages.length === 0) {
