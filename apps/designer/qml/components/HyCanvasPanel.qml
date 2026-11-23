@@ -1675,7 +1675,17 @@ Rectangle {
             root.showStatus("载入失败：无工程路径")
             return false
         }
-        const doc = projectDocumentController.loadProject(src)
+        // Re-entering P11 must project the current editing authority, not
+        // reload an older disk snapshot. P14/P15 or an earlier canvas visit may
+        // have unsaved changes. An explicit open (including the same project ID)
+        // always reads its requested file instead.
+        const editing = projectDocumentController.hasEditingSession
+            ? projectDocumentController.editingDocument : null
+        const editingProject = editing && editing.project ? editing.project : null
+        const explicitOpen = root.shellRoot && root.shellRoot._pendingProject
+        const reuseEditing = !explicitOpen && editingProject
+            && String(editingProject.projectId || "") === String(root.projectId)
+        const doc = reuseEditing ? editing : projectDocumentController.loadProject(src)
         if (!doc || !doc.project) {
             // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
             canvasWidgets = []
@@ -1696,7 +1706,7 @@ Rectangle {
         const pages = pagesRes.value
         // #1177 组态编辑：把载入的真实工程文档交给 C++ 作为本会话唯一权威。
         // 载入期抑制投影重建，仍由下方既有 load 逻辑设置页面/选中态。
-        if (typeof projectDocumentController.beginEditing === "function") {
+        if (!reuseEditing && typeof projectDocumentController.beginEditing === "function") {
             root._syncingFromController = true
             try { projectDocumentController.beginEditing(doc) } finally { root._syncingFromController = false }
         }
