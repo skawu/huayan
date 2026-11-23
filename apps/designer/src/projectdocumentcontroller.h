@@ -120,6 +120,11 @@ public:
     Q_INVOKABLE QVariantMap assignEditingObjectToApplicationRole(
         const QString &applicationId, const QString &roleId,
         const QString &objectInstanceId, int expectedRevision);
+    // One user operation, one editing revision: define a monitor application,
+    // instantiate it and assign the first real industrial object atomically.
+    Q_INVOKABLE QVariantMap createEditingMonitoringApplicationDraft(
+        const QString &name, const QString &objectInstanceId,
+        int maxObjects, int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
