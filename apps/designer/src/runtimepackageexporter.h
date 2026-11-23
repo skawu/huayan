@@ -37,10 +37,16 @@ inline bool hasUnprojectedIndustrialObjects(const QJsonObject &root)
     const QJsonObject content = root.value(QStringLiteral("content")).toObject();
     const QJsonObject definitions = content.value(QStringLiteral("definitions")).toObject();
     const QJsonObject objects = content.value(QStringLiteral("objects")).toObject();
+    const QJsonObject applications = content.value(QStringLiteral("applications")).toObject();
     const QJsonValue types = definitions.value(QStringLiteral("objectTypes"));
     const QJsonValue instances = objects.value(QStringLiteral("instances"));
-    return (!types.isUndefined() && (!types.isArray() || !types.toArray().isEmpty()))
-        || (!instances.isUndefined() && (!instances.isArray() || !instances.toArray().isEmpty()));
+    const QJsonValue appDefs = definitions.value(QStringLiteral("applicationDefinitions"));
+    const QJsonValue appInstances = applications.value(QStringLiteral("applicationInstances"));
+    const auto unresolved = [](const QJsonValue &v) {
+        return !v.isUndefined() && (!v.isArray() || !v.toArray().isEmpty());
+    };
+    return unresolved(types) || unresolved(instances)
+        || unresolved(appDefs) || unresolved(appInstances);
 }
 
 inline RuntimePackageBuildResult buildRuntimePackage(
