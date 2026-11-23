@@ -2877,7 +2877,6 @@ QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
     }
     QString assignmentId;
     int assignmentCount = 0;
-    QJsonObject role;
     const QJsonArray assignments = application.value(QStringLiteral("roleAssignments")).toArray();
     if (!ad::uniqueRoleAssignments(assignments)) {
         setLastError(QStringLiteral("MEMBER_CONNECTION_ROLE_BINDINGS_INVALID"));
@@ -2892,7 +2891,6 @@ QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
             if (r.value(QStringLiteral("id")) == assignment.value(QStringLiteral("roleId"))
                 && r.value(QStringLiteral("typeRef")).toObject() == typeRef) {
                 assignmentId = assignment.value(QStringLiteral("id")).toString();
-                role = r;
                 ++assignmentCount;
             }
         }
