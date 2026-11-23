@@ -24,6 +24,41 @@ Rectangle {
     readonly property color successColor: HyPrototypeTheme.success
 
     property var types: []
+    property var objectTypeDrafts: []
+    property string objectTypeName: ""
+    property string objectParameterName: ""
+    property string objectMeasurementName: ""
+    property string objectTypeStatus: ""
+    function reloadObjectTypes() {
+        root.objectTypeDrafts = projectDocumentController
+            ? projectDocumentController.editingObjectTypes() : []
+    }
+    function createIndustrialType() {
+        if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
+        if (!root.objectTypeName.trim() || !root.objectParameterName.trim()
+                || !root.objectMeasurementName.trim()) {
+            root.objectTypeStatus = "请填写类型名称、可配置参数和测量属性名称"
+            return
+        }
+        const def = {
+            name: root.objectTypeName.trim(),
+            members: [
+                { name: root.objectParameterName.trim(), category: "parameter",
+                  valueType: "number", configurable: true },
+                { name: root.objectMeasurementName.trim(), category: "measurement",
+                  valueType: "number", configurable: false }
+            ]
+        }
+        const saved = projectDocumentController.createEditingObjectTypeDraft(
+            def, projectDocumentController.editingRevision)
+        if (!saved || !saved.id) {
+            root.objectTypeStatus = "创建失败：" + projectDocumentController.lastError
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.objectTypeStatus = "类型草稿已加入工程。保存后持久化，可在「模型实例」中创建具体对象。"
+        root.reloadObjectTypes()
+    }
     property var draft: ({})
     property string selectedId: ""
     property int dragFromIndex: -1
@@ -157,10 +192,11 @@ Rectangle {
         if (ok) root.savedSnapshot = JSON.stringify(root.draft)
     }
 
-    Component.onCompleted: root.refreshTypes()
+    Component.onCompleted: { root.refreshTypes(); root.reloadObjectTypes() }
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.refreshTypes() }
+        function onEditingDocumentChanged() { root.reloadObjectTypes() }
     }
 
     property string statusText: "定义可复用类型：一次定义默认属性与绑定，画布实例自动继承（差异化闭环·定义端）。"
@@ -276,6 +312,63 @@ Rectangle {
                             Layout.preferredWidth: 76; Layout.preferredHeight: 22; radius: 11
                             color: HyPrototypeTheme.rowActive; border.width: 1; border.color: root.dangerColor
                             Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: objectTypeCol.implicitHeight + 20
+                        radius: 8
+                        color: root.panelColor
+                        border.color: root.borderColor
+                        ColumnLayout {
+                            id: objectTypeCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+                            Text { text: "工业对象类型（工程草稿）"; color: root.inkColor; font.bold: true; font.pixelSize: 14 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "对象定义与图元资产分离。描述可配置参数和测量属性后，在「模型实例」中创建具体对象；不会自动产生现场数据或监控画面。"
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "对象类型，如：离心泵"
+                                    onTextEdited: root.objectTypeName = text
+                                }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "可配置参数，如：额定压力"
+                                    onTextEdited: root.objectParameterName = text
+                                }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "测量属性，如：出口压力"
+                                    onTextEdited: root.objectMeasurementName = text
+                                }
+                                Button {
+                                    text: "建立类型草稿"
+                                    enabled: !!root.shellRoot && root.shellRoot.projectReady
+                                    onClicked: root.createIndustrialType()
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.objectTypeStatus
+                                visible: root.objectTypeStatus.length > 0
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            Repeater {
+                                model: root.objectTypeDrafts
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: "· " + modelData.name + " · v" + modelData.version + " · 草稿（不可发布）"
+                                    color: root.inkColor; font.pixelSize: 11
+                                }
+                            }
                         }
                     }
 
