@@ -39,6 +39,7 @@ inline void check(bool ok, const char* what)
     } else {
         std::printf("PASS: %s\n", what);
     }
+    std::fflush(stdout);
 }
 
 inline bool invokeBool(QObject* obj, const char* method, const QVariant& arg)
@@ -136,11 +137,14 @@ inline QVariantList canvasWidgets(QObject* window)
     return p11 ? p11->property("canvasWidgets").value<QVariantList>() : QVariantList();
 }
 
-// 打开工程并强制画布重新载入（规避「已停留 P11 时 activatePage 为 no-op」导致画布不重载）。
+// 打开工程并强制画布重新载入。
+// openProjectAt 按产品设计落在 P04 工程概览，ensureCanvasLoaded 有 canvasActive 守卫，
+// 因此必须先显式进入 P11 才能载入画布——否则测试会读到空画布并误判为数据保真缺陷。
 inline void openAndLoad(QObject* window, const QString& path)
 {
     invokeBool(window, "openProjectAt", QVariant(path));
     QTest::qWait(60);
+    activateP11(window);
     invokeVoid0(window, "ensureCanvasLoaded");
     QTest::qWait(180);
 }

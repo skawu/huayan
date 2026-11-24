@@ -1640,31 +1640,81 @@ Rectangle {
         root.showStatus("已新增画面：" + title)
         return true
     }
-    function deleteCanvasPage() {
+    // 待删画面请求：由 Shell 传入并绑定工程身份 / 目标画面 id / 预期修订。
+    // 确认与落盘前均重新校验，防止上下文切换后删除错误对象（#1177 负责人复核）。
+    property var pendingDeleteRequest: ({})
+
+    function _resolvePendingDeletePage() {
+        const req = root.pendingDeleteRequest || {}
         const ctrl = projectDocumentController
         const pages = root._loadedPages || []
-        const index = root.currentPageIndex
+        const targetId = String(req.pageId || "")
+        if (!targetId) return { ok: false, reason: "缺少目标画面身份" }
         if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
-                || typeof ctrl.removeEditingPage !== "function"
-                || pages.length <= 1 || index < 0 || index >= pages.length) {
-            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+                || typeof ctrl.removeEditingPage !== "function") {
+            return { ok: false, reason: "工程编辑会话不可用" }
+        }
+        if (pages.length <= 1) return { ok: false, reason: "必须保留至少一个工程画面" }
+        // 工程身份不符 → 可能是切换工程后的过期请求
+        if (String(req.projectId || "") && String(req.projectId) !== String(root.projectId || "")) {
+            return { ok: false, reason: "目标工程已变化，已取消删除" }
+        }
+        // 修订过期 → 期间发生了其它编辑，不能用旧身份删除
+        if (typeof req.revision === "number" && req.revision !== ctrl.editingRevision) {
+            return { ok: false, reason: "工程在确认期间已变更，已取消删除" }
+        }
+        let idx = -1
+        let page = null
+        for (let i = 0; i < pages.length; ++i) {
+            if (String(pages[i].id || "") === targetId) { idx = i; page = pages[i]; break }
+        }
+        if (!page || idx < 0) return { ok: false, reason: "目标画面已不存在，已取消删除" }
+        // 目标必须是当前页签，避免确认期间用户切到另一画面后误删
+        if (idx !== root.currentPageIndex) {
+            return { ok: false, reason: "当前画面已切换，已取消删除" }
+        }
+        return { ok: true, index: idx, page: page }
+    }
+
+    function deleteCanvasPage() {
+        const resolved = root._resolvePendingDeletePage()
+        if (!resolved.ok) {
+            root.showStatus("删除画面失败：" + resolved.reason)
+            root.pendingDeleteRequest = ({})
             return false
         }
-        const page = pages[index]
+        const ctrl = projectDocumentController
+        const page = resolved.page
         if (!ctrl.removeEditingPage(page.id, ctrl.editingRevision)) {
             root.showStatus("删除画面失败：" + (ctrl.lastError || "工程拒绝修改"))
+            root.pendingDeleteRequest = ({})
             return false
         }
-        if (!root.adoptEditingPages(Math.min(index, pages.length - 2))) return false
+        if (!root.adoptEditingPages(Math.min(resolved.index, (root._loadedPages || []).length - 2))) {
+            root.pendingDeleteRequest = ({})
+            return false
+        }
         root.showStatus("已删除画面：" + (page.title || page.id))
+        root.pendingDeleteRequest = ({})
         return true
     }
-    function requestDeleteCanvasPage() {
-        const pages = root._loadedPages || []
-        if (!root.hasProject || pages.length <= 1 || root.currentPageIndex < 0) {
-            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+
+    // request：{ projectId, pageId, label, revision }，来自 Shell 的资源树删除入口。
+    function requestDeleteCanvasPage(request) {
+        root.pendingDeleteRequest = (request && typeof request === "object") ? request : ({})
+        const resolved = root._resolvePendingDeletePage()
+        if (!resolved.ok) {
+            root.showStatus("删除画面失败：" + resolved.reason)
+            root.pendingDeleteRequest = ({})
             return false
         }
+        const page = resolved.page
+        const items = page.items
+        const count = items && typeof items.length === "number" ? items.length : 0
+        deletePageConfirmLabel.text =
+            "确定删除画面「" + (page.title || root.pendingDeleteRequest.label || page.id) +
+            "」及其 " + count + " 个对象？\n" +
+            "删除后立即更新当前工程；保存前不会写入磁盘，且不能通过画布撤销恢复该页面。"
         deletePageConfirm.open()
         return true
     }
@@ -1705,6 +1755,7 @@ Rectangle {
             root.lastCanvasWidgets = []
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
             root.showStatus("画布为空：" + (page.title || page.id || "页面"))
+            root.switchPage(i)
             return
         }
         canvasWidgets = mapItems(items)
@@ -1713,6 +1764,7 @@ Rectangle {
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
         root.showStatus("已切换至：" + (page.title || page.id || "页面"))
+        root.switchPage(i)
     }
     function loadCanvasLayout() {
         if (!projectDocumentController) {
@@ -1834,6 +1886,8 @@ Rectangle {
             root.removeCanvasWidgetsByType(dt)
         }
         root.showStatus("已打开 " + (root.projectName || root.projectId))
+        // 首次载入完成后即尝试适应画布；不再只依赖 viewport 尺寸变化（尺寸可能已稳定）。
+        root.autoFitOnce()
         return true
     }
 
@@ -1949,6 +2003,7 @@ Rectangle {
             onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
             onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
             selectionCount: root.selectionCount
+            selectableCount: (canvasWidgets || []).length
             multiSelect: root.multiSelect
             canUndo: root.canUndo
             canRedo: root.canRedo
@@ -3088,11 +3143,13 @@ Rectangle {
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.No
         contentItem: Label {
+            id: deletePageConfirmLabel
             text: "确定删除当前画面及其全部对象？删除后将立即更新当前工程；保存前不会写入磁盘，且不能通过画布撤销恢复该页面。"
             wrapMode: Text.WordWrap
             color: HyTokens.textPrimary
             font.family: HyTokens.fontFamily
         }
+        onRejected: root.pendingDeleteRequest = ({})
         onAccepted: root.deleteCanvasPage()
     }
 

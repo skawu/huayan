@@ -246,6 +246,8 @@ int main(int argc, char* argv[])
         const bool confirmActive = window->property("openConfirm").value<QVariantMap>().value(QStringLiteral("active")).toBool();
         eng::invokeVoid0(window, "confirmOpenDiscard");
         QTest::qWait(60);
+        // confirmOpenDiscard 打开 A 后按设计落 P04；须显式进入 P11 才会载入画布。
+        eng::activateP11(window);
         eng::invokeVoid0(window, "ensureCanvasLoaded");
         QTest::qWait(200);
         const QString cur = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
@@ -256,13 +258,19 @@ int main(int argc, char* argv[])
     // 保存成功：A 产生真实未保存修改后选择「保存」→ 保存成功并打开 B。
     {
         QObject* p11 = eng::canvasItem(window);
-        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << 120 << 120);
+        // 相对当前位置产生变更：固定坐标可能恰好等于当前吸附位置而被 updateWidgetPos
+        // 当作 no-op（位置不变不标脏是正确产品行为），导致测试假失败。
+        const QVariantList wsA = eng::canvasWidgets(window);
+        const double curX = wsA.isEmpty() ? 96.0
+            : wsA.at(0).toMap().value(QStringLiteral("x")).toDouble();
+        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << (curX + 37) << 120);
         QTest::qWait(50);
         const bool deferred = !eng::invokeBool(window, "openProjectAt", QVariant(bPath));
         QTest::qWait(60);
         const bool confirmActive = window->property("openConfirm").value<QVariantMap>().value(QStringLiteral("active")).toBool();
         eng::invokeVoid0(window, "confirmOpenSave");
         QTest::qWait(60);
+        eng::activateP11(window);
         eng::invokeVoid0(window, "ensureCanvasLoaded");
         QTest::qWait(200);
         const QString cur = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
@@ -273,7 +281,10 @@ int main(int argc, char* argv[])
     // 保存失败：B 产生真实未保存修改后选择「保存」，但当前工程源路径不可写 → 保存失败 → 保留 B。
     {
         QObject* p11 = eng::canvasItem(window);
-        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << 150 << 150);
+        const QVariantList wsB1 = eng::canvasWidgets(window);
+        const double curX2 = wsB1.isEmpty() ? 96.0
+            : wsB1.at(0).toMap().value(QStringLiteral("x")).toDouble();
+        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << (curX2 + 37) << 150);
         QTest::qWait(50);
         const bool deferred = !eng::invokeBool(window, "openProjectAt", QVariant(aPath));
         QTest::qWait(60);
@@ -298,9 +309,12 @@ int main(int argc, char* argv[])
     // ── F. 两种打开失败路径（分别验证，不混为一谈）──
     // 路径一：Controller 首次读取工程即失败（损坏文件）→ 旧工程（含未保存编辑）完全未被修改。
     {
-        // B 产生真实未保存修改。
+        // B 产生真实未保存修改（相对位移，避免固定坐标恰好等于吸附位置而被当 no-op）。
         QObject* p11 = eng::canvasItem(window);
-        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << 160 << 160);
+        const QVariantList wsB2 = eng::canvasWidgets(window);
+        const double curX3 = wsB2.isEmpty() ? 96.0
+            : wsB2.at(0).toMap().value(QStringLiteral("x")).toDouble();
+        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << (curX3 + 37) << 160);
         QTest::qWait(50);
         const bool dirtyBefore = window->property("projectDirty").toBool();
         const int nBefore = eng::canvasWidgets(window).size();
@@ -326,7 +340,9 @@ int main(int argc, char* argv[])
     // 路径二：Controller 已解析目标工程，但画布装载失败 → 恢复旧工程 B 的完整编辑态与 Controller 状态。
     {
         const bool dirtyBefore = window->property("projectDirty").toBool();
-        eng::openAndLoad(window, badItemsPath);
+        // 失败路径只需 _doOpen 解析/装载失败并回滚，不进入 P11（进入会触发额外画布行为）。
+        eng::invokeBool(window, "openProjectAt", QVariant(badItemsPath));
+        QTest::qWait(250);
         const QVariantMap m = window->property("currentProject").toMap();
         const QString curId = m.value(QStringLiteral("projectId")).toString();
         const int n = eng::canvasWidgets(window).size();

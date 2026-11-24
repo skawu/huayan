@@ -239,6 +239,9 @@ int main(int argc, char** argv)
         if (engine.rootObjects().isEmpty()) { check(false, QStringLiteral("reopen shell root did not load")); return 1; }
         root = engine.rootObjects().constFirst();
         QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
+        // openProjectAt 按产品设计落 P04 概览；必须显式进入 P11 才会载入画布。
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
         QTest::qWait(700);
         canvas = findCanvas(root);
         check(canvas != nullptr, QStringLiteral("P11 canvas instantiated (in-process rebuild)"));

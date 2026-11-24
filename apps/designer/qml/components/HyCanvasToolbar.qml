@@ -18,6 +18,9 @@ Rectangle {
     property int canvasZoom: 100
     // 当前参与批量操作的图元数量（0=无选择；≥1 可对齐；≥3 可分布）。
     property int selectionCount: 0
+    // 当前画布可选图元总数：全选只要求「多选模式 + 有可选对象」，
+    // 不依赖先选中一个（刚进入多选时 selectionCount=0，原条件会让全选无法使用）。
+    property int selectableCount: 0
     property bool multiSelect: false
     property bool canUndo: false
     property bool canRedo: false
@@ -150,7 +153,7 @@ Rectangle {
         CanvasToolButton {
             visible: root.width >= 700
             text: "全选"; implicitWidth: 44
-            enabled: root.multiSelect && root.selectionCount > 0
+            enabled: root.multiSelect && root.selectableCount > 0
             onClicked: root.selectAllRequested()
         }
         CanvasToolButton {
@@ -210,7 +213,7 @@ Rectangle {
         }
         MenuItem {
             text: "全选"
-            enabled: root.multiSelect && root.selectionCount > 0
+            enabled: root.multiSelect && root.selectableCount > 0
             onTriggered: root.selectAllRequested()
         }
         MenuItem {

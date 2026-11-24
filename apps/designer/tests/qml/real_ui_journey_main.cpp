@@ -80,7 +80,9 @@ QList<QObject*> windowScopes(QQuickWindow* window, QObject* root)
     return scopes;
 }
 
-// [REAL-MOUSE] 真实鼠标点击一个按 objectName 定位的可见按钮。
+// [REAL-MOUSE] 真实鼠标点击一个按 objectName 定位的可见、enabled 控件本身。
+// 只有控件真实可见、可交互且有有效几何时才算一次真实 GUI 点击；否则返回 false，
+// 由调用方明确标注为命令测试，绝不把不可见控件的合成事件伪装成 GUI 点击 PASS。
 bool clickButton(QQuickWindow* window, QObject* scope, const QString& objectName)
 {
     QQuickItem* item = nullptr;
@@ -92,12 +94,20 @@ bool clickButton(QQuickWindow* window, QObject* scope, const QString& objectName
         std::printf("INFO clickButton(%s): not found\n", objectName.toUtf8().constData());
         return false;
     }
-    // Repeater delegates may report isVisible()==false under offscreen before a
-    // layout pass; center point is still valid for synthetic mouse dispatch.
+    const QQuickItem* ci = qobject_cast<QQuickItem*>(item);
+    const bool enabled = item->property("enabled").isValid()
+        ? item->property("enabled").toBool() : true;
+    if (!ci || !ci->isVisible() || !enabled || ci->width() < 1 || ci->height() < 1) {
+        std::printf("INFO clickButton(%s): not clickable (visible=%d enabled=%d w=%.0f h=%.0f)\n",
+                    objectName.toUtf8().constData(), ci && ci->isVisible() ? 1 : 0,
+                    enabled ? 1 : 0, ci ? ci->width() : 0.0, ci ? ci->height() : 0.0);
+        return false;
+    }
+    // 点击控件自身中心（不是 parent），确保事件命中按钮的 MouseArea/onClicked。
     const QPointF scene = item->mapToItem(window->contentItem(),
                                           QPointF(item->width() / 2, item->height() / 2));
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene.toPoint());
-    QTest::qWait(120);
+    QTest::qWait(150);
     return true;
 }
 // [REAL-KEY] 真实键盘输入：焦点 + 全选/删除 + 逐字符 KeyEvent + 回车提交。
@@ -119,28 +129,6 @@ void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
     QTest::qWait(20);
     QTest::keyClick(window, Qt::Key_Return);
     QTest::qWait(100);
-}
-// 按可见文本定位并真实点击一个 HyToolButton/Button（用户看到的文字是稳定锚点）。
-bool clickByText(QQuickWindow* window, QObject* scope, const QString& text)
-{
-    QQuickItem* hit = nullptr;
-    for (QObject* s : windowScopes(window, scope)) {
-        if (!s) continue;
-        for (QQuickItem* t : s->findChildren<QQuickItem*>())
-            if (t->property("text").toString() == text && t->isVisible()) { hit = t; break; }
-        if (hit) break;
-    }
-    if (!hit) {
-        std::printf("INFO clickByText(%s): not found/visible\n", text.toUtf8().constData());
-        return false;
-    }
-    QQuickItem* btn = qobject_cast<QQuickItem*>(hit->parent());
-    if (!btn) btn = hit;
-    const QPointF scene = btn->mapToItem(window->contentItem(),
-                                         QPointF(btn->width()/2, btn->height()/2));
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene.toPoint());
-    QTest::qWait(150);
-    return true;
 }
 const QString kJourneyLabel = QStringLiteral("出口压力(真实UI旅程)");
 }  // namespace
@@ -511,15 +499,12 @@ int main(int argc, char** argv)
               QStringLiteral("[REAL-KEY] typed label entered the same project model (canvasWidgets)"));
         check(root->property("projectDirty").toBool(), QStringLiteral("[C++-AUTHORITY] edit marked project dirty"));
 
-        // P19 校验：offscreen 下 ApplicationWindow 顶栏 Repeater delegate 未实例化
-        // （实测整棵对象树无"校验"文本），先尝试真实鼠标；不可用时调用顶栏 onClicked
-        // 所调的同一个生产 QML 命令 root.runValidation()（非 Controller 直调），标注等级。
-        const bool clickedValidationButton = clickByText(window, root, QStringLiteral("校验"));
-        const bool validationInvoked = clickedValidationButton
-            || QMetaObject::invokeMethod(root, "runValidation");
-        check(validationInvoked, clickedValidationButton
-              ? QStringLiteral("[REAL-MOUSE] clicked 校验 toolbar button")
-              : QStringLiteral("[REAL-QML-COMMAND] P19 runValidation invoked (toolbar delegate absent offscreen)"));
+        // 顶栏校验：真实鼠标点击稳定 objectName 的可见 enabled 按钮，并观察业务后置条件
+        // （validationRan=true）。不再以控件不可见 / 内部命令回退伪装点击 PASS。
+        root->setProperty("validationRan", false);
+        const bool clickedValidationButton = clickButton(window, root, QStringLiteral("topbar-validate"));
+        check(clickedValidationButton,
+              QStringLiteral("[REAL-MOUSE] clicked 校验 toolbar button (topbar-validate)"));
         QTest::qWait(400);
         check(root->property("validationRan").toBool(),
               QStringLiteral("[C++-AUTHORITY] P19 validation actually ran (validationRan=true)"));
@@ -557,14 +542,15 @@ int main(int argc, char** argv)
             check(bindOk, QStringLiteral("[C++-AUTHORITY] real UI added canonical binding %1<-pressure").arg(bindProp));
         }
 
-        // 真实鼠标点击顶栏「保存」按钮 -> Controller 落盘 .hy。
+        // 真实鼠标点击顶栏「保存」按钮 -> Controller 落盘 .hy，并观察后置条件：
+        // 文件存在 + dirty 清除。不允许以控件不可见 / 内部命令回退伪装点击 PASS。
         QFile::remove(userCopy);
-        bool savedByMouse = clickByText(window, root, QStringLiteral("保存"));
-        if (!savedByMouse)
-            savedByMouse = QMetaObject::invokeMethod(root, "saveActivePage");
-        check(savedByMouse, QStringLiteral("[REAL-QML-COMMAND] saveActivePage invoked (toolbar delegate absent offscreen)"));
+        const bool savedByMouse = clickButton(window, root, QStringLiteral("topbar-save"));
+        check(savedByMouse, QStringLiteral("[REAL-MOUSE] clicked 保存 toolbar button (topbar-save)"));
         QTest::qWait(400);
         check(QFile::exists(userCopy), QStringLiteral("[C++-AUTHORITY] save command wrote .hy to disk"));
+        check(!root->property("projectDirty").toBool(),
+              QStringLiteral("[C++-AUTHORITY] real 保存 click cleared projectDirty"));
 
         // P19 空错误页引导必须在保存完成后再导航核对；保存前切离 P11 会重建画布，
         // 使尚未落盘的 Inspector 编辑丢失，污染"真实 UI 保存→重启"闭环。

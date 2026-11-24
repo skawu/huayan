@@ -276,10 +276,9 @@ Rectangle {
                     meta: ""
                     indent: 30
                     selected: root.selectedScreenId === (modelData.id || "")
-                    onRowClicked: {
-                        root.selectedScreenId = modelData.id || modelData.label || ""
-                        root.screenResourceActivated(root.selectedScreenId)
-                    }
+                    // selectedScreenId 由 Shell 绑定为真实当前画布页签，不在此写本地副本，
+                    // 避免资源树选中态与画布实际画面分叉后删除按钮指向错误对象。
+                    onRowClicked: root.screenResourceActivated(modelData.id || "")
                 }
             }
             Text {

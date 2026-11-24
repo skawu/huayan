@@ -20,9 +20,12 @@ function(huayan_add_unit_test target source)
     add_test(NAME ${target}
         COMMAND ${target}
     )
+    # Qt-linked unit tests must run self-contained: put the Qt kit bin (where
+    # Qt6Test.dll / plugins live) on PATH, derived from Qt6::Core, no hardcoded drive.
+    # Without this, ctest runs fail with 0xC0000135 even though the exe builds.
     set_tests_properties(${target}
         PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=$<TARGET_FILE_DIR:Qt6::Core>"
     )
 endfunction()
 

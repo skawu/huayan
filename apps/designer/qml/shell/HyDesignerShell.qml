@@ -41,6 +41,17 @@ ApplicationWindow {
     readonly property string validationPageKey: Intents.legacyPage("validation")
     readonly property bool canvasActive: activePageId === root.canvasPageKey
     readonly property bool validationActive: activePageId === root.validationPageKey
+    // 资源树删除按钮指向的真实当前画面：由画布页签权威投影，随页签切换刷新。
+    // 普通属性而非绑定：pageHost.item 在组件构造期尚未创建，绑定会在加载时抛 ReferenceError。
+    property string activeScreenId: ""
+
+    function refreshActiveScreenId() {
+        const canvas = pageHost.item
+        if (!canvas || !canvasActive) { root.activeScreenId = ""; return }
+        const pages = canvas._loadedPages || []
+        const idx = canvas.currentPageIndex
+        root.activeScreenId = (idx >= 0 && idx < pages.length) ? String(pages[idx].id || "") : ""
+    }
     // Welcome is an entry task, not a partially empty engineering editor.
     // Keep the seven workspaces accessible once the user starts a project.
     readonly property bool welcomeFocus: activePageId === "P01" && !projectReady
@@ -71,13 +82,36 @@ ApplicationWindow {
         })
         return true
     }
+    // 待删画面请求绑定「工程身份 + 目标画面 id + 预期修订」，由 selectPendingCanvasPage
+    // 在目标成为当前画面后才交给画布确认，避免按当前页签误删其它画面（负责人复核项）。
+    property var pendingScreenDelete: ({})
+
     function requestDeleteScreen(pageId) {
-        if (!root.projectReady) return false
-        root.navigateTo("screen.canvas", { screenId: pageId })
-        Qt.callLater(function () {
-            const canvas = pageHost.item
-            if (canvas && typeof canvas.requestDeleteCanvasPage === "function") canvas.requestDeleteCanvasPage()
-        })
+        if (!root.projectReady || !pageId) return false
+        const ctrl = projectDocumentController
+        const targetId = String(pageId)
+        const pages = root.realProjectPages || []
+        let label = ""
+        let found = false
+        for (let i = 0; i < pages.length; ++i) {
+            if (String(pages[i].id || "") === targetId) { label = pages[i].label || targetId; found = true; break }
+        }
+        if (!found) {
+            root.showStatus("删除画面失败：目标画面不属于当前工程")
+            return false
+        }
+        if (pages.length <= 1) {
+            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+            return false
+        }
+        root.pendingScreenDelete = {
+            projectId: String((root.currentProject || {}).projectId || ""),
+            pageId: targetId,
+            label: label,
+            revision: ctrl && ctrl.hasEditingSession ? ctrl.editingRevision : -1
+        }
+        root.pendingCanvasPageId = targetId
+        root.navigateTo("screen.canvas", { screenId: targetId })
         return true
     }
     // 复制画面图元的诚实提示：保留原绑定不等于创建了新的设备对象实例。
@@ -148,14 +182,26 @@ ApplicationWindow {
         const canvas = pageHost.item
         if (!canvas || typeof canvas.applyPageIndex !== "function") return
         const pages = root._loadedPages || []
+        const wantedId = String(root.pendingCanvasPageId)
         let matched = false
         for (let i = 0; i < pages.length; ++i) {
-            if (pages[i].id === root.pendingCanvasPageId) {
+            if (String(pages[i].id || "") === wantedId) {
                 canvas.applyPageIndex(i)
                 root.pendingCanvasPageId = ""
                 matched = true
                 break
             }
+        }
+        // 删除请求：只有目标画面确实成为当前页签后才交给画布确认；目标失效则拒绝并清理。
+        const del = root.pendingScreenDelete || {}
+        if (del.pageId) {
+            if (matched && del.pageId === wantedId
+                    && typeof canvas.requestDeleteCanvasPage === "function") {
+                canvas.requestDeleteCanvasPage(del)
+            } else {
+                root.showStatus("删除画面失败：目标画面已失效或上下文已变化，已取消")
+            }
+            root.pendingScreenDelete = ({})
         }
         // applyPageIndex 会重建 widget 选择态；对象定位必须在其完成之后再恢复。
         if (matched && root.pendingCanvasWidgetId) {
@@ -1461,14 +1507,24 @@ ApplicationWindow {
         if (!projectDocumentController || !filePath) return false
         const shouldRestoreContext = root._restoreContextOnOpen
         root._restoreContextOnOpen = false
+        // loadProject 会重建用户构件目录（m_userComponentTypes）。若随后 fail-closed，
+        // 必须把上一工程的目录恢复，否则回滚后当前工程的构件目录被清空（数据保真缺陷）。
+        const catalogSnapshot = (typeof projectDocumentController.exportUserComponentTypes === "function")
+            ? projectDocumentController.exportUserComponentTypes() : ""
+        const restoreCatalogOnFailure = function () {
+            if (catalogSnapshot && typeof projectDocumentController.importUserComponentTypes === "function")
+                projectDocumentController.importUserComponentTypes(catalogSnapshot)
+        }
         const doc = projectDocumentController.loadProject(filePath)
         if (!(doc && doc.project && doc.project.projectId)) {
             root.lastOpenError = "打开失败：未读取到工程身份 " + filePath
+            restoreCatalogOnFailure()
             root.showStatus(root.lastOpenError)
             return false   // fail-closed：旧工程会话/未保存数据完整保留
         }
         if (!root.projectDocumentStructurallyValid(doc)) {
             root.lastOpenError = "打开失败：工程画面/图元结构类型错误 " + filePath
+            restoreCatalogOnFailure()
             root.showStatus(root.lastOpenError)
             return false   // 类型错误 fail-closed，旧工程会话/画布完整保留
         }
@@ -1476,6 +1532,7 @@ ApplicationWindow {
         if (typeof projectDocumentController.beginEditing === "function"
                 && !projectDocumentController.beginEditing(doc)) {
             root.lastOpenError = "打开失败：无法建立编辑会话 " + filePath
+            restoreCatalogOnFailure()
             root.showStatus(root.lastOpenError)
             return false
         }
@@ -2046,40 +2103,44 @@ ApplicationWindow {
                 }
             }
 
-            Repeater {
-                // 顶栏命令：command=执行真实命令；navigate=明确的页面导航。
-                // 保存/校验保持基线 delegate 形态：offscreen 下 delegate 不实例化，
-                // 自动化回退到同一生产命令，保证「保存→落盘→重开」闭环可验证。
-                model: [
-                    { label: "新建", action: "new", kind: "navigate" },
-                    { label: "打开", action: "openFile", kind: "command" },
-                    { label: "保存", action: "save", kind: "command" },
-                    { label: "校验", action: "validate", kind: "command" },
-                    { label: "预览", action: "preview", kind: "navigate" },
-                    { label: "发布准备", action: "publish", kind: "navigate" }
-                ]
-
-                delegate: HyToolButton {
-                    required property var modelData
-                    objectName: "topbar-" + modelData.action
-                    text: modelData.label
-                    onClicked: {
-                        switch (modelData.action) {
-                        case "new": root.navigateTo("project.new", {}); break
-                        case "openFile": root.requestOpenProjectFile(); break
-                        case "save": root.saveActivePage(); break
-                        case "validate":
-                            // 就地运行校验并展开问题面板，不切离画面页：
-                            // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
-                            root.runValidation()
-                            root.problemsVisible = (root.validationErrors.length > 0
-                                || root.validationWarnings.length > 0)
-                            break
-                        case "preview": root.navigateTo("preview", {}); break
-                        case "publish": root.navigateTo("publish", {}); break
-                        }
-                    }
+            // 顶栏命令使用始终实例化的独立按钮与稳定 objectName，使真实鼠标可命中，
+            // 不依赖 Repeater delegate 在 offscreen 下的实例化时机。
+            HyToolButton {
+                objectName: "topbar-new"
+                text: "新建"
+                onClicked: root.navigateTo("project.new", {})
+            }
+            HyToolButton {
+                objectName: "topbar-openFile"
+                text: "打开"
+                onClicked: root.requestOpenProjectFile()
+            }
+            HyToolButton {
+                objectName: "topbar-save"
+                text: "保存"
+                // 保存是幂等命令；无修改时点击也无副作用。保持 enabled 以确保真实鼠标可达。
+                onClicked: root.saveActivePage()
+            }
+            HyToolButton {
+                objectName: "topbar-validate"
+                text: "校验"
+                // 就地运行校验并展开问题面板，不切离画面页：
+                // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
+                onClicked: {
+                    root.runValidation()
+                    root.problemsVisible = (root.validationErrors.length > 0
+                        || root.validationWarnings.length > 0)
                 }
+            }
+            HyToolButton {
+                objectName: "topbar-preview"
+                text: "预览"
+                onClicked: root.navigateTo("preview", {})
+            }
+            HyToolButton {
+                objectName: "topbar-publish"
+                text: "发布准备"
+                onClicked: root.navigateTo("publish", {})
             }
         }
     }
@@ -2262,6 +2323,7 @@ ApplicationWindow {
                 workspacePages: root.activePages
                 workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
                 activePageId: root.activePageId
+                selectedScreenId: root.activeScreenId
                 onPageActivated: function(pageId) { root.activatePage(pageId) }
                 onScreenResourceActivated: function(screenId) { root.navigateTo("screen.canvas", { screenId: screenId }) }
                 onTagResourceActivated: function(tagName) { root.navigateTo("tags") }
@@ -2276,12 +2338,15 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: 4
                 cursorShape: Qt.SplitHCursor
-                property int dragStartX: 0
+                property real dragStartX: 0
                 property int dragStartWidth: 0
-                onPressed: { dragStartX = mouseX; dragStartWidth = root.contextTreeWidth; mouse.accepted = true }
+                // 用相对 Shell 根坐标而非 handle 局部 mouseX：handle 仅 4px 宽，
+                // 局部坐标在鼠标移出 handle 后会钳制导致跳变/抖动。
+                function shellX() { return mapToItem(root, mouseX, mouseY).x }
+                onPressed: { dragStartX = shellX(); dragStartWidth = root.contextTreeWidth; mouse.accepted = true }
                 onPositionChanged: {
                     if (!pressed) return
-                    root.contextTreeWidth = Math.max(180, Math.min(360, dragStartWidth + (mouseX - dragStartX)))
+                    root.contextTreeWidth = Math.max(180, Math.min(360, dragStartWidth + (shellX() - dragStartX)))
                 }
             }
         }
@@ -2426,6 +2491,13 @@ ApplicationWindow {
                     if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
                         pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
                     }
+                    // 画布每次切换页签后同步资源树的当前画面身份。
+                    if (pageHost.item && pageHost.item.switchPage
+                            && !pageHost.item.__shellSwitchConnected) {
+                        pageHost.item.switchPage.connect(root.refreshActiveScreenId)
+                        pageHost.item.__shellSwitchConnected = true
+                    }
+                    root.refreshActiveScreenId()
                 }
             }
 
@@ -2935,12 +3007,13 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: 4
                 cursorShape: Qt.SplitHCursor
-                property int dragStartX: 0
+                property real dragStartX: 0
                 property int dragStartWidth: 0
-                onPressed: { dragStartX = mouseX; dragStartWidth = root.inspectorWidth; mouse.accepted = true }
+                function shellX() { return mapToItem(root, mouseX, mouseY).x }
+                onPressed: { dragStartX = shellX(); dragStartWidth = root.inspectorWidth; mouse.accepted = true }
                 onPositionChanged: {
                     if (!pressed) return
-                    root.inspectorWidth = Math.max(280, Math.min(460, dragStartWidth - (mouseX - dragStartX)))
+                    root.inspectorWidth = Math.max(280, Math.min(460, dragStartWidth - (shellX() - dragStartX)))
                 }
             }
 

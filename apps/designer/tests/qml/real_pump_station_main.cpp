@@ -68,6 +68,9 @@ int main(int argc, char** argv)
     // 阶段 1：真实 Controller 打开现存的 canonical .hy。
     check(QFile::exists(hyPath), QStringLiteral("canonical .hy exists: %1").arg(hyPath));
     const bool opened = invoke1(root, "openProjectAt", QVariant(hyPath));
+    // openProjectAt 按设计落 P04 概览；须显式进入 P11 才会投影真实画布。
+    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
     QTest::qWait(600);
     {
         QObject* canvas = findCanvas(root);
@@ -130,6 +133,8 @@ int main(int argc, char** argv)
         QMetaObject::invokeMethod(canvas, "saveCanvasLayout");
         QTest::qWait(80);
         const bool reopened = invoke1(root, "openProjectAt", QVariant(tmpPath));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+        QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
         QTest::qWait(600);
         QObject* canvas2 = findCanvas(root);
         const QVariantList widgets2 = canvas2 ? canvas2->property("canvasWidgets").value<QVariantList>() : QVariantList();
