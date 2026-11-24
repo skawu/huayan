@@ -327,6 +327,9 @@ ApplicationWindow {
     property bool _exitRequested: false
     property bool allowRealQuit: true
     property string _pendingNewName: ""
+    // 模板创建必须先获得未保存确认：确认前绝不调用会清空工业模型基线的 createProject。
+    property string _pendingTemplateKey: ""
+    property string _pendingTemplateName: ""
 
     // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
     // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
@@ -766,7 +769,23 @@ ApplicationWindow {
     })()
     // 模板创建是真实工程动作：复制为用户副本 → 经同一 open/会话权威载入 → 进入画面编辑器。
     // 任何一步失败都给明确错误，绝不静默跳回或伪装成功。
+    // 模板创建会调用 controller.createProjectFromTemplate → createProject，后者清空
+    // 当前会话的工业模型 baseline/dirty。必须先获得本次保存/放弃/取消确认，
+    // 取消不得创建半成品工程或破坏旧会话。
     function createFromTemplate(key, name) {
+        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+            root._pendingTemplateKey = String(key || "")
+            root._pendingTemplateName = (name && String(name).trim()) ? String(name).trim() : ""
+            root.openConfirm = {
+                active: true, action: "template", filePath: root._pendingTemplateKey,
+                label: root._pendingTemplateName || "模板工程",
+                needConfirm: true, restoreContext: false
+            }
+            return false
+        }
+        return root._doCreateFromTemplate(key, name)
+    }
+    function _doCreateFromTemplate(key, name) {
         let src = ""
         const tpls = root.newProjectTemplates
         for (let i = 0; i < tpls.length; ++i)
@@ -1526,6 +1545,8 @@ ApplicationWindow {
             root._doOpen(f, !!restoreContext)
         } else if (act === "new") {
             root.createAndOpenNewProject(root._pendingNewName)
+        } else if (act === "template") {
+            root._doCreateFromTemplate(root._pendingTemplateKey, root._pendingTemplateName)
         } else if (act === "exit") {
             root.rememberWorkContext()
             root._exitRequested = true
@@ -3449,7 +3470,9 @@ ApplicationWindow {
                     ? ("工程「" + (root.openConfirm.label || "其他工程") + "」有未保存的修改。是否在打开前保存？")
                     : (root.openConfirm.action === "new"
                         ? "当前工程有未保存的修改。是否在新建工程前保存？"
-                        : "当前工程有未保存的修改。是否在退出前保存？")
+                        : (root.openConfirm.action === "template"
+                            ? "当前工程有未保存的修改。是否在从模板创建新工程前保存？"
+                            : "当前工程有未保存的修改。是否在退出前保存？"))
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeBody

@@ -2493,6 +2493,99 @@ QVariantMap ProjectDocumentController::instantiateEditingObjectDraft(
     return result;
 }
 
+QVariantMap ProjectDocumentController::updateEditingObjectInstanceDraft(
+    const QString &instanceId, const QVariantMap &parameterOverrides, int expectedRevision)
+{
+    namespace draft = huayan::designer::objectdraft;
+    namespace model = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("OBJECT_INSTANCE_STALE_EDITING_REVISION"));
+        return {};
+    }
+    if (instanceId.trimmed().isEmpty()) {
+        setLastError(QStringLiteral("OBJECT_INSTANCE_ID_REQUIRED"));
+        return {};
+    }
+    QJsonObject definitions, objects;
+    if (!draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
+        !draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects)) {
+        setLastError(QStringLiteral("INVALID_CANONICAL_OBJECT_MODEL"));
+        return {};
+    }
+    QJsonArray instances = objects.value(QStringLiteral("instances")).toArray();
+    int target = -1;
+    for (int i = 0; i < instances.size(); ++i) {
+        if (instances.at(i).toObject().value(QStringLiteral("id")).toString() == instanceId) {
+            target = i; break;
+        }
+    }
+    if (target < 0) {
+        setLastError(QStringLiteral("OBJECT_INSTANCE_NOT_FOUND"));
+        return {};
+    }
+    const QJsonObject item = instances.at(target).toObject();
+    const QJsonObject ref = item.value(QStringLiteral("typeRef")).toObject();
+    const QString typeId = ref.value(QStringLiteral("id")).toString();
+    const QString typeVersion = ref.value(QStringLiteral("version")).toString();
+
+    // 定义身份按 (id, version) 精确解析；解析不到就拒绝编辑，绝不回退到别的版本。
+    model::ObjectTypeDefinition resolved;
+    bool found = false;
+    for (const QJsonValue &v : definitions.value(QStringLiteral("objectTypes")).toArray()) {
+        if (!v.isObject()) continue;
+        const QJsonObject candidate = v.toObject();
+        if (candidate.value(QStringLiteral("id")).toString() == typeId &&
+            candidate.value(QStringLiteral("version")).toString() == typeVersion) {
+            if (found || !draft::parseObjectType(candidate, &resolved)) {
+                setLastError(QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID"));
+                return {};
+            }
+            found = true;
+        }
+    }
+    if (!found) {
+        setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));
+        return {};
+    }
+
+    const QJsonObject oldValues = item.value(QStringLiteral("parameterValues")).toObject();
+    QJsonObject serializedValues = oldValues;
+    const QJsonObject values = QJsonObject::fromVariantMap(parameterOverrides);
+    for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
+        const model::ObjectMemberDefinition *member = nullptr;
+        for (const auto &m : resolved.members)
+            if (m.id.value == it.key().toStdString()) { member = &m; break; }
+        if (!member) {
+            setLastError(QStringLiteral("OBJECT_INSTANCE_UNKNOWN_MEMBER"));
+            return {};
+        }
+        // 测量/不可配置项不得作为工程参数写入（防止把运行值伪装成设计参数）。
+        if (!member->configurable ||
+            member->category == model::ObjectMemberCategory::Measurement) {
+            setLastError(QStringLiteral("OBJECT_INSTANCE_MEMBER_NOT_CONFIGURABLE"));
+            return {};
+        }
+        const auto scalar = draft::readScalar(it.value(), member->valueType);
+        if (!scalar) {
+            setLastError(QStringLiteral("OBJECT_INSTANCE_PARAMETER_TYPE_INVALID"));
+            return {};
+        }
+        serializedValues.insert(it.key(), draft::scalarToJson(*scalar));
+    }
+
+    QJsonObject updated = item;
+    updated.insert(QStringLiteral("parameterValues"), serializedValues);
+    instances.replace(target, updated);
+    objects.insert(QStringLiteral("instances"), instances);
+    draft::setSessionSlot(&m_editingDocument, QStringLiteral("objects"), objects);
+    m_objectInstancesDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return updated.toVariantMap();
+}
+
 QVariantList ProjectDocumentController::editingApplicationDefinitions() const
 {
     QJsonObject definitions;
@@ -3923,6 +4016,207 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
     }
 }
 
+namespace {
+using TemplateIdMap = std::map<std::string, std::string>;
+
+QString templateFreshId()
+{
+    using namespace huayan::domain::engineering;
+    return QString::fromStdString(generateCanonicalId().value);
+}
+
+// 显式重映射引用：空引用放行；非空但无法解析则 fail-closed，绝不留下悬空身份。
+bool templateMapId(const TemplateIdMap &map, const QString &oldId, QString *mapped)
+{
+    if (oldId.isEmpty()) return true;
+    const auto it = map.find(oldId.toStdString());
+    if (it == map.end()) return false;
+    *mapped = QString::fromStdString(it->second);
+    return true;
+}
+
+// HY-ARCH-MODEL-DESIGN-001 §22.2：为 Template 内容创建新实例身份。
+// 定义身份（objectTypes/members/applicationDefinitions/roles/typeRef/memberId）
+// 与表现页面/图元 id 保持稳定；实例身份按显式映射重铸并重连内部引用闭包。
+// 不使用全局 UUID 替换：只处理已知身份字段，未知引用一律拒绝。
+bool remapTemplateIndustrialIdentities(
+    huayan::domain::engineering::ProjectDocument *doc, QString *error)
+{
+    using huayan::designer::objectdraft::parseSlot;
+    TemplateIdMap instances, appInstances, roleAssignments, connections, points;
+    const auto parse = [&](const std::string &raw, QJsonObject *out, const char *code) {
+        if (!parseSlot(raw, out)) { *error = QString::fromLatin1(code); return false; }
+        return true;
+    };
+    const auto serialize = [](const QJsonObject &o) {
+        return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+    };
+
+    // 1) 对象实例：重铸实例身份；typeRef 与 parameterValues 的 member key 属定义身份。
+    QJsonObject objects;
+    if (!parse(doc->content.objects, &objects, "TEMPLATE_OBJECTS_SLOT_INVALID")) return false;
+    if (objects.contains(QStringLiteral("instances"))) {
+        QJsonArray arr = objects.value(QStringLiteral("instances")).toArray();
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject o = arr.at(i).toObject();
+            const QString oldId = o.value(QStringLiteral("id")).toString();
+            if (oldId.isEmpty()) continue;
+            const QString newId = templateFreshId();
+            instances.emplace(oldId.toStdString(), newId.toStdString());
+            o.insert(QStringLiteral("id"), newId);
+            arr.replace(i, o);
+        }
+        objects.insert(QStringLiteral("instances"), arr);
+    }
+    doc->content.objects = serialize(objects);
+
+    // 2) 应用实例与角色分配：重铸实例/分配身份并重连 objectInstanceId。
+    QJsonObject apps;
+    if (!parse(doc->content.applications, &apps, "TEMPLATE_APPLICATIONS_SLOT_INVALID")) return false;
+    if (apps.contains(QStringLiteral("applicationInstances"))) {
+        QJsonArray arr = apps.value(QStringLiteral("applicationInstances")).toArray();
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject a = arr.at(i).toObject();
+            const QString oldApp = a.value(QStringLiteral("id")).toString();
+            if (!oldApp.isEmpty()) {
+                const QString newApp = templateFreshId();
+                appInstances.emplace(oldApp.toStdString(), newApp.toStdString());
+                a.insert(QStringLiteral("id"), newApp);
+            }
+            QJsonArray ras = a.value(QStringLiteral("roleAssignments")).toArray();
+            for (int j = 0; j < ras.size(); ++j) {
+                QJsonObject ra = ras.at(j).toObject();
+                const QString oldRa = ra.value(QStringLiteral("id")).toString();
+                if (!oldRa.isEmpty()) {
+                    const QString newRa = templateFreshId();
+                    roleAssignments.emplace(oldRa.toStdString(), newRa.toStdString());
+                    ra.insert(QStringLiteral("id"), newRa);
+                }
+                QString newObj;
+                if (!templateMapId(instances, ra.value(QStringLiteral("objectInstanceId")).toString(), &newObj)) {
+                    *error = QStringLiteral("TEMPLATE_DANGLING_ROLE_OBJECT"); return false;
+                }
+                if (!newObj.isEmpty()) ra.insert(QStringLiteral("objectInstanceId"), newObj);
+                ras.replace(j, ra);
+            }
+            a.insert(QStringLiteral("roleAssignments"), ras);
+            arr.replace(i, a);
+        }
+        apps.insert(QStringLiteral("applicationInstances"), arr);
+    }
+    doc->content.applications = serialize(apps);
+
+    // 3) 数据：仅重铸工程自有带 id 点位；连接身份/对象/点位引用按映射重连。
+    QJsonObject data;
+    if (!parse(doc->content.data, &data, "TEMPLATE_DATA_SLOT_INVALID")) return false;
+    if (data.contains(QStringLiteral("tags"))) {
+        QJsonArray arr = data.value(QStringLiteral("tags")).toArray();
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject t = arr.at(i).toObject();
+            const QString oldPoint = t.value(QStringLiteral("id")).toString();
+            if (oldPoint.isEmpty()) continue;
+            const QString newPoint = templateFreshId();
+            points.emplace(oldPoint.toStdString(), newPoint.toStdString());
+            t.insert(QStringLiteral("id"), newPoint);
+            arr.replace(i, t);
+        }
+        data.insert(QStringLiteral("tags"), arr);
+    }
+    if (data.contains(QStringLiteral("objectMemberConnections"))) {
+        QJsonArray arr = data.value(QStringLiteral("objectMemberConnections")).toArray();
+        for (int i = 0; i < arr.size(); ++i) {
+            QJsonObject c = arr.at(i).toObject();
+            const QString oldConn = c.value(QStringLiteral("id")).toString();
+            if (!oldConn.isEmpty()) {
+                const QString newConn = templateFreshId();
+                connections.emplace(oldConn.toStdString(), newConn.toStdString());
+                c.insert(QStringLiteral("id"), newConn);
+            }
+            QJsonObject target = c.value(QStringLiteral("target")).toObject();
+            QString newObj;
+            if (!templateMapId(instances, target.value(QStringLiteral("objectInstanceId")).toString(), &newObj)) {
+                *error = QStringLiteral("TEMPLATE_DANGLING_CONNECTION_OBJECT"); return false;
+            }
+            if (!newObj.isEmpty()) {
+                target.insert(QStringLiteral("objectInstanceId"), newObj);
+                c.insert(QStringLiteral("target"), target);
+            }
+            QJsonObject source = c.value(QStringLiteral("source")).toObject();
+            if (source.value(QStringLiteral("kind")).toString() == QStringLiteral("projectPoint")) {
+                QString newPoint;
+                if (!templateMapId(points, source.value(QStringLiteral("pointId")).toString(), &newPoint)) {
+                    *error = QStringLiteral("TEMPLATE_DANGLING_CONNECTION_POINT"); return false;
+                }
+                if (!newPoint.isEmpty()) {
+                    source.insert(QStringLiteral("pointId"), newPoint);
+                    c.insert(QStringLiteral("source"), source);
+                }
+            }
+            arr.replace(i, c);
+        }
+        data.insert(QStringLiteral("objectMemberConnections"), arr);
+    }
+    doc->content.data = serialize(data);
+
+    // 4) 设计期成员引用：重铸引用身份并重连连接/对象；页面与图元 id 保持不变。
+    QJsonObject pres;
+    if (!parse(doc->content.presentation, &pres, "TEMPLATE_PRESENTATION_SLOT_INVALID")) return false;
+    if (pres.contains(QStringLiteral("pages"))) {
+        QJsonArray pages = pres.value(QStringLiteral("pages")).toArray();
+        for (int i = 0; i < pages.size(); ++i) {
+            QJsonObject page = pages.at(i).toObject();
+            QJsonArray items = page.value(QStringLiteral("items")).toArray();
+            for (int j = 0; j < items.size(); ++j) {
+                QJsonObject item = items.at(j).toObject();
+                if (!item.contains(QStringLiteral("memberPresentationRefs"))) continue;
+                QJsonArray refs = item.value(QStringLiteral("memberPresentationRefs")).toArray();
+                for (int k = 0; k < refs.size(); ++k) {
+                    QJsonObject ref = refs.at(k).toObject();
+                    if (!ref.value(QStringLiteral("id")).toString().isEmpty())
+                        ref.insert(QStringLiteral("id"), templateFreshId());
+                    QString newConn;
+                    if (!templateMapId(connections, ref.value(QStringLiteral("connectionId")).toString(), &newConn)) {
+                        *error = QStringLiteral("TEMPLATE_DANGLING_PRESENTATION_CONNECTION"); return false;
+                    }
+                    if (!newConn.isEmpty()) ref.insert(QStringLiteral("connectionId"), newConn);
+                    QString newObj;
+                    if (!templateMapId(instances, ref.value(QStringLiteral("objectInstanceId")).toString(), &newObj)) {
+                        *error = QStringLiteral("TEMPLATE_DANGLING_PRESENTATION_OBJECT"); return false;
+                    }
+                    if (!newObj.isEmpty()) ref.insert(QStringLiteral("objectInstanceId"), newObj);
+                    refs.replace(k, ref);
+                }
+                item.insert(QStringLiteral("memberPresentationRefs"), refs);
+                items.replace(j, item);
+            }
+            page.insert(QStringLiteral("items"), items);
+            pages.replace(i, page);
+        }
+        pres.insert(QStringLiteral("pages"), pages);
+    }
+    doc->content.presentation = serialize(pres);
+
+    // 5) 引用闭包检查：四个 slot 中不得残留任何旧实例/连接/点位身份。
+    const QString combined = QString::fromStdString(doc->content.objects)
+        + QString::fromStdString(doc->content.applications)
+        + QString::fromStdString(doc->content.data)
+        + QString::fromStdString(doc->content.presentation);
+    for (const auto &kv : instances)
+        if (combined.contains(QString::fromStdString(kv.first))) {
+            *error = QStringLiteral("TEMPLATE_REFERENCE_CLOSURE_OBJECT"); return false;
+        }
+    for (const auto &kv : connections)
+        if (combined.contains(QString::fromStdString(kv.first))) {
+            *error = QStringLiteral("TEMPLATE_REFERENCE_CLOSURE_CONNECTION"); return false;
+        }
+    for (const auto &kv : points)
+        if (combined.contains(QString::fromStdString(kv.first))) {
+            *error = QStringLiteral("TEMPLATE_REFERENCE_CLOSURE_POINT"); return false;
+        }
+    return true;
+}
+} // namespace
+
 QVariantMap ProjectDocumentController::createProjectFromTemplate(
     const QString &sourcePath, const QString &name, const QString &createdBy)
 {
@@ -3939,8 +4233,15 @@ QVariantMap ProjectDocumentController::createProjectFromTemplate(
     const QString newId = cast.value(QStringLiteral("projectId")).toString();
     if (newId.isEmpty()) return {};  // createProject 已设置 lastError
 
-    // 3) 以源 content 为起点克隆为新工程文档；只重铸工程级身份，不盲目替换页面/图元 id。
+    // 3) 以源 content 为起点克隆为新工程文档，再按正式身份作用域重铸工业对象实例：
+    // 定义身份与表现页面/图元 id 保留，实例/连接/点位身份与引用闭包显式重连。
     ProjectDocument doc = *source;
+    QString remapError;
+    if (!remapTemplateIndustrialIdentities(&doc, &remapError)) {
+        setLastError(remapError);
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
     doc.metadata.id.value = toStd(newId);
     doc.metadata.name = toStd(name);
     doc.metadata.description = toStd(QStringLiteral("由模板创建"));
@@ -3952,11 +4253,11 @@ QVariantMap ProjectDocumentController::createProjectFromTemplate(
     doc.metadata.updatedBy.clear();
     doc.metadata.updatedAt = 0;
     doc.schemaVersion = QStringLiteral("1.0.0").toStdString();
-    // 修订头重铸：新工程从 sequence=0 起步，sourceRevision 指向模板源身份。
+    // 修订头重铸：新工程从 sequence=0 起步，sourceRevision 指向模板源修订（不是工程 id）。
     doc.revision.revisionId = generateCanonicalId();
     doc.revision.sequence = 0;
     doc.revision.parentRevision = CanonicalId{};
-    doc.revision.sourceRevision = CanonicalId{source->metadata.id.value};
+    doc.revision.sourceRevision = CanonicalId{source->revision.revisionId.value};
     doc.revision.committedAt = QDateTime::currentDateTimeUtc()
         .toString(Qt::ISODateWithMs).toStdString();
     doc.revision.committedBy = toStd(createdBy);
@@ -5211,6 +5512,18 @@ int ProjectDocumentController::beginOpenTransaction()
     s.lastError = m_lastError;
     s.lastErrorDetail = m_lastErrorDetail;
     s.persistenceState = m_persistenceState;
+    s.authorizedEditingSave = m_authorizedEditingSave;
+    s.objectTypesDirty = m_objectTypesDirty;
+    s.objectInstancesDirty = m_objectInstancesDirty;
+    s.applicationDefinitionsDirty = m_applicationDefinitionsDirty;
+    s.applicationInstancesDirty = m_applicationInstancesDirty;
+    s.measurementConnectionsDirty = m_measurementConnectionsDirty;
+    s.applicationDefinitionsBaseline = m_applicationDefinitionsBaseline;
+    s.applicationInstancesBaseline = m_applicationInstancesBaseline;
+    s.measurementConnectionsBaseline = m_measurementConnectionsBaseline;
+    s.tagDefinitionsBaseline = m_tagDefinitionsBaseline;
+    s.objectTypesBaseline = m_objectTypesBaseline;
+    s.objectInstancesBaseline = m_objectInstancesBaseline;
     const int token = m_nextOpenTransactionToken++;
     m_openTransactions.insert(token, s);
     return token;
@@ -5236,6 +5549,12 @@ void ProjectDocumentController::rollbackOpenTransaction(int token)
     const bool catalogChanged = (m_userComponentTypes != s.userComponentTypes)
         || (m_hasLoadedDefinitions != s.hasLoadedDefinitions)
         || (m_userComponentTypesDirty != s.userComponentTypesDirty);
+    const bool industrialChanged = (m_authorizedEditingSave != s.authorizedEditingSave)
+        || (m_objectTypesDirty != s.objectTypesDirty)
+        || (m_objectInstancesDirty != s.objectInstancesDirty)
+        || (m_applicationDefinitionsDirty != s.applicationDefinitionsDirty)
+        || (m_applicationInstancesDirty != s.applicationInstancesDirty)
+        || (m_measurementConnectionsDirty != s.measurementConnectionsDirty);
 
     m_userComponentTypes = s.userComponentTypes;
     m_hasLoadedDefinitions = s.hasLoadedDefinitions;
@@ -5246,12 +5565,27 @@ void ProjectDocumentController::rollbackOpenTransaction(int token)
     m_lastError = s.lastError;
     m_lastErrorDetail = s.lastErrorDetail;
     m_persistenceState = s.persistenceState;
+    m_authorizedEditingSave = s.authorizedEditingSave;
+    m_objectTypesDirty = s.objectTypesDirty;
+    m_objectInstancesDirty = s.objectInstancesDirty;
+    m_applicationDefinitionsDirty = s.applicationDefinitionsDirty;
+    m_applicationInstancesDirty = s.applicationInstancesDirty;
+    m_measurementConnectionsDirty = s.measurementConnectionsDirty;
+    m_applicationDefinitionsBaseline = s.applicationDefinitionsBaseline;
+    m_applicationInstancesBaseline = s.applicationInstancesBaseline;
+    m_measurementConnectionsBaseline = s.measurementConnectionsBaseline;
+    m_tagDefinitionsBaseline = s.tagDefinitionsBaseline;
+    m_objectTypesBaseline = s.objectTypesBaseline;
+    m_objectInstancesBaseline = s.objectInstancesBaseline;
 
+    // 模型状态回滚后发真实变化的一致性通知（不抑制必要通知），
+    // 但绝不把 OutcomeUnknown 的落盘恢复成"成功"。
     if (catalogChanged) emit userComponentsChanged();
     if (errorChanged) emit lastErrorChanged();
     if (persistenceChanged) emit persistenceStateChanged();
     if (editingChanged) emit editingDocumentChanged();
     if (revisionChanged) emit editingRevisionChanged();
+    if (industrialChanged) emit editingDocumentChanged();
 }
 
 QString ProjectDocumentController::exportUserComponentTypes() const

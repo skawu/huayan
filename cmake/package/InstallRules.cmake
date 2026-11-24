@@ -112,7 +112,8 @@ endif()
 # Opening a template still creates a user-writable copy; originals stay intact.
 foreach(_huayan_reference_project
         pump-station-monitoring-canonical.hy
-        tank-level-monitoring-canonical.hy)
+        tank-level-monitoring-canonical.hy
+        dual-pump-monitoring-canonical.hy)
     if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/${_huayan_reference_project}")
         install(
             FILES "${CMAKE_SOURCE_DIR}/examples/projects/${_huayan_reference_project}"

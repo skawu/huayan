@@ -29,6 +29,29 @@
 
 namespace eng {
 
+// Windows 上 qWarning 默认只写 OutputDebugString，CTest 因此看不到 QML 加载错误，
+// 曾导致 "Button is not a type" 被长时间误判。所有 Designer QML 测试经由本公共头
+// 自动把 Qt 消息镜像到 stdout，加载失败时 --output-on-failure 可直接看到根因。
+namespace detail {
+inline void qmlDiagnosticsHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+{
+    const char* tag = "QT";
+    switch (type) {
+    case QtDebugMsg: tag = "QT-DEBUG"; break;
+    case QtInfoMsg: tag = "QT-INFO"; break;
+    case QtWarningMsg: tag = "QT-WARN"; break;
+    case QtCriticalMsg: tag = "QT-CRIT"; break;
+    case QtFatalMsg: tag = "QT-FATAL"; break;
+    }
+    std::printf("%s: %s\n", tag, msg.toLocal8Bit().constData());
+    std::fflush(stdout);
+}
+struct QmlDiagnosticsInstaller {
+    QmlDiagnosticsInstaller() { qInstallMessageHandler(&qmlDiagnosticsHandler); }
+};
+static QmlDiagnosticsInstaller s_qmlDiagnosticsInstaller;
+} // namespace detail
+
 inline int g_failures = 0;
 
 inline void check(bool ok, const char* what)

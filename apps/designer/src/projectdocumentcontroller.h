@@ -146,6 +146,10 @@ public:
                                                           const QString &name,
                                                           const QVariantMap &parameterOverrides,
                                                           int expectedRevision);
+    // 编辑既有实例的可配置参数：绑定工程/对象/类型版本/预期修订，
+    // 只允许定义许可的配置项，测量值不可写；陈旧或缺失上下文一律拒绝。
+    Q_INVOKABLE QVariantMap updateEditingObjectInstanceDraft(
+        const QString &instanceId, const QVariantMap &parameterOverrides, int expectedRevision);
     /// 兼容接口：仅用于会话初始化/迁移。正式保存路径禁止调用——它会整份覆盖权威。
     Q_INVOKABLE bool replaceEditingDocument(const QVariantMap &document);
     Q_INVOKABLE void endEditing();
@@ -318,6 +322,20 @@ private:
         QString lastError;
         QString lastErrorDetail;
         PersistenceState persistenceState{PersistenceState::CanonicalOpened};
+        // 工业模型创作状态同样会被 createProject/createProjectFromTemplate 清空。
+        // 打开事务必须一并快照，失败回滚才能恢复旧工程的未保存模型编辑与基线签名。
+        bool authorizedEditingSave{false};
+        bool objectTypesDirty{false};
+        bool objectInstancesDirty{false};
+        bool applicationDefinitionsDirty{false};
+        bool applicationInstancesDirty{false};
+        bool measurementConnectionsDirty{false};
+        QByteArray applicationDefinitionsBaseline;
+        QByteArray applicationInstancesBaseline;
+        QByteArray measurementConnectionsBaseline;
+        QByteArray tagDefinitionsBaseline;
+        QByteArray objectTypesBaseline;
+        QByteArray objectInstancesBaseline;
     };
     QMap<int, OpenTransactionSnapshot> m_openTransactions;
     int m_nextOpenTransactionToken{1};

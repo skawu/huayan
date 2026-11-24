@@ -700,6 +700,13 @@ int main(int argc, char *argv[]) {
         templatePaths << tankSamplePath;
         templateLabels << QStringLiteral("储罐液位样例");
     }
+    // 双泵工程包含真实工业对象类型/两实例/监控应用与独立测量连接，作为模型复用模板。
+    const QString dualPumpPath =
+        locateSample(QStringLiteral("dual-pump-monitoring-canonical.hy"));
+    if (!dualPumpPath.isEmpty()) {
+        templatePaths << dualPumpPath;
+        templateLabels << QStringLiteral("双泵站监控样例（工业对象复用）");
+    }
     engine.rootContext()->setContextProperty(QStringLiteral("bundledTemplatePaths"), templatePaths);
     engine.rootContext()->setContextProperty(QStringLiteral("bundledTemplateLabels"), templateLabels);
     qInfo() << "Bundled sample project:" << QDir::toNativeSeparators(bundledSamplePath)

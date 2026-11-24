@@ -23,8 +23,33 @@ Rectangle {
     // 由壳注入：用于跨页导航（去 P12）。
     property var shellRoot: null
 
-    // 合并目录：内置资产 + 本工程用户定义（与 P12 库同源）。
+    // 两类模型必须分开：工业对象/应用定义是工程领域模型，表现资产用于画面组态。
+    // 不把画面组件编辑器堆叠成工业对象模型。
+    property string modelSection: "industrial"   // industrial | presentation
     property int userTypeCount: 0
+    function industrialModels() {
+        const types = (typeof projectDocumentController !== "undefined"
+            && projectDocumentController && projectDocumentController.editingObjectTypes)
+            ? projectDocumentController.editingObjectTypes() : []
+        const apps = (typeof projectDocumentController !== "undefined"
+            && projectDocumentController && projectDocumentController.editingApplicationDefinitions)
+            ? projectDocumentController.editingApplicationDefinitions() : []
+        const out = []
+        for (let i = 0; i < types.length; ++i)
+            out.push(Object.assign({}, types[i], {
+                _kind: "工业对象类型", _members: (types[i].members || []).length,
+                _detail: "版本 " + (types[i].version || "?") + " · "
+                    + (types[i].members || []).length + " 个定义成员"
+            }))
+        for (let i = 0; i < apps.length; ++i)
+            out.push(Object.assign({}, apps[i], {
+                _kind: "工业应用定义", _members: (apps[i].roles || []).length,
+                _detail: "版本 " + (apps[i].version || "?") + " · "
+                    + (apps[i].roles || []).length + " 个角色"
+            }))
+        return out
+    }
+    // 表现资产目录：内置资产 + 本工程用户定义（画面工作区同源）。
     function merged() {
         const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
             ? (projectDocumentController.assetCatalog().components || []) : []
@@ -41,12 +66,19 @@ Rectangle {
     }
 
     property var catalog: root.merged()
+    property var industrial: root.industrialModels()
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.catalog = root.merged() }
+        function onEditingDocumentChanged() { root.industrial = root.industrialModels() }
+        function onEditingRevisionChanged() { root.industrial = root.industrialModels() }
     }
-    // #1177 模型创作 UI 打磨：类型→实例跳转——点击类型行去看该类型在 P11 的实例（高亮），
-    // 点「实例化」去 P12 拖拽落位新实例。
+    // 工业模型行：按稳定 id 跳到对象/应用实例工作区，绝不当作画面组件拖拽。
+    function goToIndustrial(t) {
+        if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
+        root.shellRoot.activatePage("P09")
+    }
+    // 表现资产行：去画面画布/组件库落位实例。
     function goToInstances(t) {
         if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
         root.shellRoot.pendingHighlightType = t.type || t.id || ""
@@ -60,7 +92,10 @@ Rectangle {
         root.shellRoot.activatePage("P12")
     }
 
-    Component.onCompleted: root.catalog = root.merged()
+    Component.onCompleted: {
+        root.catalog = root.merged()
+        root.industrial = root.industrialModels()
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -71,12 +106,27 @@ Rectangle {
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                Text { text: "可复用构件库"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
-                Text { text: root.catalog.length + " 个可复用类型（含本工程定义）"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11 }
+                Text { text: "模型与资产"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
+                Button {
+                    text: "工业模型"
+                    highlighted: root.modelSection === "industrial"
+                    onClicked: root.modelSection = "industrial"
+                }
+                Button {
+                    text: "表现资产"
+                    highlighted: root.modelSection === "presentation"
+                    onClicked: root.modelSection = "presentation"
+                }
+                Text {
+                    text: root.modelSection === "industrial"
+                        ? (root.industrial.length + " 个工程工业模型定义")
+                        : (root.catalog.length + " 个画面可复用资产")
+                    color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11
+                }
                 Item { Layout.fillWidth: true }
                 Button {
-                    text: "去 P12 拖拽使用"
-                    font.family: HyPrototypeTheme.bodyFont
+                    text: "打开组件与图元库"
+                    visible: root.modelSection === "presentation"
                     onClicked: { if (root.shellRoot) root.shellRoot.activatePage("P12") }
                 }
             }
@@ -85,11 +135,11 @@ Rectangle {
         // #1177 GUI 打磨：本工程暂无自定义可复用类型时的引导（与 P08 定义端呼应）。
         Rectangle {
             Layout.fillWidth: true; Layout.preferredHeight: 40
-            visible: root.userTypeCount === 0
+            visible: root.modelSection === "presentation" && root.userTypeCount === 0
             color: root.panelAltColor
             Text {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
-                text: "本工程暂无自定义可复用类型——在 P08 定义类型后，会出现在此库（与内置资产一起可被实例化到画布）。"
+                text: "本工程暂无自定义画面资产——在模型定义中建立后，会出现在表现资产分区。"
                 color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
             }
         }
@@ -97,10 +147,10 @@ Rectangle {
         ListView {
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.margins: 12
-            model: root.catalog
+            model: root.modelSection === "industrial" ? root.industrial : root.catalog
             spacing: 6
             clip: true
-            visible: root.catalog.length > 0
+            visible: (root.modelSection === "industrial" ? root.industrial.length : root.catalog.length) > 0
             delegate: Rectangle {
                 required property var modelData
                 width: ListView.view.width
@@ -112,19 +162,27 @@ Rectangle {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10
                     Column {
                         Layout.fillWidth: true
-                        MouseArea { anchors.fill: parent; onClicked: root.goToInstances(modelData) }
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: root.modelSection === "industrial"
+                                ? root.goToIndustrial(modelData) : root.goToInstances(modelData)
+                        }
                         Text { text: (modelData.name || modelData.id || ""); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 13 }
                         Text {
-                            text: (modelData.category || "") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定 · " + ((modelData.editableProperties || []).length) + " 默认属性"
+                            text: root.modelSection === "industrial"
+                                ? (modelData._kind + " · " + modelData._detail)
+                                : ((modelData.category || "") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定 · " + ((modelData.editableProperties || []).length) + " 默认属性")
                             color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
                         }
                     }
                     Button {
-                        text: "实例化"
+                        text: root.modelSection === "industrial" ? "配置实例与角色" : "实例化到画面"
                         font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
-                        onClicked: root.goToInstantiate(modelData)
+                        onClicked: root.modelSection === "industrial"
+                            ? root.goToIndustrial(modelData) : root.goToInstantiate(modelData)
                     }
                     Rectangle {
+                        visible: root.modelSection === "presentation"
                         Layout.preferredWidth: 74; Layout.preferredHeight: 22; radius: 11
                         color: modelData._source === "本工程定义" ? HyPrototypeTheme.rowActive : "transparent"
                         border.width: 1; border.color: modelData._source === "本工程定义" ? root.successColor : root.borderColor
@@ -142,12 +200,22 @@ Rectangle {
         // #1177 GUI 打磨：整个可复用构件库为空时的空态引导（防御性，与 P09/P11 空态呼应）。
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
-            visible: root.catalog.length === 0
+            visible: (root.modelSection === "industrial" ? root.industrial.length : root.catalog.length) === 0
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 10
-                Text { text: "可复用构件库为空"; color: root.inkColor; font.bold: true; font.pixelSize: 15; font.family: HyPrototypeTheme.headingFont; Layout.alignment: Qt.AlignHCenter }
-                Text { text: "内置资产与本工程类型均不可用，请确认工程已正确加载。"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter }
+                Text {
+                    text: root.modelSection === "industrial" ? "工程暂无工业模型定义" : "画面可复用资产为空"
+                    color: root.inkColor; font.bold: true; font.pixelSize: 15
+                    font.family: HyPrototypeTheme.headingFont; Layout.alignment: Qt.AlignHCenter
+                }
+                Text {
+                    text: root.modelSection === "industrial"
+                        ? "在模型定义中建立工业对象类型或应用定义后显示。"
+                        : "确认工程已加载，或切换到工业模型分区。"
+                    color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont
+                    font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter
+                }
             }
         }
     }
