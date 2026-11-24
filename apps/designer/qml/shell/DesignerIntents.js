@@ -13,6 +13,7 @@ var LEGACY_PAGE = {
     tags: "P14",
     bindings: "P15",
     validation: "P19",
+    preview: "P20",
     publish: "P23"
 }
 
@@ -31,6 +32,8 @@ function resolve(intent, context) {
     const ctx = context || {}
     switch (String(intent || "")) {
     case "project.entry":
+        return { pageId: LEGACY_PAGE.welcome }
+    case "project.new":
         return { pageId: LEGACY_PAGE.welcome }
     case "project.overview":
         return { pageId: LEGACY_PAGE.projectOverview }
@@ -65,6 +68,12 @@ function resolve(intent, context) {
         }
     case "validation":
         return { pageId: LEGACY_PAGE.validation }
+    case "validation.run":
+        return { pageId: LEGACY_PAGE.validation }
+    case "preview":
+        return { pageId: LEGACY_PAGE.preview }
+    case "publish":
+        return { pageId: LEGACY_PAGE.publish }
     case "validation.issue":
         if (ctx.pageId && ctx.objectId) {
             return {

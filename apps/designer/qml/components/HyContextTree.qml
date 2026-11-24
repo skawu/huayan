@@ -20,6 +20,7 @@ Rectangle {
     property var workspacePages: []
     property string workspaceLabel: ""
     property string activePageId: ""
+    property string selectedScreenId: ""
 
     property bool screensExpanded: true
     property bool tagsExpanded: true
@@ -48,6 +49,8 @@ Rectangle {
     signal screenResourceActivated(string pageId)
     signal tagResourceActivated(string tagName)
     signal overviewActivated()
+    signal screenCreateRequested()
+    signal screenDeleteRequested(string pageId)
 
     component TreeRow: Rectangle {
         id: treeRow
@@ -206,14 +209,63 @@ Rectangle {
                 onRowClicked: root.overviewActivated()
             }
 
-            TreeRow {
-                label: "画面"
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 28
+                radius: HyTokens.radiusSm
+                color: screenHeaderHover.hovered ? HyTokens.surfacePanelAlt : "transparent"
                 visible: root.searchQuery.trim().length === 0
-                meta: root.projectPages.length + " 页"
-                indent: 14
-                expandable: true
-                expanded: root.screensExpanded
-                onRowClicked: root.screensExpanded = !root.screensExpanded
+
+                MouseArea {
+                    id: screenHeaderArea
+                    anchors.fill: parent
+                    z: 0
+                    onClicked: root.screensExpanded = !root.screensExpanded
+                }
+                HoverHandler { id: screenHeaderHover }
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 22
+                    anchors.rightMargin: 6
+                    spacing: 4
+                    z: 1
+
+                    Text {
+                        text: root.screensExpanded ? "▾" : "▸"
+                        color: HyTokens.textSecondary
+                        font.pixelSize: 10
+                        font.family: HyTokens.fontFamily
+                    }
+                    Text {
+                        text: "画面"
+                        color: HyTokens.textPrimary
+                        font.pixelSize: HyTokens.fontSizeControl
+                        font.family: HyTokens.fontFamily
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: root.projectPages.length + " 页"
+                        color: HyTokens.textDisabled
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                    }
+                    HyToolButton {
+                        text: "+"
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        ToolTip.text: "新增画面"
+                        onClicked: root.screenCreateRequested()
+                    }
+                    HyToolButton {
+                        text: "−"
+                        implicitWidth: 22
+                        implicitHeight: 22
+                        enabled: root.selectedScreenId.length > 0 && root.projectPages.length > 1
+                        ToolTip.text: "删除当前画面"
+                        onClicked: root.screenDeleteRequested(root.selectedScreenId)
+                    }
+                }
             }
             Repeater {
                 model: root.screensExpanded || root.searchQuery.trim().length > 0
@@ -223,7 +275,11 @@ Rectangle {
                     label: modelData.label || modelData.id || "画面"
                     meta: ""
                     indent: 30
-                    onRowClicked: root.screenResourceActivated(modelData.id || modelData.label || "")
+                    selected: root.selectedScreenId === (modelData.id || "")
+                    onRowClicked: {
+                        root.selectedScreenId = modelData.id || modelData.label || ""
+                        root.screenResourceActivated(root.selectedScreenId)
+                    }
                 }
             }
             Text {

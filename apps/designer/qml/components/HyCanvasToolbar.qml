@@ -18,6 +18,10 @@ Rectangle {
     property int canvasZoom: 100
     // 当前参与批量操作的图元数量（0=无选择；≥1 可对齐；≥3 可分布）。
     property int selectionCount: 0
+    property bool multiSelect: false
+    property bool canUndo: false
+    property bool canRedo: false
+    property bool canDeleteSelection: false
     property var tokens: SharedTokens.HySharedDesignTokens
     property color panelColor: HyTokens.surfacePanel
     property color panelAltColor: HyTokens.surfacePanelAlt
@@ -43,6 +47,12 @@ Rectangle {
     // 批量排版：对齐（left/hcenter/right/top/vcenter/bottom）与分布（h/v）。
     signal alignRequested(string mode)
     signal distributeRequested(string axis)
+    signal undoRequested()
+    signal redoRequested()
+    signal toggleMultiSelectRequested()
+    signal selectAllRequested()
+    signal clearSelectionRequested()
+    signal deleteSelectedRequested()
 
     Layout.fillWidth: true
     radius: tokens.radiusMd
@@ -112,23 +122,51 @@ Rectangle {
         }
         Item { Layout.fillWidth: true }
 
+        CanvasToolButton { text: "撤销"; implicitWidth: 44; enabled: root.canUndo; onClicked: root.undoRequested() }
+        CanvasToolButton { text: "重做"; implicitWidth: 44; enabled: root.canRedo; onClicked: root.redoRequested() }
         CanvasToolButton { text: "插入"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
         CanvasToolButton {
-            text: root.currentTool === "select" ? "选择 ▾" : "平移 ▾"
+            text: root.currentTool === "select" ? "选择" : "平移"
             toolTipText: root.currentTool === "select"
                          ? "当前为选择工具；点击切换到平移画布"
                          : "当前为平移工具；点击切换到选择对象"
             activeTool: true
-            implicitWidth: 62
+            implicitWidth: 48
             onClicked: root.toggleToolRequested()
         }
-        CanvasToolButton { text: "适应"; implicitWidth: 48; onClicked: root.fitCanvasRequested() }
-        CanvasToolButton { text: "复位"; implicitWidth: 48; onClicked: root.resetCanvasRequested() }
-        CanvasToolButton { text: "面板"; implicitWidth: 48; checkable: true; checked: root.bottomPanelVisible; onClicked: root.toggleBottomPanelRequested() }
-        CanvasToolButton { text: "-"; implicitWidth: 34; onClicked: root.zoomOutRequested() }
-
+        CanvasToolButton {
+            text: root.multiSelect ? "退出多选" : "多选"
+            implicitWidth: root.multiSelect ? 68 : 44
+            activeTool: root.multiSelect
+            onClicked: root.toggleMultiSelectRequested()
+        }
+        CanvasToolButton { text: "适应"; implicitWidth: 44; onClicked: root.fitCanvasRequested() }
+        CanvasToolButton {
+            text: "更多 ▾"
+            implicitWidth: 60
+            onClicked: moreMenu.popup()
+        }
+        Item { Layout.fillWidth: true }
+        CanvasToolButton {
+            visible: root.width >= 700
+            text: "全选"; implicitWidth: 44
+            enabled: root.multiSelect && root.selectionCount > 0
+            onClicked: root.selectAllRequested()
+        }
+        CanvasToolButton {
+            visible: root.width >= 700
+            text: "删除"; implicitWidth: 44
+            enabled: root.canDeleteSelection
+            onClicked: root.deleteSelectedRequested()
+        }
+        CanvasToolButton {
+            visible: root.width >= 700
+            text: "-"; implicitWidth: 30
+            onClicked: root.zoomOutRequested()
+        }
         Rectangle {
-            implicitWidth: 64
+            visible: root.width >= 700
+            implicitWidth: 52
             implicitHeight: 32
             radius: tokens.radiusSm
             color: root.panelAltColor
@@ -136,26 +174,24 @@ Rectangle {
             border.color: root.borderColor
             Text { anchors.centerIn: parent; text: root.canvasZoom + "%"; color: root.inkColor; font.pixelSize: tokens.fontSm; font.family: root.bodyFontFamily }
         }
-
-        CanvasToolButton { text: "+"; implicitWidth: 34; onClicked: root.zoomInRequested() }
+        CanvasToolButton {
+            visible: root.width >= 700
+            text: "+"; implicitWidth: 30
+            onClicked: root.zoomInRequested()
+        }
         Label {
-            visible: root.selectionCount > 0 && root.width >= 760
+            visible: root.selectionCount > 0 && root.width >= 900
             text: "已选 " + root.selectionCount
             color: root.mutedInkColor
             font.family: root.bodyFontFamily
             font.pixelSize: tokens.fontXs
         }
         CanvasToolButton {
+            visible: root.width >= 700
             text: "对齐"
-            implicitWidth: 52
+            implicitWidth: 48
             enabled: root.selectionCount >= 1
             onClicked: alignMenu.popup()
-        }
-        // 低频结构操作收进「更多」：避免窄窗口把主工具栏挤到贴边或裁切。
-        CanvasToolButton {
-            text: "更多 ▾"
-            implicitWidth: 64
-            onClicked: moreMenu.popup()
         }
     }
 
@@ -171,6 +207,24 @@ Rectangle {
             text: "置底"
             enabled: root.selectedItemNodeLabel.length > 0
             onTriggered: root.sendToBackRequested()
+        }
+        MenuItem {
+            text: "全选"
+            enabled: root.multiSelect && root.selectionCount > 0
+            onTriggered: root.selectAllRequested()
+        }
+        MenuItem {
+            text: "清空选择"
+            enabled: root.multiSelect && root.selectionCount > 0
+            onTriggered: root.clearSelectionRequested()
+        }
+        MenuSeparator { }
+        MenuItem { text: "缩小"; onTriggered: root.zoomOutRequested() }
+        MenuItem { text: "放大"; onTriggered: root.zoomInRequested() }
+        MenuItem { text: "复位视图"; onTriggered: root.resetCanvasRequested() }
+        MenuItem {
+            text: root.bottomPanelVisible ? "隐藏底部面板" : "显示底部面板"
+            onTriggered: root.toggleBottomPanelRequested()
         }
         MenuSeparator { }
         MenuItem {

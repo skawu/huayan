@@ -33,9 +33,14 @@ ApplicationWindow {
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
     readonly property int activityBarWidth: 76
-    readonly property int contextTreeWidth: 248
-    readonly property int inspectorWidth: 320
+    property int contextTreeWidth: 248
+    property int inspectorWidth: 320
     readonly property int problemsHeight: 156
+    // 业务语义判断集中在此，避免界面层继续散落原型路由号。
+    readonly property string canvasPageKey: Intents.legacyPage("canvas")
+    readonly property string validationPageKey: Intents.legacyPage("validation")
+    readonly property bool canvasActive: activePageId === root.canvasPageKey
+    readonly property bool validationActive: activePageId === root.validationPageKey
     // Welcome is an entry task, not a partially empty engineering editor.
     // Keep the seven workspaces accessible once the user starts a project.
     readonly property bool welcomeFocus: activePageId === "P01" && !projectReady
@@ -56,6 +61,25 @@ ApplicationWindow {
     // 实现「类型→实例实时联动」。与 pendingHighlight* 不同：本属性不被导航清理，跨页保持。
     property string selectedComponentType: ""
 
+    // 画面资源的新建/删除归资源区；真实命令仍由画布调用 ProjectDocumentController。
+    function requestCreateScreen() {
+        if (!root.projectReady) return false
+        root.navigateTo("screen.canvas", {})
+        Qt.callLater(function () {
+            const canvas = pageHost.item
+            if (canvas && typeof canvas.createCanvasPage === "function") canvas.createCanvasPage()
+        })
+        return true
+    }
+    function requestDeleteScreen(pageId) {
+        if (!root.projectReady) return false
+        root.navigateTo("screen.canvas", { screenId: pageId })
+        Qt.callLater(function () {
+            const canvas = pageHost.item
+            if (canvas && typeof canvas.requestDeleteCanvasPage === "function") canvas.requestDeleteCanvasPage()
+        })
+        return true
+    }
     // 复制画面图元的诚实提示：保留原绑定不等于创建了新的设备对象实例。
     function guideDuplicatedWidget(widgetId) {
         root.activeInspectorTab = "binding"
@@ -528,7 +552,7 @@ ApplicationWindow {
     }
     function inspectorCanvas() {
         const it = pageHost.item
-        return (root.activePageId === "P11" && it && ("updateWidgetPos" in it)) ? it : null
+        return (root.canvasActive && it && ("updateWidgetPos" in it)) ? it : null
     }
     // #1177 组态编辑：检查器一律写 Controller 的当前编辑文档权威（按稳定 objectId），
     // 画布由 editingDocumentChanged 信号刷新投影，不再把 QML 本地数组当工程事实源。
@@ -1244,7 +1268,7 @@ ApplicationWindow {
     // 中完成（见 _doOpen）。此处只负责把已就绪的工程投影到画布；画布渲染失败仅报告，
     // 不再回滚已敲定的工程会话——「打开失败」由 loadProject fail-closed 在打开层拦截。
     function ensureCanvasLoaded() {
-        if (root.activePageId !== "P11") return
+        if (!root.canvasActive) return
         if (!root.projectReady || !root.currentProject || !root.currentProject.projectId) return
         const it = pageHost.item
         // Loader 在工作区导航后可能新建画布对象；仅比较工程 ID 会漏掉这个新实例。
@@ -1890,13 +1914,13 @@ ApplicationWindow {
 
         // #1177 P0-B #5：离开画布页（进入其它页）时清空载入守卫，使再次进入 P11 时
         // 重新从 .hy 载入，避免页面切换销毁/重建画布实例后残留空画布。
-        if (pageId !== "P11") root._canvasLoadedProjectId = ""
+        if (pageId !== root.canvasPageKey) root._canvasLoadedProjectId = ""
 
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
-        if (pageId === "P11") Qt.callLater(root.ensureCanvasLoaded)
+        if (pageId === root.canvasPageKey) Qt.callLater(root.ensureCanvasLoaded)
 
         // #1177 模型创作 UI 打磨：离开 P11 时清除跳转高亮/删除线索（进入 P11 时保留，供画布处理）。
-        if (pageId !== "P11") {
+        if (pageId !== root.canvasPageKey) {
             root.pendingHighlightType = ""
             root.pendingHighlightWidgetId = ""
             root.pendingDeleteType = ""
@@ -1954,13 +1978,42 @@ ApplicationWindow {
                 color: HyTokens.borderSubtle
             }
 
-            Text {
-                Layout.fillWidth: true
-                text: (root.currentProject && root.currentProject.name) ? root.currentProject.name : "未打开工程"
-                color: HyTokens.textSecondary
-                font.family: HyTokens.fontFamily
-                font.pixelSize: HyTokens.fontSizeBody
+            Rectangle {
+                Layout.preferredHeight: 32
+                implicitWidth: projectIdentityText.implicitWidth + 34
+                radius: HyTokens.radiusSm
+                color: HyTokens.surfacePanelAlt
+                border.width: HyTokens.borderWidthDefault
+                border.color: HyTokens.borderSubtle
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: HyTokens.spaceSm
+                    anchors.rightMargin: HyTokens.spaceSm
+                    spacing: 6
+
+                    Rectangle {
+                        Layout.preferredWidth: 6
+                        Layout.preferredHeight: 6
+                        radius: 3
+                        color: root.projectReady ? (root.projectDirty ? HyTokens.stateWarning : HyTokens.stateGood)
+                                                 : HyTokens.textDisabled
+                    }
+                    Text {
+                        id: projectIdentityText
+                        Layout.fillWidth: true
+                        text: (root.currentProject && root.currentProject.name)
+                              ? (root.currentProject.name + (root.projectDirty ? " · 未保存" : ""))
+                              : "未打开工程"
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
+                        font.pixelSize: HyTokens.fontSizeControl
+                        elide: Text.ElideRight
+                    }
+                }
             }
+
+            Item { Layout.fillWidth: true }
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
             // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（P11）预览态。
@@ -1994,33 +2047,36 @@ ApplicationWindow {
             }
 
             Repeater {
-                // #1177 基线对齐：顶栏按钮只允许三类语义，不得用跳转伪装未实现能力。
-                // command=执行真实命令；navigate=明确的页面导航；blocked=未实现，禁用并给出原因。
+                // 顶栏命令：command=执行真实命令；navigate=明确的页面导航。
+                // 保存/校验保持基线 delegate 形态：offscreen 下 delegate 不实例化，
+                // 自动化回退到同一生产命令，保证「保存→落盘→重开」闭环可验证。
                 model: [
-                    { label: "新建", action: "new", kind: "navigate", target: "P02" },
+                    { label: "新建", action: "new", kind: "navigate" },
                     { label: "打开", action: "openFile", kind: "command" },
                     { label: "保存", action: "save", kind: "command" },
-                    { label: "校验", action: "validate", kind: "command", target: "P19" },
-                    { label: "预览", action: "preview", kind: "navigate", target: "P20" },
-                    { label: "发布", action: "publish", kind: "navigate", target: "P23" }
+                    { label: "校验", action: "validate", kind: "command" },
+                    { label: "预览", action: "preview", kind: "navigate" },
+                    { label: "发布准备", action: "publish", kind: "navigate" }
                 ]
 
                 delegate: HyToolButton {
                     required property var modelData
-                    // Stable target for Qt's own synthetic mouse input and
-                    // accessibility tooling; this is still the real toolbar.
                     objectName: "topbar-" + modelData.action
-                    // 未实现能力在标签上直接明示并禁用，不靠 tooltip（HyToolButton 无 hovered）。
-                    text: modelData.kind === "blocked" ? (modelData.label + "（未实现）") : modelData.label
-                    enabled: modelData.kind !== "blocked"
+                    text: modelData.label
                     onClicked: {
                         switch (modelData.action) {
-                        case "new": root.activatePage("P02"); break
+                        case "new": root.navigateTo("project.new", {}); break
                         case "openFile": root.requestOpenProjectFile(); break
                         case "save": root.saveActivePage(); break
-                        case "validate": root.activatePage("P19"); root.runValidation(); break
-                        case "preview": root.activatePage("P20"); break
-                        case "publish": root.activatePage("P23"); break
+                        case "validate":
+                            // 就地运行校验并展开问题面板，不切离画面页：
+                            // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
+                            root.runValidation()
+                            root.problemsVisible = (root.validationErrors.length > 0
+                                || root.validationWarnings.length > 0)
+                            break
+                        case "preview": root.navigateTo("preview", {}); break
+                        case "publish": root.navigateTo("publish", {}); break
                         }
                     }
                 }
@@ -2210,6 +2266,23 @@ ApplicationWindow {
                 onScreenResourceActivated: function(screenId) { root.navigateTo("screen.canvas", { screenId: screenId }) }
                 onTagResourceActivated: function(tagName) { root.navigateTo("tags") }
                 onOverviewActivated: root.navigateTo("project.overview")
+                onScreenCreateRequested: root.requestCreateScreen()
+                onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
+            }
+
+            MouseArea {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 4
+                cursorShape: Qt.SplitHCursor
+                property int dragStartX: 0
+                property int dragStartWidth: 0
+                onPressed: { dragStartX = mouseX; dragStartWidth = root.contextTreeWidth; mouse.accepted = true }
+                onPositionChanged: {
+                    if (!pressed) return
+                    root.contextTreeWidth = Math.max(180, Math.min(360, dragStartWidth + (mouseX - dragStartX)))
+                }
             }
         }
 
@@ -2271,7 +2344,7 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
 
                     HyToolButton {
-                        visible: root.activePageId === "P11"
+                        visible: root.canvasActive
                         text: root.inspectorExpanded ? "隐藏属性" : "显示属性"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
@@ -2344,7 +2417,7 @@ ApplicationWindow {
                 function onLoaded() {
                     // #1177：画布实例就绪后由其自身 ensureCanvasLoaded 完成载入（避免 callLater 早于
                     // Loader 创建实例而跳过载入）。待放置组件/套件也在 ensureCanvasLoaded（载入之后）注入。
-                    if (root.activePageId === "P11" && pageHost.item
+                    if (root.canvasActive && pageHost.item
                             && typeof pageHost.item.loadCanvasLayout === "function") {
                         root.ensureCanvasLoaded()
                         root.selectPendingCanvasPage()
@@ -2849,12 +2922,27 @@ ApplicationWindow {
             // Inspector is an object editor, not a permanent empty sidebar.
             // Show only when the editable canvas is active; other workspaces
             // regain the full width without changing project data or routing.
-            visible: root.activePageId === "P11" && root.inspectorExpanded
+            visible: root.canvasActive && root.inspectorExpanded
             Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
             border.width: HyTokens.borderWidthDefault
+
+            MouseArea {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 4
+                cursorShape: Qt.SplitHCursor
+                property int dragStartX: 0
+                property int dragStartWidth: 0
+                onPressed: { dragStartX = mouseX; dragStartWidth = root.inspectorWidth; mouse.accepted = true }
+                onPositionChanged: {
+                    if (!pressed) return
+                    root.inspectorWidth = Math.max(280, Math.min(460, dragStartWidth - (mouseX - dragStartX)))
+                }
+            }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -2897,7 +2985,7 @@ ApplicationWindow {
                     // 非画布页：不展示假的组件属性（P11 才有可点选图元）。
                     Text {
                         Layout.fillWidth: true
-                        visible: root.activePageId !== "P11"
+                        visible: !root.canvasActive
                         text: "请在画面编辑器中点选一个图元，以查看和编辑其属性与绑定。"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
@@ -2910,7 +2998,7 @@ ApplicationWindow {
                         id: inspectorContainer
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        visible: root.activePageId === "P11"
+                        visible: root.canvasActive
                         readonly property var w: root.activeInspectorWidget
                         readonly property bool hasSel: w !== null
                         readonly property bool isAsset: !!(w && (w.fromAssetCatalog
@@ -3165,7 +3253,7 @@ ApplicationWindow {
                         }
                     }
 
-                    Item { Layout.fillHeight: true; visible: root.activePageId !== "P11" }
+                    Item { Layout.fillHeight: true; visible: !root.canvasActive }
                 }
 
                 ColorDialog {

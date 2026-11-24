@@ -42,7 +42,7 @@ Rectangle {
     property string selectedItemNodeLabel: selectedItem && selectedItem.nodeLabel ? selectedItem.nodeLabel : ""
     property string currentTool: "select"
     property bool selectedLibraryActive: false
-    property bool bottomPanelVisible: true
+    property bool bottomPanelVisible: false
     property string activeBottomPanel: "output"
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
@@ -98,6 +98,7 @@ Rectangle {
     property bool _undoSuppressed: false
     readonly property bool canUndo: _undoStack.length > 0
     readonly property bool canRedo: _redoStack.length > 0
+    property bool _initialFitDone: false
     // 8 点缩放手柄：归一化锚点（0/0.5/1）与对应光标形状。
     readonly property var _handleNX: [0, 0.5, 1, 1, 1, 0.5, 0, 0]
     readonly property var _handleNY: [0, 0, 0, 0.5, 1, 1, 1, 0.5]
@@ -1172,6 +1173,12 @@ Rectangle {
         applyWidgetSelection()
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
+    function autoFitOnce() {
+        if (root._initialFitDone || !canvasViewport || canvasViewport.width < 100) return
+        if (!root.pageModel || root.pageModel.length === 0) return
+        root._initialFitDone = true
+        Qt.callLater(root.fitCanvas)
+    }
     function fitCanvas() {
         const vw = canvasViewport.width || 1
         const vh = canvasViewport.height || 1
@@ -1652,6 +1659,15 @@ Rectangle {
         root.showStatus("已删除画面：" + (page.title || page.id))
         return true
     }
+    function requestDeleteCanvasPage() {
+        const pages = root._loadedPages || []
+        if (!root.hasProject || pages.length <= 1 || root.currentPageIndex < 0) {
+            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+            return false
+        }
+        deletePageConfirm.open()
+        return true
+    }
 
     function applyPageIndex(index) {
         // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
@@ -1903,51 +1919,6 @@ Rectangle {
                 // do not display decorative, non-functional editor tabs.
 
                 Item { Layout.fillWidth: true }
-                CanvasButton {
-                    text: "新增页面"
-                    enabled: root.hasProject
-                    onClicked: root.createCanvasPage()
-                }
-                CanvasButton {
-                    text: "删除页面"
-                    enabled: root.hasProject && root._loadedPages.length > 1
-                    onClicked: deletePageConfirm.open()
-                }
-            }
-        }
-
-        // #1177 GUI 打磨：画布多选 + 批量删除实例工具条（选择集 + 多选模式开关）。
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            CanvasButton {
-                text: root.multiSelect ? "退出多选" : "多选"
-                onClicked: {
-                    root.multiSelect = !root.multiSelect
-                    if (!root.multiSelect) root.selectedWidgetIds = []
-                }
-            }
-            CanvasButton {
-                text: "全选"
-                enabled: root.multiSelect && root.canvasWidgets.length > 0
-                onClicked: root.selectAllWidgets()
-            }
-            CanvasButton {
-                text: "清空选择"
-                enabled: root.multiSelect && root.selectedWidgetIds.length > 0
-                onClicked: root.clearWidgetSelection()
-            }
-            CanvasButton {
-                text: "删除选中 (" + root.selectedWidgetIds.length + ")"
-                enabled: (root.multiSelect && root.selectedWidgetIds.length > 0) || (!root.multiSelect && root.selectedWidgetIndex >= 0)
-                onClicked: root.removeSelectedWidgets()
-            }
-            Item { Layout.fillWidth: true }
-            Text {
-                text: root.multiSelect ? "多选模式：点击实例切换选中" : "单选模式：点击实例编辑其属性"
-                color: root.mutedInk
-                font.pixelSize: 10
-                font.family: root.bodyFont
             }
         }
 
@@ -1978,12 +1949,26 @@ Rectangle {
             onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
             onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
             selectionCount: root.selectionCount
+            multiSelect: root.multiSelect
+            canUndo: root.canUndo
+            canRedo: root.canRedo
+            canDeleteSelection: (root.multiSelect && root.selectedWidgetIds.length > 0)
+                                || (!root.multiSelect && root.selectedWidgetIndex >= 0)
             onAlignRequested: function (mode) { root.alignSelected(mode) }
             onDistributeRequested: function (axis) { root.distributeSelected(axis) }
             onBringToFrontRequested: root.bringToFront()
             onSendToBackRequested: root.sendToBack()
             onDuplicateRequested: root.duplicateSelectedWidget()
             onDeleteRequested: root.removeSelectedWidget()
+            onUndoRequested: root.undo()
+            onRedoRequested: root.redo()
+            onToggleMultiSelectRequested: {
+                root.multiSelect = !root.multiSelect
+                if (!root.multiSelect) root.selectedWidgetIds = []
+            }
+            onSelectAllRequested: root.selectAllWidgets()
+            onClearSelectionRequested: root.clearWidgetSelection()
+            onDeleteSelectedRequested: root.removeSelectedWidgets()
         }
 
 
@@ -1997,6 +1982,8 @@ Rectangle {
             border.width: 1
             border.color: canvasFrame
             clip: true
+            onWidthChanged: root.autoFitOnce()
+            onHeightChanged: root.autoFitOnce()
 
             Rectangle {
                 anchors.fill: parent
@@ -2860,7 +2847,6 @@ Rectangle {
 
         DesignerComponents.HyBottomPanel {
             Layout.fillWidth: true
-            Layout.preferredHeight: 156
             bottomPanelVisible: root.bottomPanelVisible
             activeBottomPanel: "logs"
             bottomPanelTitle: "日志"
