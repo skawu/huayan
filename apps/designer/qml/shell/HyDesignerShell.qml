@@ -842,23 +842,21 @@ ApplicationWindow {
             root.showStatus("不支持的点位数据类型")
             return false
         }
-        const next = root.projectTags.slice()
-        for (let i = 0; i < next.length; ++i) {
-            if (String(next[i].name) === name) {
-                root.showStatus("点位名称已存在：" + name)
-                return false
-            }
+        // 走工程权威：由 Controller 生成稳定 canonical id，不再由 QML 造无身份的点位。
+        const ctrl = projectDocumentController
+        if (!ctrl || typeof ctrl.addEditingTagDraft !== "function") {
+            root.showStatus("当前工程不支持点位定义（权威接口不可用）")
+            return false
         }
-        const created = {
-            name: name,
-            dataType: def.dataType,
-            unit: def.unit || "",
-            description: def.description || ""
+        const created = ctrl.addEditingTagDraft(
+            name, String(def.dataType), String(def.unit || ""),
+            String(def.description || ""), ctrl.editingRevision)
+        if (!created || !created.id) {
+            root.showStatus("点位新增失败：" + (ctrl.lastError || "未知原因"))
+            return false
         }
-        // Design-time definitions have no invented runtime sample value.
-        if (def.value !== undefined) created.value = def.value
-        next.push(created)
-        root.projectTags = next
+        root.projectTags = (ctrl.editingDocument && ctrl.editingDocument.project)
+            ? (ctrl.editingDocument.project.tags || []) : root.projectTags
         root.projectDirty = true
         root.showStatus("已新增点位定义：" + name + "（请保存工程）")
         return true

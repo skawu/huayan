@@ -86,40 +86,62 @@ inline bool invokeVoid1s(QObject* obj, const char* method, const QString& a0)
 
 // 多参 QML 调用（QML 函数形参为 QVariant）。用于 updateWidgetPos/resizeWidget/
 // updateWidgetProperties/updateWidgetBindings 等真实画布编辑入口。
+// QML 函数元对象要求精确参数个数；固定 8 槽会让 2/3 参函数匹配失败
+// （"No such method ...(QGenericArgument x8)"）。按实际个数精确调用。
 inline bool invokeVoidArgs(QObject* obj, const char* method, const QVariantList& args)
 {
+    if (obj == nullptr) return false;
     const int n = args.size();
-    QVariant copy[8];
-    QGenericArgument ga[8];
-    for (int i = 0; i < 8; ++i) {
-        if (i < n) {
-            copy[i] = args[i];
-            ga[i] = QGenericArgument(QMetaType::fromType<QVariant>().name(), &copy[i]);
-        } else {
-            ga[i] = QGenericArgument();
-        }
+    const QVariant& a0 = n > 0 ? args[0] : QVariant();
+    const QVariant& a1 = n > 1 ? args[1] : QVariant();
+    const QVariant& a2 = n > 2 ? args[2] : QVariant();
+    const QVariant& a3 = n > 3 ? args[3] : QVariant();
+    const QVariant& a4 = n > 4 ? args[4] : QVariant();
+    const QVariant& a5 = n > 5 ? args[5] : QVariant();
+    switch (n) {
+    case 0: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection);
+    case 1: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0));
+    case 2: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1));
+    case 3: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2));
+    case 4: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2), Q_ARG(QVariant, a3));
+    case 5: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2), Q_ARG(QVariant, a3),
+                Q_ARG(QVariant, a4));
+    default: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2), Q_ARG(QVariant, a3),
+                Q_ARG(QVariant, a4), Q_ARG(QVariant, a5));
     }
-    return obj != nullptr && QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
-        ga[0], ga[1], ga[2], ga[3], ga[4], ga[5], ga[6], ga[7]);
 }
 
 // 多参 QML 调用并返回 bool（如 confirmOpenSave）。
 inline bool invokeBoolArgs(QObject* obj, const char* method, const QVariantList& args)
 {
+    if (obj == nullptr) return false;
     const int n = args.size();
-    QVariant copy[8];
-    QGenericArgument ga[8];
-    for (int i = 0; i < 8; ++i) {
-        if (i < n) {
-            copy[i] = args[i];
-            ga[i] = QGenericArgument(QMetaType::fromType<QVariant>().name(), &copy[i]);
-        } else {
-            ga[i] = QGenericArgument();
-        }
-    }
+    const QVariant& a0 = n > 0 ? args[0] : QVariant();
+    const QVariant& a1 = n > 1 ? args[1] : QVariant();
+    const QVariant& a2 = n > 2 ? args[2] : QVariant();
+    const QVariant& a3 = n > 3 ? args[3] : QVariant();
     QVariant result;
-    const bool invoked = obj != nullptr && QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
-        Q_RETURN_ARG(QVariant, result), ga[0], ga[1], ga[2], ga[3], ga[4], ga[5], ga[6], ga[7]);
+    bool invoked = false;
+    switch (n) {
+    case 0: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result)); break;
+    case 1: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0)); break;
+    case 2: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0), Q_ARG(QVariant, a1)); break;
+    case 3: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0), Q_ARG(QVariant, a1),
+                Q_ARG(QVariant, a2)); break;
+    default: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0), Q_ARG(QVariant, a1),
+                Q_ARG(QVariant, a2), Q_ARG(QVariant, a3)); break;
+    }
     Q_UNUSED(invoked);
     return result.toBool();
 }

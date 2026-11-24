@@ -157,7 +157,8 @@ foreach(_t ProjectSession:project_session_main
           InspectorStaleSelection:inspector_stale_selection_main
           TemplateInstantiation:template_instantiation_main
           PanelDrag:panel_drag_main
-          IndustrialModelWorkspace:industrial_model_workspace_main)
+          IndustrialModelWorkspace:industrial_model_workspace_main
+          DataWorkspaceLoop:data_workspace_loop_main)
     string(REPLACE ":" ";" _pair "${_t}")
     list(GET _pair 0 _suffix)
     list(GET _pair 1 _src)

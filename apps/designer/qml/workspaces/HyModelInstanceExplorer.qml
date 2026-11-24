@@ -26,7 +26,9 @@ Rectangle {
     property var applications: []
     property var applicationDefinitions: []
     property var measurementConnections: []
+    property var memberPresentationRefs: []   // 权威跨页成员引用投影
     property var selectedMeasurementMembers: []
+    property string selectedMeasurementMemberId: ""
     property int selectedMeasurementIndex: 0
     // 稳定身份选择：业务命令按 (id, version) 定位，列表索引仅用于 ComboBox 显示。
     // 刷新/重排/删除后按 id 回选，不因下标漂移误选别的对象。
@@ -35,59 +37,86 @@ Rectangle {
     property string selectedIndustrialTypeId: ""
     property string selectedIndustrialTypeVersion: ""
     property string selectedRoleId: ""
+    // 只按稳定身份定位；找不到即无选择，绝不回退列表下标（防止刷新/重排后误选另一台泵）。
     function selectedObject() {
+        if (!root.selectedObjectId) return null
         for (let i = 0; i < root.industrialObjects.length; ++i)
             if (root.industrialObjects[i].id === root.selectedObjectId)
                 return root.industrialObjects[i]
-        return root.industrialObjects[root.selectedObjectIndex] || null
+        return null
     }
     function selectedApplication() {
+        if (!root.selectedApplicationId) return null
         for (let i = 0; i < root.applications.length; ++i)
             if (root.applications[i].id === root.selectedApplicationId)
                 return root.applications[i]
-        return root.applications[root.selectedApplicationIndex] || null
+        return null
     }
     function selectedIndustrialType() {
+        if (!root.selectedIndustrialTypeId || !root.selectedIndustrialTypeVersion) return null
         for (let i = 0; i < root.industrialObjectTypes.length; ++i) {
             const t = root.industrialObjectTypes[i]
             if (t.id === root.selectedIndustrialTypeId
                     && t.version === root.selectedIndustrialTypeVersion)
                 return t
         }
-        return root.industrialObjectTypes[root.selectedIndustrialTypeIndex] || null
+        return null
     }
-    function syncSelectedIdsFromIndices() {
-        const o = root.industrialObjects[root.selectedObjectIndex]
+    // 仅在用户显式点击列表时写入稳定身份（同步 index 仅供 ComboBox 显示）。
+    function selectObjectAtIndex(index) {
+        const o = root.industrialObjects[index]
         root.selectedObjectId = o ? o.id : ""
-        const a = root.applications[root.selectedApplicationIndex]
-        root.selectedApplicationId = a ? a.id : ""
-        const t = root.industrialObjectTypes[root.selectedIndustrialTypeIndex]
-        root.selectedIndustrialTypeId = t ? t.id : ""
-        root.selectedIndustrialTypeVersion = t ? t.version : ""
+        root.selectedObjectIndex = index
+        root.parameterInputs = ({})
         root.selectedRoleId = ""
     }
+    function selectApplicationAtIndex(index) {
+        const a = root.applications[index]
+        root.selectedApplicationId = a ? a.id : ""
+        root.selectedApplicationIndex = index
+        root.selectedRoleId = ""
+    }
+    function selectTypeAtIndex(index) {
+        const t = root.industrialObjectTypes[index]
+        root.selectedIndustrialTypeId = t ? t.id : ""
+        root.selectedIndustrialTypeVersion = t ? t.version : ""
+        root.selectedIndustrialTypeIndex = index
+        root.parameterInputs = ({})
+    }
+    // 刷新后按 id 回选 index；未匹配则清除失效身份与 index，明确"无选择"而非误选。
     function resyncIndicesFromIds() {
+        let objFound = false, appFound = false, typeFound = false
         for (let i = 0; i < root.industrialObjects.length; ++i)
             if (root.industrialObjects[i].id === root.selectedObjectId) {
-                root.selectedObjectIndex = i; break
+                root.selectedObjectIndex = i; objFound = true; break
             }
+        if (!objFound) { root.selectedObjectId = ""; root.selectedObjectIndex = -1 }
         for (let i = 0; i < root.applications.length; ++i)
             if (root.applications[i].id === root.selectedApplicationId) {
-                root.selectedApplicationIndex = i; break
+                root.selectedApplicationIndex = i; appFound = true; break
             }
+        if (!appFound) { root.selectedApplicationId = ""; root.selectedApplicationIndex = -1; root.selectedRoleId = "" }
         for (let i = 0; i < root.industrialObjectTypes.length; ++i) {
             const t = root.industrialObjectTypes[i]
             if (t.id === root.selectedIndustrialTypeId
                     && t.version === root.selectedIndustrialTypeVersion) {
-                root.selectedIndustrialTypeIndex = i; break
+                root.selectedIndustrialTypeIndex = i; typeFound = true; break
             }
         }
+        if (!typeFound) { root.selectedIndustrialTypeId = ""; root.selectedIndustrialTypeVersion = ""; root.selectedIndustrialTypeIndex = -1 }
     }
     function newProjectTemplatesReady() {
         return !!root.shellRoot && root.shellRoot.projectReady
     }
     property string newMeasurementPointName: ""
     property string measurementStatus: ""
+    // 打开对话框时捕获的稳定上下文：提交只认这份快照，拒绝陈旧/跨工程/换对象。
+    property var measurementDialogContext: ({})
+    function currentProjectIdentity() {
+        const p = root.shellRoot && root.shellRoot.currentProject
+            ? root.shellRoot.currentProject : ({})
+        return String(p.projectId || "")
+    }
     function openMeasurementDialog() {
         const object = root.selectedObject()
         const app = root.selectedApplication()
@@ -95,46 +124,64 @@ Rectangle {
             root.applicationStatus = "请先选择应用和具体工业对象"
             return
         }
+        const tr = object.typeRef || {}
         let match = null
         for (let i = 0; i < root.industrialObjectTypes.length; ++i) {
             const t = root.industrialObjectTypes[i]
-            if (t.id === object.typeRef.id && t.version === object.typeRef.version) {
-                match = t
-                break
-            }
+            if (t.id === tr.id && t.version === tr.version) { match = t; break }
         }
-        root.selectedMeasurementMembers = match
+        const measures = match
             ? (match.members || []).filter(function(m) { return m.category === "measurement" }) : []
-        if (root.selectedMeasurementMembers.length === 0) {
+        if (measures.length === 0) {
             root.applicationStatus = "对象类型没有可用于数据映射的测量成员"
             return
         }
-        root.selectedMeasurementIndex = 0
+        root.selectedMeasurementMembers = measures
+        // 捕获全部稳定身份 + 预期修订；成员按 id 选择，不再用列表 index。
+        root.measurementDialogContext = {
+            projectId: root.currentProjectIdentity(),
+            applicationId: app.id,
+            objectInstanceId: object.id,
+            typeId: tr.id,
+            typeVersion: tr.version,
+            expectedRevision: projectDocumentController.editingRevision,
+            memberIds: measures.map(function(m) { return m.id })
+        }
+        root.selectedMeasurementMemberId = ""
         root.newMeasurementPointName = ""
         root.measurementStatus = ""
         measurementDialog.open()
     }
     function createMeasurementConnection() {
-        const app = root.selectedApplication()
-        const object = root.selectedObject()
-        const member = root.selectedMeasurementMembers[root.selectedMeasurementIndex]
-        if (!app || !object || !member) return
+        const c = root.measurementDialogContext
+        const member = (root.selectedMeasurementMembers || []).find(function(m) {
+            return m.id === root.selectedMeasurementMemberId
+        })
+        if (!c || !c.applicationId || !c.objectInstanceId || !member || !member.id) {
+            root.measurementStatus = "关联失败：测量上下文缺失，请重新选择对象与成员"
+            return
+        }
+        if (root.currentProjectIdentity() !== c.projectId
+                || projectDocumentController.editingRevision !== c.expectedRevision
+                || c.memberIds.indexOf(member.id) < 0) {
+            root.measurementStatus = "关联失败：工程或编辑已变更，请重新打开此对话框确认上下文"
+            measurementDialog.close()
+            return
+        }
         const result = projectDocumentController.createEditingMeasurementConnectionDraft(
-            app.id, object.id, member.id, root.newMeasurementPointName.trim(),
-            projectDocumentController.editingRevision)
+            c.applicationId, c.objectInstanceId, member.id,
+            root.newMeasurementPointName.trim(), c.expectedRevision)
         if (!result || !result.id) {
             root.measurementStatus = "关联失败：" + projectDocumentController.lastError
             return
         }
-        // Use the same authority projection as the other point-editing flows.
-        // Do not retain a parallel QML point catalog.
         const doc = projectDocumentController.editingDocument || {}
         if (root.shellRoot && doc.project) {
             root.shellRoot.projectTags = doc.project.tags || []
             root.shellRoot.projectDirty = true
         }
-        root.applicationStatus = object.name + " 的「" + member.name
-            + "」已建立独立点位连接。真实采集和画面组件尚未接线，当前无现场数据。"
+        root.applicationStatus = "已建立独立点位连接。真实采集和画面组件尚未接线，当前无现场数据。"
+        root.measurementDialogContext = ({})
         root.reloadApplications()
         measurementDialog.close()
     }
@@ -150,9 +197,10 @@ Rectangle {
             ? projectDocumentController.editingApplicationInstances() : []
         root.measurementConnections = projectDocumentController
             ? projectDocumentController.editingMeasurementConnections() : []
+        // 画面引用来自当前权威工程的全部页面，不用 lastCanvasWidgets 猜测。
+        root.memberPresentationRefs = projectDocumentController
+            ? projectDocumentController.editingMemberPresentationRefs() : []
         root.resyncIndicesFromIds()
-        if (root.selectedApplicationIndex >= root.applications.length)
-            root.selectedApplicationIndex = 0
     }
     function createMonitoringApplication() {
         const object = root.selectedObject()
@@ -232,13 +280,8 @@ Rectangle {
         root.industrialObjects = projectDocumentController
             ? projectDocumentController.editingObjectInstances() : []
         root.resyncIndicesFromIds()
-        if (root.selectedIndustrialTypeIndex >= root.industrialObjectTypes.length)
-            root.selectedIndustrialTypeIndex = 0
-        if (root.selectedObjectIndex >= root.industrialObjects.length)
-            root.selectedObjectIndex = 0
-        // 默认选中稳定身份（首次加载时 index 无意义）。
-        if (root.industrialObjectTypes.length > 0 && !root.selectedIndustrialTypeId)
-            root.syncSelectedIdsFromIndices()
+        // 不自动替用户选择：首次进入无选择，用户显式选中才赋稳定身份。
+        // resyncIndicesFromIds 已对失效身份清空，不再把 index 回退成"另一台泵"。
     }
     function createIndustrialObject() {
         const type = root.currentIndustrialType()
@@ -371,6 +414,8 @@ Rectangle {
     Connections {
         target: projectDocumentController
         function onEditingDocumentChanged() { root.reload() }
+        // 工程修订变化即刷新连接与跨页引用统计，保持首次进入/跨页/切工程一致。
+        function onEditingRevisionChanged() { root.reloadApplications() }
     }
     // #1177 GUI 打磨：用户类型被编辑/保存/导入（userComponentsChanged）后，where-used 摘要即时反映
     // 类型最新显示名与版本（与 P08 同源刷新），保证影响分析所见即定义端当前态。
@@ -453,13 +498,7 @@ Rectangle {
                             return t.name + " · v" + t.version
                         })
                         currentIndex: root.selectedIndustrialTypeIndex
-                        onActivated: function(index) {
-                            root.selectedIndustrialTypeIndex = index
-                            const t = root.industrialObjectTypes[index]
-                            root.selectedIndustrialTypeId = t ? t.id : ""
-                            root.selectedIndustrialTypeVersion = t ? t.version : ""
-                            root.parameterInputs = ({})
-                        }
+                        onActivated: function(index) { root.selectTypeAtIndex(index) }
                     }
                     TextField {
                         Layout.fillWidth: true
@@ -526,12 +565,7 @@ Rectangle {
                             return o.name + " · v" + (o.typeRef ? o.typeRef.version : "?")
                         })
                         currentIndex: root.selectedObjectIndex
-                        onActivated: function (index) {
-                            root.selectedObjectIndex = index
-                            const o = root.industrialObjects[index]
-                            root.selectedObjectId = o ? o.id : ""
-                            root.parameterInputs = ({})
-                        }
+                        onActivated: function (index) { root.selectObjectAtIndex(index) }
                     }
                     Button {
                         text: "更新独立参数"
@@ -593,12 +627,7 @@ Rectangle {
                         model: root.industrialObjects.map(function(o) { return o.name })
                         enabled: root.industrialObjects.length > 0
                         currentIndex: root.selectedObjectIndex
-                        onActivated: function(index) {
-                            root.selectedObjectIndex = index
-                            const o = root.industrialObjects[index]
-                            root.selectedObjectId = o ? o.id : ""
-                            root.selectedRoleId = ""
-                        }
+                        onActivated: function(index) { root.selectObjectAtIndex(index) }
                     }
                     TextField {
                         Layout.fillWidth: true
@@ -628,12 +657,7 @@ Rectangle {
                         })
                         enabled: root.applications.length > 0
                         currentIndex: root.selectedApplicationIndex
-                        onActivated: function(index) {
-                            root.selectedApplicationIndex = index
-                            const a = root.applications[index]
-                            root.selectedApplicationId = a ? a.id : ""
-                            root.selectedRoleId = ""
-                        }
+                        onActivated: function(index) { root.selectApplicationAtIndex(index) }
                     }
                     ComboBox {
                         Layout.preferredWidth: 130
@@ -667,10 +691,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: {
-                        let total = 0
-                        const widgets = root.shellRoot ? root.shellRoot.lastCanvasWidgets : []
-                        for (let i = 0; i < widgets.length; ++i)
-                            total += (widgets[i].memberPresentationRefs || []).length
+                        const total = root.memberPresentationRefs.length
                         return root.measurementConnections.length + " 条成员—点位设计连接 · 采集未解析 · "
                             + (total > 0 ? (total + " 条画面设计期成员引用（非实时值）") : "画面尚无设计期成员引用")
                     }
@@ -838,8 +859,16 @@ Rectangle {
                 model: root.selectedMeasurementMembers.map(function(m) {
                     return m.name + (m.unit ? "（" + m.unit + "）" : "")
                 })
-                currentIndex: root.selectedMeasurementIndex
-                onActivated: function(index) { root.selectedMeasurementIndex = index }
+                currentIndex: {
+                    for (let i = 0; i < root.selectedMeasurementMembers.length; ++i)
+                        if (root.selectedMeasurementMembers[i].id === root.selectedMeasurementMemberId)
+                            return i
+                    return -1
+                }
+                onActivated: function(index) {
+                    const m = root.selectedMeasurementMembers[index]
+                    root.selectedMeasurementMemberId = m ? m.id : ""
+                }
             }
             TextField {
                 Layout.fillWidth: true

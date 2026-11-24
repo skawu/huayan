@@ -2922,6 +2922,33 @@ QVariantList ProjectDocumentController::editingMeasurementConnections() const
     return data.value(QStringLiteral("objectMemberConnections")).toArray().toVariantList();
 }
 
+QVariantList ProjectDocumentController::editingMemberPresentationRefs() const
+{
+    // 权威投影：遍历当前工程的全部页面/图元，返回带 pageId/widgetId 的稳定引用。
+    // QML 不再用 lastCanvasWidgets（只代表最近画布）猜测工程级统计。
+    QVariantList out;
+    const QVariantMap project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    for (const QVariant &pv : pages) {
+        const QVariantMap page = pv.toMap();
+        const QString pageId = page.value(QStringLiteral("id")).toString();
+        const QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            const QVariantList refs = item.value(QStringLiteral("memberPresentationRefs")).toList();
+            for (const QVariant &rv : refs) {
+                QVariantMap ref = rv.toMap();
+                ref.insert(QStringLiteral("pageId"), pageId);
+                ref.insert(QStringLiteral("widgetId"), item.value(QStringLiteral("id")).toString());
+                ref.insert(QStringLiteral("widgetTitle"), item.value(QStringLiteral("properties")).toMap()
+                           .value(QStringLiteral("title")).toString());
+                out.append(ref);
+            }
+        }
+    }
+    return out;
+}
+
 QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
     const QString &pageId, const QString &widgetId,
     const QString &targetProperty, const QString &connectionId,
@@ -3019,6 +3046,7 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
         return {};
     }
     bool memberResolved = false;
+    QString memberValueType;
     for (const auto &tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
         const auto type = tv.toObject();
         if (type.value(QStringLiteral("id")) !=
@@ -3030,8 +3058,16 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
         if (!dr::parseObjectType(type, &parsed)) continue;
         for (const auto &member : parsed.members)
             if (member.id.value == memberId.toStdString() &&
-                member.category == eng::ObjectMemberCategory::Measurement)
+                member.category == eng::ObjectMemberCategory::Measurement) {
                 memberResolved = true;
+                switch (member.valueType) {
+                case eng::ObjectValueType::Number: memberValueType = QStringLiteral("number"); break;
+                case eng::ObjectValueType::Integer: memberValueType = QStringLiteral("integer"); break;
+                case eng::ObjectValueType::Boolean: memberValueType = QStringLiteral("boolean"); break;
+                case eng::ObjectValueType::String: memberValueType = QStringLiteral("string"); break;
+                default: memberValueType.clear(); break;
+                }
+            }
     }
     if (!memberResolved) {
         setLastError(QStringLiteral("PRESENTATION_MEMBER_DEFINITION_UNRESOLVED"));
@@ -3051,6 +3087,39 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
             QVariantMap item = items.at(wi).toMap();
             if (item.value(QStringLiteral("id")).toString() != widgetId) continue;
             ++widgetMatches;
+            // 目标属性准入（复核 7119151238）：属性必须属于该组件的真实可绑定
+            // schema，且值类型与工业成员兼容；不存在/不可绑定/类型不兼容一律拒绝。
+            {
+                const QString widgetType = item.value(QStringLiteral("type")).toString();
+                const QVariantMap schema = componentSchemaFor(widgetType);
+                const QVariantList schemaProps = schema.value(QStringLiteral("properties")).toList();
+                if (schemaProps.isEmpty()) {
+                    setLastError(QStringLiteral("PRESENTATION_MEMBER_WIDGET_SCHEMA_UNAVAILABLE"));
+                    return {};
+                }
+                bool propertyAllowed = false;
+                bool typeCompatible = memberValueType.isEmpty();
+                for (const QVariant &sv : schemaProps) {
+                    const QVariantMap sp = sv.toMap();
+                    if (sp.value(QStringLiteral("id")).toString() != property) continue;
+                    const QString kind = sp.value(QStringLiteral("kind")).toString();
+                    if (kind == QLatin1String("editable")) continue;  // 仅可绑定属性准入
+                    propertyAllowed = true;
+                    const QString pt = sp.value(QStringLiteral("valueType")).toString();
+                    typeCompatible = (pt == memberValueType)
+                        || (pt == QLatin1String("double") && memberValueType == QLatin1String("number"))
+                        || (pt == QLatin1String("int") && memberValueType == QLatin1String("integer"));
+                    break;
+                }
+                if (!propertyAllowed) {
+                    setLastError(QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE"));
+                    return {};
+                }
+                if (!typeCompatible) {
+                    setLastError(QStringLiteral("PRESENTATION_MEMBER_PROPERTY_TYPE_INCOMPATIBLE"));
+                    return {};
+                }
+            }
             const QVariant old = item.value(QStringLiteral("memberPresentationRefs"));
             if (old.isValid() && !old.canConvert<QVariantList>()) {
                 setLastError(QStringLiteral("PRESENTATION_MEMBER_REFS_INVALID"));
@@ -3271,6 +3340,177 @@ QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
     QVariantMap result = connection.toVariantMap();
     result.insert(QStringLiteral("point"), tag);
     return result;
+}
+
+QVariantMap ProjectDocumentController::updateEditingMeasurementConnectionDraft(
+    const QString &connectionId, const QString &pointName, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_STALE_EDITING_REVISION"));
+        return {};
+    }
+    const QString point = pointName.trimmed();
+    if (connectionId.isEmpty() || point.isEmpty()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_TARGET_REQUIRED"));
+        return {};
+    }
+    QJsonObject data;
+    QVariantMap project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_SLOT_INVALID"));
+        return {};
+    }
+    const QJsonValue entries = data.value(QStringLiteral("objectMemberConnections"));
+    if (!entries.isArray()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_CONNECTIONS_UNAVAILABLE"));
+        return {};
+    }
+    QJsonArray connections = entries.toArray();
+    int matches = 0;
+    QString pointId;
+    for (int i = 0; i < connections.size(); ++i) {
+        if (!connections.at(i).isObject()) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_EXISTING_INVALID"));
+            return {};
+        }
+        QJsonObject c = connections.at(i).toObject();
+        if (c.value(QStringLiteral("id")).toString() != connectionId) continue;
+        ++matches;
+        pointId = c.value(QStringLiteral("source")).toObject()
+            .value(QStringLiteral("pointId")).toString();
+    }
+    if (matches != 1 || pointId.isEmpty()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_NOT_FOUND"));
+        return {};
+    }
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    int tagMatches = 0;
+    for (int i = 0; i < tags.size(); ++i) {
+        QVariantMap t = tags.at(i).toMap();
+        if (t.value(QStringLiteral("id")).toString() != pointId) continue;
+        ++tagMatches;
+        if (t.value(QStringLiteral("name")).toString() != point) {
+            for (const QVariant &other : tags) {
+                if (other.toMap().value(QStringLiteral("id")).toString() != pointId
+                    && other.toMap().value(QStringLiteral("name")).toString() == point) {
+                    setLastError(QStringLiteral("MEMBER_CONNECTION_POINT_NAME_EXISTS"));
+                    return {};
+                }
+            }
+            t.insert(QStringLiteral("name"), point);
+            tags[i] = t;
+        }
+    }
+    if (tagMatches != 1) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_POINT_UNRESOLVED"));
+        return {};
+    }
+    // 连接端点/方向/解析保持 draft 契约不变，只更新用户可编辑的点位名。
+    project.insert(QStringLiteral("tags"), tags);
+    data.insert(QStringLiteral("tags"), QJsonArray::fromVariantList(tags));
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);
+    m_editingDocument.insert(QStringLiteral("project"), project);
+    m_measurementConnectionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    QJsonObject result;
+    result.insert(QStringLiteral("id"), connectionId);
+    result.insert(QStringLiteral("pointName"), point);
+    result.insert(QStringLiteral("pointId"), pointId);
+    return result.toVariantMap();
+}
+
+bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
+    const QString &connectionId, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_STALE_EDITING_REVISION"));
+        return false;
+    }
+    if (connectionId.isEmpty()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_TARGET_REQUIRED"));
+        return false;
+    }
+    QJsonObject data;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_SLOT_INVALID"));
+        return false;
+    }
+    const QJsonValue entries = data.value(QStringLiteral("objectMemberConnections"));
+    if (!entries.isArray()) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_CONNECTIONS_UNAVAILABLE"));
+        return false;
+    }
+    QJsonArray connections = entries.toArray();
+    int matches = 0;
+    QString pointId;
+    for (const QJsonValue &v : connections) {
+        if (!v.isObject()) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_EXISTING_INVALID"));
+            return false;
+        }
+        const QJsonObject c = v.toObject();
+        if (c.value(QStringLiteral("id")).toString() == connectionId) {
+            ++matches;
+            pointId = c.value(QStringLiteral("source")).toObject()
+                .value(QStringLiteral("pointId")).toString();
+        }
+    }
+    if (matches != 1) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_NOT_FOUND"));
+        return false;
+    }
+    QJsonArray kept;
+    for (const QJsonValue &v : connections)
+        if (v.toObject().value(QStringLiteral("id")).toString() != connectionId) kept.append(v);
+    data.insert(QStringLiteral("objectMemberConnections"), kept);
+
+    // 表现引用必须同步清理，避免悬空 connectionId（authority 一致性）。
+    QVariantMap project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    int removedRefs = 0;
+    for (int pi = 0; pi < pages.size(); ++pi) {
+        QVariantMap page = pages.at(pi).toMap();
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (int wi = 0; wi < items.size(); ++wi) {
+            QVariantMap item = items.at(wi).toMap();
+            const QVariantList refs = item.value(QStringLiteral("memberPresentationRefs")).toList();
+            QVariantList keptRefs;
+            for (const QVariant &rv : refs) {
+                if (rv.toMap().value(QStringLiteral("connectionId")).toString() == connectionId)
+                    ++removedRefs;
+                else keptRefs.append(rv);
+            }
+            if (keptRefs.size() != refs.size()) {
+                item.insert(QStringLiteral("memberPresentationRefs"), keptRefs);
+                items[wi] = item;
+            }
+        }
+        page.insert(QStringLiteral("items"), items);
+        pages[pi] = page;
+    }
+    project.insert(QStringLiteral("pages"), pages);
+    // 独立点位是连接专属工程定义：删除连接一并删除该点位，不留假点位。
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    QVariantList keptTags;
+    for (const QVariant &t : tags)
+        if (t.toMap().value(QStringLiteral("id")).toString() != pointId) keptTags.append(t);
+    project.insert(QStringLiteral("tags"), keptTags);
+    data.insert(QStringLiteral("tags"), QJsonArray::fromVariantList(keptTags));
+
+    m_editingDocument.insert(QStringLiteral("project"), project);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);
+    m_measurementConnectionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    Q_UNUSED(removedRefs);
+    return true;
 }
 
 void ProjectDocumentController::resetObjectDraftEditingBaseline()
@@ -3817,6 +4057,54 @@ bool ProjectDocumentController::removeEditingDataSource(
     return false;
 }
 
+QVariantMap ProjectDocumentController::addEditingTagDraft(
+    const QString &name, const QString &dataType, const QString &unit,
+    const QString &description, int expectedRevision)
+{
+    namespace eng = huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("TAG_STALE_EDITING_REVISION"));
+        return {};
+    }
+    const QString tagName = name.trimmed();
+    if (tagName.isEmpty()) {
+        setLastError(QStringLiteral("TAG_NAME_REQUIRED"));
+        return {};
+    }
+    const QString type = dataType.trimmed();
+    if (type != QLatin1String("double") && type != QLatin1String("int")
+        && type != QLatin1String("bool") && type != QLatin1String("string")) {
+        setLastError(QStringLiteral("TAG_DATA_TYPE_UNSUPPORTED"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    for (const QVariant &v : tags)
+        if (v.toMap().value(QStringLiteral("name")).toString() == tagName) {
+            setLastError(QStringLiteral("TAG_NAME_EXISTS"));
+            return {};
+        }
+    // Design-time definition: stable canonical id, no invented runtime sample value.
+    QVariantMap tag{
+        {QStringLiteral("id"), QString::fromStdString(eng::generateCanonicalId().value)},
+        {QStringLiteral("name"), tagName},
+        {QStringLiteral("dataType"), type},
+        {QStringLiteral("unit"), unit},
+        {QStringLiteral("description"), description}
+    };
+    tags.append(tag);
+    project.insert(QStringLiteral("tags"), tags);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    m_tagDefinitionsBaseline.clear();
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return tag;
+}
+
 bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
                                                       int expectedRevision)
 {
@@ -4228,18 +4516,33 @@ QVariantMap ProjectDocumentController::createProjectFromTemplate(
         setLastError(QStringLiteral("TEMPLATE_SOURCE_INVALID"));
         return {};
     }
-    // 2) 铸造新工程身份（唯一 createProject 权威），保证不同文件、不同 identity。
+    // 2) 前置只读干跑：先对源副本验证可重铸（引用闭包完整），全部通过才调用
+    // createProject。createProject 会清空当前会话基线并登记新工程，不能在
+    // 可能失败的 remap 之前执行——否则失败后旧会话与工程登记不一致。
+    {
+        ProjectDocument dry = *source;
+        QString dryError;
+        if (!remapTemplateIndustrialIdentities(&dry, &dryError)) {
+            setLastError(dryError);
+            setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+            return {};
+        }
+    }
+
+    // 3) 铸造新工程身份（唯一 createProject 权威），保证不同文件、不同 identity。
     const QVariantMap cast = createProject(name, QStringLiteral("由模板创建"), createdBy);
     const QString newId = cast.value(QStringLiteral("projectId")).toString();
     if (newId.isEmpty()) return {};  // createProject 已设置 lastError
+    const QString targetPath = projectFilePath(newId);
 
-    // 3) 以源 content 为起点克隆为新工程文档，再按正式身份作用域重铸工业对象实例：
+    // 4) 以源 content 为起点克隆为新工程文档，再按正式身份作用域重铸工业对象实例：
     // 定义身份与表现页面/图元 id 保留，实例/连接/点位身份与引用闭包显式重连。
     ProjectDocument doc = *source;
     QString remapError;
     if (!remapTemplateIndustrialIdentities(&doc, &remapError)) {
         setLastError(remapError);
         setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        QFile::remove(targetPath);  // 干跑已通过仍失败：清理刚登记的空工程
         return {};
     }
     doc.metadata.id.value = toStd(newId);
@@ -4266,8 +4569,7 @@ QVariantMap ProjectDocumentController::createProjectFromTemplate(
     doc.revisions.clear();
     doc.revisionNumber = 0;
 
-    // 4) 经唯一 path-targeted seam 原子提交到新工程自己的路径。
-    const QString targetPath = projectFilePath(newId);
+    // 5) 经唯一 path-targeted seam 原子提交到新工程自己的路径。
     const auto outcome = ::huayan::infrastructure::engineering::ProjectRepository::
         commitDocumentToPath(doc, toFsPath(targetPath));
     if (outcome == ::huayan::application::engineering::ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
@@ -4278,9 +4580,12 @@ QVariantMap ProjectDocumentController::createProjectFromTemplate(
     if (outcome != ::huayan::application::engineering::ProjectWriteOutcome::Committed) {
         setLastError(QStringLiteral("PROJECT_TEMPLATE_COMMIT_FAILED"));
         setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        // 明确 IO/预提交失败：清理刚登记的空工程；OutcomeUnknown 不盲删，
+        // 保留现场供恢复流程处理。
+        QFile::remove(targetPath);
         return {};
     }
-    // 5) reopen/verify：同一 seam 读回并校验身份，通过才返回可打开的新工程。
+    // 6) reopen/verify：同一 seam 读回并校验身份，通过才返回可打开的新工程。
     const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
         readDocumentFromPath(toFsPath(targetPath));
     if (!verified.has_value() || verified->metadata.id.value != toStd(newId)) {

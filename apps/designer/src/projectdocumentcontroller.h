@@ -133,6 +133,14 @@ public:
         const QString &applicationId, const QString &objectInstanceId,
         const QString &memberId, const QString &pointName, int expectedRevision);
     Q_INVOKABLE QVariantList editingMeasurementConnections() const;
+    // 按稳定 connectionId 编辑/删除设计期成员连接；点名点位可改，引用闭包与
+    // 表现引用一并校验；陈旧/缺失/跨工程上下文一律拒绝（authority fail-closed）。
+    Q_INVOKABLE QVariantMap updateEditingMeasurementConnectionDraft(
+        const QString &connectionId, const QString &pointName, int expectedRevision);
+    Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
+        const QString &connectionId, int expectedRevision);
+    // 全工程跨页成员引用查询（权威投影）：不再由 QML 用 lastCanvasWidgets 猜测统计。
+    Q_INVOKABLE QVariantList editingMemberPresentationRefs() const;
     // Bind a visual property to an already-authored application member
     // connection; never synthesize a live tag Binding or observed value.
     Q_INVOKABLE QVariantMap attachEditingMemberToWidgetDraft(
@@ -184,6 +192,11 @@ public:
     Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
+    // P14：新增独立工程点位定义（权威生成稳定 canonical id，不发明实时值）；
+    // 同名/非法类型/陈旧修订一律拒绝。点位属于 project.tags 工程事实。
+    Q_INVOKABLE QVariantMap addEditingTagDraft(const QString &name, const QString &dataType,
+                                               const QString &unit, const QString &description,
+                                               int expectedRevision);
     /// 保存前把 QML 独有的编辑投影（尤其 objectBindings 合并出的 bindings/bindingModels）
     /// 作为受控补丁按 pageId/objectId 合并进权威；权威中 QML 未提供的页面、根字段、
     /// 对象未知扩展一律保留。expectedRevision 不符则拒绝，保存方须 fail-closed。

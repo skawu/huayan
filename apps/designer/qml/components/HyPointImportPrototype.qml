@@ -49,26 +49,48 @@ Rectangle {
     // 「另一端」看到健康度，完成绑定闭环的可诊断性。
     property int healthyCount: 0
     property int danglingCount: 0
+    property int designMemberRefCount: 0   // 设计期成员引用（非绑定、非运行值）
     property var danglingList: []
     property var tagUsageRows: []
     property string healthSummary: ""
 
     function computeHealth() {
+        // 统一诊断：从工程权威投影取三类事实，不自建第二套规则。
+        // 1) UI objectBindings（可编辑投影）；2) canonical bindingModels（正式绑定）；
+        // 3) objectMemberConnections + memberPresentationRefs（设计期成员关联）。
         const obs = root.objectBindings || {}
         const dangling = []
         const usage = {}
         let healthy = 0
+        const register = function (ref, prop, oid, kind) {
+            if (!ref) return
+            const key = String(ref)
+            usage[key] = (usage[key] || 0) + 1
+            if (root.tagExists(key)) healthy++
+            else dangling.push({ objectId: oid || "", propertyName: prop || "",
+                                 sourceRef: key, kind: kind || "binding" })
+        }
         for (const oid in obs) {
             const binds = obs[oid] || []
             for (const b of binds) {
                 const ref = (b && typeof b === "object") ? b.sourceRef : b
-                if (!ref) continue
                 const prop = (b && typeof b === "object") ? b.targetProperty : ""
-                const tagOk = root.tagExists(ref)
-                usage[ref] = (usage[ref] || 0) + 1
-                if (tagOk) healthy++
-                else dangling.push({ objectId: oid, propertyName: prop || "", sourceRef: String(ref) })
+                register(ref, prop, oid, "objectBinding")
             }
+        }
+        // 2) 正式 bindingModels 来自画布权威投影（含未打开画布时的 canonical）。
+        const widgets = (root.hostShell && root.hostShell.lastCanvasWidgets) || []
+        for (const w of widgets) {
+            const wid = w.id || ""
+            const bms = w.bindingModels || []
+            for (const bm of bms) register(bm.sourceRef, bm.targetProperty, wid, "bindingModel")
+        }
+        // 3) 设计期成员连接与画面引用按稳定 connectionId 关联，不伪造运行值。
+        const controller = (typeof projectDocumentController !== "undefined")
+            ? projectDocumentController : null
+        if (controller && typeof controller.editingMemberPresentationRefs === "function") {
+            // 设计期成员引用不是绑定，也不是悬空；单独计数，不混入运行时健康度。
+            root.designMemberRefCount = (controller.editingMemberPresentationRefs() || []).length
         }
         const total = healthy + dangling.length
         root.healthyCount = healthy
@@ -87,9 +109,11 @@ Rectangle {
             rows.push({ tag: t, count: c, status: c === 0 ? "未绑定" : (ok ? "已绑定" : "悬空") })
         }
         root.tagUsageRows = rows
-        root.healthSummary = total === 0
-            ? "暂无跨页绑定：在 P11 选中控件后，可在本页或 P15 绑定数据点位。"
-            : ("有效绑定 " + healthy + " 个，悬空绑定 " + dangling.length + " 个（指向已不存在的点位）。")
+        root.healthSummary = (total === 0
+            ? "暂无跨页绑定：在画面选中控件后，可在本页或绑定编辑器绑定数据点位。"
+            : ("有效绑定 " + healthy + " 个，悬空绑定 " + dangling.length + " 个（指向已不存在的点位）。"))
+            + (root.designMemberRefCount > 0
+                ? " 另有 " + root.designMemberRefCount + " 条设计期成员引用（未接采集，非实时值）。" : "")
     }
 
     function refreshBindings() {
@@ -100,6 +124,12 @@ Rectangle {
     onSelectedObjectIdChanged: { root.refreshBindings(); root.computeHealth() }
     onObjectBindingsChanged: root.computeHealth()
     onProjectTagsChanged: root.computeHealth()
+    // 工程事实变化（含成员连接/画面引用）即重算，避免统计滞后。
+    Connections {
+        target: (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
+        function onEditingDocumentChanged() { root.computeHealth() }
+        function onEditingRevisionChanged() { root.computeHealth() }
+    }
     Component.onCompleted: root.computeHealth()
 
     // #1177 新建点位：本页只收集输入并发出意图，落盘由壳的「保存」命令经 C++ 权威完成。
@@ -321,7 +351,7 @@ Rectangle {
                     model: root.danglingList
                     delegate: Text {
                         Layout.fillWidth: true
-                        text: "⚠ 对象 " + modelData.objectId + " 的 " + (modelData.propertyName || "?") + " 绑定到已不存在的点位 " + modelData.sourceRef + "：请在 P15 重新绑定或删除。"
+                        text: "⚠ 对象 " + modelData.objectId + " 的 " + (modelData.propertyName || "?") + " 绑定到已不存在的点位 " + modelData.sourceRef + "：请在绑定编辑器中重新绑定或删除。"
                         color: "#e0533d"
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 10

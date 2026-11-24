@@ -556,18 +556,31 @@ int main(int argc, char *argv[])
         .value(0).toMap();
     const QString screenId = firstPage.value(QStringLiteral("id")).toString();
     const QString widgetId = firstWidget.value(QStringLiteral("id")).toString();
+    // 目标属性按组件权威 schema 选择真实可绑定属性（不再硬编码虚构的 displayValue）。
+    const QVariantMap widgetSchema = controller.componentSchemaFor(
+        firstWidget.value(QStringLiteral("type")).toString());
+    QString targetProperty;
+    for (const QVariant &sv : widgetSchema.value(QStringLiteral("properties")).toList()) {
+        const QVariantMap sp = sv.toMap();
+        if (sp.value(QStringLiteral("kind")).toString() == QLatin1String("bindable")) {
+            targetProperty = sp.value(QStringLiteral("id")).toString();
+            break;
+        }
+    }
+    all &= okStep(!targetProperty.isEmpty(),
+                  "H2-pre: widget schema exposes a real bindable property", {});
     const int beforePresentation = controller.editingRevision();
     const QVariantMap stalePresentation = controller.attachEditingMemberToWidgetDraft(
-        screenId, widgetId, QStringLiteral("displayValue"), connectionId,
+        screenId, widgetId, targetProperty, connectionId,
         beforePresentation - 1);
     all &= okStep(stalePresentation.isEmpty() &&
                       controller.editingRevision() == beforePresentation,
                   "H1: stale presentation reference rejected without editing", {});
     const QVariantMap boundPresentation = controller.attachEditingMemberToWidgetDraft(
-        screenId, widgetId, QStringLiteral("displayValue"), connectionId,
+        screenId, widgetId, targetProperty, connectionId,
         controller.editingRevision());
     const QVariantMap duplicatePresentation = controller.attachEditingMemberToWidgetDraft(
-        screenId, widgetId, QStringLiteral("displayValue"), connectionId,
+        screenId, widgetId, targetProperty, connectionId,
         controller.editingRevision());
     all &= okStep(!boundPresentation.value(QStringLiteral("id")).toString().isEmpty() &&
                       boundPresentation.value(QStringLiteral("connectionId")).toString()

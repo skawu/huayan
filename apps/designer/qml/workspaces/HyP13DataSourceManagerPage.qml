@@ -63,12 +63,11 @@ Rectangle {
         return ok
     }
 
+    // 只表达 Designer 权威已知状态；连接/质量/新鲜度属于 Adapter/Runtime，
+    // 本工作区绝不显示"已连接/未连接/错误"等未验证的运行态。
     readonly property var statusMeta: ({
-        "connected": { label: "已连接", color: HyPrototypeTheme.success },
         "enabled": { label: "已启用（未验证连接）", color: HyPrototypeTheme.textSecondary },
-        "disabled": { label: "未启用", color: HyPrototypeTheme.textSecondary },
-        "disconnected": { label: "未连接", color: HyPrototypeTheme.textSecondary },
-        "error": { label: "错误", color: HyPrototypeTheme.dangerRed }
+        "disabled": { label: "未启用", color: HyPrototypeTheme.textSecondary }
     })
 
     function selectedSource() {
@@ -114,7 +113,7 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
-                    text: "P13 · 数据源管理"
+                    text: "数据源管理"
                     color: HyPrototypeTheme.textPrimary
                     font.family: HyPrototypeTheme.headingFont
                     font.pixelSize: 18
@@ -469,49 +468,6 @@ Rectangle {
                                 wrapMode: Text.WordWrap
                             }
 
-                            // 状态目录（#1177 目标 4：loading/empty/error/offline/read-only/disabled/blocked 的可视说明）
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.topMargin: HyPrototypeTheme.spacingSm
-                                implicitHeight: 44
-                                radius: HyPrototypeTheme.radiusMd
-                                color: HyPrototypeTheme.bgLight
-                                border.color: HyPrototypeTheme.borderLight
-                                border.width: 1
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 6
-                                    Repeater {
-                                        model: [
-                                            { k: "loading", t: "加载中", c: HyPrototypeTheme.primaryBlue },
-                                            { k: "empty", t: "空", c: HyPrototypeTheme.textSecondary },
-                                            { k: "error", t: "错误", c: HyPrototypeTheme.dangerRed },
-                                            { k: "offline", t: "离线", c: HyPrototypeTheme.textSecondary },
-                                            { k: "read-only", t: "只读", c: HyPrototypeTheme.primaryBlueDark },
-                                            { k: "disabled", t: "禁用", c: HyPrototypeTheme.borderLight },
-                                            { k: "blocked", t: "阻塞", c: HyPrototypeTheme.warning }
-                                        ]
-                                        delegate: Rectangle {
-                                            required property var modelData
-                                            implicitWidth: chipText.implicitWidth + 14
-                                            implicitHeight: 22
-                                            radius: 11
-                                            color: HyPrototypeTheme.bgLight
-                                            border.color: modelData.c
-                                            border.width: 1
-                                            Text {
-                                                id: chipText
-                                                anchors.centerIn: parent
-                                                text: modelData.t
-                                                color: modelData.c
-                                                font.family: HyPrototypeTheme.bodyFont
-                                                font.pixelSize: 11
-                                            }
-                                        }
-                                    }
-                                }
-                            }
                         }
                     }
                 }
