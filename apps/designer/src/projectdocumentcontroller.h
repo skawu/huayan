@@ -132,6 +132,12 @@ public:
         const QString &applicationId, const QString &objectInstanceId,
         const QString &memberId, const QString &pointName, int expectedRevision);
     Q_INVOKABLE QVariantList editingMeasurementConnections() const;
+    // Bind a visual property to an already-authored application member
+    // connection; never synthesize a live tag Binding or observed value.
+    Q_INVOKABLE QVariantMap attachEditingMemberToWidgetDraft(
+        const QString &pageId, const QString &widgetId,
+        const QString &targetProperty, const QString &connectionId,
+        int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
