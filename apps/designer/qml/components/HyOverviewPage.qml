@@ -333,10 +333,10 @@ Rectangle {
 
                         Repeater {
                             model: [
-                                { label: "画面编辑器", hint: "P11", action: "canvas" },
-                                { label: "组件库", hint: "P12", action: "library" },
-                                { label: "运行校验", hint: "P19", action: "validate" },
-                                { label: "回到入口", hint: "P01", action: "welcome" }
+                                { label: "画面编辑器", hint: "编辑画面与图元", action: "canvas" },
+                                { label: "组件库", hint: "复用工业构件", action: "library" },
+                                { label: "运行校验", hint: "检查工程问题", action: "validate" },
+                                { label: "回到入口", hint: "新建或打开工程", action: "welcome" }
                             ]
                             delegate: Rectangle {
                                 id: shortcut

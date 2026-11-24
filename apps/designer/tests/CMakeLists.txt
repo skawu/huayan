@@ -154,7 +154,9 @@ huayan_designer_add_qml_test(CrossProcess crossprocess_verify_main.cpp)
 foreach(_t ProjectSession:project_session_main
           NewProject:new_project_main
           CanvasFidelity:canvas_fidelity_main
-          InspectorStaleSelection:inspector_stale_selection_main)
+          InspectorStaleSelection:inspector_stale_selection_main
+          TemplateInstantiation:template_instantiation_main
+          PanelDrag:panel_drag_main)
     string(REPLACE ":" ";" _pair "${_t}")
     list(GET _pair 0 _suffix)
     list(GET _pair 1 _src)

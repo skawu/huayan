@@ -5,6 +5,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
+#include <QMap>
 #include <memory>
 #include <string>
 
@@ -191,6 +192,11 @@ public:
 
     // ── 新增：工程版本管理（委托给 IProjectService） ──
     Q_INVOKABLE QVariantMap createProject(const QString &name, const QString &description, const QString &createdBy);
+    /// 从随程序安装的只读 canonical 样例铸造一个**新的独立工程实例**：新身份 + 新可写路径 +
+    /// 复制 content（画面/图元/绑定/模型），源工程一字不改。没有盲目全局替换 UUID：只有工程
+    /// metadata 身份被重铸，页面/图元/点位 id 属于新工程内容原样保留。返回 {projectId,name,path}；
+    /// 失败返回空并保留 lastError，不建立半截编辑会话。
+    Q_INVOKABLE QVariantMap createProjectFromTemplate(const QString &sourcePath, const QString &name, const QString &createdBy);
     Q_INVOKABLE QVariantList listProjects();
     Q_INVOKABLE QVariantMap getProject(const QString &projectId);
     Q_INVOKABLE QVariantMap updateProjectModel(const QString &projectId, const QVariantMap &model, int baseRevision, const QString &changedBy, const QString &changeSummary);
@@ -254,6 +260,14 @@ public:
     Q_INVOKABLE bool reorderUserComponentTypes(int from, int to);
     Q_INVOKABLE QString exportUserComponentTypes() const;
     Q_INVOKABLE bool importUserComponentTypes(const QString &json);
+    // ── 工程打开事务（#1177 复核）：一次打开读取可能改用户构件目录/lastError/
+    // persistenceState，而合法性核验或 beginEditing 之后才可能失败。此处在 loadProject
+    // 之前快照全部易变权威状态：成功 commitOpenTransaction 丢弃快照；失败
+    // rollbackOpenTransaction 无副作用地恢复（不标脏、不发 userComponentsChanged、
+    // 不清空失败原因），由调用方在回滚后自行设置面向用户的错误。
+    Q_INVOKABLE int beginOpenTransaction();
+    Q_INVOKABLE void commitOpenTransaction(int token);
+    Q_INVOKABLE void rollbackOpenTransaction(int token);
     // #1177 模型创作 UI 打磨：类型 JSON 导入/导出的本地文件读写工具（通用工具，纯本地文件）。
     Q_INVOKABLE bool writeTextFile(const QString &path, const QString &content);
     Q_INVOKABLE QString readTextFile(const QString &path);
@@ -261,6 +275,8 @@ public:
     /// 在 C++ 边界用 QUrl::toLocalFile() 转换为本地路径，正确解码百分号转义并兼容
     /// Windows/macOS/Linux；避免在 QML 手动剥离 `file://` 前缀导致的相对路径/转义错误。
     Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
+    /// 只读文件存在性检查（最近工程列表标记失效文件用；无副作用、不写盘）。
+    Q_INVOKABLE bool fileExists(const QString &filePath) const;
 
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
@@ -292,6 +308,20 @@ signals:
     void editingRevisionChanged();
 
 private:
+    struct OpenTransactionSnapshot {
+        QVariantList userComponentTypes;
+        bool hasLoadedDefinitions{false};
+        bool userComponentTypesDirty{false};
+        QVariantMap editingDocument;
+        int editingRevision{0};
+        QStringList deletedEditingPageIds;
+        QString lastError;
+        QString lastErrorDetail;
+        PersistenceState persistenceState{PersistenceState::CanonicalOpened};
+    };
+    QMap<int, OpenTransactionSnapshot> m_openTransactions;
+    int m_nextOpenTransactionToken{1};
+
     void setLastError(const QString &message);
     void setPersistenceState(PersistenceState state, const QString &detail = QString());
     void ensureService();

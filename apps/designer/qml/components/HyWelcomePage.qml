@@ -260,6 +260,7 @@ Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 42
                                 radius: HyTokens.radiusSm
+                                opacity: modelData.available === false ? 0.55 : 1.0
                                 color: recentHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.fillReadOnly
                                 border.width: 1
                                 border.color: HyTokens.borderSubtle
@@ -281,13 +282,12 @@ Rectangle {
                                         Layout.fillWidth: true
                                     }
                                     Text {
-                                        // Avoid exposing absolute user profile/customer paths on
-                                        // the first-look screen. The authoritative full
-                                        // path is still passed to openRecentRequested.
-                                        text: modelData.path
-                                            ? String(modelData.path).replace(/\\/g, "/").split("/").pop()
-                                            : "本地工程"
-                                        color: HyTokens.textSecondary
+                                        // 真实最后访问时间 + 失效状态；完整路径仍传给打开请求。
+                                        text: (modelData.available === false ? "文件不可用 · " : "")
+                                              + (modelData.lastAccess > 0
+                                                 ? "最近访问 " + Qt.formatDateTime(new Date(modelData.lastAccess), "yyyy-MM-dd hh:mm")
+                                                 : (modelData.path ? String(modelData.path).replace(/\\/g, "/").split("/").pop() : "本地工程"))
+                                        color: modelData.available === false ? HyTokens.stateCritical : HyTokens.textSecondary
                                         font.pixelSize: 10
                                         font.family: HyTokens.fontFamily
                                         elide: Text.ElideMiddle
@@ -296,6 +296,7 @@ Rectangle {
                                 }
                                 HoverHandler { id: recentHover }
                                 TapHandler {
+                                    enabled: modelData.available !== false
                                     onTapped: root.openRecentRequested(modelData.path || "")
                                 }
                             }

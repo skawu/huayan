@@ -1649,18 +1649,25 @@ Rectangle {
         const ctrl = projectDocumentController
         const pages = root._loadedPages || []
         const targetId = String(req.pageId || "")
+        const requestProjectId = String(req.projectId || "")
         if (!targetId) return { ok: false, reason: "缺少目标画面身份" }
+        // 完整身份校验（#1177 复核）：缺工程 id / 缺修订 / 类型错误一律拒绝，不能跳过。
+        if (!requestProjectId) return { ok: false, reason: "删除请求缺少工程身份" }
+        if (typeof req.revision !== "number" || !isFinite(req.revision)
+                || req.revision < 0 || Math.floor(req.revision) !== req.revision) {
+            return { ok: false, reason: "删除请求缺少有效预期修订" }
+        }
         if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
                 || typeof ctrl.removeEditingPage !== "function") {
             return { ok: false, reason: "工程编辑会话不可用" }
         }
         if (pages.length <= 1) return { ok: false, reason: "必须保留至少一个工程画面" }
-        // 工程身份不符 → 可能是切换工程后的过期请求
-        if (String(req.projectId || "") && String(req.projectId) !== String(root.projectId || "")) {
+        // 工程身份不符 → 切换工程后的过期请求，必须拒绝
+        if (requestProjectId !== String(root.projectId || "")) {
             return { ok: false, reason: "目标工程已变化，已取消删除" }
         }
         // 修订过期 → 期间发生了其它编辑，不能用旧身份删除
-        if (typeof req.revision === "number" && req.revision !== ctrl.editingRevision) {
+        if (req.revision !== ctrl.editingRevision) {
             return { ok: false, reason: "工程在确认期间已变更，已取消删除" }
         }
         let idx = -1
@@ -1673,7 +1680,7 @@ Rectangle {
         if (idx !== root.currentPageIndex) {
             return { ok: false, reason: "当前画面已切换，已取消删除" }
         }
-        return { ok: true, index: idx, page: page }
+        return { ok: true, index: idx, page: page, expectedRevision: req.revision }
     }
 
     function deleteCanvasPage() {
@@ -1685,7 +1692,8 @@ Rectangle {
         }
         const ctrl = projectDocumentController
         const page = resolved.page
-        if (!ctrl.removeEditingPage(page.id, ctrl.editingRevision)) {
+        // 使用请求捕获的预期修订，而不是当前修订：确保确认期间的并发编辑会使命令失败。
+        if (!ctrl.removeEditingPage(page.id, resolved.expectedRevision)) {
             root.showStatus("删除画面失败：" + (ctrl.lastError || "工程拒绝修改"))
             root.pendingDeleteRequest = ({})
             return false

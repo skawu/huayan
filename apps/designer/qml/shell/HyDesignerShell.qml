@@ -52,9 +52,10 @@ ApplicationWindow {
         const idx = canvas.currentPageIndex
         root.activeScreenId = (idx >= 0 && idx < pages.length) ? String(pages[idx].id || "") : ""
     }
-    // Welcome is an entry task, not a partially empty engineering editor.
-    // Keep the seven workspaces accessible once the user starts a project.
-    readonly property bool welcomeFocus: activePageId === "P01" && !projectReady
+    // 入口任务（启动选择 / 新建向导）不是半成品工程编辑器：全宽展示，不显示空资源树/检查器。
+    // 真正建立工程会话后才保留七工作区。
+    readonly property bool welcomeFocus: (activePageId === "P01" || activePageId === "P02")
+        && !projectReady
 
     property bool inspectorExpanded: true
     property string activeWorkspaceId: "project"
@@ -211,12 +212,24 @@ ApplicationWindow {
     }
     // 最近工程的「继续编辑」：只持久化导航上下文（工作区页/画面/选中对象），
     // 工程事实仍由 ProjectDocumentController 单独持有，QML 不建第二份工程权威。
-    // 仅在 P01「继续开发」显式入口恢复；普通打开/保存重开仍从工程概览进入。
-    property bool _restoreContextOnOpen: false
+    // 恢复策略随单次打开请求（openConfirm.restoreContext）传递，不使用跨调用残留标志。
     Settings {
         id: workContextSettings
         category: "Designer.WorkContext"
         property string byProject: ""
+    }
+    // 最近工程真实最后访问时间（仅本地 UI 记录，不作为工程事实源）。
+    Settings {
+        id: recentAccessSettings
+        category: "Designer.RecentProjects"
+        property string lastAccessByProject: ""
+    }
+    function recordProjectAccess(projectId) {
+        if (!projectId) return
+        let map = {}
+        try { map = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { map = {} }
+        map[String(projectId)] = Date.now()
+        recentAccessSettings.lastAccessByProject = JSON.stringify(map)
     }
     function currentScreenId() {
         const canvas = pageHost.item
@@ -753,7 +766,7 @@ ApplicationWindow {
     })()
     // 模板创建是真实工程动作：复制为用户副本 → 经同一 open/会话权威载入 → 进入画面编辑器。
     // 任何一步失败都给明确错误，绝不静默跳回或伪装成功。
-    function createFromTemplate(key) {
+    function createFromTemplate(key, name) {
         let src = ""
         const tpls = root.newProjectTemplates
         for (let i = 0; i < tpls.length; ++i)
@@ -761,12 +774,22 @@ ApplicationWindow {
         if (!src || String(src).length === 0) {
             root.showStatus("模板不可用：未找到随程序提供的样例工程"); return false
         }
-        const userCopy = (typeof sampleHelper !== "undefined")
-                         ? sampleHelper.ensureUserCopy(src) : ""
-        if (!userCopy || String(userCopy).length === 0) {
-            root.showStatus("模板创建失败：无法建立用户工程副本"); return false
+        if (!projectDocumentController
+                || typeof projectDocumentController.createProjectFromTemplate !== "function") {
+            root.showStatus("模板创建不可用：当前版本不支持铸造独立工程实例"); return false
         }
-        return root.openProjectAt(String(userCopy))
+        // 真实模板实例化：C++ 权威铸造新身份 + 新可写路径 + 克隆 content，源样例不变。
+        // 连续两次必然得到不同工程身份与文件，绝不复用固定用户副本。
+        const proposed = (name && String(name).trim() && String(name).trim() !== "未命名工程")
+            ? String(name).trim() : ""
+        const made = projectDocumentController.createProjectFromTemplate(
+            String(src), proposed || "模板工程", "designer")
+        if (!made || !made.projectId || !made.path) {
+            root.showStatus("模板创建失败：" + ((projectDocumentController && projectDocumentController.lastError)
+                || "无法铸造独立工程实例")); return false
+        }
+        // 新建实例以普通打开语义载入（不恢复上次上下文），落到工程概览。
+        return root.openProjectAt(String(made.path))
     }
 
     // Binding validity comes only from the active project's tag definitions.
@@ -1231,6 +1254,7 @@ ApplicationWindow {
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
+            root.recordProjectAccess(String(cur.projectId))
             root.projectThemeEdited = false  // Theme 补丁已落盘，清除一次性编辑标记
             if (hasAuthority) root.refreshProjectMetadata(ctrl.editingDocument)
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
@@ -1386,8 +1410,15 @@ ApplicationWindow {
                 }
                 // 只建立编辑会话（不写盘）：保持「新建不落盘、首次保存才落盘」契约；
                 // 画布经 loadProject 的「会话回退」读取该默认画面。
-                if (typeof projectDocumentController.beginEditing === "function")
-                    projectDocumentController.beginEditing(seedDoc)
+                const sessionReady = (typeof projectDocumentController.beginEditing === "function")
+                    ? projectDocumentController.beginEditing(seedDoc) : false
+                if (!sessionReady) {
+                    // 建立编辑会话失败：不得宣称新工程就绪。保持上一工程/入口态并明确报错。
+                    root.showStatus("新建工程失败：无法建立编辑会话"
+                        + ((projectDocumentController && projectDocumentController.lastError)
+                           ? "（" + projectDocumentController.lastError + "）" : ""))
+                    return
+                }
                 // The first page already belongs to the C++ editing authority.
                 // Project Overview -> Save must work before P11 is ever opened.
                 root._loadedPages = [firstPage]
@@ -1411,16 +1442,32 @@ ApplicationWindow {
     // #1177 P0-B Task1：openProjectAt 为调度入口——存在未保存修改时先进入 保存/放弃/取消 确认；
     // 实际打开逻辑见 _doOpen。
     function openRecentProject(filePath) {
-        root._restoreContextOnOpen = true
-        return root.openProjectAt(filePath)
+        // 恢复策略绑定到本次打开请求；所有取消/失败路径统一清理，避免污染后续普通打开。
+        root.openConfirm = {
+            active: true, action: "open", filePath: filePath, label: filePath,
+            needConfirm: !!(root.currentProject && root.currentProject.projectId && root.projectDirty),
+            restoreContext: true
+        }
+        return root._doPendingOpen()
     }
+    // 普通打开：不恢复上次工作上下文，从工程概览进入（与「继续最近工程」语义分离）。
     function openProjectAt(filePath) {
         if (!projectDocumentController || !filePath) return false
-        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
-            root.openConfirm = { active: true, action: "open", filePath: filePath, label: filePath }
-            return false
+        root.openConfirm = {
+            active: true, action: "open", filePath: filePath, label: filePath,
+            needConfirm: !!(root.currentProject && root.currentProject.projectId && root.projectDirty),
+            restoreContext: false
         }
-        return root._doOpen(filePath)
+        return root._doPendingOpen()
+    }
+    // 依据本次请求的 needConfirm 决定是否先弹保存确认；不依赖任何跨调用残留标志。
+    function _doPendingOpen() {
+        if (root.openConfirm.needConfirm) return false   // 已在 openConfirm 中等待用户决定
+        const target = root.openConfirm.filePath
+        const restore = !!root.openConfirm.restoreContext
+        // 无需确认：立即清除确认状态，避免 modal 确认弹窗残留阻挡后续真实鼠标点击。
+        root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
+        return root._doOpen(target, restore)
     }
     // #1177 P0-B：新建工程入口（受未保存修改保护）。dirty 时先进入 保存/放弃/取消 确认，
     // 不调用 createAndOpenNewProject 绕过保护；仅在确认后才真正新建。
@@ -1444,20 +1491,25 @@ ApplicationWindow {
     }
     // #1177 P0-B Task1：用户选择「取消」→ 保留当前工程（含未保存修改），不执行待定动作（含退出则保持应用打开）。
     function confirmOpenCancel() {
-        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
+        // 取消：不执行待定动作；恢复策略随本次请求一起作废，杜绝残留污染普通打开。
+        root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
     }
     // #1177 P0-B Task1：用户选择「放弃」→ 不保存，直接执行待定动作（打开目标 / 新建 / 退出）。
     function confirmOpenDiscard() {
-        const act = root.openConfirm.action
-        const f = root.openConfirm.filePath
-        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
-        root._performPendingAction(act, f)
+        const pending = root.openConfirm
+        const act = pending.action
+        const f = pending.filePath
+        const restoreContext = !!pending.restoreContext
+        root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
+        root._performPendingAction(act, f, restoreContext)
     }
     // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才执行待定动作，否则保留原工程并报错。
     function confirmOpenSave() {
-        const act = root.openConfirm.action
-        const f = root.openConfirm.filePath
-        root.openConfirm = { active: false, action: "", filePath: "", label: "" }
+        const pending = root.openConfirm
+        const act = pending.action
+        const f = pending.filePath
+        const restoreContext = !!pending.restoreContext
+        root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
         const ok = root.saveActivePage()   // 真实落盘；成功会清 projectDirty 并返回 true
         if (!ok) {
             // #1177 P0-B A：保存失败 → 保留原工程身份、全部未保存编辑、dirty 状态与用户上下文，明确报错，不执行待定动作。
@@ -1465,13 +1517,13 @@ ApplicationWindow {
             root.showStatus(root.lastOpenError)
             return false
         }
-        root._performPendingAction(act, f)
+        root._performPendingAction(act, f, restoreContext)
         return true
     }
     // #1177 P0-B：执行确认后的待定动作（打开 / 新建 / 退出）。
-    function _performPendingAction(act, f) {
+    function _performPendingAction(act, f, restoreContext) {
         if (act === "open") {
-            root._doOpen(f)
+            root._doOpen(f, !!restoreContext)
         } else if (act === "new") {
             root.createAndOpenNewProject(root._pendingNewName)
         } else if (act === "exit") {
@@ -1503,39 +1555,33 @@ ApplicationWindow {
     // 实际打开逻辑（不含确认）。工程读取与合法性核验在打开层完成并 fail-closed：
     // 成功后立即建立编辑会话、敲定 projectReady 并落 P04 工程概览；画布只是工程的投影，
     // 用户进入 P11 时再按需载入，会话就绪不再依赖画布（见 ensureCanvasLoaded）。
-    function _doOpen(filePath) {
+    function _doOpen(filePath, restoreContext) {
         if (!projectDocumentController || !filePath) return false
-        const shouldRestoreContext = root._restoreContextOnOpen
-        root._restoreContextOnOpen = false
-        // loadProject 会重建用户构件目录（m_userComponentTypes）。若随后 fail-closed，
-        // 必须把上一工程的目录恢复，否则回滚后当前工程的构件目录被清空（数据保真缺陷）。
-        const catalogSnapshot = (typeof projectDocumentController.exportUserComponentTypes === "function")
-            ? projectDocumentController.exportUserComponentTypes() : ""
-        const restoreCatalogOnFailure = function () {
-            if (catalogSnapshot && typeof projectDocumentController.importUserComponentTypes === "function")
-                projectDocumentController.importUserComponentTypes(catalogSnapshot)
-        }
-        const doc = projectDocumentController.loadProject(filePath)
-        if (!(doc && doc.project && doc.project.projectId)) {
-            root.lastOpenError = "打开失败：未读取到工程身份 " + filePath
-            restoreCatalogOnFailure()
-            root.showStatus(root.lastOpenError)
-            return false   // fail-closed：旧工程会话/未保存数据完整保留
-        }
-        if (!root.projectDocumentStructurallyValid(doc)) {
-            root.lastOpenError = "打开失败：工程画面/图元结构类型错误 " + filePath
-            restoreCatalogOnFailure()
-            root.showStatus(root.lastOpenError)
-            return false   // 类型错误 fail-closed，旧工程会话/画布完整保留
-        }
-        // 合法性已核验；用已读取的 doc 建立唯一编辑权威。beginEditing 失败则不触碰当前会话。
-        if (typeof projectDocumentController.beginEditing === "function"
-                && !projectDocumentController.beginEditing(doc)) {
-            root.lastOpenError = "打开失败：无法建立编辑会话 " + filePath
-            restoreCatalogOnFailure()
+        const shouldRestoreContext = !!restoreContext
+        // 打开事务：loadProject 会改用户目录/lastError/persistenceState。任何失败点在
+        // C++ 权威层原子回滚全部内存状态（不标脏、不 emit、不清空失败原因），再设置本层错误。
+        const txToken = (typeof projectDocumentController.beginOpenTransaction === "function")
+            ? projectDocumentController.beginOpenTransaction() : -1
+        const rollbackOpen = function (message) {
+            if (txToken >= 0) projectDocumentController.rollbackOpenTransaction(txToken)
+            root.lastOpenError = message
             root.showStatus(root.lastOpenError)
             return false
         }
+        const doc = projectDocumentController.loadProject(filePath)
+        if (!(doc && doc.project && doc.project.projectId)) {
+            return rollbackOpen("打开失败：未读取到工程身份 " + filePath)
+        }
+        if (!root.projectDocumentStructurallyValid(doc)) {
+            return rollbackOpen("打开失败：工程画面/图元结构类型错误 " + filePath)
+        }
+        // 合法性已核验；用已读取的 doc 建立唯一编辑权威。beginEditing 失败则原子回滚。
+        if (typeof projectDocumentController.beginEditing === "function"
+                && !projectDocumentController.beginEditing(doc)) {
+            return rollbackOpen("打开失败：无法建立编辑会话 " + filePath)
+        }
+        // 会话已敲定：提交事务快照（失败路径都已回滚，走到这里必然成功）。
+        if (txToken >= 0) projectDocumentController.commitOpenTransaction(txToken)
         // 打开前记住上一工程的最后有效工作位置；工程事实仍只在 Controller。
         root.rememberWorkContext()
         // #1177 #5：打开前清空上一工程遗留的跨页状态，避免状态污染。
@@ -1543,6 +1589,9 @@ ApplicationWindow {
         root.pendingCanvasObjectId = ""
         root.pendingCanvasWidgetInfo = ({})
         root.pendingCanvasKitInfo = ({})
+        // 清理过期待定意图：工程切换后任何针对上一工程的画面删除/定位都不得残留。
+        root.pendingScreenDelete = ({})
+        root.activeScreenId = ""
         root.objectBindings = ({})
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
@@ -1597,6 +1646,7 @@ ApplicationWindow {
         root._pendingProject = null
         root._preOpen = null
         root.resetValidationState()        // 新工程不继承旧验证成功/时间（任务 C）
+        root.recordProjectAccess(String(doc.project.projectId))
         root.refreshRecentProjects()
         root.refreshProjectStructure()     // P04/P05/P10 全工程事实来自刚建立的权威会话
         root.activatePage("P04")           // 首次着陆工程概览；主画面由概览入口按 entryPageId 进入
@@ -1679,9 +1729,27 @@ ApplicationWindow {
     function refreshRecentProjects() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        root.realRecentProjects = (list || []).map(function (p) {
-            return { name: p.name || p.projectId, path: projectDocumentController.projectFilePath(p.projectId), tag: p.status || "工程" }
+        let access = {}
+        try { access = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { access = {} }
+        const ctrl = projectDocumentController
+        const items = (list || []).map(function (p) {
+            const pid = String(p.projectId || "")
+            const path = ctrl.projectFilePath(pid)
+            const available = (typeof ctrl.fileExists === "function") ? ctrl.fileExists(path) : true
+            return {
+                name: p.name || pid,
+                path: path,
+                tag: p.status || "工程",
+                lastAccess: Number(access[pid] || 0),
+                available: available
+            }
         })
+        // 最近访问优先；无访问记录的按 createdAt 兜底，保证顺序稳定且反映真实使用。
+        items.sort(function (a, b) {
+            if (a.lastAccess !== b.lastAccess) return b.lastAccess - a.lastAccess
+            return String(a.name).localeCompare(String(b.name))
+        })
+        root.realRecentProjects = items
     }
     // P13 edits go through the same live ProjectDocument authority as P10/P11.
     // The ordinary project Save command commits these changes to content.data.
@@ -2333,16 +2401,18 @@ ApplicationWindow {
             }
 
             MouseArea {
+                objectName: "contextTreeResizeHandle"
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: 4
+                width: 6
                 cursorShape: Qt.SplitHCursor
                 property real dragStartX: 0
                 property int dragStartWidth: 0
-                // 用相对 Shell 根坐标而非 handle 局部 mouseX：handle 仅 4px 宽，
+                // 用相对 Shell 内容项坐标而非 handle 局部 mouseX：handle 仅 4px 宽，
                 // 局部坐标在鼠标移出 handle 后会钳制导致跳变/抖动。
-                function shellX() { return mapToItem(root, mouseX, mouseY).x }
+                // root 是 ApplicationWindow（非 Item），mapToItem 必须传 QQuickItem：用 contentItem。
+                function shellX() { return mapToItem(root.contentItem, mouseX, mouseY).x }
                 onPressed: { dragStartX = shellX(); dragStartWidth = root.contextTreeWidth; mouse.accepted = true }
                 onPositionChanged: {
                     if (!pressed) return
@@ -2666,7 +2736,10 @@ ApplicationWindow {
 
             Component {
                 id: importMigrationPageComponent
-                Workspaces.HyP03ProjectImportPage { anchors.fill: parent }
+                Workspaces.HyP03ProjectImportPage {
+                    anchors.fill: parent
+                    onOpenProjectRequested: root.requestOpenProjectFile()
+                }
             }
 
             Component {
@@ -2708,9 +2781,8 @@ ApplicationWindow {
                     projectReady: root.projectReady
                     templates: root.newProjectTemplates
                     onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
-                    onCreateFromTemplateRequested: function(key) { root.createFromTemplate(key) }
+                    onCreateFromTemplateRequested: function(key, name) { root.createFromTemplate(key, name) }
                     onImportProjectRequested: root.requestOpenProjectFile()
-                    onOpenImportMigrationRequested: root.activatePage("P03")
                 }
             }
 
@@ -3002,14 +3074,15 @@ ApplicationWindow {
             border.width: HyTokens.borderWidthDefault
 
             MouseArea {
+                objectName: "inspectorResizeHandle"
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: 4
+                width: 6
                 cursorShape: Qt.SplitHCursor
                 property real dragStartX: 0
                 property int dragStartWidth: 0
-                function shellX() { return mapToItem(root, mouseX, mouseY).x }
+                function shellX() { return mapToItem(root.contentItem, mouseX, mouseY).x }
                 onPressed: { dragStartX = shellX(); dragStartWidth = root.inspectorWidth; mouse.accepted = true }
                 onPositionChanged: {
                     if (!pressed) return

@@ -43,6 +43,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSet>
 #include <QSaveFile>
 #include <QJsonArray>
@@ -3922,6 +3923,80 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
     }
 }
 
+QVariantMap ProjectDocumentController::createProjectFromTemplate(
+    const QString &sourcePath, const QString &name, const QString &createdBy)
+{
+    using namespace huayan::domain::engineering;
+    // 1) 只读读取源 canonical 样例；损坏/非 canonical fail-closed，源工程一字不改。
+    const auto source = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(toFsPath(sourcePath));
+    if (!source.has_value()) {
+        setLastError(QStringLiteral("TEMPLATE_SOURCE_INVALID"));
+        return {};
+    }
+    // 2) 铸造新工程身份（唯一 createProject 权威），保证不同文件、不同 identity。
+    const QVariantMap cast = createProject(name, QStringLiteral("由模板创建"), createdBy);
+    const QString newId = cast.value(QStringLiteral("projectId")).toString();
+    if (newId.isEmpty()) return {};  // createProject 已设置 lastError
+
+    // 3) 以源 content 为起点克隆为新工程文档；只重铸工程级身份，不盲目替换页面/图元 id。
+    ProjectDocument doc = *source;
+    doc.metadata.id.value = toStd(newId);
+    doc.metadata.name = toStd(name);
+    doc.metadata.description = toStd(QStringLiteral("由模板创建"));
+    doc.metadata.createdBy = toStd(createdBy);
+    doc.metadata.status = ProjectStatus::Draft;
+    doc.metadata.createdAt = static_cast<std::int64_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    doc.metadata.updatedBy.clear();
+    doc.metadata.updatedAt = 0;
+    doc.schemaVersion = QStringLiteral("1.0.0").toStdString();
+    // 修订头重铸：新工程从 sequence=0 起步，sourceRevision 指向模板源身份。
+    doc.revision.revisionId = generateCanonicalId();
+    doc.revision.sequence = 0;
+    doc.revision.parentRevision = CanonicalId{};
+    doc.revision.sourceRevision = CanonicalId{source->metadata.id.value};
+    doc.revision.committedAt = QDateTime::currentDateTimeUtc()
+        .toString(Qt::ISODateWithMs).toStdString();
+    doc.revision.committedBy = toStd(createdBy);
+    doc.revision.changeSummary = "create from template";
+    doc.validation.reset();
+    doc.revisions.clear();
+    doc.revisionNumber = 0;
+
+    // 4) 经唯一 path-targeted seam 原子提交到新工程自己的路径。
+    const QString targetPath = projectFilePath(newId);
+    const auto outcome = ::huayan::infrastructure::engineering::ProjectRepository::
+        commitDocumentToPath(doc, toFsPath(targetPath));
+    if (outcome == ::huayan::application::engineering::ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
+        setLastError(QStringLiteral("PROJECT_TEMPLATE_COMMIT_OUTCOME_UNKNOWN"));
+        setPersistenceState(PersistenceState::RecoveryRequired);
+        return {};
+    }
+    if (outcome != ::huayan::application::engineering::ProjectWriteOutcome::Committed) {
+        setLastError(QStringLiteral("PROJECT_TEMPLATE_COMMIT_FAILED"));
+        setPersistenceState(PersistenceState::IoOrPrecommitFailure);
+        return {};
+    }
+    // 5) reopen/verify：同一 seam 读回并校验身份，通过才返回可打开的新工程。
+    const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(toFsPath(targetPath));
+    if (!verified.has_value() || verified->metadata.id.value != toStd(newId)) {
+        setLastError(QStringLiteral("PROJECT_TEMPLATE_VERIFY_FAILED"));
+        setPersistenceState(PersistenceState::RecoveryRequired);
+        return {};
+    }
+    setLastError(QString());
+    setPersistenceState(PersistenceState::CanonicalOpened);
+    QVariantMap result;
+    result["projectId"] = newId;
+    result["name"] = cast.value(QStringLiteral("name")).toString();
+    result["status"] = cast.value(QStringLiteral("status")).toString();
+    result["path"] = targetPath;
+    return result;
+}
+
 QVariantList ProjectDocumentController::listProjects()
 {
     try {
@@ -5124,6 +5199,61 @@ bool ProjectDocumentController::reorderUserComponentTypes(int from, int to)
     return true;
 }
 
+int ProjectDocumentController::beginOpenTransaction()
+{
+    OpenTransactionSnapshot s;
+    s.userComponentTypes = m_userComponentTypes;
+    s.hasLoadedDefinitions = m_hasLoadedDefinitions;
+    s.userComponentTypesDirty = m_userComponentTypesDirty;
+    s.editingDocument = m_editingDocument;
+    s.editingRevision = m_editingRevision;
+    s.deletedEditingPageIds = m_deletedEditingPageIds;
+    s.lastError = m_lastError;
+    s.lastErrorDetail = m_lastErrorDetail;
+    s.persistenceState = m_persistenceState;
+    const int token = m_nextOpenTransactionToken++;
+    m_openTransactions.insert(token, s);
+    return token;
+}
+
+void ProjectDocumentController::commitOpenTransaction(int token)
+{
+    m_openTransactions.remove(token);
+}
+
+void ProjectDocumentController::rollbackOpenTransaction(int token)
+{
+    if (!m_openTransactions.contains(token)) return;
+    const OpenTransactionSnapshot s = m_openTransactions.take(token);
+    // Direct assignment only: no setLastError/setPersistenceState/saveUserComponentType.
+    // Therefore no userComponentsChanged emit, no m_userComponentTypesDirty=true,
+    // no lastError clearing. The caller sets its own user-facing error afterwards.
+    const bool editingChanged = (m_editingDocument != s.editingDocument);
+    const bool revisionChanged = (m_editingRevision != s.editingRevision);
+    const bool errorChanged = (m_lastError != s.lastError)
+        || (m_lastErrorDetail != s.lastErrorDetail);
+    const bool persistenceChanged = (m_persistenceState != s.persistenceState);
+    const bool catalogChanged = (m_userComponentTypes != s.userComponentTypes)
+        || (m_hasLoadedDefinitions != s.hasLoadedDefinitions)
+        || (m_userComponentTypesDirty != s.userComponentTypesDirty);
+
+    m_userComponentTypes = s.userComponentTypes;
+    m_hasLoadedDefinitions = s.hasLoadedDefinitions;
+    m_userComponentTypesDirty = s.userComponentTypesDirty;
+    m_editingDocument = s.editingDocument;
+    m_editingRevision = s.editingRevision;
+    m_deletedEditingPageIds = s.deletedEditingPageIds;
+    m_lastError = s.lastError;
+    m_lastErrorDetail = s.lastErrorDetail;
+    m_persistenceState = s.persistenceState;
+
+    if (catalogChanged) emit userComponentsChanged();
+    if (errorChanged) emit lastErrorChanged();
+    if (persistenceChanged) emit persistenceStateChanged();
+    if (editingChanged) emit editingDocumentChanged();
+    if (revisionChanged) emit editingRevisionChanged();
+}
+
 QString ProjectDocumentController::exportUserComponentTypes() const
 {
     QJsonArray arr;
@@ -5180,6 +5310,11 @@ bool ProjectDocumentController::writeTextFile(const QString &path, const QString
     }
     setLastError(QString());
     return true;
+}
+
+bool ProjectDocumentController::fileExists(const QString &filePath) const
+{
+    return !filePath.isEmpty() && QFileInfo::exists(filePath);
 }
 
 QString ProjectDocumentController::readTextFile(const QString &path)

@@ -1,11 +1,11 @@
 ﻿pragma ComponentBehavior: Bound
 
-// #1177 B｜P02 新建工程向导（HY-UX-DES-002：从空白、模板或批准输入创建新的用户工程身份）。
-// 历史实现是「从模板创建页面」，业务任务错位。本页所有动作都落到真实工程命令：
-//   空白 → requestNewProject（ProjectDocumentController.createProject，落 P04 驾驶舱）
-//   模板 → createFromTemplate（复制只读样例为用户工程副本 → 同一 open 会话权威载入）
-//   导入 → 标准 .hy 文件对话框 / P03 工程导入与迁移
-// 向导不创建页面、不生成演示工程事实、不显示伪造成功。
+// 新建工程向导：从空白、真实模板或已有工程得到正确的用户工程身份。
+// 所有动作都落到真实工程命令：
+//   空白 → requestNewProject（createProject + 空白画面契约）
+//   模板 → createFromTemplate（createProjectFromTemplate 铸造新身份/独立路径/克隆 content）
+//   打开 → 标准 .hy 文件对话框（loadProject + beginEditing）
+// 旧格式转换/迁移当前不可用，不以定时器或固定检查项模拟迁移结果。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -20,9 +20,8 @@ Rectangle {
     property var templates: []
 
     signal createBlankProjectRequested(string name)
-    signal createFromTemplateRequested(string key)
+    signal createFromTemplateRequested(string key, string name)
     signal importProjectRequested()
-    signal openImportMigrationRequested()
 
     readonly property int modeBlank: 0
     readonly property int modeTemplate: 1
@@ -176,8 +175,8 @@ Rectangle {
                     onCardClicked: root.mode = root.modeTemplate
                 }
                 EntryCard {
-                    title: "导入已有工程"
-                    summary: "选择现有 .hy 工程文件打开，或进入导入与迁移页检查兼容性后导入。"
+                    title: "打开已有工程"
+                    summary: "通过文件选择打开现有 .hy 工程；兼容旧格式的转换与迁移当前不可用。"
                     chosen: root.mode === root.modeImport
                     onCardClicked: root.mode = root.modeImport
                 }
@@ -285,7 +284,7 @@ Rectangle {
 
                     Text {
                         visible: root.mode === root.modeImport
-                        text: "选择 .hy 工程文件将经标准文件对话框显式打开；「导入与迁移」页用于检查兼容性与迁移问题。两者都要求用户显式选择，不会自动打开最近工程。"
+                        text: "选择 .hy 工程文件将经标准文件对话框显式打开。旧格式工程的转换与迁移当前不可用：如打开失败会明确提示，不会生成模拟结果，也不会改动原文件。"
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeBody
                         font.family: HyTokens.fontFamily
@@ -311,7 +310,7 @@ Rectangle {
                         if (root.mode === root.modeBlank)
                             root.createBlankProjectRequested(root.draftName.trim())
                         else if (root.mode === root.modeTemplate)
-                            root.createFromTemplateRequested(root.selectedTemplateKey)
+                            root.createFromTemplateRequested(root.selectedTemplateKey, root.draftName.trim())
                         else
                             root.importProjectRequested()
                     }
@@ -331,35 +330,12 @@ Rectangle {
                     }
                 }
 
-                Button {
-                    id: migrationButton
-                    visible: root.mode === root.modeImport
-                    Layout.preferredWidth: 150
-                    Layout.preferredHeight: 36
-                    text: "打开导入与迁移页"
-                    onClicked: root.openImportMigrationRequested()
-                    background: Rectangle {
-                        radius: HyTokens.radiusSm
-                        color: HyTokens.surfacePanelAlt
-                        border.width: 1
-                        border.color: HyTokens.borderStrong
-                    }
-                    contentItem: Text {
-                        text: migrationButton.text
-                        color: HyTokens.textPrimary
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        font.pixelSize: HyTokens.fontSizeControl
-                        font.family: HyTokens.fontFamily
-                    }
-                }
-
                 Item { Layout.fillWidth: true }
 
                 Text {
-                    text: root.mode === root.modeBlank ? "创建后进入项目驾驶舱（P04）"
-                        : root.mode === root.modeTemplate ? "创建后进入画面编辑器（P11）"
-                        : "打开后进入画面编辑器（P11）"
+                    text: root.mode === root.modeBlank ? "创建后进入工程概览"
+                        : root.mode === root.modeTemplate ? "创建后进入工程概览"
+                        : "打开后进入工程概览"
                     color: HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily

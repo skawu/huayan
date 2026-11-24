@@ -21,16 +21,24 @@ Item {
     property int currentState: 0
     property var dischargePressure: null
     property var flowRate: null
+    // 数据新鲜度/连接状态：与权威 HyPump 同一词汇（never-observed/fresh/stale；unknown/connected/...）。
+    // 设计期草稿图元没有任何测量值时视为未接入：不得由 isRunning=false/currentState=0 推出「停止」。
+    property string tagFreshness: ""
+    property string tagConnectivity: ""
 
     readonly property bool compact: root.height > 0 && root.height < 120
     readonly property bool hasPressure: root.dischargePressure !== undefined && root.dischargePressure !== null
                                            && String(root.dischargePressure) !== ""
     readonly property bool hasFlow: root.flowRate !== undefined && root.flowRate !== null
                                        && String(root.flowRate) !== ""
-    readonly property string shownPressure: root.hasPressure ? String(root.dischargePressure) : "1.28"
-    readonly property string shownFlow: root.hasFlow ? String(root.flowRate) : "86.5"
-    readonly property bool faulted: root.hasAlarm || root.currentState === 2
-    readonly property color statusColor: root.faulted ? HyTokens.stateCritical
+    readonly property bool neverObserved: root.tagFreshness === "never-observed"
+        || root.tagConnectivity === "unknown" || root.tagConnectivity === "disconnected"
+        || (root.tagFreshness === "" && root.tagConnectivity === "" && !root.hasPressure && !root.hasFlow)
+    readonly property string shownPressure: root.hasPressure ? String(root.dischargePressure) : "—"
+    readonly property string shownFlow: root.hasFlow ? String(root.flowRate) : "—"
+    readonly property bool faulted: !root.neverObserved && (root.hasAlarm || root.currentState === 2)
+    readonly property color statusColor: root.neverObserved ? HyTokens.textDisabled
+        : root.faulted ? HyTokens.stateCritical
         : root.currentState === 3 ? HyTokens.stateWarning
         : root.currentState === 1 ? HyTokens.textDisabled
         : (root.isRunning ? HyTokens.stateGood : HyTokens.textDisabled)
@@ -79,17 +87,20 @@ Item {
                 font.pixelSize: root.compact ? 11 : 12
             }
             Text {
-                text: (root.currentState === 1 ? "离线" : (root.isRunning ? "运行" : "停止"))
-                      + (root.faulted ? " · 故障"
-                         : root.currentState === 3 ? " · 预警" : "")
-                color: root.faulted ? HyTokens.stateCritical
+                text: root.neverObserved ? "未接入 · 无数据"
+                      : (root.currentState === 1 ? "离线" : (root.isRunning ? "运行" : "停止"))
+                        + (root.faulted ? " · 故障"
+                           : root.currentState === 3 ? " · 预警" : "")
+                color: root.neverObserved ? HyTokens.textDisabled
+                       : root.faulted ? HyTokens.stateCritical
                        : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.textSecondary
                 font.pixelSize: root.compact ? 10 : 11
             }
 
             Text {
                 visible: !root.compact
-                text: (root.hasPressure || root.hasFlow ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
+                text: root.neverObserved ? "设计期草稿 · 未接入采集"
+                      : (root.hasPressure || root.hasFlow ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }
