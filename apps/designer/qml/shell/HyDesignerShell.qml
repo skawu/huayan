@@ -2927,8 +2927,22 @@ ApplicationWindow {
                             wrapMode: Text.WordWrap
                         }
 
-                        ColumnLayout {
+                        // 1366×768 下检查器内容（含工业成员引用）超过可视高度，必须可滚动。
+                        Flickable {
+                            id: inspectorFlick
                             anchors.fill: parent
+                            visible: inspectorContainer.hasSel
+                            clip: true
+                            flickableDirection: Flickable.VerticalFlick
+                            boundsBehavior: Flickable.StopAtBounds
+                            contentWidth: width
+                            contentHeight: inspectorContent.implicitHeight
+
+                        ColumnLayout {
+                            id: inspectorContent
+                            x: 0
+                            y: 0
+                            width: inspectorFlick.width
                             visible: inspectorContainer.hasSel
                             spacing: HyTokens.spaceMd
 
@@ -3147,6 +3161,7 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
                         }
                     }
 

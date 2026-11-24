@@ -125,7 +125,6 @@ Rectangle {
             ? "已建立工程成员引用（设计态）；不代表已有实时值"
             : (hostShell.statusMessage || "成员引用创建失败")
     }
-    Component.onCompleted: root.reloadMemberChoices()
     Connections {
         target: (typeof projectDocumentController !== "undefined")
             ? projectDocumentController : null
@@ -272,9 +271,19 @@ Rectangle {
     border.color: borderColor
     implicitHeight: 600
 
-    ColumnLayout {
+    Flickable {
+        id: bindingFlick
         anchors.fill: parent
         anchors.margins: tokens.spaceMd
+        clip: true
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: width
+        contentHeight: bindingContent.implicitHeight
+
+    ColumnLayout {
+        id: bindingContent
+        width: bindingFlick.width
         spacing: tokens.spaceSm
 
         Label {
@@ -701,7 +710,7 @@ Rectangle {
                                 spacing: 1
 
                                 Text {
-                                    text: modelData.propertyName
+                                    text: modelData.propertyName + (modelData.legacyBindingModel ? " · 工程既有" : "")
                                     color: root.inkColor
                                     font.pixelSize: tokens.fontXs
                                     font.family: root.bodyFontFamily
@@ -716,6 +725,7 @@ Rectangle {
                             }
 
                             ToolButton {
+                                visible: !modelData.legacyBindingModel
                                 text: "×"
                                 onClicked: root.removeBinding(modelData.propertyName)
                             }
@@ -992,8 +1002,9 @@ Rectangle {
 
         Item { Layout.fillHeight: true }
     }
+    }
 
-    property int bindingSectionHeight: 340
+    property int bindingSectionHeight: 720
     property int actionSectionHeight: 380
 
     function actionTypeIndex(value) {
@@ -1002,9 +1013,30 @@ Rectangle {
     }
 
     function bindingEntries() {
-        if (!hostShell || !hostShell.objectBindings) return []
+        if (!hostShell) return []
         const oid = hostShell.selectedObjectId
-        const binds = (oid && hostShell.objectBindings[oid]) ? hostShell.objectBindings[oid] : []
+        let binds = (oid && hostShell.objectBindings && hostShell.objectBindings[oid])
+            ? hostShell.objectBindings[oid] : []
+        // 工程里既有的 bindingModels 是真实权威；内存 objectBindings 为空时也要如实显示，
+        // 避免用户以为没有绑定而把旧绑定当成可覆盖的空白字段。
+        if (!binds.length && hostShell.lastCanvasWidgets) {
+            const widgets = hostShell.lastCanvasWidgets
+            for (let i = 0; i < widgets.length; ++i) {
+                const w = widgets[i]
+                if (!w || w.id !== oid) continue
+                binds = (w.bindingModels || []).map(function (b) {
+                    return {
+                        targetProperty: b && b.targetProperty,
+                        sourceRef: b && b.sourceRef,
+                        sourcePath: b && b.sourcePath,
+                        fallbackValue: b && b.options ? b.options.fallback : undefined,
+                        options: { valueType: b && b.options ? b.options.valueType : "" },
+                        legacyBindingModel: true
+                    }
+                })
+                break
+            }
+        }
         const entries = []
         for (const b of binds) {
             entries.push({
@@ -1015,7 +1047,8 @@ Rectangle {
                 // #3073 R2：保留原始 typed 值与正式类型约束，不得在列表投影里丢类型。
                 fallbackRaw: b ? b.fallbackValue : undefined,
                 valueType: (b && b.options && b.options.valueType !== undefined)
-                    ? String(b.options.valueType) : (b && b.valueType !== undefined ? String(b.valueType) : "")
+                    ? String(b.options.valueType) : (b && b.valueType !== undefined ? String(b.valueType) : ""),
+                legacyBindingModel: !!(b && b.legacyBindingModel)
             })
         }
         return entries
@@ -1221,12 +1254,22 @@ Rectangle {
         root.actionList = root.actionEntries()
     }
 
-    Component.onCompleted: root.refreshLists()
+    function ensureInitialProperty() {
+        if (!root.bindingProperty && root.bindingPropertyOptions.length > 0)
+            root.bindingProperty = String(root.bindingPropertyOptions[0])
+    }
+    onBindingPropertyOptionsChanged: root.ensureInitialProperty()
+
+    Component.onCompleted: {
+        root.reloadMemberChoices()
+        root.ensureInitialProperty()
+        root.refreshLists()
+    }
     // #1177 阶段 D：选中对象或绑定存储变化时刷新现有绑定列表。
-    onHostShellChanged: root.refreshLists()
+    onHostShellChanged: { root.ensureInitialProperty(); root.refreshLists() }
     Connections {
         target: root.hostShell
-        function onSelectedObjectIdChanged() { root.refreshLists() }
+        function onSelectedObjectIdChanged() { root.ensureInitialProperty(); root.refreshLists() }
         function onObjectBindingsChanged() { root.refreshLists() }
     }
 
