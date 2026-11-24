@@ -4397,6 +4397,56 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                                     QStringLiteral("图元超出画面边界：") + itemId, pageId, itemId));
             }
 
+            // Design-time member references never provide a Runtime sample.
+            // A stale connection must be shown as a broken engineering link,
+            // rather than silently rendering an old sourceRef/fallback value.
+            const QVariant memberRefs = item.value(QStringLiteral("memberPresentationRefs"));
+            if (memberRefs.isValid() && !memberRefs.canConvert<QVariantList>()) {
+                errors.append(issue(QStringLiteral("error"),
+                    QStringLiteral("PRESENTATION_MEMBER_REFERENCE_INVALID"),
+                    QStringLiteral("图元的工业对象成员引用结构非法。"), pageId, itemId));
+            } else {
+                QSet<QString> referencedProperties;
+                for (const QVariant &refValue : memberRefs.toList()) {
+                    const QVariantMap ref = refValue.toMap();
+                    const QString property = ref.value(QStringLiteral("targetProperty")).toString();
+                    const QString connectionId = ref.value(QStringLiteral("connectionId")).toString();
+                    const QString objectId = ref.value(QStringLiteral("objectInstanceId")).toString();
+                    const QString memberId = ref.value(QStringLiteral("memberId")).toString();
+                    bool valid = !property.isEmpty() &&
+                        ad::isUuid(QJsonValue(ref.value(QStringLiteral("id")).toString())) &&
+                        ad::isUuid(QJsonValue(connectionId)) &&
+                        ad::isUuid(QJsonValue(objectId)) &&
+                        ad::isUuid(QJsonValue(memberId)) &&
+                        !referencedProperties.contains(property) &&
+                        ref.value(QStringLiteral("status")).toString() == QStringLiteral("draft");
+                    referencedProperties.insert(property);
+                    int matches = 0;
+                    for (const auto &cv : data.value(QStringLiteral("objectMemberConnections")).toArray()) {
+                        const auto connection = cv.toObject();
+                        if (connection.value(QStringLiteral("id")).toString() != connectionId)
+                            continue;
+                        ++matches;
+                        const auto target = connection.value(QStringLiteral("target")).toObject();
+                        if (target.value(QStringLiteral("objectInstanceId")).toString() != objectId ||
+                            target.value(QStringLiteral("memberId")).toString() != memberId)
+                            valid = false;
+                    }
+                    valid = valid && matches == 1;
+                    if (!valid) {
+                        errors.append(issue(QStringLiteral("error"),
+                            QStringLiteral("PRESENTATION_MEMBER_REFERENCE_INVALID"),
+                            QStringLiteral("图元成员引用已失效或重复，请重新关联具体工程对象测量成员。"),
+                            pageId, itemId));
+                    } else {
+                        warnings.append(issue(QStringLiteral("warning"),
+                            QStringLiteral("PRESENTATION_MEMBER_DRAFT_UNRESOLVED"),
+                            QStringLiteral("图元已关联工业对象测量成员，但尚未获得有效现场数据；显示仍属于设计态。"),
+                            pageId, itemId));
+                    }
+                }
+            }
+
             const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
             if (bindings.isEmpty())
                 ++unboundItems;
