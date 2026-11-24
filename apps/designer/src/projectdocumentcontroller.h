@@ -132,6 +132,12 @@ public:
         const QString &applicationId, const QString &objectInstanceId,
         const QString &memberId, const QString &pointName, int expectedRevision);
     Q_INVOKABLE QVariantList editingMeasurementConnections() const;
+    // Designer-only presentation association. The linked connection remains
+    // unresolved until its acquisition and runtime projection are validated.
+    Q_INVOKABLE QVariantMap linkEditingWidgetToMemberConnection(
+        const QString &pageId, const QString &widgetId,
+        const QString &targetProperty, const QString &connectionId,
+        int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
