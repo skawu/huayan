@@ -336,10 +336,12 @@ int main(int argc, char *argv[])
                       "No window is created.")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("expect-tag"),
-        QStringLiteral("Tag path expected by --package-selftest."), QStringLiteral("tag")));
+        QStringLiteral("Tag path(s) expected by --package-selftest; comma-separated for "
+                       "independent channels (e.g. pressure,flow_rate)."), QStringLiteral("tag")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("expect-value"),
-        QStringLiteral("Value expected by --package-selftest."), QStringLiteral("value")));
+        QStringLiteral("Value(s) expected by --package-selftest; comma-separated and paired "
+                       "with --expect-tag."), QStringLiteral("value")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("selftest-timeout-ms"),
         QStringLiteral("--package-selftest timeout in milliseconds."), QStringLiteral("ms"),
@@ -1039,50 +1041,82 @@ int main(int argc, char *argv[])
     // No QML window is created (returns before engine.load), so it never steals the
     // operator desktop; used by the vertical process test.
     if (parser.isSet(QStringLiteral("package-selftest"))) {
-        const QString expectTag = parser.value(QStringLiteral("expect-tag"));
-        const QString expectValueText = parser.value(QStringLiteral("expect-value"));
+        // --expect-tag / --expect-value accept comma-separated parallel specs:
+        //   --expect-tag pressure,flow_rate --expect-value 42.5,86.5
+        // A single spec remains backward compatible. Each path must reach the
+        // authoritative state independently with its own expected value.
+        const QStringList expectTags = parser.value(QStringLiteral("expect-tag"))
+            .split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const QStringList expectTexts = parser.value(QStringLiteral("expect-value"))
+            .split(QLatin1Char(','), Qt::SkipEmptyParts);
         const int timeoutMs = parser.value(QStringLiteral("selftest-timeout-ms")).toInt();
-        if (!packageAdmitted || brokerUri.isEmpty() || expectTag.isEmpty()
-            || expectValueText.isEmpty()) {
-            qCritical() << "package-selftest requires --package-dir, --broker, --expect-tag, --expect-value";
+        if (!packageAdmitted || brokerUri.isEmpty() || expectTags.isEmpty()
+            || expectTexts.size() != expectTags.size()) {
+            qCritical() << "package-selftest requires --package-dir, --broker and "
+                           "matching --expect-tag/--expect-value lists";
             return 2;
         }
-        const double expectValue = expectValueText.toDouble();
+        struct Expect { QString tag; double value; };
+        QList<Expect> expects;
+        for (int i = 0; i < expectTags.size(); ++i) {
+            bool ok = false;
+            const double v = expectTexts.at(i).trimmed().toDouble(&ok);
+            if (!ok) {
+                qCritical() << "package-selftest invalid expected value for" << expectTags.at(i);
+                return 2;
+            }
+            expects.append({expectTags.at(i).trimmed(), v});
+        }
         bool passed = false;
         QEventLoop loop;
         QTimer poll;
         poll.setInterval(50);
         QObject::connect(&poll, &QTimer::timeout, &loop, [&]() {
-            const QVariantMap info = runtimeDataBridge->getTagInfo(expectTag);
-            const double value = runtimeDataBridge->getTagValue(expectTag).toDouble();
-            if (std::abs(value - expectValue) < 1e-6
-                && info.value(QStringLiteral("freshness")).toString() == QStringLiteral("fresh")) {
-                passed = true;
-                qInfo().noquote()
-                    << QStringLiteral("SELFTEST PASS tag=%1 value=%2 sampleQuality=%3 "
-                                      "freshness=fresh connectivity=%4")
-                           .arg(expectTag)
-                           .arg(value)
-                           .arg(info.value(QStringLiteral("sampleQuality")).toString(),
-                                info.value(QStringLiteral("connectivity")).toString());
-                loop.quit();
+            for (const Expect& e : expects) {
+                const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
+                const double value = runtimeDataBridge->getTagValue(e.tag).toDouble();
+                if (std::abs(value - e.value) > 1e-6
+                    || info.value(QStringLiteral("freshness")).toString()
+                           != QStringLiteral("fresh"))
+                    return;
             }
+            passed = true;
+            int index = 0;
+            for (const Expect& e : expects) {
+                const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
+                qInfo().noquote()
+                    << QStringLiteral("SELFTEST PASS channel=%1 tag=%2 value=%3 dataType=%4 "
+                                      "sampleQuality=%5 freshness=%6 connectivity=%7")
+                           .arg(++index).arg(e.tag)
+                           .arg(runtimeDataBridge->getTagValue(e.tag).toDouble())
+                           .arg(info.value(QStringLiteral("dataType")).toString())
+                           .arg(info.value(QStringLiteral("sampleQuality")).toString())
+                           .arg(info.value(QStringLiteral("freshness")).toString())
+                           .arg(info.value(QStringLiteral("connectivity")).toString());
+            }
+            loop.quit();
         });
         QTimer::singleShot(timeoutMs, &loop, [&]() {
+            QStringList pending;
+            for (const Expect& e : expects)
+                pending << e.tag;
             qCritical().noquote()
-                << QStringLiteral("SELFTEST FAIL timeout waiting for tag=%1").arg(expectTag);
+                << QStringLiteral("SELFTEST FAIL timeout waiting for tags=%1")
+                       .arg(pending.join(QLatin1Char(',')));
             loop.quit();
         });
         poll.start();
         loop.exec();
         const QVariantList pages = projectDocument.value(QStringLiteral("pages")).toList();
         if (!passed || pages.isEmpty()) {
-            qInfo().noquote() << QStringLiteral("SELFTEST FAIL passed=%1 pages=%2")
+            qInfo().noquote() << QStringLiteral("SELFTEST FAIL passed=%1 channels=%2 pages=%3")
                                      .arg(passed)
+                                     .arg(expects.size())
                                      .arg(pages.size());
             return 1;
         }
-        qInfo().noquote() << QStringLiteral("SELFTEST VISUAL pages=%1").arg(pages.size());
+        qInfo().noquote() << QStringLiteral("SELFTEST VISUAL channels=%1 pages=%2")
+                                 .arg(expects.size()).arg(pages.size());
         return 0;
     }
 
