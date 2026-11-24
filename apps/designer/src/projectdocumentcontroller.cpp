@@ -2828,6 +2828,103 @@ QVariantList ProjectDocumentController::editingMeasurementConnections() const
     return data.value(QStringLiteral("objectMemberConnections")).toArray().toVariantList();
 }
 
+QVariantMap ProjectDocumentController::linkEditingWidgetToMemberConnection(
+    const QString &pageId, const QString &widgetId, const QString &targetProperty,
+    const QString &connectionId, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    namespace ad = huayan::designer::applicationdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("PRESENTATION_MEMBER_STALE_REVISION"));
+        return {};
+    }
+    if (pageId.isEmpty() || widgetId.isEmpty() || targetProperty.trimmed().isEmpty() ||
+        !ad::isUuid(QJsonValue(connectionId))) {
+        setLastError(QStringLiteral("PRESENTATION_MEMBER_ARGUMENT_INVALID"));
+        return {};
+    }
+    QJsonObject data;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data) ||
+        !data.value(QStringLiteral("objectMemberConnections")).isArray()) {
+        setLastError(QStringLiteral("PRESENTATION_MEMBER_CONNECTIONS_INVALID"));
+        return {};
+    }
+    QJsonObject linkedConnection;
+    int connectionMatches = 0;
+    for (const QJsonValue &v : data.value(QStringLiteral("objectMemberConnections")).toArray()) {
+        if (!v.isObject()) {
+            setLastError(QStringLiteral("PRESENTATION_MEMBER_CONNECTIONS_INVALID"));
+            return {};
+        }
+        const QJsonObject connection = v.toObject();
+        if (connection.value(QStringLiteral("id")).toString() == connectionId) {
+            linkedConnection = connection;
+            ++connectionMatches;
+        }
+    }
+    if (connectionMatches != 1 ||
+        linkedConnection.value(QStringLiteral("resolution")).toString() !=
+            QStringLiteral("Unresolved")) {
+        setLastError(QStringLiteral("PRESENTATION_MEMBER_CONNECTION_NOT_FOUND"));
+        return {};
+    }
+
+    // The existing component's presentation identity is (pageId, widgetId).
+    // Never look up by widget label or current QML selection.
+    QVariantMap document = m_editingDocument;
+    QVariantMap project = document.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    QVariantMap newLink;
+    int matches = 0;
+    for (int pi = 0; pi < pages.size(); ++pi) {
+        QVariantMap page = pages.at(pi).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (int ii = 0; ii < items.size(); ++ii) {
+            QVariantMap item = items.at(ii).toMap();
+            if (item.value(QStringLiteral("id")).toString() != widgetId) continue;
+            ++matches;
+            const QVariant existing = item.value(QStringLiteral("memberConnectionRefs"));
+            if (existing.isValid() && existing.metaType().id() != QMetaType::QVariantList) {
+                setLastError(QStringLiteral("PRESENTATION_MEMBER_REFS_INVALID"));
+                return {};
+            }
+            QVariantList refs = existing.toList();
+            for (const QVariant &ref : refs) {
+                const QVariantMap current = ref.toMap();
+                if (current.value(QStringLiteral("targetProperty")).toString() ==
+                    targetProperty.trimmed()) {
+                    setLastError(QStringLiteral("PRESENTATION_MEMBER_PROPERTY_ALREADY_MAPPED"));
+                    return {};
+                }
+            }
+            newLink = QVariantMap{
+                {QStringLiteral("id"), QString::fromStdString(
+                    huayan::domain::engineering::generateCanonicalId().value)},
+                {QStringLiteral("targetProperty"), targetProperty.trimmed()},
+                {QStringLiteral("connectionId"), connectionId}
+            };
+            refs.append(newLink);
+            item.insert(QStringLiteral("memberConnectionRefs"), refs);
+            items[ii] = item;
+            page.insert(QStringLiteral("items"), items);
+            pages[pi] = page;
+        }
+    }
+    if (matches != 1) {
+        setLastError(QStringLiteral("PRESENTATION_MEMBER_WIDGET_NOT_UNIQUE"));
+        return {};
+    }
+    project.insert(QStringLiteral("pages"), pages);
+    document.insert(QStringLiteral("project"), project);
+    m_editingDocument = document;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return newLink;
+}
+
 QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
     const QString &applicationId, const QString &objectInstanceId,
     const QString &memberId, const QString &pointName, int expectedRevision)
