@@ -546,6 +546,72 @@ int main(int argc, char *argv[])
                   QString("reopened=%1 links=%2").arg(linkedReopened)
                       .arg(controller.editingMeasurementConnections().size()));
 
+    // A presentation binding is not a protocol binding or a copy of the
+    // industrial object: it refers to the precise engineering connection.
+    const QVariantList displayedPages = controller.editingDocument()
+        .value(QStringLiteral("project")).toMap()
+        .value(QStringLiteral("pages")).toList();
+    const QVariantMap firstPage = displayedPages.value(0).toMap();
+    const QVariantMap firstWidget = firstPage.value(QStringLiteral("items")).toList()
+        .value(0).toMap();
+    const QString screenId = firstPage.value(QStringLiteral("id")).toString();
+    const QString widgetId = firstWidget.value(QStringLiteral("id")).toString();
+    const int beforePresentation = controller.editingRevision();
+    const QVariantMap stalePresentation = controller.attachEditingMemberToWidgetDraft(
+        screenId, widgetId, QStringLiteral("displayValue"), connectionId,
+        beforePresentation - 1);
+    all &= okStep(stalePresentation.isEmpty() &&
+                      controller.editingRevision() == beforePresentation,
+                  "H1: stale presentation reference rejected without editing", {});
+    const QVariantMap boundPresentation = controller.attachEditingMemberToWidgetDraft(
+        screenId, widgetId, QStringLiteral("displayValue"), connectionId,
+        controller.editingRevision());
+    const QVariantMap duplicatePresentation = controller.attachEditingMemberToWidgetDraft(
+        screenId, widgetId, QStringLiteral("displayValue"), connectionId,
+        controller.editingRevision());
+    all &= okStep(!boundPresentation.value(QStringLiteral("id")).toString().isEmpty() &&
+                      boundPresentation.value(QStringLiteral("connectionId")).toString()
+                          == connectionId &&
+                      duplicatePresentation.isEmpty(),
+                  "H2: one visual property resolves to one stable draft member connection", {});
+
+    const bool presentationSaved = controller.saveEditingProject(work);
+    QFile presentationFile(work);
+    const bool presentationOpened = presentationFile.open(QIODevice::ReadOnly);
+    const QJsonObject presentationJson = presentationOpened
+        ? QJsonDocument::fromJson(presentationFile.readAll()).object() : QJsonObject();
+    if (presentationOpened) presentationFile.close();
+    const QJsonArray savedScreens = presentationJson.value(QStringLiteral("content"))
+        .toObject().value(QStringLiteral("presentation")).toObject()
+        .value(QStringLiteral("pages")).toArray();
+    QJsonObject savedWidget;
+    for (const QJsonValue &pv : savedScreens) {
+        if (pv.toObject().value(QStringLiteral("id")).toString() != screenId) continue;
+        for (const QJsonValue &wv : pv.toObject().value(QStringLiteral("items")).toArray()) {
+            if (wv.toObject().value(QStringLiteral("id")).toString() == widgetId)
+                savedWidget = wv.toObject();
+        }
+    }
+    const QJsonArray refs = savedWidget.value(QStringLiteral("memberPresentationRefs")).toArray();
+    const bool originalBindingsRetained = savedWidget.value(QStringLiteral("bindingModels")).toArray()
+        == QJsonArray::fromVariantList(firstWidget.value(QStringLiteral("bindingModels")).toList());
+    all &= okStep(presentationSaved && presentationOpened && refs.size() == 1
+                      && refs.first().toObject().value(QStringLiteral("connectionId")).toString()
+                          == connectionId && originalBindingsRetained,
+                  "H3: .hy preserves new member reference without rewriting existing tag bindings",
+                  QString("saved=%1 refs=%2 bindingsRetained=%3")
+                      .arg(presentationSaved).arg(refs.size()).arg(originalBindingsRetained));
+
+    root->setProperty("projectDirty", false);
+    const bool presentationReopened = invoke1(root, "openProjectAt", QVariant(work));
+    spin(150);
+    const QVariantMap reopenedWidget = controller.editingItem(widgetId);
+    all &= okStep(presentationReopened &&
+                      reopenedWidget.value(QStringLiteral("memberPresentationRefs")).toList().size() == 1 &&
+                      reopenedWidget.value(QStringLiteral("memberPresentationRefs")).toList().first()
+                          .toMap().value(QStringLiteral("connectionId")).toString() == connectionId,
+                  "H4: restart retains semantic reference separately from live data", {});
+
     std::printf("%s FIRSTUSE-FLOW\n", all ? "PASS" : "FAIL");
     return all ? 0 : 1;
 }
