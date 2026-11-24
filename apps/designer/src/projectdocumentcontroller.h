@@ -71,18 +71,18 @@ public:
     Q_INVOKABLE QVariantMap exportEngineeringCopy(const QString &sourcePath,
                                                   const QString &targetPath);
     /// #1177/#3077：把已保存 canonical 工程导出为正式 RuntimePackage
-    /// （huayan-runtime-package/1.0，含 contentHash + manifestJson），供 P23 发布 UI 调用。
+    /// （huayan-runtime-package/1.0，含 contentHash + manifestJson），供 publish 发布 UI 调用。
     /// 与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致的制品。
     /// 返回 { ok, size, contentHash, error }；解析失败/写入失败一律 fail-closed。
     Q_INVOKABLE QVariantMap exportRuntimePackage(const QString &sourcePath,
                                                  const QString &outPath);
-    /// P0-F1: 正式发布（目录包）。以真实 P19 blocker 阻断，调用唯一 FormalRuntimePackageProducer
+    /// P0-F1: 正式发布（目录包）。以真实 validation blocker 阻断，调用唯一 FormalRuntimePackageProducer
     /// 生成正式 ReleaseBaseline + manifest + runtime-snapshot 目录包。返回
     /// { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode, blockers }。
     Q_INVOKABLE QVariantMap publishFormalPackage(const QString &sourcePath,
                                                  const QString &outDir,
                                                  const QString &publishedBy);
-    /// #1177 / PR #3097 B3: P23 正式发布（目录包）的真实正向链路。
+    /// #1177 / PR #3097 B3: publish 正式发布（目录包）的真实正向链路。
     /// Designer 只消费由「受控签名器」在审批票验证后产出的已签名 release bundle，
     /// 用内嵌 PUBLIC key 独立验签并绑定到当前工程源（防重放），再交给同一
     /// FormalRuntimePackageProducer 冻结 #2966 目录包，最后由原生
@@ -185,14 +185,14 @@ public:
     Q_INVOKABLE bool renameEditingPage(const QString &pageId, const QString &title,
                                       int expectedRevision);
     Q_INVOKABLE bool setEditingEntryPage(const QString &pageId, int expectedRevision);
-    // P13: data source definitions are Designer-owned content.data facts.
+    // dataSources: data source definitions are Designer-owned content.data facts.
     // Updates target one stable source ID under the editing revision; connection
     // state and credentials are NOT created by Designer.
     Q_INVOKABLE QVariantMap addEditingDataSource(int expectedRevision);
     Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
-    // P14：新增独立工程点位定义（权威生成稳定 canonical id，不发明实时值）；
+    // tags：新增独立工程点位定义（权威生成稳定 canonical id，不发明实时值）；
     // 同名/非法类型/陈旧修订一律拒绝。点位属于 project.tags 工程事实。
     Q_INVOKABLE QVariantMap addEditingTagDraft(const QString &name, const QString &dataType,
                                                const QString &unit, const QString &description,
@@ -220,7 +220,7 @@ public:
     Q_INVOKABLE QVariantMap validateProject(const QString &projectId);
     /// #1177：Designer 生产校验的真实规则（只读 UI 工程投影，不改模型、不缓存假结果）。
     /// 返回 { ok, errors, warnings, infos, counts }；每条 issue 含
-    /// level/code/message/pageId/objectId/sourceRef，供 P19 问题中心分级呈现。
+    /// level/code/message/pageId/objectId/sourceRef，供 validation 问题中心分级呈现。
     /// 与 validateProject(projectId) 的 offline baseline 分开：后者只判「工程非空」，
     /// 是发布服务缓存契约，不得当作 Designer 的校验结论。
     Q_INVOKABLE QVariantMap validateDesignerDocument(const QVariantMap &document);
@@ -263,10 +263,10 @@ public:
         const QVariantMap &propertyOverrides,
         const QVariantList &bindingOverrides);
 
-    /// #1177 模型创作 UI（P07）：暴露本工程「正式拥有的本地定义」中的可复用类型
+    /// #1177 模型创作 UI（modelBrowser）：暴露本工程「正式拥有的本地定义」中的可复用类型
     /// （content.definitions 内的 componentTypes）。返回 { components: [...] }，与 assetCatalog()
     /// 同形状（id/type/name/category/defaultWidth/defaultHeight/bindingModels/defaultProperties/...），
-    /// 使 P12 组件库可直接合并这类用户定义类型，并复用实例化继承链路（同 B）。
+    /// 使 library 组件库可直接合并这类用户定义类型，并复用实例化继承链路（同 B）。
     Q_INVOKABLE QVariantMap userComponentCatalog() const;
     /// 新增/更新一个用户定义可复用类型（按 id upsert）；内存权威，下一次 saveProject 经
     /// content.definitions 落盘。仅改工程本地定义，不动冻结的 assetCatalog() 输出。
@@ -316,7 +316,7 @@ signals:
     void projectSaved(const QString &projectId);
     void projectLoaded(const QString &projectId);
     void validationCompleted(const QString &projectId, const QVariantMap &result);
-    /// #1177 模型创作：用户定义可复用类型集合变化（P07/P12 据此刷新）。
+    /// #1177 模型创作：用户定义可复用类型集合变化（modelBrowser/library 据此刷新）。
     void userComponentsChanged();
     /// 当前编辑文档发生任何增量变化时发出；QML 投影据此刷新。
     void editingDocumentChanged();

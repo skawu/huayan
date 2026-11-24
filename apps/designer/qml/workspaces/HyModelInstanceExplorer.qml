@@ -10,17 +10,17 @@ import "../prototype"
 
 Rectangle {
     id: root
-    color: HyPrototypeTheme.bgDark
+    color: HyDesignerPageTheme.bgDark
 
-    readonly property color panelColor: HyPrototypeTheme.panel
-    readonly property color panelAltColor: HyPrototypeTheme.panelAlt
-    readonly property color borderColor: HyPrototypeTheme.border
-    readonly property color inkColor: HyPrototypeTheme.ink
-    readonly property color mutedColor: HyPrototypeTheme.muted
-    readonly property color accentColor: HyPrototypeTheme.accent
-    readonly property color successColor: HyPrototypeTheme.success
+    readonly property color panelColor: HyDesignerPageTheme.panel
+    readonly property color panelAltColor: HyDesignerPageTheme.panelAlt
+    readonly property color borderColor: HyDesignerPageTheme.border
+    readonly property color inkColor: HyDesignerPageTheme.ink
+    readonly property color mutedColor: HyDesignerPageTheme.muted
+    readonly property color accentColor: HyDesignerPageTheme.accent
+    readonly property color successColor: HyDesignerPageTheme.success
 
-    // 由壳注入：用于跨页导航（去 P11）与读取画布实例快照（lastCanvasWidgets）。
+    // 由壳注入：用于跨页导航（去 canvas）与读取画布实例快照（lastCanvasWidgets）。
     property var shellRoot: null
 
     property var applications: []
@@ -372,7 +372,7 @@ Rectangle {
     property var typeNames: ({})        // 类型 id → 显示名
     property var typeSummary: []        // where-used 摘要：按类型分组（实例数 / 待升级数）
     property int driftedCount: 0        // 全部待升级实例数（用于批量升级）
-    // #1177 GUI 打磨：壳级选中类型（P07/P08 选中类型、P09 点击实例均写入），用于高亮其 where-used 分组。
+    // #1177 GUI 打磨：壳级选中类型（modelBrowser/modelDefinition 选中类型、modelInstances 点击实例均写入），用于高亮其 where-used 分组。
     property string highlightedType: (typeof shellRoot !== "undefined" && shellRoot) ? shellRoot.selectedComponentType : ""
     function reload() {
         root.instances = shellRoot && typeof shellRoot.projectModelInstances === "function"
@@ -418,7 +418,7 @@ Rectangle {
         function onEditingRevisionChanged() { root.reloadApplications() }
     }
     // #1177 GUI 打磨：用户类型被编辑/保存/导入（userComponentsChanged）后，where-used 摘要即时反映
-    // 类型最新显示名与版本（与 P08 同源刷新），保证影响分析所见即定义端当前态。
+    // 类型最新显示名与版本（与 modelDefinition 同源刷新），保证影响分析所见即定义端当前态。
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.reload() }
@@ -431,8 +431,8 @@ Rectangle {
         return (w.sourceVersion || "") !== root.typeVersions[id]
     }
     function currentVersionOf(w) { return root.typeVersions[w.componentType || w.assetId || ""] || "" }
-    // #1177 模型创作 UI 打磨：实例→画布跳转——点击实例行去 P11 高亮该实例（按 id）。
-    // 同时把该实例的来源类型广播为壳级选中类型，使 P11 高亮同类型全部实例（类型→实例联动）。
+    // #1177 模型创作 UI 打磨：实例→画布跳转——点击实例行去 canvas 高亮该实例（按 id）。
+    // 同时把该实例的来源类型广播为壳级选中类型，使 canvas 高亮同类型全部实例（类型→实例联动）。
     function goToWidget(w) {
         if (typeof root.shellRoot === "undefined" || !root.shellRoot || !w) return
         root.shellRoot.selectedComponentType = w.componentType || w.assetId || ""
@@ -453,11 +453,11 @@ Rectangle {
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                Text { text: "模型实例与影响"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
-                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11 }
+                Text { text: "模型实例与影响"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.headingFont; font.pixelSize: 15 }
+                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
                 // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
-                Button { text: "打开画面画布"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
+                Button { text: "打开画面画布"; font.family: HyDesignerPageTheme.bodyFont; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
             }
         }
 
@@ -467,7 +467,7 @@ Rectangle {
             Text {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
                 text: "统计当前工程全部画面的图元实例及类型版本。点击实例可定位到所属画面；升级逐实例执行，不把单画面操作误称为跨页批量修改。"
-                color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
+                color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
             }
         }
 
@@ -719,8 +719,8 @@ Rectangle {
                 width: ListView.view.width
                 implicitHeight: 40
                 radius: 6
-                // #1177 GUI 打磨：选中类型（P07/P08）实时高亮其 where-used 分组（accent 边框 + 浅底）。
-                color: (modelData.id === root.highlightedType) ? HyPrototypeTheme.rowActive : root.panelAltColor
+                // #1177 GUI 打磨：选中类型（modelBrowser/modelDefinition）实时高亮其 where-used 分组（accent 边框 + 浅底）。
+                color: (modelData.id === root.highlightedType) ? HyDesignerPageTheme.rowActive : root.panelAltColor
                 border.width: 1; border.color: (modelData.id === root.highlightedType) ? root.accentColor : root.borderColor
                 // #1177 版本化模板：依赖图视觉提示——左侧连接条，漂移/选中高亮 accent。
                 Rectangle {
@@ -730,18 +730,18 @@ Rectangle {
                 }
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8
-                    Text { text: (modelData.name || modelData.id); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
-                    Text { text: "v" + modelData.version; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                    Text { text: (modelData.name || modelData.id); color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 12 }
+                    Text { text: "v" + modelData.version; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: modelData.count + " 实例" + (modelData.drifted > 0 ? " · " + modelData.drifted + " 待升级" : " · 已同步")
                         color: modelData.drifted > 0 ? root.accentColor : root.successColor
-                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
                     }
                     Button {
                         visible: modelData.count > 0
                         text: "定位同类实例"
-                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
                         onClicked: {
                             for (let i = 0; i < root.instances.length; ++i) {
                                 const w = root.instances[i]
@@ -760,7 +760,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.preferredHeight: 36
             visible: root.typeSummary.length === 0
-            Text { text: "暂无类型实例分布——在 P11 落位用户类型实例后，将在此按类型汇总实例数与待升级数。"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap }
+            Text { text: "暂无类型实例分布——在 canvas 落位用户类型实例后，将在此按类型汇总实例数与待升级数。"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap }
         }
 
         ListView {
@@ -782,13 +782,13 @@ Rectangle {
                     Column {
                         Layout.fillWidth: true
                         MouseArea { anchors.fill: parent; onClicked: root.goToWidget(modelData) }
-                        Text { text: (modelData.label || modelData.id || "") + " · " + (modelData._pageTitle || modelData._pageId || "未知画面"); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
+                        Text { text: (modelData.label || modelData.id || "") + " · " + (modelData._pageTitle || modelData._pageId || "未知画面"); color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 12 }
                         Text {
                             text: (modelData.inherit === false)
                                 ? ("已冻结 · 钉定 v" + (modelData.sourceVersion || "?"))
                                 : ("继承类型：" + (root.typeNames[modelData.componentType || modelData.assetId || ""] || (modelData.componentType || modelData.assetId || modelData.type || "—"))
                                     + "（v" + (modelData.sourceVersion || "?") + (root.isDrifted(modelData) ? " → 类型 v" + root.currentVersionOf(modelData) + " 待升级" : "）"))
-                            color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                            color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
                         }
                     }
                     // #1177 GUI 打磨：冻结态可视化——该实例在画布被「冻结」，重载保留钉定快照。
@@ -796,12 +796,12 @@ Rectangle {
                         visible: (modelData.inherit === false)
                         Layout.preferredWidth: 42; Layout.preferredHeight: 20; radius: 10
                         color: "transparent"; border.width: 1; border.color: root.accentColor
-                        Label { anchors.centerIn: parent; text: "冻结"; color: root.accentColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                        Label { anchors.centerIn: parent; text: "冻结"; color: root.accentColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
                     }
                     Button {
                         visible: root.isDrifted(modelData)
                         text: "升级"
-                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
                         onClicked: {
                             if (!root.shellRoot) return
                             root.shellRoot.pendingUpgradeWidgetId = modelData.id
@@ -813,26 +813,26 @@ Rectangle {
                     }
                     Button {
                         text: "定位"
-                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
                         onClicked: root.goToWidget(modelData)
                     }
                     Text {
                         text: "↳ 含 " + ((modelData.bindingModels || []).length) + " 条绑定（当前工程按图元内联，尚非实例继承）"
                         color: root.isDrifted(modelData) ? root.accentColor : root.successColor
-                        font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                        font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
                     }
                 }
             }
         }
-        // #1177 GUI 打磨：无实例时的空态引导（与 P11 画布空态呼应）。
+        // #1177 GUI 打磨：无实例时的空态引导（与 canvas 画布空态呼应）。
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             visible: root.instances.length === 0
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 10
-                Text { text: "画布暂无实例"; color: root.inkColor; font.bold: true; font.pixelSize: 15; font.family: HyPrototypeTheme.headingFont; Layout.alignment: Qt.AlignHCenter }
-                Text { text: "在 P11 放置组件或从 P08 实例化后，将在此显示「模型实例与影响」分析（继承 / 冻结 / 待升级）。"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter; Layout.maximumWidth: 420; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
+                Text { text: "画布暂无实例"; color: root.inkColor; font.bold: true; font.pixelSize: 15; font.family: HyDesignerPageTheme.headingFont; Layout.alignment: Qt.AlignHCenter }
+                Text { text: "在 canvas 放置组件或从 modelDefinition 实例化后，将在此显示「模型实例与影响」分析（继承 / 冻结 / 待升级）。"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter; Layout.maximumWidth: 420; wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }
             }
         }
     }

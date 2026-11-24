@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
 
     // 最小编辑会话文档：一个含 items 的页面（便于同时验证 pages 补丁跳过与 tags 收敛）。
     QVariantMap page;
-    page.insert(QStringLiteral("id"), QStringLiteral("P11"));
+    page.insert(QStringLiteral("id"), QStringLiteral("canvas"));
     page.insert(QStringLiteral("items"), QVariantList() << QVariantMap{{QStringLiteral("id"), QStringLiteral("w1")}});
     QVariantMap project;
     project.insert(QStringLiteral("pages"), QVariantList() << page);

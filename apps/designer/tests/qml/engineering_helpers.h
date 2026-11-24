@@ -151,7 +151,7 @@ inline QObject* pageHost(QObject* window)
     return window ? window->findChild<QObject*>(QStringLiteral("pageHost")) : nullptr;
 }
 
-// 返回当前 P11 画布实例（等待 Loader 实例化）。
+// 返回当前 canvas 画布实例（等待 Loader 实例化）。
 inline QObject* canvasItem(QObject* window)
 {
     QObject* ph = pageHost(window);
@@ -165,10 +165,10 @@ inline QObject* canvasItem(QObject* window)
     return it;
 }
 
-// 切换并等待 P11 画布就绪。
+// 切换并等待 canvas 画布就绪。
 inline void activateP11(QObject* window)
 {
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
     for (int i = 0; i < 12; ++i) {
         QTest::qWait(40);
         QCoreApplication::processEvents();
@@ -183,8 +183,8 @@ inline QVariantList canvasWidgets(QObject* window)
 }
 
 // 打开工程并强制画布重新载入。
-// openProjectAt 按产品设计落在 P04 工程概览，ensureCanvasLoaded 有 canvasActive 守卫，
-// 因此必须先显式进入 P11 才能载入画布——否则测试会读到空画布并误判为数据保真缺陷。
+// openProjectAt 按产品设计落在 projectOverview 工程概览，ensureCanvasLoaded 有 canvasActive 守卫，
+// 因此必须先显式进入 canvas 才能载入画布——否则测试会读到空画布并误判为数据保真缺陷。
 inline void openAndLoad(QObject* window, const QString& path)
 {
     invokeBool(window, "openProjectAt", QVariant(path));

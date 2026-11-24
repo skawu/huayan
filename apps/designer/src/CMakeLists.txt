@@ -71,7 +71,7 @@ install(TARGETS HuayanDesigner
 )
 
 # B1 (P0-G): OpenSSL is dynamically linked for EC release-authority verification.
-# Ship libcrypto next to the Designer exe so the verify-only P23 publish path loads.
+# Ship libcrypto next to the Designer exe so the verify-only publish publish path loads.
 if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
     add_custom_command(TARGET HuayanDesigner POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different

@@ -1,7 +1,7 @@
 #pragma once
 
 // RuntimePackage 导出助手（头文件内联，命令行与 ProjectDocumentController 共用，保证
-// CLI --export-runtime-package 与 P23 发布 UI 产出的制品逐字节一致）。
+// CLI --export-runtime-package 与 publish 发布 UI 产出的制品逐字节一致）。
 //
 // 输入：canonical 工程文档原始字节（与 Runtime --project 摄取的内容完全一致）。
 // 处理：严格 JSON 解析校验 -> Compact 重序列化（确定性字节，用于内容寻址哈希）-> SHA-256。

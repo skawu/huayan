@@ -70,7 +70,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: HyPrototypeTheme.bgDark
+            color: HyDesignerPageTheme.bgDark
 
             ColumnLayout {
                 anchors.fill: parent
@@ -80,9 +80,9 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 52
-                    color: HyPrototypeTheme.bgTopbar
+                    color: HyDesignerPageTheme.bgTopbar
                     border.width: 1
-                    border.color: HyPrototypeTheme.border
+                    border.color: HyDesignerPageTheme.border
 
                     RowLayout {
                         anchors.fill: parent
@@ -93,10 +93,10 @@ Item {
                         // Page title
                         Text {
                             text: "设备库"
-                            color: HyPrototypeTheme.ink
+                            color: HyDesignerPageTheme.ink
                             font.pixelSize: 16
                             font.bold: true
-                            font.family: HyPrototypeTheme.headingFont
+                            font.family: HyDesignerPageTheme.headingFont
                         }
 
                         // Divider
@@ -105,17 +105,17 @@ Item {
                             Layout.fillHeight: true
                             Layout.topMargin: 10
                             Layout.bottomMargin: 10
-                            color: HyPrototypeTheme.border
+                            color: HyDesignerPageTheme.border
                         }
 
                         // Search input
                         Rectangle {
                             Layout.preferredWidth: 220
                             implicitHeight: 30
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.bgDark
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: HyDesignerPageTheme.bgDark
                             border.width: 1
-                            border.color: HyPrototypeTheme.border
+                            border.color: HyDesignerPageTheme.border
 
                             RowLayout {
                                 anchors.fill: parent
@@ -125,16 +125,16 @@ Item {
 
                                 Text {
                                     text: "搜索设备..."
-                                    color: HyPrototypeTheme.muted
+                                    color: HyDesignerPageTheme.muted
                                     font.pixelSize: 12
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    font.family: HyDesignerPageTheme.bodyFont
                                 }
 
                                 Item { Layout.fillWidth: true }
 
                                 Text {
                                     text: "⌕"
-                                    color: HyPrototypeTheme.muted
+                                    color: HyDesignerPageTheme.muted
                                     font.pixelSize: 14
                                 }
                             }
@@ -152,18 +152,18 @@ Item {
                         // Device count
                         Text {
                             text: root._devices.length + " 个设备"
-                            color: HyPrototypeTheme.muted
+                            color: HyDesignerPageTheme.muted
                             font.pixelSize: 11
-                            font.family: HyPrototypeTheme.bodyFont
+                            font.family: HyDesignerPageTheme.bodyFont
                         }
 
                         // View toggle button
                         Rectangle {
                             implicitWidth: 60; implicitHeight: 28
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.bgDark
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: HyDesignerPageTheme.bgDark
                             border.width: 1
-                            border.color: HyPrototypeTheme.border
+                            border.color: HyDesignerPageTheme.border
 
                             RowLayout {
                                 anchors.fill: parent
@@ -176,15 +176,15 @@ Item {
                                     Layout.fillHeight: true
                                     radius: 3
                                     color: root._viewMode === 0
-                                        ? HyPrototypeTheme.accent
+                                        ? HyDesignerPageTheme.accent
                                         : "transparent"
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "⊞"
                                         color: root._viewMode === 0
-                                            ? HyPrototypeTheme.bgDark
-                                            : HyPrototypeTheme.muted
+                                            ? HyDesignerPageTheme.bgDark
+                                            : HyDesignerPageTheme.muted
                                         font.pixelSize: 13
                                     }
 
@@ -201,15 +201,15 @@ Item {
                                     Layout.fillHeight: true
                                     radius: 3
                                     color: root._viewMode === 1
-                                        ? HyPrototypeTheme.accent
+                                        ? HyDesignerPageTheme.accent
                                         : "transparent"
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "≡"
                                         color: root._viewMode === 1
-                                            ? HyPrototypeTheme.bgDark
-                                            : HyPrototypeTheme.muted
+                                            ? HyDesignerPageTheme.bgDark
+                                            : HyDesignerPageTheme.muted
                                         font.pixelSize: 13
                                     }
 
@@ -269,10 +269,10 @@ Item {
                         delegate: Rectangle {
                             width: deviceList.width
                             height: 52
-                            radius: HyPrototypeTheme.radiusSm
+                            radius: HyDesignerPageTheme.radiusSm
                             color: rowHover.hovered
-                                ? HyPrototypeTheme.panelSoft
-                                : HyPrototypeTheme.panel
+                                ? HyDesignerPageTheme.panelSoft
+                                : HyDesignerPageTheme.panel
 
                             Rectangle {
                                 anchors.fill: parent
@@ -280,8 +280,8 @@ Item {
                                 color: "transparent"
                                 border.width: 1
                                 border.color: rowHover.hovered
-                                    ? HyPrototypeTheme.highlight
-                                    : HyPrototypeTheme.border
+                                    ? HyDesignerPageTheme.highlight
+                                    : HyDesignerPageTheme.border
                             }
 
                             RowLayout {
@@ -307,10 +307,10 @@ Item {
                                 // Device name
                                 Text {
                                     text: modelData.name
-                                    color: HyPrototypeTheme.ink
+                                    color: HyDesignerPageTheme.ink
                                     font.pixelSize: 12
                                     font.bold: true
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    font.family: HyDesignerPageTheme.bodyFont
                                     Layout.preferredWidth: 200
                                 }
 
@@ -324,9 +324,9 @@ Item {
                                         id: brandText
                                         anchors.centerIn: parent
                                         text: modelData.brand
-                                        color: HyPrototypeTheme.highlight
+                                        color: HyDesignerPageTheme.highlight
                                         font.pixelSize: 10
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        font.family: HyDesignerPageTheme.bodyFont
                                     }
                                 }
 
@@ -340,9 +340,9 @@ Item {
                                         id: protoText
                                         anchors.centerIn: parent
                                         text: modelData.protocol
-                                        color: HyPrototypeTheme.accent
+                                        color: HyDesignerPageTheme.accent
                                         font.pixelSize: 10
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        font.family: HyDesignerPageTheme.bodyFont
                                     }
                                 }
 
@@ -367,10 +367,10 @@ Item {
 
         implicitWidth: Math.max(labelTxt.implicitWidth + 20, 60)
         implicitHeight: 28
-        radius: HyPrototypeTheme.radiusSm
-        color: HyPrototypeTheme.bgDark
+        radius: HyDesignerPageTheme.radiusSm
+        color: HyDesignerPageTheme.bgDark
         border.width: 1
-        border.color: HyPrototypeTheme.border
+        border.color: HyDesignerPageTheme.border
 
         RowLayout {
             anchors.fill: parent
@@ -381,14 +381,14 @@ Item {
             Text {
                 id: labelTxt
                 text: label
-                color: HyPrototypeTheme.muted
+                color: HyDesignerPageTheme.muted
                 font.pixelSize: 11
-                font.family: HyPrototypeTheme.bodyFont
+                font.family: HyDesignerPageTheme.bodyFont
             }
 
             Text {
                 text: "▾"
-                color: HyPrototypeTheme.muted
+                color: HyDesignerPageTheme.muted
                 font.pixelSize: 8
             }
         }

@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-// P17 告警规则编辑器（#1177 第一阶段：目的建设页面）
+// alarmRules 告警规则编辑器（#1177 第一阶段：目的建设页面）
 // 职责：配置告警条件、级别、确认和恢复语义（IA 基线任务）。
 // 交互：规则列表（启用/停用、选择、新增、删除）+ 条件编辑器（比较符/阈值/级别/消息）
 //       + 实时求值预览（当前值 vs 阈值，诚实呈现「将触发/不触发」）。
@@ -11,7 +11,7 @@ import "../prototype"
 
 Rectangle {
     id: root
-    color: HyPrototypeTheme.bgLight
+    color: HyDesignerPageTheme.bgLight
 
     property var rules: [
         { id: "ar-1", name: "泵前压力高报", tag: "pressure", op: ">", threshold: 1.6, level: "high", enabled: true,
@@ -25,14 +25,14 @@ Rectangle {
     // 模拟当前值（真实运行态由 Runtime 唯一权威提供；原型本地演示）
     property var currentValues: ({ "pressure": 1.72, "motor_status": 1, "tank_level": 0.45 })
     // #1177 U4 边界：求值预览只在全局「模拟预览」模式下展示 mock 当前值；
-    // REAL 模式下当前值由 RTDB/运行态提供，原型不预览（与 P20 一致）。
+    // REAL 模式下当前值由 RTDB/运行态提供，原型不预览（与 preview 一致）。
     property bool simulationPreviewEnabled: true
 
     readonly property var ops: [">", ">=", "<", "<=", "=="]
     readonly property var levels: [
-        { key: "high", label: "高级", color: HyPrototypeTheme.dangerRed },
-        { key: "medium", label: "中级", color: HyPrototypeTheme.warning },
-        { key: "low", label: "低级", color: HyPrototypeTheme.primaryBlue }
+        { key: "high", label: "高级", color: HyDesignerPageTheme.dangerRed },
+        { key: "medium", label: "中级", color: HyDesignerPageTheme.warning },
+        { key: "low", label: "低级", color: HyDesignerPageTheme.primaryBlue }
     ]
 
     function selectedRule() {
@@ -70,8 +70,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyPrototypeTheme.marginPage + 6
-        spacing: HyPrototypeTheme.spacingMd
+        anchors.margins: HyDesignerPageTheme.marginPage + 6
+        spacing: HyDesignerPageTheme.spacingMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -79,16 +79,16 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
-                    text: "P17 · 告警规则编辑器"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.headingFont
+                    text: "alarmRules · 告警规则编辑器"
+                    color: HyDesignerPageTheme.textPrimary
+                    font.family: HyDesignerPageTheme.headingFont
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "配置告警条件、级别、确认和恢复语义；规则评估由运行态执行，本页只定义规则。"
-                    color: HyPrototypeTheme.textSecondary
-                    font.family: HyPrototypeTheme.bodyFont
+                    color: HyDesignerPageTheme.textSecondary
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 12
                 }
             }
@@ -97,41 +97,41 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyPrototypeTheme.spacingMd
+            spacing: HyDesignerPageTheme.spacingMd
 
             // ── 左：规则列表 ────────────────────────────────────────────
             Rectangle {
                 Layout.preferredWidth: 380
                 Layout.fillHeight: true
-                radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
-                border.color: HyPrototypeTheme.borderLight
+                radius: HyDesignerPageTheme.radiusLg
+                color: HyDesignerPageTheme.panelLight
+                border.color: HyDesignerPageTheme.borderLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
+                    anchors.margins: HyDesignerPageTheme.spacingMd
+                    spacing: HyDesignerPageTheme.spacingSm
 
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
                             text: "规则（" + root.rules.length + "）"
-                            color: HyPrototypeTheme.textPrimary
-                            font.family: HyPrototypeTheme.bodyFont
+                            color: HyDesignerPageTheme.textPrimary
+                            font.family: HyDesignerPageTheme.bodyFont
                             font.pixelSize: 13
                             font.bold: true
                         }
                         Rectangle {
                             implicitWidth: 56
                             implicitHeight: 26
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.primaryBlue
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: HyDesignerPageTheme.primaryBlue
                             Text {
                                 anchors.centerIn: parent
                                 text: "新增"
-                                color: HyPrototypeTheme.onAccentText
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: HyDesignerPageTheme.onAccentText
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -158,9 +158,9 @@ Rectangle {
                             required property var modelData
                             width: ListView.view.width
                             implicitHeight: 62
-                            radius: HyPrototypeTheme.radiusMd
-                            color: modelData.id === root.selectedId ? HyPrototypeTheme.tableRowHover : HyPrototypeTheme.bgLight
-                            border.color: modelData.id === root.selectedId ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                            radius: HyDesignerPageTheme.radiusMd
+                            color: modelData.id === root.selectedId ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
+                            border.color: modelData.id === root.selectedId ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -179,8 +179,8 @@ Rectangle {
                                     spacing: 2
                                     Text {
                                         text: modelData.name
-                                        color: modelData.enabled ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: modelData.enabled ? HyDesignerPageTheme.textPrimary : HyDesignerPageTheme.textSecondary
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 12
                                         font.bold: true
                                         elide: Text.ElideRight
@@ -190,8 +190,8 @@ Rectangle {
                                         text: modelData.tag + " " + modelData.op + " " + modelData.threshold
                                               + " · " + root.levelMeta(modelData.level).label
                                               + (modelData.enabled ? "" : " · 已停用")
-                                        color: HyPrototypeTheme.textSecondary
-                                        font.family: HyPrototypeTheme.monoFont
+                                        color: HyDesignerPageTheme.textSecondary
+                                        font.family: HyDesignerPageTheme.monoFont
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
@@ -201,13 +201,13 @@ Rectangle {
                                     implicitWidth: swText.implicitWidth + 8
                                     implicitHeight: 18
                                     radius: 9
-                                    color: modelData.enabled ? HyPrototypeTheme.success : HyPrototypeTheme.borderLight
+                                    color: modelData.enabled ? HyDesignerPageTheme.success : HyDesignerPageTheme.borderLight
                                     Text {
                                         id: swText
                                         anchors.centerIn: parent
                                         text: modelData.enabled ? "启用" : "停用"
-                                        color: HyPrototypeTheme.onAccentText
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: HyDesignerPageTheme.onAccentText
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 10
                                     }
                                     MouseArea {
@@ -237,19 +237,19 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
-                border.color: HyPrototypeTheme.borderLight
+                radius: HyDesignerPageTheme.radiusLg
+                color: HyDesignerPageTheme.panelLight
+                border.color: HyDesignerPageTheme.borderLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
+                    anchors.margins: HyDesignerPageTheme.spacingMd
+                    spacing: HyDesignerPageTheme.spacingSm
 
                     Text {
                         text: "条件 · " + (root.selectedRule() ? root.selectedRule().name : "未选择")
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -261,7 +261,7 @@ Rectangle {
                         clip: true
                         ColumnLayout {
                             width: ruleScroll.width
-                            spacing: HyPrototypeTheme.spacingSm
+                            spacing: HyDesignerPageTheme.spacingSm
 
                             Repeater {
                                 model: root.selectedRule() ? [
@@ -273,20 +273,20 @@ Rectangle {
                                 delegate: RowLayout {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    spacing: HyPrototypeTheme.spacingSm
+                                    spacing: HyDesignerPageTheme.spacingSm
                                     Text {
                                         Layout.preferredWidth: 72
                                         text: modelData.label
-                                        color: HyPrototypeTheme.textSecondary
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: HyDesignerPageTheme.textSecondary
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 12
                                     }
                                     Rectangle {
                                         Layout.fillWidth: true
                                         implicitHeight: 30
-                                        radius: HyPrototypeTheme.radiusSm
-                                        color: HyPrototypeTheme.bgLight
-                                        border.color: HyPrototypeTheme.borderLight
+                                        radius: HyDesignerPageTheme.radiusSm
+                                        color: HyDesignerPageTheme.bgLight
+                                        border.color: HyDesignerPageTheme.borderLight
                                         border.width: 1
                                         TextInput {
                                             anchors.fill: parent
@@ -295,8 +295,8 @@ Rectangle {
                                                 const r = root.selectedRule()
                                                 return r ? String(r[modelData.key]) : ""
                                             }
-                                            color: HyPrototypeTheme.textPrimary
-                                            font.family: modelData.mono ? HyPrototypeTheme.monoFont : HyPrototypeTheme.bodyFont
+                                            color: HyDesignerPageTheme.textPrimary
+                                            font.family: modelData.mono ? HyDesignerPageTheme.monoFont : HyDesignerPageTheme.bodyFont
                                             font.pixelSize: 12
                                             selectByMouse: true
                                             onTextEdited: {
@@ -311,12 +311,12 @@ Rectangle {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: HyPrototypeTheme.spacingSm
+                                spacing: HyDesignerPageTheme.spacingSm
                                 Text {
                                     Layout.preferredWidth: 72
                                     text: "比较符"
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    color: HyDesignerPageTheme.textSecondary
+                                    font.family: HyDesignerPageTheme.bodyFont
                                     font.pixelSize: 12
                                 }
                                 Repeater {
@@ -325,18 +325,18 @@ Rectangle {
                                         required property var modelData
                                         implicitWidth: 40
                                         implicitHeight: 28
-                                        radius: HyPrototypeTheme.radiusSm
+                                        radius: HyDesignerPageTheme.radiusSm
                                         color: root.selectedRule() && root.selectedRule().op === modelData
-                                            ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.bgLight
+                                            ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.bgLight
                                         border.color: root.selectedRule() && root.selectedRule().op === modelData
-                                            ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                                            ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
                                         border.width: 1
                                         Text {
                                             anchors.centerIn: parent
                                             text: modelData
                                             color: root.selectedRule() && root.selectedRule().op === modelData
-                                                ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.textPrimary
-                                            font.family: HyPrototypeTheme.monoFont
+                                                ? HyDesignerPageTheme.onAccentText : HyDesignerPageTheme.textPrimary
+                                            font.family: HyDesignerPageTheme.monoFont
                                             font.pixelSize: 12
                                         }
                                         MouseArea {
@@ -350,12 +350,12 @@ Rectangle {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: HyPrototypeTheme.spacingSm
+                                spacing: HyDesignerPageTheme.spacingSm
                                 Text {
                                     Layout.preferredWidth: 72
                                     text: "级别"
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    color: HyDesignerPageTheme.textSecondary
+                                    font.family: HyDesignerPageTheme.bodyFont
                                     font.pixelSize: 12
                                 }
                                 Repeater {
@@ -364,17 +364,17 @@ Rectangle {
                                         required property var modelData
                                         implicitWidth: 64
                                         implicitHeight: 28
-                                        radius: HyPrototypeTheme.radiusSm
+                                        radius: HyDesignerPageTheme.radiusSm
                                         color: root.selectedRule() && root.selectedRule().level === modelData.key
-                                            ? modelData.color : HyPrototypeTheme.bgLight
+                                            ? modelData.color : HyDesignerPageTheme.bgLight
                                         border.color: modelData.color
                                         border.width: 1
                                         Text {
                                             anchors.centerIn: parent
                                             text: modelData.label
                                             color: root.selectedRule() && root.selectedRule().level === modelData.key
-                                                ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.textPrimary
-                                            font.family: HyPrototypeTheme.bodyFont
+                                                ? HyDesignerPageTheme.onAccentText : HyDesignerPageTheme.textPrimary
+                                            font.family: HyDesignerPageTheme.bodyFont
                                             font.pixelSize: 12
                                         }
                                         MouseArea {
@@ -389,11 +389,11 @@ Rectangle {
                             // 求值预览
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.topMargin: HyPrototypeTheme.spacingSm
+                                Layout.topMargin: HyDesignerPageTheme.spacingSm
                                 implicitHeight: evalRow.implicitHeight + 16
-                                radius: HyPrototypeTheme.radiusMd
-                                color: HyPrototypeTheme.bgLight
-                                border.color: HyPrototypeTheme.borderLight
+                                radius: HyDesignerPageTheme.radiusMd
+                                color: HyDesignerPageTheme.bgLight
+                                border.color: HyDesignerPageTheme.borderLight
                                 border.width: 1
                                 property var evalResult: root.selectedRule() ? root.evaluate(root.selectedRule()) : null
                                 RowLayout {
@@ -405,15 +405,15 @@ Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 10; height: 10; radius: 5
                                         color: parent.parent.evalResult
-                                            ? (parent.parent.evalResult.state === "trigger" ? HyPrototypeTheme.dangerRed
-                                               : (parent.parent.evalResult.state === "ok" ? HyPrototypeTheme.success : HyPrototypeTheme.textSecondary))
-                                            : HyPrototypeTheme.textSecondary
+                                            ? (parent.parent.evalResult.state === "trigger" ? HyDesignerPageTheme.dangerRed
+                                               : (parent.parent.evalResult.state === "ok" ? HyDesignerPageTheme.success : HyDesignerPageTheme.textSecondary))
+                                            : HyDesignerPageTheme.textSecondary
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: parent.parent.evalResult ? parent.parent.evalResult.text : "未选择规则"
-                                        color: HyPrototypeTheme.textPrimary
-                                        font.family: HyPrototypeTheme.monoFont
+                                        color: HyDesignerPageTheme.textPrimary
+                                        font.family: HyDesignerPageTheme.monoFont
                                         font.pixelSize: 11
                                         wrapMode: Text.WordWrap
                                     }
@@ -423,28 +423,28 @@ Rectangle {
                             Text {
                                 Layout.fillWidth: true
                                 text: "确认与恢复：告警触发后需人工确认（acknowledge）；恢复条件由运行态按规则逆条件判定。消息模板支持 {value}/{threshold} 占位（生产实现）。"
-                                color: HyPrototypeTheme.textSecondary
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: HyDesignerPageTheme.textSecondary
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 10
                                 wrapMode: Text.WordWrap
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.topMargin: HyPrototypeTheme.spacingSm
+                                Layout.topMargin: HyDesignerPageTheme.spacingSm
                                 Rectangle {
                                     implicitWidth: delText.implicitWidth + 20
                                     implicitHeight: 28
-                                    radius: HyPrototypeTheme.radiusSm
-                                    color: HyPrototypeTheme.bgLight
-                                    border.color: HyPrototypeTheme.dangerRed
+                                    radius: HyDesignerPageTheme.radiusSm
+                                    color: HyDesignerPageTheme.bgLight
+                                    border.color: HyDesignerPageTheme.dangerRed
                                     border.width: 1
                                     Text {
                                         id: delText
                                         anchors.centerIn: parent
                                         text: "删除规则"
-                                        color: HyPrototypeTheme.dangerRed
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: HyDesignerPageTheme.dangerRed
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 12
                                     }
                                     MouseArea {

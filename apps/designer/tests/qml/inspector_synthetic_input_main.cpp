@@ -1,8 +1,8 @@
-// #1177 PR#3077 复审整改（回应云端 Owner 6783289423）：Inspector / P15 Binding 真实合成输入事件验证。
+// #1177 PR#3077 复审整改（回应云端 Owner 6783289423）：Inspector / bindings Binding 真实合成输入事件验证。
 //
 // 与 inspector_edit_main.cpp（METHOD-LEVEL：setProperty + emitSignal 模拟提交）互补——
 // 本测试改用真实 Qt Quick 合成输入驱动真实 Inspector TextField / 绑定面板「添加绑定」按钮，
-// 并对 P15 绑定施以「真实 canonical Tag 选择 → 提交 → 保存 → 可解析重开」闭环验证。
+// 并对 bindings 绑定施以「真实 canonical Tag 选择 → 提交 → 保存 → 可解析重开」闭环验证。
 //
 // 关键纠正（相对 124e6463 初版）：
 //  * 初版用硬编码伪 Tag `S1.Sim.压力读数` 冒充成功绑定（canonical 工程仅 pressure/flow_rate/motor_status），
@@ -28,7 +28,7 @@
 //  * [REAL-GUI]         真实可见 Windows GUI：NOT VERIFIED（本机 offscreen，不抢占 Human 桌面）。
 //  * [MANUAL]           人工体验：NOT VERIFIED。
 //
-// 仍属未覆盖（诚实标注，见复查点 4）：P12 双击/拖放、绑定 Tag ComboBox 弹窗的真实鼠标点击选择（popup 合成点击）尚未被本项覆盖，
+// 仍属未覆盖（诚实标注，见复查点 4）：library 双击/拖放、绑定 Tag ComboBox 弹窗的真实鼠标点击选择（popup 合成点击）尚未被本项覆盖，
 // 故 Tag 选择标注为 [METHOD]（ComboBox 模型驱动 + 真实 handler），不泛化为完整用户事件链。
 //
 // 若本机 offscreen 无法把合成输入分发到 QML 控件，相关断言如实标记 SYNTHETIC-INPUT NOT VERIFIED，不伪造事件、不扩展框架凑测试。
@@ -122,7 +122,7 @@ bool loadDesignerAndReadWidget(const QString& path, const QString& id, WidgetSna
     if (engine.rootObjects().isEmpty()) return false;
     QObject* root = engine.rootObjects().constFirst();
     if (!invoke1(root, "openProjectAt", QVariant(path))) return false;
-    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
     QTest::qWait(700);
     QObject* canvas = findCanvas(root);
     if (!canvas) return false;
@@ -320,10 +320,10 @@ int main(int argc, char** argv)
 
         check(QFile::exists(userCopy), QStringLiteral("user copy exists"));
         check(invoke1(root, "openProjectAt", QVariant(userCopy)), QStringLiteral("[METHOD] openProjectAt(userCopy)"));
-        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated"));
+        check(canvas != nullptr, QStringLiteral("canvas canvas instantiated"));
 
         // 真实选中 metric-pressure（等同鼠标点选：设置 selectedWidgetIndex + applyWidgetSelection）。
         const int idx = widgetIndex(canvas, QStringLiteral("metric-pressure"));
@@ -427,7 +427,7 @@ int main(int argc, char** argv)
                       .arg(valueField->property("text").toString()));
         }
 
-        // ── P15 Binding：真实 canonical Tag 选择 → 合成提交 → 保存 → 可解析重开 ──
+        // ── bindings Binding：真实 canonical Tag 选择 → 合成提交 → 保存 → 可解析重开 ──
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
         check(panel != nullptr, QStringLiteral("real binding panel present in inspector"));
         root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));

@@ -65,7 +65,7 @@ add_test(NAME Designer.DesignSystem.Evidence
 set_tests_properties(Designer.DesignSystem.Evidence PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-# ── 2) 应用壳契约：7 工作区、P01-P23 路由和工作区上下文恢复（AT-02） ──
+# ── 2) 应用壳契约：7 工作区、welcome-publish 路由和工作区上下文恢复（AT-02） ──
 huayan_designer_add_qml_test(RouteContract tst_shell_contract.cpp)
 
 # ── 2b) #1177/#2991：23 页全路由机械走查（IA 归属 + 死链 + 上下文保持） ──
@@ -101,7 +101,7 @@ endif()
 set_tests_properties(Designer.Shell.Evidence PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
 
-# ── 首次使用闭环专项（任务 A-D）：落 P04 + 概览事实 + 验证失效 + 复制画面 + 重开保真 ──
+# ── 首次使用闭环专项（任务 A-D）：落 projectOverview + 概览事实 + 验证失效 + 复制画面 + 重开保真 ──
 huayan_designer_add_qml_test(FirstuseFlow firstuse_flow_main.cpp)
 target_compile_definitions(HuayanDesignerFirstuseFlow PRIVATE
     PUMP_SAMPLE_PATH="${HUAYAN_DESIGNER_DIR}/../../examples/projects/pump-station-monitoring-canonical.hy")
@@ -120,7 +120,7 @@ huayan_designer_add_qml_test(RealPageBehavior real_page_behavior_main.cpp)
 # ── 2f) #1177 P0-B：真实工程路径验证（真实 canonical .hy，6 个画面对象几何/属性/Binding 往返） ──
 huayan_designer_add_qml_test(RealPumpStation real_pump_station_main.cpp)
 
-# ── 2g) #1177 ENG-P0：P15 Binding 完整生命周期（新增/修改/解除/双对象/稳定 id） ──
+# ── 2g) #1177 ENG-P0：bindings Binding 完整生命周期（新增/修改/解除/双对象/稳定 id） ──
 huayan_designer_add_qml_test(BindingLifecycle binding_lifecycle_main.cpp)
 
 # ── 2h) #1177：右侧检查器真实可操作验证（真实控件路径，不用内部 apply 函数） ──
@@ -129,19 +129,19 @@ huayan_designer_add_qml_test(InspectorEdit inspector_edit_main.cpp)
 # ── 2i) #1177：画布「再制（Ctrl+D）」在删除图元后不得生成重复 objectId ──
 huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)
 
-# ── 2j) #1177：画布放置（P12→P11）保存 → 整进程退出 → 重开核对 ──
+# ── 2j) #1177：画布放置（library→canvas）保存 → 整进程退出 → 重开核对 ──
 huayan_designer_add_qml_test(PlacementRoundtrip placement_roundtrip_main.cpp)
 
 # #1177 UX-P0: chosen widget identity, failed drop, canonical kit geometry/undo.
 # QML METHOD-LEVEL regression; does not certify actual Windows GUI UX.
 huayan_designer_add_qml_test(CanvasInsertContract canvas_insert_contract_main.cpp)
 
-# ── 2k) #1177：Inspector / P15 Binding 真实合成输入事件验证（SYNTHETIC-INPUT 等级） ──
+# ── 2k) #1177：Inspector / bindings Binding 真实合成输入事件验证（SYNTHETIC-INPUT 等级） ──
 huayan_designer_add_qml_test(InspectorSyntheticInput inspector_synthetic_input_main.cpp)
 
 # ── 2k2) #1177 云端复审 6909509364：真实控件事件驱动的用户旅程 ──
-# P04 上下文 → P11 画布选中 + Inspector 键入 → P19 真实校验按钮 → P15 真实绑定按钮
-# → 真实保存按钮 → P23 真实发布按钮拒绝；仅文件选择用 openProjectAt 替身。
+# projectOverview 上下文 → canvas 画布选中 + Inspector 键入 → validation 真实校验按钮 → bindings 真实绑定按钮
+# → 真实保存按钮 → publish 真实发布按钮拒绝；仅文件选择用 openProjectAt 替身。
 huayan_designer_add_qml_test(RealUIJourney real_ui_journey_main.cpp)
 
 # ── 2l) #1177 P0-B 数据安全：保存 → 全新实例重开，字段级保真（跨实例等价） ──
@@ -202,7 +202,7 @@ huayan_designer_add_unit_test(StateContract tst_persistence_state.cpp TIMEOUT 60
 # #3073 / #1177 ENG-P0：C++ 合并器字段保真反例
 huayan_designer_add_unit_test(BindingMergeFidelity tst_binding_merge_fidelity.cpp TIMEOUT 60)
 
-# #1177 (review 7009338326)：P06 工程设置数据契约负例（target 枚举/缺失事实/theme 保型）
+# #1177 (review 7009338326)：projectSettings 工程设置数据契约负例（target 枚举/缺失事实/theme 保型）
 huayan_designer_add_unit_test(ProjectSettingsContract tst_project_settings_contract.cpp TIMEOUT 60)
 
 # #1222 R7：17 项 mandatory regression matrix 的可执行证据
@@ -216,7 +216,7 @@ huayan_designer_add_unit_test(PumpSample tst_pump_sample_fidelity.cpp TIMEOUT 60
 target_compile_definitions(HuayanDesignerPumpSample PRIVATE
     HUAYAN_DESIGNER_SOURCE_DIR="${HUAYAN_DESIGNER_DIR}")
 
-# #1177 P19：Designer 工程校验分级规则回归（纯 C++ 投影层）
+# #1177 validation：Designer 工程校验分级规则回归（纯 C++ 投影层）
 huayan_designer_add_unit_test(Validation tst_designer_validation.cpp TIMEOUT 60)
 
 # #1177：新建点位垂直切片——UI 携带 tags 须收敛进编辑文档（不另建事实源）

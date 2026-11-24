@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 
-// P01 启动与项目选择（#1177）。IA 任务：由用户明确选择新建 / 打开 / 继续 / 样例 / 运行，
+// welcome 启动与项目选择（#1177）。IA 任务：由用户明确选择新建 / 打开 / 继续 / 样例 / 运行，
 // 不自动打开最近工程。B 组整改：恢复 G2 浅色设计系统工作台入口，消除历史原型卡片的
 // 文字叠压、深色混搭和大面积无效空白；所有数据来自壳注入的真实工程会话。
 // 布局为单栏 + 2 列网格：1280×720（主区约 690px）与 1920×1080 均不挤压。
@@ -28,7 +28,7 @@ Rectangle {
 
     // Use a genuine Qt Quick Controls Button. A Rectangle + TapHandler may be
     // visually clickable but was not enumerated by Windows UI Automation on
-    // the P01 landing page (only the ScrollBar appeared). Keep the same UX
+    // the welcome landing page (only the ScrollBar appeared). Keep the same UX
     // styling while exposing the native Button/Invoke accessibility provider.
     component EntryButton: Button {
         id: entry

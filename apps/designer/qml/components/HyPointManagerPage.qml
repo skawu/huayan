@@ -8,15 +8,15 @@ import "../prototype/point-import/components" as PImp
 
 Rectangle {
     id: root
-    color: HyPrototypeTheme.bgLight
+    color: HyDesignerPageTheme.bgLight
 
-    // #1177 U2：接收 Shell 的共享选中身份与绑定表，使 P11 选中对象 = 此处绑定目标。
+    // #1177 U2：接收 Shell 的共享选中身份与绑定表，使 canvas 选中对象 = 此处绑定目标。
     property string selectedObjectId: ""
     property var objectBindings: ({})
     property var currentBindings: []
     // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
     property bool simulationPreviewEnabled: false
-    // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 P15 一致）。
+    // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 bindings 一致）。
     property var hostShell: null
     // #1177 新建点位：工程 `content.data.tags` 的投影（由壳注入），本页只读 + 发意图。
     property var projectTags: []
@@ -175,7 +175,7 @@ Rectangle {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: "点位定义写入工程文件；设备连接与实时值由运行态负责，此处不产生实时数据。"
-                color: HyPrototypeTheme.textSecondary
+                color: HyDesignerPageTheme.textSecondary
                 font.pixelSize: 10
             }
         }
@@ -226,8 +226,8 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.feedback
                 visible: root.feedback.length > 0
-                color: HyPrototypeTheme.textSecondary
-                font.family: HyPrototypeTheme.bodyFont
+                color: HyDesignerPageTheme.textSecondary
+                font.family: HyDesignerPageTheme.bodyFont
                 font.pixelSize: 11
                 wrapMode: Text.WordWrap
             }
@@ -239,14 +239,14 @@ Rectangle {
             }
         }
 
-        // #1177 U2：选中对象 Tag 绑定卡——P11 选中的画布对象身份即此处绑定目标，
-        // 证明跨页共享同一 objectId（P12 插入 → P11 编辑 → P14 绑定）。
+        // #1177 U2：选中对象 Tag 绑定卡——canvas 选中的画布对象身份即此处绑定目标，
+        // 证明跨页共享同一 objectId（library 插入 → canvas 编辑 → tags 绑定）。
         Rectangle {
             Layout.fillWidth: true
             radius: 10
-            color: HyPrototypeTheme.bgLight
+            color: HyDesignerPageTheme.bgLight
             border.width: 1
-            border.color: HyPrototypeTheme.textSecondary
+            border.color: HyDesignerPageTheme.textSecondary
             Layout.preferredHeight: 110
 
             ColumnLayout {
@@ -255,9 +255,9 @@ Rectangle {
                 spacing: 6
 
                 Text {
-                    text: selectedObjectId ? ("选中对象：" + selectedObjectId) : "未选中对象（先在 P11 选择画布控件，再回来此处绑定 Tag）"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.bodyFont
+                    text: selectedObjectId ? ("选中对象：" + selectedObjectId) : "未选中对象（先在 canvas 选择画布控件，再回来此处绑定 Tag）"
+                    color: HyDesignerPageTheme.textPrimary
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 12
                     font.bold: true
                 }
@@ -271,11 +271,11 @@ Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 30
                         placeholderText: "点表 / Tag 名（如 pump.current）"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 12
-                        // bgDeep 在 HyPrototypeTheme 中未定义（原为 undefined 背景）；改用浅色令牌。
-                        background: Rectangle { radius: 6; color: HyPrototypeTheme.bgLight; border.width: 1; border.color: HyPrototypeTheme.borderLight }
+                        // bgDeep 在 HyDesignerPageTheme 中未定义（原为 undefined 背景）；改用浅色令牌。
+                        background: Rectangle { radius: 6; color: HyDesignerPageTheme.bgLight; border.width: 1; border.color: HyDesignerPageTheme.borderLight }
                     }
 
                     Button {
@@ -305,8 +305,8 @@ Rectangle {
                     text: "已绑定：" + (currentBindings.length
                         ? currentBindings.map(function (b) { return (b && typeof b === "object") ? (b.sourceRef || "") : b }).join("，")
                         : "（无）")
-                    color: HyPrototypeTheme.textSecondary
-                    font.family: HyPrototypeTheme.bodyFont
+                    color: HyDesignerPageTheme.textSecondary
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
@@ -319,9 +319,9 @@ Rectangle {
             Layout.fillWidth: true
             visible: root.showBindingHealth
             radius: 10
-            color: HyPrototypeTheme.bgLight
+            color: HyDesignerPageTheme.bgLight
             border.width: 1
-            border.color: HyPrototypeTheme.textSecondary
+            border.color: HyDesignerPageTheme.textSecondary
             Layout.preferredHeight: healthInner.implicitHeight + 24
 
             ColumnLayout {
@@ -332,8 +332,8 @@ Rectangle {
 
                 Text {
                     text: "绑定健康度（跨页诊断）"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.bodyFont
+                    color: HyDesignerPageTheme.textPrimary
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 12
                     font.bold: true
                 }
@@ -342,7 +342,7 @@ Rectangle {
                     Layout.fillWidth: true
                     text: root.healthSummary
                     color: root.danglingCount > 0 ? "#e0533d" : "#5fd39b"
-                    font.family: HyPrototypeTheme.bodyFont
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
@@ -353,7 +353,7 @@ Rectangle {
                         Layout.fillWidth: true
                         text: "⚠ 对象 " + modelData.objectId + " 的 " + (modelData.propertyName || "?") + " 绑定到已不存在的点位 " + modelData.sourceRef + "：请在绑定编辑器中重新绑定或删除。"
                         color: "#e0533d"
-                        font.family: HyPrototypeTheme.bodyFont
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
                     }
@@ -362,18 +362,18 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
-                    Text { Layout.fillWidth: true; text: "点位(Tag)"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; font.bold: true }
-                    Text { text: "绑定数"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; font.bold: true }
-                    Text { text: "状态"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; font.bold: true }
+                    Text { Layout.fillWidth: true; text: "点位(Tag)"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; font.bold: true }
+                    Text { text: "绑定数"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; font.bold: true }
+                    Text { text: "状态"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; font.bold: true }
                 }
                 Repeater {
                     model: root.tagUsageRows
                     delegate: RowLayout {
                         Layout.fillWidth: true
                         spacing: 6
-                        Text { Layout.fillWidth: true; text: modelData.tag; color: HyPrototypeTheme.textPrimary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
-                        Text { text: String(modelData.count); color: HyPrototypeTheme.textPrimary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
-                        Text { text: modelData.status; color: modelData.status === "悬空" ? "#e0533d" : (modelData.status === "已绑定" ? "#5fd39b" : HyPrototypeTheme.textSecondary); font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                        Text { Layout.fillWidth: true; text: modelData.tag; color: HyDesignerPageTheme.textPrimary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                        Text { text: String(modelData.count); color: HyDesignerPageTheme.textPrimary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                        Text { text: modelData.status; color: modelData.status === "悬空" ? "#e0533d" : (modelData.status === "已绑定" ? "#5fd39b" : HyDesignerPageTheme.textSecondary); font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
                     }
                 }
             }

@@ -54,7 +54,7 @@ QString canonicalJson(const QString& id, const QString& defId, const QStringList
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
-        "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Session-%1\" },\n"
+        "  \"metadata\": { \"id\": \"%1\", \"name\": \"session-%1\" },\n"
         "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
         "  \"content\": {\n"
         "    \"definitions\": { \"componentTypes\": [ { \"id\": \"%3\", \"name\": \"def-of-%1\" } ] },\n"
@@ -246,7 +246,7 @@ int main(int argc, char* argv[])
         const bool confirmActive = window->property("openConfirm").value<QVariantMap>().value(QStringLiteral("active")).toBool();
         eng::invokeVoid0(window, "confirmOpenDiscard");
         QTest::qWait(60);
-        // confirmOpenDiscard 打开 A 后按设计落 P04；须显式进入 P11 才会载入画布。
+        // confirmOpenDiscard 打开 A 后按设计落 projectOverview；须显式进入 canvas 才会载入画布。
         eng::activateP11(window);
         eng::invokeVoid0(window, "ensureCanvasLoaded");
         QTest::qWait(200);
@@ -340,7 +340,7 @@ int main(int argc, char* argv[])
     // 路径二：Controller 已解析目标工程，但画布装载失败 → 恢复旧工程 B 的完整编辑态与 Controller 状态。
     {
         const bool dirtyBefore = window->property("projectDirty").toBool();
-        // 失败路径只需 _doOpen 解析/装载失败并回滚，不进入 P11（进入会触发额外画布行为）。
+        // 失败路径只需 _doOpen 解析/装载失败并回滚，不进入 canvas（进入会触发额外画布行为）。
         eng::invokeBool(window, "openProjectAt", QVariant(badItemsPath));
         QTest::qWait(250);
         const QVariantMap m = window->property("currentProject").toMap();
@@ -388,7 +388,7 @@ int main(int argc, char* argv[])
         const bool dirtyG = window->property("projectDirty").toBool();
 
         // 新建保护：dirty 时 requestNewProject 不得直接创建（openConfirm 拦截，action=new）。
-        eng::invokeVoidArgs(window, "requestNewProject", QVariantList() << QVariant(QStringLiteral("P0B-新建保护")));
+        eng::invokeVoidArgs(window, "requestNewProject", QVariantList() << QVariant(QStringLiteral("session-newguard")));
         QTest::qWait(50);
         const QVariantMap nc = window->property("openConfirm").toMap();
         const QString curAfterNewReq = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();

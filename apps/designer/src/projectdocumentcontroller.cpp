@@ -64,7 +64,7 @@ namespace {
 
 using huayan::application::engineering::ProjectWriteOutcome;
 
-// #1177 P06 部署目标：唯一合法的三个选项（与 HyProjectPanel.targetOptions 对齐）。
+// #1177 projectSettings 部署目标：唯一合法的三个选项（与 HyProjectPanel.targetOptions 对齐）。
 // 严格 fail-closed：仅接受 QString 且精确匹配其一；整数/空串/未知枚举一律不合法，
 // 绝不用 toString() 把非字符串隐式转换成合法值，也不把未知字符串写进 canonical。
 bool isValidDesignerTarget(const QVariant &value)
@@ -79,7 +79,7 @@ bool isValidDesignerTarget(const QVariant &value)
 }
 
 // #1177 旧工程 Theme 数据兼容：UI 只有在用户明确改过 Theme 时才提交
-// {designerThemeIndex: 0..2}。索引必须是整型且在 P06 三个选项范围内；
+// {designerThemeIndex: 0..2}。索引必须是整型且在 projectSettings 三个选项范围内；
 // 字符串/浮点/越界一律不构成合法编辑，禁止写入 canonical。
 bool isThemePatchObject(const QVariant &value)
 {
@@ -848,12 +848,12 @@ void variantToJsonValue(const QVariant& value, rapidjson::Value& out,
 //  既**不**采用「陈旧 canonical 快照」（丢弃用户编辑），也**不**用 lossy 派生
 //  ProjectModel 覆盖 canonical。
 // ───────────────────────────────────────────────────────────────────
-// #1177 ENG-P0：绑定编辑落盘——把画布 item 的「简单绑定 bindings」（P15 绑定面板经壳共享
+// #1177 ENG-P0：绑定编辑落盘——把画布 item 的「简单绑定 bindings」（bindings 绑定面板经壳共享
 // objectBindings 写入的 objectId→Tag 数组）合并进「正式 bindingModels」（运行时消费的权威绑定
-// 集合）。这样用户在 P15 面板创建的 Tag 绑定，保存后也进入 canonical 正式绑定集合，经重开/导出
+// 集合）。这样用户在 bindings 面板创建的 Tag 绑定，保存后也进入 canonical 正式绑定集合，经重开/导出
 // 被运行时加载并驱动控件；而非仅停留在 Designer 内部的简单 bindings。
 // 合并规则：按 targetProperty 对齐——正式 bindingModels 优先保留其 id（避免重开产生重复模型）；
-// 简单 bindings 以同 targetProperty 覆盖（用户最后经 P15 编辑的绑定为权威）；简单绑定独有的
+// 简单 bindings 以同 targetProperty 覆盖（用户最后经 bindings 编辑的绑定为权威）；简单绑定独有的
 // targetProperty 追加为正式模型（id 采用 deriveBindingModels 约定 widgetId-binding-<targetProperty>）。
 // 不改动既有 bindings 字段（向后兼容），亦不删除任何正式模型。
 static void foldItemSimpleBindingsIntoBindingModels(
@@ -1040,7 +1040,7 @@ static void foldItemSimpleBindingsIntoBindingModels(
         if (byTarget.count(tp))
             (*bm)[byTarget[tp]] = model;   // 覆盖既有正式模型（保留位置与未知字段）
         else
-            bm->PushBack(model, alloc);    // 追加 P15 新增绑定
+            bm->PushBack(model, alloc);    // 追加 bindings 新增绑定
     }
 }
 
@@ -1137,7 +1137,7 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
     // `target`（部署目标：Designer / Runtime Preview / Touch HMI）与 theme/resolution
     // 同为 presentation slot 的项目级事实，走同一受控写入链，不新建事实源。
     static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme", "target"};
-    // 瞬态 UI 意图标记：用户在 P06 真正改过 Theme 才为 true；不进入 canonical。
+    // 瞬态 UI 意图标记：用户在 projectSettings 真正改过 Theme 才为 true；不进入 canonical。
     const bool themeExplicit = projectMap.contains(QStringLiteral("themeEdited"))
         && projectMap.value(QStringLiteral("themeEdited")).toBool();
     const QVariantList uiPages = projectMap.value(QStringLiteral("pages")).toList();
@@ -1890,7 +1890,7 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
                                                           const QString &outPath)
 {
     // #1177/#3077：把已保存的 canonical 工程导出为正式 RuntimePackage
-    // （huayan-runtime-package/1.0，含 contentHash + manifestJson）。这是 P23 发布 UI 调用的
+    // （huayan-runtime-package/1.0，含 contentHash + manifestJson）。这是 publish 发布 UI 调用的
     // 正式发布机制，与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致
     // 的制品。fail-closed：源非合法 canonical / 写入失败一律不生成 status=built 残包。
     QVariantMap result;
@@ -1953,7 +1953,7 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
 QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
     const QString &sourcePath, const QString &outDir, const QString &bundlePath)
 {
-    // B3 (PR #3097): real P23 publish. Designer is VERIFY-ONLY: it consumes a
+    // B3 (PR #3097): real publish publish. Designer is VERIFY-ONLY: it consumes a
     // release bundle minted by the separate controlled signer (--sign-release),
     // never loads a signing private key, and never treats a local operator label
     // as an approval. All trust comes from signatures verifiable with the embedded
@@ -4720,7 +4720,7 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         m.insert(QStringLiteral("pageId"), pageId);
         m.insert(QStringLiteral("objectId"), objectId);
         m.insert(QStringLiteral("sourceRef"), sourceRef);
-        m.insert(QStringLiteral("targetPageId"), QStringLiteral("P19"));
+        m.insert(QStringLiteral("targetPageId"), QStringLiteral("validation"));
         return QVariant(m);
     };
 
@@ -5131,7 +5131,7 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
             if (bindings.isEmpty())
                 ++unboundItems;
-            // #1177 P19 真实分级：绑定引用的点位必须在工程点位定义中存在，
+            // #1177 validation 真实分级：绑定引用的点位必须在工程点位定义中存在，
             // 否则该图元在 Runtime 永远取不到值（静默失效 / 能力伪装）；
             // 用户以为已绑定，实则无任何数据源。属阻断级缺陷，不得放行发布。
             for (const QVariant &bv : bindings) {
@@ -5710,7 +5710,7 @@ QVariantMap ProjectDocumentController::materializeComponentInstance(
 }
 
 // #1177 模型创作 UI：把本工程「正式拥有的本地定义」(content.definitions) 中的可复用类型
-// 暴露给 QML，与 assetCatalog() 同形状，使 P12 组件库可直接合并并复用实例化继承链路。
+// 暴露给 QML，与 assetCatalog() 同形状，使 library 组件库可直接合并并复用实例化继承链路。
 // 类型默认来自两个既暴露来源：bindingModels 由本函数随类型返回，editableProperties 默认
 // 值经 defaultProperties 携带；不引入第二目录，不改 assetCatalog() 冻结契约。
 QVariantMap ProjectDocumentController::userComponentCatalog() const

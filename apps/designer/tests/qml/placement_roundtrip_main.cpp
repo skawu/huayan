@@ -1,9 +1,9 @@
-// #1177 矩阵「画布放置（P12→P11）」行 headless 反例：从资产库（P12）落位工业组件 → 保存 → 重新打开并核对，
+// #1177 矩阵「画布放置（library→canvas）」行 headless 反例：从资产库（library）落位工业组件 → 保存 → 重新打开并核对，
 // 验证放置图元与几何（x=240/y=150）持久化。
 //
 // 验证等级（如实标注，区别于真实人工 GUI）：
-//  * P12 入口逻辑与导航：直接调用 insertSharedWidget（生成稳定 obj-N objectId 并跳转 P11 注入），
-//    非真实鼠标双击/拖放 P12 组件卡片，也非真实保存按钮/文件对话框。覆盖的是「落位后画布持久化」逻辑路径。
+//  * library 入口逻辑与导航：直接调用 insertSharedWidget（生成稳定 obj-N objectId 并跳转 canvas 注入），
+//    非真实鼠标双击/拖放 library 组件卡片，也非真实保存按钮/文件对话框。覆盖的是「落位后画布持久化」逻辑路径。
 //  * Inspector 属性编辑持久化（METHOD-LEVEL / 接口级）：直接调用 updateWidgetProperties（合并 componentProperties），
 //    非真实 Inspector 键盘输入，其价值为「属性编辑→保存→重开核对」接口级持久化闭环，不等同于用户操作 Inspector TextField 输入提交。
 //    真实焦点/键入/鼠标链（SYNTHETIC-INPUT 等级）由 Designer.Shell.InspectorSyntheticInput 专门验证（forceActiveFocus + 合成事件）。
@@ -12,7 +12,7 @@
 //  * 真正独立子进程保存→重开（--verify-reopen）：通过 QProcess 派生全新 OS 进程（独立 QGuiApplication + QML 引擎，
 //    不共享任何内存/Qt 全局状态），从磁盘 .hy 重新打开并核对。此即「跨进程」保存契约验证，不等同于真实 GUI 人工走通。
 //  * 本测试不验证 nextUniqueWidgetId 的「再制→删除→再制」碰撞路径（该路径由 Designer.Shell.DuplicateId 专门覆盖）；
-//    此处只断言 P12 插入走稳定 obj-N objectId 且与现存 id 唯一。
+//    此处只断言 library 插入走稳定 obj-N objectId 且与现存 id 唯一。
 // 仅驱动真实画布（QML）逻辑，不依赖真实桌面；不调用内部函数，纯 UI 动作级。
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -93,15 +93,15 @@ int verifyReopened(int argc, char** argv, const QString& userCopy)
     if (engine.rootObjects().isEmpty()) { ccheck(false, QStringLiteral("subprocess shell root did not load")); return 1; }
     QObject* root = engine.rootObjects().constFirst();
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(700);
     QObject* canvas = findCanvas(root);
-    ccheck(canvas != nullptr, QStringLiteral("subprocess P11 canvas instantiated (independent process)"));
+    ccheck(canvas != nullptr, QStringLiteral("subprocess canvas canvas instantiated (independent process)"));
     ccheck(root->property("projectReady").toBool(), QStringLiteral("subprocess project loaded"));
     const QVariantMap w = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
     ccheck(!w.isEmpty(), QStringLiteral("subprocess reopen preserves placed widget '参考泵A' from disk .hy"));
     ccheck(w.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
-           QStringLiteral("subprocess reopened widget retains P12 chosen Pump type"));
+           QStringLiteral("subprocess reopened widget retains library chosen Pump type"));
     ccheck(w.value(QStringLiteral("x")).toInt() == 240,
            QStringLiteral("subprocess placement X=240 preserved: %1").arg(w.value(QStringLiteral("x")).toInt()));
     ccheck(w.value(QStringLiteral("y")).toInt() == 150,
@@ -144,7 +144,7 @@ int main(int argc, char** argv)
     QFile::remove(userCopy);
     check(QFile::copy(src, userCopy), QStringLiteral("create user copy: %1").arg(userCopy));
 
-    // ── 首次会话：打开样例 → P12 落位（insertSharedWidget 直达）→ 保存 ──
+    // ── 首次会话：打开样例 → library 落位（insertSharedWidget 直达）→ 保存 ──
     QObject* root = nullptr;
     QObject* canvas = nullptr;
     int n0 = 0;
@@ -161,41 +161,41 @@ int main(int argc, char** argv)
         }
 
         QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
-        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
         QTest::qWait(700);
         canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated (first session)"));
+        check(canvas != nullptr, QStringLiteral("canvas canvas instantiated (first session)"));
         check(root->property("projectReady").toBool(), QStringLiteral("project loaded (first session)"));
         n0 = canvas->property("canvasWidgets").value<QVariantList>().size();
         check(n0 >= 2, QStringLiteral("sample has >=2 widgets before placement: %1").arg(n0));
 
-        // 离开 P11 使画布守卫清空，模拟从 P12 进入 P11 的真实导航（非真实双击组件卡片）。
-        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P02"))));
+        // 离开 canvas 使画布守卫清空，模拟从 library 进入 canvas 的真实导航（非真实双击组件卡片）。
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectNew"))));
         QTest::qWait(120);
 
-        // P12 入口逻辑：insertSharedWidget 生成稳定 obj-N objectId 并跳转 P11 注入（直达，非真实鼠标双击/拖放）。
+        // library 入口逻辑：insertSharedWidget 生成稳定 obj-N objectId 并跳转 canvas 注入（直达，非真实鼠标双击/拖放）。
         const bool placed = QMetaObject::invokeMethod(
             root, "insertSharedWidget",
             Q_ARG(QVariant, QVariant(QStringLiteral("Pump"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("参考泵A"))),
             Q_ARG(QVariant, QVariant(QVariantMap())));
-        check(placed, QStringLiteral("P12 insertSharedWidget invoked"));
+        check(placed, QStringLiteral("library insertSharedWidget invoked"));
         QTest::qWait(700);
 
         canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas re-instantiated after placement"));
+        check(canvas != nullptr, QStringLiteral("canvas canvas re-instantiated after placement"));
         const int n1 = canvas->property("canvasWidgets").value<QVariantList>().size();
         check(n1 == n0 + 1, QStringLiteral("placement adds exactly one widget: %1 -> %2").arg(n0).arg(n1));
-        check(allIdsUnique(canvas), QStringLiteral("after placement all objectIds unique (P12 insert uses stable obj-N)"));
+        check(allIdsUnique(canvas), QStringLiteral("after placement all objectIds unique (library insert uses stable obj-N)"));
 
         const QVariantMap w = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
         check(!w.isEmpty(), QStringLiteral("placed widget present by label '参考泵A'"));
         check(w.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
-              QStringLiteral("P12 selected Pump type reaches actual P11 component"));
+              QStringLiteral("library selected Pump type reaches actual canvas component"));
         const QString placedId = w.value(QStringLiteral("id")).toString();
         check(!placedId.isEmpty(), QStringLiteral("placed widget has non-empty objectId: %1").arg(placedId));
         check(placedId.startsWith(QStringLiteral("obj-")),
-              QStringLiteral("placed widget uses stable P12 objectId (obj-N): %1").arg(placedId));
+              QStringLiteral("placed widget uses stable library objectId (obj-N): %1").arg(placedId));
         check(w.value(QStringLiteral("x")).toInt() == 240,
               QStringLiteral("placed widget preserves insert X=240: %1").arg(w.value(QStringLiteral("x")).toInt()));
         check(w.value(QStringLiteral("y")).toInt() == 150,
@@ -239,19 +239,19 @@ int main(int argc, char** argv)
         if (engine.rootObjects().isEmpty()) { check(false, QStringLiteral("reopen shell root did not load")); return 1; }
         root = engine.rootObjects().constFirst();
         QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
-        // openProjectAt 按产品设计落 P04 概览；必须显式进入 P11 才会载入画布。
-        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        // openProjectAt 按产品设计落 projectOverview 概览；必须显式进入 canvas 才会载入画布。
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
         QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
         QTest::qWait(700);
         canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated (in-process rebuild)"));
+        check(canvas != nullptr, QStringLiteral("canvas canvas instantiated (in-process rebuild)"));
         const int n2 = canvas->property("canvasWidgets").value<QVariantList>().size();
         check(n2 >= n0 + 1, QStringLiteral("in-process rebuild preserves placed widget count: >= %1 (got %2)").arg(n0 + 1).arg(n2));
 
         const QVariantMap wRe = findWidgetByLabel(canvas, QStringLiteral("参考泵A"));
         check(!wRe.isEmpty(), QStringLiteral("in-process rebuild preserves placed widget '参考泵A' from disk .hy"));
         check(wRe.value(QStringLiteral("type")).toString() == QStringLiteral("Pump"),
-              QStringLiteral("in-process reopen preserves original P12 Pump choice"));
+              QStringLiteral("in-process reopen preserves original library Pump choice"));
         // This new application shell starts with _sharedObjectSeq=0, while
         // the saved engineering document already contains obj-1. The next
         // identity must skip the existing canonical object, not reuse it.
@@ -260,7 +260,7 @@ int main(int argc, char** argv)
             Q_RETURN_ARG(QVariant, nextReserved));
         check(reserved && !nextReserved.toString().isEmpty()
                   && nextReserved.toString() != wRe.value(QStringLiteral("id")).toString(),
-              QStringLiteral("fresh shell does not reuse persisted P12 objectId"));
+              QStringLiteral("fresh shell does not reuse persisted library objectId"));
         check(wRe.value(QStringLiteral("x")).toInt() == 240,
               QStringLiteral("in-process rebuild preserves placement X=240: %1").arg(wRe.value(QStringLiteral("x")).toInt()));
         check(wRe.value(QStringLiteral("y")).toInt() == 150,

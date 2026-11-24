@@ -1055,7 +1055,7 @@ Rectangle {
     }
 
     // #3073 R2：从正式 canonical 绑定模型读取 (options.valueType / options.fallback) 作为类型约束，
-    // 而不是凭 UI 文本猜测。P15 只呈现与编辑，类型事实源在画布 widget 的正式 bindingModels。
+    // 而不是凭 UI 文本猜测。bindings 只呈现与编辑，类型事实源在画布 widget 的正式 bindingModels。
     function resolveFallbackContract(prop) {
         let vt = ""
         let orig = undefined
@@ -1273,7 +1273,7 @@ Rectangle {
         function onObjectBindingsChanged() { root.refreshLists() }
     }
 
-    // #3073 R2：P15 真实提交路径。「更新绑定」按钮 onClicked 直接调用本函数。
+    // #3073 R2：bindings 真实提交路径。「更新绑定」按钮 onClicked 直接调用本函数。
     // 三态由控件编辑动作驱动：0=未修改(undefined，保留既有值/类型)、1=主动清空("")、
     // 2=输入新值(按正式 valueType 解析成 number/bool/string)。非法输入不提交并报错。
     function commitBinding() {

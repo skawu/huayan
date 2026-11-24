@@ -1,7 +1,7 @@
 // shell_page_matrix_main.cpp — #1177/#2991 第二阶段：23 页全路由机械走查
 //
 // 对应用壳执行「连续体验复核」的机械部分：
-//   1. P01–P23 逐页真实路由（activatePage，不 setProperty 绕过）；
+//   1. welcome–publish 逐页真实路由（activatePage，不 setProperty 绕过）；
 //   2. 每页校验 activeWorkspaceId 与冻结 IA 基线（HY-UX-DES-002 v1.2）一致；
 //   3. 每页校验 pageHost 加载的页面组件类型（死链/缺页检测）；
 //   4. 七工作区切换可达；
@@ -33,35 +33,35 @@ struct PageExpectation {
     const char* pageClass;     // 期望加载的页面组件类名（子串匹配）
 };
 
-// IA 基线 HY-UX-DES-002 v1.2：项目=P01–P06 模型=P07–P09 画面=P10–P12
-// 数据=P13–P14 逻辑=P15–P16 运行配置=P17–P21 发布=P22–P23。
+// IA 基线 HY-UX-DES-002 v1.2：项目=welcome–projectSettings 模型=modelBrowser–modelInstances 画面=pageManager–library
+// 数据=dataSources–tags 逻辑=bindings–actionEditor 运行配置=alarmRules–diagnostics 发布=deployTarget–publish。
 const QVector<PageExpectation> kPages = {
-    { "P01", "project",  "HyWelcomePage" },
-    { "P02", "project",  "HyTemplateEntryPanel" },
-    { "P03", "project",  "HyP03ProjectImportPage" },
-    { "P04", "project",  "HyOverviewPage" },
-    { "P05", "project",  "HyP05ProjectStructurePage" },
-    { "P06", "project",  "HyProjectPanel" },
-    // HY-UX-DES-002 v1.2（normative/effective）：P07=模型浏览器 / P08=模型定义编辑器。
+    { "welcome", "project",  "HyWelcomePage" },
+    { "projectNew", "project",  "HyTemplateEntryPanel" },
+    { "projectImport", "project",  "HyProjectImportPage" },
+    { "projectOverview", "project",  "HyOverviewPage" },
+    { "projectStructure", "project",  "HyProjectStructurePage" },
+    { "projectSettings", "project",  "HyProjectPanel" },
+    // HY-UX-DES-002 v1.2（normative/effective）：modelBrowser=模型浏览器 / modelDefinition=模型定义编辑器。
     // 语义化命名迁移后，文件名与页身份一致（历史错位 HyP07↔HyP08 已修正）。
-    { "P07", "model",    "HyP07ModelBrowserPage" },
-    { "P08", "model",    "HyP08ModelDefinitionEditorPage" },
-    { "P09", "model",    "HyP09ModelInstancePage" },
-    { "P10", "screen",   "HyP10PageManagerPage" },
-    { "P11", "screen",   "HyCanvasPanel" },
-    { "P12", "screen",   "HyComponentLibraryPanel" },
-    { "P13", "data",     "HyP13DataSourceManagerPage" },
-    { "P14", "data",     "HyPointImportPrototype" },
-    { "P15", "logic",    "HyBindingsActionsPanel" },
-    // P16 必须是独立页面身份（当前为明确占位页），不得复用 P15 的 Binding 面板。
-    { "P16", "logic",    "HyWorkspacePage" },
-    { "P17", "run",      "HyP17AlarmRulesEditorPage" },
-    { "P18", "run",      "HyP18HistoryTrendEditorPage" },
-    { "P19", "run",      "HyValidationErrorPanel" },
-    { "P20", "run",      "HyP20PreviewSimulationPage" },
-    { "P21", "run",      "HyP21OnlineDiagnosticsPage" },
-    { "P22", "publish",  "HyP22DeployTargetPage" },
-    { "P23", "publish",  "HyP23BuildReleasePage" },
+    { "modelBrowser", "model",    "HyModelBrowserPage" },
+    { "modelDefinition", "model",    "HyModelDefinitionEditor" },
+    { "modelInstances", "model",    "HyModelInstanceExplorer" },
+    { "pageManager", "screen",   "HyScreenManagerPage" },
+    { "canvas", "screen",   "HyCanvasPanel" },
+    { "library", "screen",   "HyComponentLibraryPanel" },
+    { "dataSources", "data",     "HyDataSourceManagerPage" },
+    { "tags", "data",     "HyPointManagerPage" },
+    { "bindings", "logic",    "HyBindingsActionsPanel" },
+    // actionEditor 必须是独立页面身份（当前为明确占位页），不得复用 bindings 的 Binding 面板。
+    { "actionEditor", "logic",    "HyWorkspacePage" },
+    { "alarmRules", "run",      "HyAlarmRulesEditorPage" },
+    { "historyTrend", "run",      "HyHistoryTrendEditorPage" },
+    { "validation", "run",      "HyValidationErrorPanel" },
+    { "preview", "run",      "HyPreviewPage" },
+    { "diagnostics", "run",      "HyDiagnosticsPage" },
+    { "deployTarget", "publish",  "HyDeployTargetPage" },
+    { "publish", "publish",  "HyBuildReleasePage" },
 };
 
 const QStringList kWorkspaces = {
@@ -234,18 +234,18 @@ int main(int argc, char* argv[])
     }
 
     // ── 5. 跨工作区上下文保持 ──────────────────────────────────────────
-    check(invokeBool(window, "activatePage", QVariant(QStringLiteral("P04"))),
-          QStringLiteral("context: P04 activate failed"));
+    check(invokeBool(window, "activatePage", QVariant(QStringLiteral("projectOverview"))),
+          QStringLiteral("context: projectOverview activate failed"));
     check(invokeBool(window, "activateWorkspace", QVariant(QStringLiteral("model"))),
           QStringLiteral("context: model switch failed"));
     check(invokeBool(window, "activateWorkspace", QVariant(QStringLiteral("project"))),
           QStringLiteral("context: return to project failed"));
-    check(window->property("activePageId").toString() == QStringLiteral("P04"),
-          QStringLiteral("context: project workspace did not restore P04 (got %1)")
+    check(window->property("activePageId").toString() == QStringLiteral("projectOverview"),
+          QStringLiteral("context: project workspace did not restore projectOverview (got %1)")
               .arg(window->property("activePageId").toString()));
 
     // ── 6. 导航意图信号死链修复（真实 invoke 页面信号，验证 handler 路由）────
-    // #2991 走查发现：P01 入口/最近工程/模板创建/组件双击等信号在壳内未接线，
+    // #2991 走查发现：welcome 入口/最近工程/模板创建/组件双击等信号在壳内未接线，
     // 点击无响应。此处真实触发信号并断言页面跳转，证明死链接已修复。
     auto expectPage = [&](const QString& fromPage, const char* sig, QObject* item,
                           const QString& toPage) {
@@ -256,19 +256,19 @@ int main(int argc, char* argv[])
                        window->property("activePageId").toString()));
     };
 
-    // P01 欢迎页四类入口
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    // welcome 欢迎页四类入口
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
     QTest::qWait(60);
     emitSignal0(currentPageItem(window), "newProjectRequested");
     QTest::qWait(60);
-    expectPage(QStringLiteral("P01"), "newProjectRequested", currentPageItem(window), QStringLiteral("P02"));
+    expectPage(QStringLiteral("welcome"), "newProjectRequested", currentPageItem(window), QStringLiteral("projectNew"));
 
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
     QTest::qWait(60);
     emitSignal1s(currentPageItem(window), "openRecentRequested", QStringLiteral("examples/pump-room/"));
     QTest::qWait(60);
-    // 产品契约：打开工程首先进入 P04 工程概览，主画面由概览入口按 entryPageId 进入。
-    expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P04"));
+    // 产品契约：打开工程首先进入 projectOverview 工程概览，主画面由概览入口按 entryPageId 进入。
+    expectPage(QStringLiteral("welcome"), "openRecentRequested", currentPageItem(window), QStringLiteral("projectOverview"));
 
     // #1177 / #3073 R3 正式契约：损坏/不存在文件读取失败时 fail-closed，
     // 保留原工程身份/ready/未保存编辑与全部跨页上下文，不得谎称成功或清空用户状态。
@@ -294,17 +294,17 @@ int main(int argc, char* argv[])
                   .arg(afterBindings == beforeBindings).arg(openErr));
     }
 
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
     QTest::qWait(60);
     emitSignal0(currentPageItem(window), "openSampleRequested");
     QTest::qWait(60);
-    expectPage(QStringLiteral("P01"), "openSampleRequested", currentPageItem(window), QStringLiteral("P02"));
+    expectPage(QStringLiteral("welcome"), "openSampleRequested", currentPageItem(window), QStringLiteral("projectNew"));
 
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
     QTest::qWait(60);
     emitSignal0(currentPageItem(window), "runProjectRequested");
     QTest::qWait(60);
-    expectPage(QStringLiteral("P01"), "runProjectRequested", currentPageItem(window), QStringLiteral("P20"));
+    expectPage(QStringLiteral("welcome"), "runProjectRequested", currentPageItem(window), QStringLiteral("preview"));
 
     // ── 7. #1177 U1 / P0-A(b)：显式新建后工程身份才生效 ──
     // P0-A(a)「启动无工程」已在启动时（任何用户动作之前）校验，见上方 P0-A(a) 块。
@@ -333,13 +333,13 @@ int main(int argc, char* argv[])
               QStringLiteral("P0-A explicit create sets a NEW currentProject: old=%1 new=%2 projectReady=%3")
                   .arg(beforeId, newId).arg(window->property("projectReady").toBool()));
 
-        // HY-UX-DES-002：新建工程成功必须落在 P04 项目驾驶舱，不得直接进画布 P11。
-        check(window->property("activePageId").toString() == QStringLiteral("P04"),
-              QStringLiteral("P0-A create lands on P04 dashboard: activePageId=%1")
+        // HY-UX-DES-002：新建工程成功必须落在 projectOverview 项目驾驶舱，不得直接进画布 canvas。
+        check(window->property("activePageId").toString() == QStringLiteral("projectOverview"),
+              QStringLiteral("P0-A create lands on projectOverview dashboard: activePageId=%1")
                   .arg(window->property("activePageId").toString()));
 
-        // 投影归属核验需要画布上下文：显式进入 P11（等价于驾驶舱「进入画面编辑」）。
-        invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+        // 投影归属核验需要画布上下文：显式进入 canvas（等价于驾驶舱「进入画面编辑」）。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
         QTest::qWait(120);
 
         // 收集新工程画布真实 widget id，作为投影归属白名单。
@@ -367,22 +367,22 @@ int main(int argc, char* argv[])
                   .arg(newWidgetIds.size()).arg(after.size()));
     }
 
-    // P02 真实新建工程向导：空白工程入口 → requestNewProject → P04 项目驾驶舱。
+    // projectNew 真实新建工程向导：空白工程入口 → requestNewProject → projectOverview 项目驾驶舱。
     // 旧实现是「创建页面」createTemplatePageRequested（业务任务错位），已由工程创建信号替换。
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P02")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("projectNew")));
     QTest::qWait(60);
     emitSignal1s(currentPageItem(window), "createBlankProjectRequested", QStringLiteral("未命名工程"));
     QTest::qWait(60);
-    expectPage(QStringLiteral("P02"), "createBlankProjectRequested", currentPageItem(window), QStringLiteral("P04"));
+    expectPage(QStringLiteral("projectNew"), "createBlankProjectRequested", currentPageItem(window), QStringLiteral("projectOverview"));
 
-    // P12 组件库双击 → 画面编辑器 P11，并真实放置组件到画布本地模型
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));
+    // library 组件库双击 → 画面编辑器 canvas，并真实放置组件到画布本地模型
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("library")));
     QTest::qWait(60);
     emitSignal3ssv(currentPageItem(window), "doubleClicked",
                    QStringLiteral("Button"), QStringLiteral("按钮"),
                    QVariant::fromValue(QVariantMap()));
-    QTest::qWait(200); // 等 P11 加载 + onLoaded 触发 addCanvasWidget
-    expectPage(QStringLiteral("P12"), "doubleClicked", currentPageItem(window), QStringLiteral("P11"));
+    QTest::qWait(200); // 等 canvas 加载 + onLoaded 触发 addCanvasWidget
+    expectPage(QStringLiteral("library"), "doubleClicked", currentPageItem(window), QStringLiteral("canvas"));
     {
         QObject* p11 = currentPageItem(window);
         const bool hasItem = p11 != nullptr;
@@ -395,43 +395,43 @@ int main(int argc, char* argv[])
             }
         }
         check(hasItem && placed,
-              QStringLiteral("P12.doubleClicked places component on P11 canvas: placed=%1").arg(placed));
+              QStringLiteral("library.doubleClicked places component on canvas canvas: placed=%1").arg(placed));
     }
 
-    // ── 7. 面板主交互自给验证（P15 绑定提交写回本地模型）──────────────────
-    // P15/P16 原为宿主驱动面板：壳内 selectedItem 为空 → 列表恒空、Apply 无效。
+    // ── 7. 面板主交互自给验证（bindings 绑定提交写回本地模型）──────────────────
+    // bindings/actionEditor 原为宿主驱动面板：壳内 selectedItem 为空 → 列表恒空、Apply 无效。
     // 现默认样例节点且 commit 写回本地 nodeData；此处真实调用 commitBinding 并
     // 断言 bindingList 增长，证明无宿主时面板可演示。
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P15")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("bindings")));
     QTest::qWait(60);
     {
-        QObject* p15 = currentPageItem(window);
-        const bool hasItem = p15 != nullptr;
-        const int before = hasItem ? p15->property("bindingList").value<QVariantList>().size() : -1;
+        QObject* bindingsPage = currentPageItem(window);
+        const bool hasItem = bindingsPage != nullptr;
+        const int before = hasItem ? bindingsPage->property("bindingList").value<QVariantList>().size() : -1;
         if (hasItem) {
-            p15->setProperty("bindingProperty", QVariant(QStringLiteral("运行时长")));
-            p15->setProperty("bindingTag", QVariant(QStringLiteral("Belt101.runHours")));
-            p15->setProperty("bindingSourcePath", QVariant(QStringLiteral("Belt101.runHours")));
-            p15->setProperty("bindingFallback", QVariant(QStringLiteral("0")));
+            bindingsPage->setProperty("bindingProperty", QVariant(QStringLiteral("运行时长")));
+            bindingsPage->setProperty("bindingTag", QVariant(QStringLiteral("Belt101.runHours")));
+            bindingsPage->setProperty("bindingSourcePath", QVariant(QStringLiteral("Belt101.runHours")));
+            bindingsPage->setProperty("bindingFallback", QVariant(QStringLiteral("0")));
         }
-        emitSignal0(p15, "commitBinding");
+        emitSignal0(bindingsPage, "commitBinding");
         QTest::qWait(60);
-        const int after = hasItem ? p15->property("bindingList").value<QVariantList>().size() : -1;
+        const int after = hasItem ? bindingsPage->property("bindingList").value<QVariantList>().size() : -1;
         check(hasItem && after == before + 1,
-              QStringLiteral("P15.commitBinding self-sufficient: before=%1 after=%2").arg(before).arg(after));
+              QStringLiteral("bindings.commitBinding self-sufficient: before=%1 after=%2").arg(before).arg(after));
     }
 
-    // ── 8. P11 画布交互自给验证（Insert 写回本地 widget 模型）────────────────
-    // P11 原画布编辑工具条为宿主控制器驱动，壳内惰性。现 Insert/选择/移动/删除/
+    // ── 8. canvas 画布交互自给验证（Insert 写回本地 widget 模型）────────────────
+    // canvas 原画布编辑工具条为宿主控制器驱动，壳内惰性。现 Insert/选择/移动/删除/
     // 层级/缩放均操作本地 canvasWidgets；此处真实调用 addCanvasWidget 并断言
     // canvasWidgets 增长、selectedItem 同步，证明壳内画布可交互。
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
     QTest::qWait(250);
     {
         QObject* p11 = currentPageItem(window);
         const bool hasItem = p11 != nullptr;
         // #1177 P0-B/#3/#4：画布必须按真实工程页面 id（page-pump-station）加载，
-        // 不得把编辑器页编号 P11 当作工程画面 id；并真实取出 items（非伪造成功）。
+        // 不得把编辑器页编号 canvas 当作工程画面 id；并真实取出 items（非伪造成功）。
         const QVariantList pm = hasItem ? p11->property("pageModel").value<QVariantList>() : QVariantList();
         const int cpi = hasItem ? p11->property("currentPageIndex").toInt() : -1;
         const QString loadedPageId = (pm.size() > 0) ? pm.at(0).toMap().value(QStringLiteral("templateName")).toString() : QString();
@@ -457,7 +457,7 @@ int main(int argc, char* argv[])
         const bool bindOk = bms.size() == 1;
         check(hasItem && loadedPageId == QStringLiteral("page-pump-station") && cpi == 0
               && loadedN == 6 && geomOk && propOk && bindOk,
-              QStringLiteral("P11 loads REAL engineering page id + 6 canonical widgets (geometry/props/bindings): "
+              QStringLiteral("canvas loads REAL engineering page id + 6 canonical widgets (geometry/props/bindings): "
                              "pageId=%1 cpi=%2 widgets=%3 geom=%4 prop=%5 bind=%6")
                   .arg(loadedPageId).arg(cpi).arg(loadedN)
                   .arg(geomOk ? "Y" : "N").arg(propOk ? "Y" : "N").arg(bindOk ? "Y" : "N"));
@@ -475,7 +475,7 @@ int main(int argc, char* argv[])
         const int after = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         const bool sel = hasItem && p11->property("selectedItem").value<QVariantMap>().contains(QStringLiteral("nodeLabel"));
         check(hasItem && after == before + 1 && sel,
-              QStringLiteral("P11.addCanvasWidget self-sufficient: before=%1 after=%2 selected=%3").arg(before).arg(after).arg(sel));
+              QStringLiteral("canvas.addCanvasWidget self-sufficient: before=%1 after=%2 selected=%3").arg(before).arg(after).arg(sel));
         if (hasItem)
             invokeVoid1sv(p11, "renameSelectedWidget", QStringLiteral("改名测试"));
         QTest::qWait(60);
@@ -483,7 +483,7 @@ int main(int argc, char* argv[])
             ? p11->property("canvasWidgets").value<QVariantList>().at(p11->property("selectedWidgetIndex").toInt()).toMap().value(QStringLiteral("label")).toString()
             : QString();
         check(hasItem && renamed == QStringLiteral("改名测试"),
-              QStringLiteral("P11.renameSelectedWidget self-sufficient: renamed=%1").arg(renamed));
+              QStringLiteral("canvas.renameSelectedWidget self-sufficient: renamed=%1").arg(renamed));
 
         // 布局保存/载入本地持久化：保存 → 清空 → 载入，断言恢复一致（端到端落盘闭环）
         if (hasItem) {
@@ -495,22 +495,22 @@ int main(int argc, char* argv[])
             QTest::qWait(60);
             const int restored = p11->property("canvasWidgets").value<QVariantList>().size();
             check(restored == savedCount && savedCount > 0,
-                  QStringLiteral("P11 save/load via projectDocumentController (.hy) round-trip: saved=%1 restored=%2").arg(savedCount).arg(restored));
+                  QStringLiteral("canvas save/load via projectDocumentController (.hy) round-trip: saved=%1 restored=%2").arg(savedCount).arg(restored));
         }
     }
 
-    // ── 9. #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14 Tag 绑定同一身份）──
+    // ── 9. #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags Tag 绑定同一身份）──
     {
         // 本测试加载 HyDesignerApp.qml，其根对象即 Designer Shell（window 已是 shell 根，
         // 既有断言已直接读 window->property("currentProject"/"activePageId")）。
         QObject* shell = window;
         check(shell != nullptr, QStringLiteral("U2 designerShell reachable"));
 
-        // 先离开 P11，确保 insertSharedWidget -> activatePage(\"P11\") 真正触发加载与注入。
-        invokeBool(window, "activatePage", QVariant(QStringLiteral("P12")));
+        // 先离开 canvas，确保 insertSharedWidget -> activatePage(\"canvas\") 真正触发加载与注入。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("library")));
         QTest::qWait(80);
 
-        // P12 双击插入一个带稳定 objectId 的共享对象，导航到 P11 并持有选中身份。
+        // library 双击插入一个带稳定 objectId 的共享对象，导航到 canvas 并持有选中身份。
         QVariant oidVar;
         const bool created = QMetaObject::invokeMethod(
             shell, "insertSharedWidget", Qt::DirectConnection,
@@ -524,7 +524,7 @@ int main(int argc, char* argv[])
         check(shell->property("selectedObjectId").toString() == oid,
               QStringLiteral("U2 selectedObjectId holds shared identity: %1").arg(shell->property("selectedObjectId").toString()));
 
-        // 等待 P11 加载并把该对象（id=oid）注入画布。
+        // 等待 canvas 加载并把该对象（id=oid）注入画布。
         QTest::qWait(250);
         QObject* p11 = currentPageItem(window);
         bool placedWithIdentity = false;
@@ -535,9 +535,9 @@ int main(int argc, char* argv[])
             }
         }
         check(placedWithIdentity,
-              QStringLiteral("U2 P11 canvas holds the shared object identity (id=%1)").arg(oid));
+              QStringLiteral("U2 canvas canvas holds the shared object identity (id=%1)").arg(oid));
 
-        // P14 按 selectedObjectId 将 Tag 绑到同一身份（与 P11 选中对象是同一 objectId）。
+        // tags 按 selectedObjectId 将 Tag 绑到同一身份（与 canvas 选中对象是同一 objectId）。
         // 绑定形状为 {sourceRef, targetProperty}（与 live 组件消费一致）；targetProperty 取泵的
         // 运行态属性之一，sourcePath/fallback 留空。
         QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Qt::DirectConnection,
@@ -556,7 +556,7 @@ int main(int argc, char* argv[])
             }
         }
         check(bound,
-              QStringLiteral("U2 P14 tag binding targets the same shared identity: oid=%1").arg(oid));
+              QStringLiteral("U2 tags tag binding targets the same shared identity: oid=%1").arg(oid));
     }
 
     // ── 10. #1177 U4：清晰标识的隔离模拟预览（Prototype/Mock 边界）──
@@ -583,12 +583,12 @@ int main(int argc, char* argv[])
         check(!s1.isEmpty() && s1 == v2.toString() && s1.contains(QStringLiteral("%")),
               QStringLiteral("U4 simulateValue deterministic & isolated from real Tag layer: %1").arg(s1));
 
-        // 边界接线：P11 画布接收到模拟预览开关，预览以隔离 mock 在画布内驱动。
-        invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+        // 边界接线：canvas 画布接收到模拟预览开关，预览以隔离 mock 在画布内驱动。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
         QTest::qWait(120);
         QObject* p11 = currentPageItem(window);
         check(p11 != nullptr && p11->property("simulationPreviewEnabled").toBool() == true,
-              QStringLiteral("U4 P11 receives simulation preview boundary flag"));
+              QStringLiteral("U4 canvas receives simulation preview boundary flag"));
     }
 
     // ── 11. #1177 U5：发布真实/模拟边界（#2908 U 序列收尾）──
@@ -603,14 +603,14 @@ int main(int argc, char* argv[])
         check(shell->property("simulationPreviewEnabled").toBool() ? (mock.size() > 0) : true,
               QStringLiteral("U5 publish-boundary consistent with simulation runMode"));
 
-        // 边界作为可交付演示证据，在 P01 显式呈现给评审/用户。
-        invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+        // 边界作为可交付演示证据，在 welcome 显式呈现给评审/用户。
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
         QTest::qWait(120);
         QObject* p1 = currentPageItem(window);
         const bool shown = p1 != nullptr
             && p1->property("publishBoundary").value<QVariantMap>().value(QStringLiteral("real")).value<QVariantList>().size() >= 3;
         check(shown,
-              QStringLiteral("U5 P01 surfaces the publish boundary (real/mock) to the deliverable demo"));
+              QStringLiteral("U5 welcome surfaces the publish boundary (real/mock) to the deliverable demo"));
     }
 
     // ── 12. #1177 P0-B：数组安全读取的正/负向回归（0/1/多对象 + 字段类型错误）──
@@ -622,7 +622,7 @@ int main(int argc, char* argv[])
         // 0 个对象：合法空画面（page-pump-station 存在，但 items 为空）→ 画布为空、非失败。
         const bool emptyOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("empty.hy")));
         QTest::qWait(250);
-        invokeBool(shell, "activatePage", QVariant(QStringLiteral("P11"))); // 打开落概览；显式进主画面验证画布
+        invokeBool(shell, "activatePage", QVariant(QStringLiteral("canvas"))); // 打开落概览；显式进主画面验证画布
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
@@ -639,7 +639,7 @@ int main(int argc, char* argv[])
         // 1 个对象：单 widget 的 canonical 几何/属性映射正确。
         const bool singleOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("single.hy")));
         QTest::qWait(250);
-        invokeBool(shell, "activatePage", QVariant(QStringLiteral("P11"))); // 打开落概览；显式进主画面验证画布
+        invokeBool(shell, "activatePage", QVariant(QStringLiteral("canvas"))); // 打开落概览；显式进主画面验证画布
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
@@ -692,7 +692,7 @@ int main(int argc, char* argv[])
                   QStringLiteral("P0-B pages type-error FAILS CLOSED (rollback to prev project A, not silent): badPagesOk=%1 curId=%2 widgets=%3 reported=%4")
                       .arg(badPagesOk).arg(curId).arg(n).arg(reported));
         }
-        invokeBool(window, "activatePage", QVariant(QStringLiteral("P01")));
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
         QTest::qWait(120);
     }
 

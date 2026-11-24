@@ -222,16 +222,16 @@ static int verifyLegacyThemeUi(const QString& src, const QString& fixtureTag,
         lc(!root->property("projectThemeEditable").toBool(),
            QStringLiteral("[C++-AUTHORITY] legacy %1 theme marked read-only in shell").arg(fixtureTag));
 
-        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06"))));
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectSettings"))));
         QTest::qWait(350);
         QQuickItem* combo = root->findChild<QQuickItem*>(QStringLiteral("projectThemeComboBox"));
         lc(combo && !combo->isEnabled(),
            QStringLiteral("[REAL-UI] legacy %1 theme ComboBox disabled (no silent migration)").arg(fixtureTag));
 
-        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
         QTest::qWait(600);
         QObject* canvas = findCanvas(root);
-        lc(canvas != nullptr, QStringLiteral("[REAL-NAV] legacy %1 P11 canvas instantiated").arg(fixtureTag));
+        lc(canvas != nullptr, QStringLiteral("[REAL-NAV] legacy %1 canvas canvas instantiated").arg(fixtureTag));
         QMetaObject::invokeMethod(root, "selectWidgetById",
                                   Q_ARG(QVariant, QVariant(QStringLiteral("metric-pressure"))));
         QTest::qWait(100);
@@ -250,7 +250,7 @@ static int verifyLegacyThemeUi(const QString& src, const QString& fixtureTag,
             saved = QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(QVariant, savedValue))
                 && savedValue.toBool();
         } else {
-            QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06"))));
+            QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectSettings"))));
             QTest::qWait(300);
             // 保存失败负例：不存在的目录必须返回 false、保留 dirty、给出失败反馈。
             const QString badPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
@@ -365,34 +365,34 @@ int main(int argc, char** argv)
               QStringLiteral("[FILE-BOUNDARY-STUB] openProjectAt(real .hy)"));
         QTest::qWait(700);
 
-        // P04 工程上下文真实有效。
+        // projectOverview 工程上下文真实有效。
         const bool ready = root->property("projectReady").toBool();
         const QVariantMap cur = root->property("currentProject").toMap();
         check(ready && !cur.value(QStringLiteral("projectId")).toString().isEmpty(),
-              QStringLiteral("[C++-AUTHORITY] P04 project context valid (projectReady + projectId)"));
-        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P04")))),
-              QStringLiteral("[REAL-COMMAND] navigate to P04"));
+              QStringLiteral("[C++-AUTHORITY] projectOverview project context valid (projectReady + projectId)"));
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectOverview")))),
+              QStringLiteral("[REAL-COMMAND] navigate to projectOverview"));
         QTest::qWait(200);
-        // Target 设置实际位于 P06（工程设置页），由 projectSettingsPageComponent 提供。
-        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06")))),
-              QStringLiteral("[REAL-COMMAND] navigate to P06 project settings"));
+        // Target 设置实际位于 projectSettings（工程设置页），由 projectSettingsPageComponent 提供。
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectSettings")))),
+              QStringLiteral("[REAL-COMMAND] navigate to projectSettings project settings"));
         QTest::qWait(300);
 
-        // P06 不再持有第二套工程事实：面板必须从 Shell（唯一 Authority 投影）读工程名与 Tag，
+        // projectSettings 不再持有第二套工程事实：面板必须从 Shell（唯一 Authority 投影）读工程名与 Tag，
         // 且不得保留任何可编辑的元数据/Tag TextField 伪装保存能力。
         QQuickItem* settingsPanel = root->findChild<QQuickItem*>(QStringLiteral("projectSettingsPanel"));
         check(settingsPanel != nullptr,
-              QStringLiteral("[REAL-UI] P06 settings panel instantiated"));
+              QStringLiteral("[REAL-UI] projectSettings settings panel instantiated"));
         if (settingsPanel) {
             const QString panelName = settingsPanel->property("currentProjectName").toString();
             check(!panelName.isEmpty() && panelName == cur.value(QStringLiteral("name")).toString(),
-                  QStringLiteral("[C++-AUTHORITY] P06 project name matches active .hy: %1").arg(panelName));
+                  QStringLiteral("[C++-AUTHORITY] projectSettings project name matches active .hy: %1").arg(panelName));
             const QVariantList panelTags = settingsPanel->property("projectTags").value<QVariantList>();
             const QVariantList shellTags = root->property("projectTags").value<QVariantList>();
             check(panelTags.size() == shellTags.size() && panelTags.size() > 0
                   && panelTags.first().toMap().value(QStringLiteral("name")).toString()
                      == shellTags.first().toMap().value(QStringLiteral("name")).toString(),
-                  QStringLiteral("[C++-AUTHORITY] P06 tags are the same P14 canonical tag facts (%1)").arg(panelTags.size()));
+                  QStringLiteral("[C++-AUTHORITY] projectSettings tags are the same tags canonical tag facts (%1)").arg(panelTags.size()));
             int fakeEditors = 0;
             const QList<QQuickItem*> descendants = settingsPanel->findChildren<QQuickItem*>();
             for (QQuickItem* child : descendants) {
@@ -400,14 +400,14 @@ int main(int argc, char** argv)
                     ++fakeEditors;
             }
             check(fakeEditors == 0,
-                  QStringLiteral("[REAL-UI] P06 has no fake editable metadata/tag fields (%1)").arg(fakeEditors));
+                  QStringLiteral("[REAL-UI] projectSettings has no fake editable metadata/tag fields (%1)").arg(fakeEditors));
         }
 
         // ── 真实键盘切换工程设置 Target 下拉框（Designer → Touch HMI）──
         // HyProjectPanel.Target 经 shell.projectTarget 双向绑定 canonical presentation。
         QQuickItem* targetCombo = root->findChild<QQuickItem*>(QStringLiteral("projectTargetComboBox"));
         check(targetCombo != nullptr,
-              QStringLiteral("[REAL-UI] P06 project Target ComboBox present"));
+              QStringLiteral("[REAL-UI] projectSettings project Target ComboBox present"));
         if (targetCombo) {
             const QString before = root->property("projectTarget").toString();
             targetCombo->forceActiveFocus();
@@ -432,7 +432,7 @@ int main(int argc, char** argv)
         // C++ 侧字段级合并必须保留 designerTarget / unknownPreserved。
         QQuickItem* themeCombo = root->findChild<QQuickItem*>(QStringLiteral("projectThemeComboBox"));
         check(themeCombo != nullptr,
-              QStringLiteral("[REAL-UI] P06 project Theme ComboBox present"));
+              QStringLiteral("[REAL-UI] projectSettings project Theme ComboBox present"));
         if (themeCombo) {
             const int beforeTheme = root->property("projectThemeIndex").toInt();
             themeCombo->forceActiveFocus();
@@ -452,20 +452,20 @@ int main(int argc, char** argv)
         }
 
         QQuickItem* openTagsButton = root->findChild<QQuickItem*>(QStringLiteral("projectOpenTagsButton"));
-        check(openTagsButton != nullptr, QStringLiteral("[REAL-UI] P06 offers real P14 tag navigation"));
+        check(openTagsButton != nullptr, QStringLiteral("[REAL-UI] projectSettings offers real tags tag navigation"));
         if (openTagsButton) {
             check(QMetaObject::invokeMethod(openTagsButton, "clicked"),
-                  QStringLiteral("[REAL-COMMAND] P06 navigate to P14 tag authority"));
+                  QStringLiteral("[REAL-COMMAND] projectSettings navigate to tags tag authority"));
             QTest::qWait(250);
-            check(root->property("activePageId").toString() == QStringLiteral("P14"),
-                  QStringLiteral("[REAL-NAV] P06 tag entry lands on P14"));
+            check(root->property("activePageId").toString() == QStringLiteral("tags"),
+                  QStringLiteral("[REAL-NAV] projectSettings tag entry lands on tags"));
         }
 
-        // P11：进入画布，真实鼠标点选构件 + 真实键盘改 Inspector label。
-        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        // canvas：进入画布，真实鼠标点选构件 + 真实键盘改 Inspector label。
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
         QTest::qWait(600);
         QObject* canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("[REAL-NAV] P11 canvas instantiated"));
+        check(canvas != nullptr, QStringLiteral("[REAL-NAV] canvas canvas instantiated"));
         const QVariantList widgets = canvas->property("canvasWidgets").value<QVariantList>();
         int idx = -1;
         for (int i = 0; i < widgets.size(); ++i)
@@ -507,17 +507,17 @@ int main(int argc, char** argv)
               QStringLiteral("[REAL-MOUSE] clicked 校验 toolbar button (topbar-validate)"));
         QTest::qWait(400);
         check(root->property("validationRan").toBool(),
-              QStringLiteral("[C++-AUTHORITY] P19 validation actually ran (validationRan=true)"));
+              QStringLiteral("[C++-AUTHORITY] validation validation actually ran (validationRan=true)"));
         const QVariantList verrs = root->property("validationErrors").value<QVariantList>();
         std::printf("INFO: validationErrors=%lld\n", (long long)verrs.size());
         const QVariantList vwarn = root->property("validationWarnings").value<QVariantList>();
         const QVariantList vinf = root->property("validationInfos").value<QVariantList>();
 
-        // P15：真实键盘在绑定面板 sourcePath 输入 + 真实鼠标点「添加绑定」。
-        // 保持在 P11：Inspector 的 binding tab 在 P11 右侧面板常驻；切到独立 P15 页
+        // bindings：真实键盘在绑定面板 sourcePath 输入 + 真实鼠标点「添加绑定」。
+        // 保持在 canvas：Inspector 的 binding tab 在 canvas 右侧面板常驻；切到独立 bindings 页
         // 会让该面板 visible=false（真实原因），故只切 activeInspectorTab。
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
-        check(panel != nullptr, QStringLiteral("[REAL-UI] P15 binding panel present"));
+        check(panel != nullptr, QStringLiteral("[REAL-UI] bindings binding panel present"));
         root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));
         QTest::qWait(120);
         const QVariantList tags = panel ? panel->property("projectTags").value<QVariantList>() : QVariantList();
@@ -552,16 +552,16 @@ int main(int argc, char** argv)
         check(!root->property("projectDirty").toBool(),
               QStringLiteral("[C++-AUTHORITY] real 保存 click cleared projectDirty"));
 
-        // P19 空错误页引导必须在保存完成后再导航核对；保存前切离 P11 会重建画布，
+        // validation 空错误页引导必须在保存完成后再导航核对；保存前切离 canvas 会重建画布，
         // 使尚未落盘的 Inspector 编辑丢失，污染"真实 UI 保存→重启"闭环。
         if (verrs.isEmpty() && (!vwarn.isEmpty() || !vinf.isEmpty())) {
             const bool routed = QMetaObject::invokeMethod(
-                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P19"))));
+                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("validation"))));
             QTest::qWait(200);
             QObject* hint = root->findChild<QObject*>(
                 QStringLiteral("validationSeverityEmptyHint"));
             check(routed && hint && hint->property("visible").toBool(),
-                  QStringLiteral("[REAL-QML] P19 empty error tab guides to warnings/info"));
+                  QStringLiteral("[REAL-QML] validation empty error tab guides to warnings/info"));
 
             // 已完成校验但三级结果均为空：必须显示"验证完成"，不得回到"尚未运行验证"。
             root->setProperty("validationRan", true);
@@ -573,41 +573,41 @@ int main(int argc, char** argv)
                 QStringLiteral("validationEmptyResultMessage"));
             check(emptyMsg && emptyMsg->property("text").toString().contains(
                       QStringLiteral("验证完成")),
-                  QStringLiteral("[REAL-QML] P19 clean validation is not reported as never-run"));
+                  QStringLiteral("[REAL-QML] validation clean validation is not reported as never-run"));
 
             // 有真实错误时，问题行的 jumpToIssue 必须导航回错误绑定的对象页。
             QVariantMap issue;
             issue.insert(QStringLiteral("level"), QStringLiteral("error"));
             issue.insert(QStringLiteral("message"), QStringLiteral("测试错误：绑定数据源不存在"));
             issue.insert(QStringLiteral("objectId"), QStringLiteral("metric-pressure"));
-            issue.insert(QStringLiteral("targetPageId"), QStringLiteral("P15"));
+            issue.insert(QStringLiteral("targetPageId"), QStringLiteral("bindings"));
             const bool jumped = QMetaObject::invokeMethod(
                 root, "jumpToIssue", Q_ARG(QVariant, QVariant(issue)));
             QTest::qWait(180);
-            check(jumped && root->property("activePageId").toString() == QStringLiteral("P15")
+            check(jumped && root->property("activePageId").toString() == QStringLiteral("bindings")
                   && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure"),
-                  QStringLiteral("[REAL-QML] P19 error navigates back to bound object"));
+                  QStringLiteral("[REAL-QML] validation error navigates back to bound object"));
         }
 
-        // P23：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
-        // 然后真实鼠标点击页内「正式发布」按钮（objectName=p23RunPublishFormal，pageHost 树内）。
+        // publish：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
+        // 然后真实鼠标点击页内「正式发布」按钮（objectName=runPublishFormal，pageHost 树内）。
         QMetaObject::invokeMethod(root, "activatePage",
-                                  Q_ARG(QVariant, QVariant(QStringLiteral("P23"))));
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("publish"))));
         QTest::qWait(400);
         QObject* p23 = root->findChild<QObject*>(QStringLiteral("buildReleasePage"));
-        if (!p23) p23 = root->findChild<QObject*>(QStringLiteral("HyP23BuildReleasePage"));
-        check(p23 != nullptr, QStringLiteral("[REAL-NAV] P23 page instantiated"));
-        QQuickItem* dirField = p23 ? findItem(p23, QStringLiteral("p23FormalDirectory")) : nullptr;
-        check(dirField != nullptr, QStringLiteral("[REAL-UI] P23 formal directory field present"));
+        if (!p23) p23 = root->findChild<QObject*>(QStringLiteral("HyBuildReleasePage"));
+        check(p23 != nullptr, QStringLiteral("[REAL-NAV] publish page instantiated"));
+        QQuickItem* dirField = p23 ? findItem(p23, QStringLiteral("formalDirectory")) : nullptr;
+        check(dirField != nullptr, QStringLiteral("[REAL-UI] publish formal directory field present"));
         if (dirField) typeInto(window, dirField, QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/huayan-journey-release"));
         // 无签名凭证 -> 真实按钮点击后生产验签链路必须拒绝。
-        check(p23 && clickButton(window, p23, QStringLiteral("p23RunPublishFormal")),
-              QStringLiteral("[REAL-MOUSE] clicked P23 正式发布 button (no signed bundle)"));
+        check(p23 && clickButton(window, p23, QStringLiteral("runPublishFormal")),
+              QStringLiteral("[REAL-MOUSE] clicked publish 正式发布 button (no signed bundle)"));
         QTest::qWait(300);
         const QVariantMap exportResult = p23 ? p23->property("exportResult").toMap() : QVariantMap();
         check(!exportResult.value(QStringLiteral("ok")).toBool()
               && !exportResult.value(QStringLiteral("error")).toString().isEmpty(),
-              QStringLiteral("[C++-AUTHORITY] P23 rejected publish without signed bundle: %1")
+              QStringLiteral("[C++-AUTHORITY] publish rejected publish without signed bundle: %1")
                   .arg(exportResult.value(QStringLiteral("error")).toString()));
     } // 首个引擎/控制器销毁 == 完整退出
 

@@ -37,8 +37,8 @@ ApplicationWindow {
     property int inspectorWidth: 320
     readonly property int problemsHeight: 156
     // 业务语义判断集中在此，避免界面层继续散落原型路由号。
-    readonly property string canvasPageKey: Intents.legacyPage("canvas")
-    readonly property string validationPageKey: Intents.legacyPage("validation")
+    readonly property string canvasPageKey: Intents.PAGES.canvas
+    readonly property string validationPageKey: Intents.PAGES.validation
     readonly property bool canvasActive: activePageId === root.canvasPageKey
     readonly property bool validationActive: activePageId === root.validationPageKey
     // 资源树删除按钮指向的真实当前画面：由画布页签权威投影，随页签切换刷新。
@@ -54,22 +54,22 @@ ApplicationWindow {
     }
     // 入口任务（启动选择 / 新建向导）不是半成品工程编辑器：全宽展示，不显示空资源树/检查器。
     // 真正建立工程会话后才保留七工作区。
-    readonly property bool welcomeFocus: (activePageId === "P01" || activePageId === "P02")
+    readonly property bool welcomeFocus: (activePageId === "welcome" || activePageId === "projectNew")
         && !projectReady
 
     property bool inspectorExpanded: true
     property string activeWorkspaceId: "project"
-    // #1177 #1：启动进入 P01（启动与项目选择），不自动进入项目驾驶舱（P04）；
-    // 无显式启动参数且不打开工程时，用户停留在 P01 选择界面。
-    property string activePageId: "P01"
-    // 原型设计流：P12 组件库双击组件 → 记录待放置组件名，跳转 P11 后由 pageHost.onLoaded 注入到画布本地模型。
+    // #1177 #1：启动进入 welcome（启动与项目选择），不自动进入项目驾驶舱（projectOverview）；
+    // 无显式启动参数且不打开工程时，用户停留在 welcome 选择界面。
+    property string activePageId: "welcome"
+    // 原型设计流：library 组件库双击组件 → 记录待放置组件名，跳转 canvas 后由 pageHost.onLoaded 注入到画布本地模型。
     property string pendingCanvasWidgetLabel: ""
-    // #1177 模型创作 UI 打磨：P08（按类型）/ P09（按实例）跳转 P11 时携带的高亮线索，注入到画布本地模型。
+    // #1177 模型创作 UI 打磨：modelDefinition（按类型）/ modelInstances（按实例）跳转 canvas 时携带的高亮线索，注入到画布本地模型。
     property string pendingHighlightType: ""
     property string pendingHighlightWidgetId: ""
-    // #1177 GUI 打磨：P09「删除某类型的全部实例」跳转 P11 时携带的待删除类型线索（载入后由 P11 应用）。
+    // #1177 GUI 打磨：modelInstances「删除某类型的全部实例」跳转 canvas 时携带的待删除类型线索（载入后由 canvas 应用）。
     property string pendingDeleteType: ""
-    // #1177 GUI 打磨：当前选中的可复用类型（跨页持久），供 P09 高亮其 where-used 分组、P11 高亮其实例，
+    // #1177 GUI 打磨：当前选中的可复用类型（跨页持久），供 modelInstances 高亮其 where-used 分组、canvas 高亮其实例，
     // 实现「类型→实例实时联动」。与 pendingHighlight* 不同：本属性不被导航清理，跨页保持。
     property string selectedComponentType: ""
 
@@ -128,17 +128,17 @@ ApplicationWindow {
     // #1177 P0-B：当前工程被打开/加载时的真实源文件路径（外部打开=被打开路径；保存后=AppData projectFilePath）。
     // 画布 loadCanvasLayout 优先从此路径读取，避免回到 AppData 稳定路径导致外部打开的工程画布加载失败。
     property string currentProjectFilePath: ""
-    // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 P01「继续开发」选择，
+    // #1177 闭环：真实最近工程列表（来自 projectDocumentController.listProjects），供 welcome「继续开发」选择，
     // 替换此前硬编码 mock；QML 不得各自建长期工程副本，recent 列表由唯一控制器权威提供。
     property var realRecentProjects: []
     // Product screenshot evidence runs under the actual Qt GUI, but must not
     // export another user's recent-project names from this Windows profile.
     // This flag only hides recents in capture mode; persisted history and
-    // ordinary P01 behavior remain completely unchanged.
+    // ordinary welcome behavior remain completely unchanged.
     property bool captureReviewMode: false
-    // #1177 包 C：P05/P13 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
+    // #1177 包 C：projectStructure/dataSources 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
     property var realProjectPages: []
-    // 任务 B：P04 概览事实——全部来自当前工程 ProjectDocument 权威，不用最后访问的画布快照代替。
+    // 任务 B：projectOverview 概览事实——全部来自当前工程 ProjectDocument 权威，不用最后访问的画布快照代替。
     property int overviewPageCount: 0
     property int overviewElementCount: 0
     readonly property int overviewTagCount: root.projectTags.length
@@ -159,7 +159,7 @@ ApplicationWindow {
             root.showStatus("无法定位目标：" + String(intent || ""))
             return false
         }
-        const canvasPage = Intents.legacyPage("canvas")
+        const canvasPage = Intents.PAGES.canvas
         if (target.pageId === canvasPage && !root.projectReady) return false
         if (target.pageId === canvasPage && target.screenId) {
             root.pendingCanvasPageId = String(target.screenId)
@@ -178,7 +178,7 @@ ApplicationWindow {
         return root.activatePage(target.pageId)
     }
     function selectPendingCanvasPage() {
-        const canvasPage = Intents.legacyPage("canvas")
+        const canvasPage = Intents.PAGES.canvas
         if (!root.pendingCanvasPageId || root.activePageId !== canvasPage) return
         const canvas = pageHost.item
         if (!canvas || typeof canvas.applyPageIndex !== "function") return
@@ -242,9 +242,9 @@ ApplicationWindow {
         if (!root.projectReady || !root.currentProject || !root.currentProject.projectId) return
         let map = {}
         try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { map = {} }
+        // 只写语义路由键；旧设置里的 legacyPageId 在 restoreWorkContext 读取时一次性归一化。
         map[String(root.currentProject.projectId)] = {
-            intent: Intents.intentForLegacyPage(root.activePageId),
-            legacyPageId: String(root.activePageId || ""),
+            routeId: String(root.activePageId || ""),
             screenId: root.currentScreenId(),
             widgetId: String(root.selectedObjectId || "")
         }
@@ -283,14 +283,15 @@ ApplicationWindow {
         if (!ctx) return false
         return root.navigateTo("workContext.restore", {
             intent: ctx.intent || "",
-            legacyPageId: ctx.legacyPageId || ctx.pageId || "",
+            // 旧设置可能仍含 legacyPageId/pageId；DesignerIntents.resolve 单点归一化读取。
+            routeId: ctx.routeId || ctx.legacyPageId || ctx.pageId || "",
             screenId: ctx.screenId || "",
             widgetId: ctx.widgetId || ""
         })
     }
     property var realDataSources: []
     // #1177 闭环：记录画布已载入的工程身份；仅当工程身份变化时才自动从 .hy 载入画布，
-    // 避免每次进入 P11 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
+    // 避免每次进入 canvas 都冲掉内存未保存编辑（破坏 U2 共享身份），同时保证「重开核对」恢复几何/绑定。
     property string _canvasLoadedProjectId: ""
     // #1177 P0-B #4：打开工程前的快照（失败回滚用）与待敲定的新工程身份。
     property var _preOpen: null
@@ -306,13 +307,13 @@ ApplicationWindow {
     property bool projectTargetExplicit: false
     // 主题索引（presentation.theme.designerThemeIndex，整数）。theme 是结构化对象，
     // 保留同形读回/写回，不转成字符串。注意：三个主题名称目前没有真实运行时样式效果，
-    // P06 面板已明确标注，避免用户误认为修改会改变界面主题。
+    // projectSettings 面板已明确标注，避免用户误认为修改会改变界面主题。
     property int projectThemeIndex: 0
     // 旧工程 theme 可能是字符串/数组/缺失。非结构化对象一律只读保留，不在普通保存中迁移。
     property bool projectThemeEditable: true
-    // 仅用户在 P06 真正切换过主题才为 true；未编辑时不向保存补丁携带 theme。
+    // 仅用户在 projectSettings 真正切换过主题才为 true；未编辑时不向保存补丁携带 theme。
     property bool projectThemeEdited: false
-    // P06 只读工程资料的投影，来自唯一 Authority 的 canonical metadata；不另建事实源。
+    // projectSettings 只读工程资料的投影，来自唯一 Authority 的 canonical metadata；不另建事实源。
     property string projectDocumentVersion: ""
     property string projectDescription: ""
     property string projectCreatedAt: ""
@@ -332,8 +333,8 @@ ApplicationWindow {
     property string _pendingTemplateName: ""
 
     // 已批准《Designer 信息架构与页面基线》：启动不自动选择或创建工程。
-    // P01 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
-    // 这里仅初始化「无工程」真实状态，并投影本地工程列表供 P01「继续开发」选择（不自动打开）。
+    // welcome 由用户明确选择「新建 / 继续 / 导入 / 示例」后才改变当前工程身份。
+    // 这里仅初始化「无工程」真实状态，并投影本地工程列表供 welcome「继续开发」选择（不自动打开）。
     function ensureCurrentProject() {
         if (!projectDocumentController) return
         // #1177 #5：启动/重置时清空上一工程遗留的跨页状态，避免状态污染。
@@ -354,14 +355,14 @@ ApplicationWindow {
     Component.onCompleted: root.ensureCurrentProject()
     property string activeInspectorTab: "properties"
     property string selectedObjectId: ""
-    // #1177 U2：跨页共享编辑对象身份（P12 插入 → P11 编辑 → P14/15 Tag/Binding 同一身份）。
+    // #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
     // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
-    // 使停留在 P15 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
+    // 使停留在 bindings 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
     property var _loadedPages: []
-    // 只读、即时的全工程实例投影：P08/P09 统计与定位必须来自当前编辑权威，
-    // 不能拿最后一次进入 P11 的画布快照冒充整个工程（含其它画面）。
+    // 只读、即时的全工程实例投影：modelDefinition/modelInstances 统计与定位必须来自当前编辑权威，
+    // 不能拿最后一次进入 canvas 的画布快照冒充整个工程（含其它画面）。
     function projectModelInstances() {
         const cur = root.currentProject || {}
         const ctrl = projectDocumentController
@@ -392,8 +393,8 @@ ApplicationWindow {
     property string _loadedPagesProjectId: ""
     property string statusMessage: ""
     function showStatus(msg) { root.statusMessage = (msg ? msg : "") }
-    // P06 只读信息的唯一刷新入口：从 Controller 的投影读取 canonical metadata，
-    // 不在 QML 侧维护第二份工程事实。author 不在 canonical metadata 中，P06 明确显示未记录。
+    // projectSettings 只读信息的唯一刷新入口：从 Controller 的投影读取 canonical metadata，
+    // 不在 QML 侧维护第二份工程事实。author 不在 canonical metadata 中，projectSettings 明确显示未记录。
     function refreshProjectMetadata(doc) {
         const p = (doc && doc.project) ? doc.project : ({})
         root.projectDocumentVersion = typeof p.schemaVersion === "string" ? p.schemaVersion : ""
@@ -403,16 +404,16 @@ ApplicationWindow {
     }
     property var selectedObjectBindableProperties: []   // 选中构件可绑定的运行态属性（资产 bindingModels 的 targetProperty 集合）
     property string selectedObjectLabel: ""
-    property string pendingCanvasObjectId: ""    // P12 插入生成的稳定对象身份，供 P11 注入
-    property var pendingCanvasWidgetInfo: ({})  // P12 双击携带的资产组件信息（designerEntryUri 等），供 P11 注入
-    property var pendingCanvasKitInfo: ({})     // P12 双击携带的资产套件信息（componentIds 等），供 P11 注入
+    property string pendingCanvasObjectId: ""    // library 插入生成的稳定对象身份，供 canvas 注入
+    property var pendingCanvasWidgetInfo: ({})  // library 双击携带的资产组件信息（designerEntryUri 等），供 canvas 注入
+    property var pendingCanvasKitInfo: ({})     // library 双击携带的资产套件信息（componentIds 等），供 canvas 注入
     property int _sharedObjectSeq: 0
-    // #1177 模型创作：用户定义可复用类型集合版本号；P12 库合并绑定依赖它，类型变化即重算。
+    // #1177 模型创作：用户定义可复用类型集合版本号；library 库合并绑定依赖它，类型变化即重算。
     property int userCatalogVersion: 0
-    // #1177 模型实例与影响（P09）：画布载入/保存后发布的实例快照（来自 P11 真实几何/继承信息）。
+    // #1177 模型实例与影响（modelInstances）：画布载入/保存后发布的实例快照（来自 canvas 真实几何/继承信息）。
     property var lastCanvasWidgets: []
 
-    // P12 双击组件时调用：生成稳定 objectId，持有选中身份，记录待放置组件（含资产信息），跳转 P11。
+    // library 双击组件时调用：生成稳定 objectId，持有选中身份，记录待放置组件（含资产信息），跳转 canvas。
     function nextSharedObjectId() {
         // A page-local counter alone is unsafe across application restarts:
         // obj-1 may already exist in another saved page or in the current
@@ -450,24 +451,24 @@ ApplicationWindow {
         root.selectedObjectId = oid
         root.pendingCanvasObjectId = oid
         root.pendingCanvasWidgetLabel = label || type
-        // Some valid P12 callers provide the selected type separately from
+        // Some valid library callers provide the selected type separately from
         // their optional asset metadata. Preserve that explicit user choice
-        // across the Loader boundary; never let P11 rotate a random type.
+        // across the Loader boundary; never let canvas rotate a random type.
         root.pendingCanvasWidgetInfo = Object.assign(
             { type: String(type || "") }, widgetInfo || {})
         root.navigateTo("screen.canvas", {})
         return oid
     }
-    // #1177 版本化模板：P09「变更影响」升级某画布实例到类型当前定义时，记录待升级实例并跳 P11，
-    // 由 P11 的 loadCanvasLayout 在载入后应用（避免跨页方法调用，qml-lint 友好）。
+    // #1177 版本化模板：modelInstances「变更影响」升级某画布实例到类型当前定义时，记录待升级实例并跳 canvas，
+    // 由 canvas 的 loadCanvasLayout 在载入后应用（避免跨页方法调用，qml-lint 友好）。
     property string pendingUpgradeWidgetId: ""
-    // #1177 阶段 B（套件）：P12 双击套件 → 记录待放置套件（componentIds），跳转 P11，onLoaded 后由 P11.addCanvasKit 展开。
+    // #1177 阶段 B（套件）：library 双击套件 → 记录待放置套件（componentIds），跳转 canvas，onLoaded 后由 canvas.addCanvasKit 展开。
     function insertSharedKit(kitInfo) {
         if (!projectDocumentController) return
         root.pendingCanvasKitInfo = kitInfo || {}
         root.navigateTo("screen.canvas", {})
     }
-    // P15 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
+    // bindings 绑定编辑：把 (sourceRef 标签, targetProperty 构件属性) 绑到当前选中对象身份。
     // 形状与 HyIndustrialPumpRuntime 等 live 组件消费的 bindingModels 一致（{sourceRef, targetProperty}），
     // 同一 targetProperty 的用户绑定覆盖既有（去重），使画布组件按用户绑定显示 live 值。
     // #1177 ENG-P0：绑定编辑（增/改/解）后，把合并结果即时写回画布 widget 的 bindingModels，
@@ -547,7 +548,7 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
-        root.projectDirty = true   // #1177 P0-B Task1：P15 绑定编辑产生未保存修改
+        root.projectDirty = true   // #1177 P0-B Task1：bindings 绑定编辑产生未保存修改
         const oid = root.selectedObjectId
         root.syncWidgetBindingsToCanvas(oid)
         // #3073 数据安全收口（任务二）：把本次赋值的 tp 纳入「已载入目标索引」(loadedBoundTps)，
@@ -601,12 +602,12 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
-        root.projectDirty = true   // #1177 P0-B Task1：P15 解除绑定产生未保存修改
+        root.projectDirty = true   // #1177 P0-B Task1：bindings 解除绑定产生未保存修改
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
     // #1177 展示闭环：右侧检查器编辑（文字/几何/颜色/属性）→ 写回画布当前选中实例，立即重绘并标记未保存。
     property int inspectorRevision: 0
-    // 当前选中（P11 画布）的图元快照，供右栏真实检查器绑定显示；选中或编辑后刷新。
+    // 当前选中（canvas 画布）的图元快照，供右栏真实检查器绑定显示；选中或编辑后刷新。
     property var activeInspectorWidget: null
     function refreshInspectorWidget() {
         const c = root.inspectorCanvas()
@@ -708,7 +709,7 @@ ApplicationWindow {
         if (!c || !c.selectedWidget) return null
         return c.selectedWidget
     }
-    // 取证/测试辅助：按 id 在 P11 画布真实选中图元（等同鼠标点选，触发选中→检查器刷新）。
+    // 取证/测试辅助：按 id 在 canvas 画布真实选中图元（等同鼠标点选，触发选中→检查器刷新）。
     function selectWidgetById(id) {
         const c = root.inspectorCanvas()
         if (!c) return false
@@ -734,7 +735,7 @@ ApplicationWindow {
                      ref: (b && b.sourceRef) ? String(b.sourceRef) : "" }
         })
     }
-    // P01「样例」安全打开随程序安装的参考泵工程：首次把只读安装样例复制为用户副本，
+    // welcome「样例」安全打开随程序安装的参考泵工程：首次把只读安装样例复制为用户副本，
     // 后续打开与保存只作用于副本，安装样例 SHA 不变（不要求 Human 手动复制模板）。
     Connections {
         target: root
@@ -744,14 +745,14 @@ ApplicationWindow {
     function openBundledSample() {
         const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
             ? String(bundledSampleProjectPath) : ""
-        if (p.length === 0) { root.activatePage("P02"); return }
+        if (p.length === 0) { root.activatePage("projectNew"); return }
         const userCopy = (typeof sampleHelper !== "undefined") ? sampleHelper.ensureUserCopy(p) : ""
         const target = (userCopy && userCopy.length > 0) ? userCopy : ""
-        // openProjectAt 已落 P04 工程概览（用户副本隔离不变），不得再强制跳回画布。
+        // openProjectAt 已落 projectOverview 工程概览（用户副本隔离不变），不得再强制跳回画布。
         if (target.length > 0 && root.openProjectAt(target)) return
-        root.activatePage("P02")
+        root.activatePage("projectNew")
     }
-    // #1177 B｜P02 新建工程向导的模板源：由 main.cpp 逐级定位的真实只读样例。
+    // #1177 B｜projectNew 新建工程向导的模板源：由 main.cpp 逐级定位的真实只读样例。
     // 不凭空造模板；没有随程序安装的样例时列表为空，向导显示明确不可用状态。
     readonly property var newProjectTemplates: (function () {
         const paths = (typeof bundledTemplatePaths !== "undefined") ? bundledTemplatePaths : []
@@ -823,7 +824,7 @@ ApplicationWindow {
         }
         return out
     }
-    // P14 只发意图（createPointRequested），此处执行工程事实变更。
+    // tags 只发意图（createPointRequested），此处执行工程事实变更。
     function addProjectTag(def) {
         if (!root.projectReady || !root.currentProject.projectId) {
             root.showStatus("请先新建或打开工程，再定义点位")
@@ -904,7 +905,7 @@ ApplicationWindow {
             ? ctrl.loadProject(root.currentProjectFilePath) : null)
         const project = src && src.project ? src.project : ({})
         const entryPageId = String(project.entryPageId || "")
-        // Validate current engineering facts, including unsaved P15 binding intent.
+        // Validate current engineering facts, including unsaved bindings binding intent.
         const pages = root.asNativeArray(project.pages).map(function (pg) {
             const items = root.asNativeArray(pg.items).map(function (it) {
                 return Object.assign({}, it, {
@@ -944,7 +945,7 @@ ApplicationWindow {
                         message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
                         sourceFb: ref,
                         objectId: oid,
-                        targetPageId: "P15"
+                        targetPageId: "bindings"
                     })
                 }
             }
@@ -1120,7 +1121,7 @@ ApplicationWindow {
                     if (def) {
                         // 只回退 sourceRef 到类型默认；实例/类型模型的正式契约
                         // （options.valueType、transformExpression、enabled、未知扩展、稳定 id）
-                        // 必须原样保留，否则解除覆盖会丢掉类型约束，后续 P15 编辑无硬约束。
+                        // 必须原样保留，否则解除覆盖会丢掉类型约束，后续 bindings 编辑无硬约束。
                         const restored = Object.assign({}, def)
                         const keep = e.base || {}
                         for (const k in keep) {
@@ -1139,7 +1140,7 @@ ApplicationWindow {
         return out
     }
     // #3073 任务二验证辅助：返回 _loadedPages 中指定 item 的 loadedBoundTps（原生数组）。
-    // 用于确认画布卸载（P15）时 Fix C 的 _loadedPages 缓存分支仍能同步 loadedBoundTps——
+    // 用于确认画布卸载（bindings）时 Fix C 的 _loadedPages 缓存分支仍能同步 loadedBoundTps——
     // 该分支处理 Qt 嵌套 QVariantList 的 array-like 结构，旧版 Array.isArray 会跳过，导致同步失败。
     function loadedBoundTpsForItem(itemId) {
         const np = root._loadedPages || []
@@ -1175,7 +1176,7 @@ ApplicationWindow {
     }
     // #1177 ENG-P0/Fix-D：跨页保存——壳持有全部工程页面缓存；把 shell.objectBindings 编辑投影
     // 合并进每个页面各 widget 的 bindingModels（基线+增量），经控制器真实落盘 .hy。
-    // 画布被 Loader 销毁（停留在 P15 等页）时仍能为画布页持久化 Binding 编辑。
+    // 画布被 Loader 销毁（停留在 bindings 等页）时仍能为画布页持久化 Binding 编辑。
     function commitProject(savePath) {
         if (!projectDocumentController || !savePath) {
             root.showStatus("保存失败：无工程会话或路径")
@@ -1251,7 +1252,7 @@ ApplicationWindow {
         // 部署目标：仅当工程已有合法 target 或用户在界面明确选择过才写入保存投影。
         // 显示默认值（explicit=false）不携带 target，避免"只改别的字段"向旧工程发明事实。
         if (root.projectTargetExplicit) document.project.target = root.projectTarget
-        // 主题：仅当用户明确在 P06 改过 Theme 且当前工程 theme 形态可编辑时才提交补丁。
+        // 主题：仅当用户明确在 projectSettings 改过 Theme 且当前工程 theme 形态可编辑时才提交补丁。
         // 旧工程的字符串/数组/缺失 theme 不因无关编辑被暗中改写；未编辑也不携带虚构补丁。
         if (root.projectThemeEdited && root.projectThemeEditable) {
             document.project.theme = { designerThemeIndex: root.projectThemeIndex }
@@ -1284,7 +1285,7 @@ ApplicationWindow {
         return ok
     }
     // #1177 U3 / ENG-P0：主工具栏「保存」→ 真实落盘 .hy。
-    // 始终刷新画布页缓存（合并 objectBindings），使停留在 P15 等其它页时也能持久化 Binding 编辑。
+    // 始终刷新画布页缓存（合并 objectBindings），使停留在 bindings 等其它页时也能持久化 Binding 编辑。
     function saveActivePage() {
         // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
         // 而非壳未声明的 projectSourcePath（画布才经 binding 持有）。回退到 projectSourcePath/canvasProjectPath。
@@ -1316,17 +1317,17 @@ ApplicationWindow {
             root.refreshProjectStructure()   // #1177 包 C：保存后刷新真实画面/数据源
             return ok
         }
-        // 活动页非画布（如 P15）：画布页已刷新，直接提交全部页面。
+        // 活动页非画布（如 bindings）：画布页已刷新，直接提交全部页面。
         return root.commitProject(savePath)
     }
     // #1177 闭环：真实「新建工程」——经唯一持久化 Authority 创建新 canonical 工程身份（.hy），
     // 切换当前工程并进入画布；不再以跳到模板页代替真实创建。
-    // #1177 闭环：进入 P11 时按需从 .hy 载入画布——仅当工程身份变化（_canvasLoadedProjectId
+    // #1177 闭环：进入 canvas 时按需从 .hy 载入画布——仅当工程身份变化（_canvasLoadedProjectId
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
     // #1177：待放置组件/套件在画布就绪后注入（且位于载入之后，避免被覆盖）。
     function applyPendingCanvasInserts(it) {
         // #1177 缺陷修复：仅在真正注入成功时才清空待放置状态。
-        // 首次进入 P11 时 Loader 尚未完成换页，此处的 it 可能仍是上一页（无 addCanvasWidget）；
+        // 首次进入 canvas 时 Loader 尚未完成换页，此处的 it 可能仍是上一页（无 addCanvasWidget）；
         // 若此时无条件清空，用户双击插入的图元会被静默丢弃（真机可复现）。
         // 保留 pending 后，pageHost.onLoaded 的 ensureCanvasLoaded 会再次调用本函数完成注入。
         if (root.pendingCanvasWidgetLabel !== "") {
@@ -1437,7 +1438,7 @@ ApplicationWindow {
                     return
                 }
                 // The first page already belongs to the C++ editing authority.
-                // Project Overview -> Save must work before P11 is ever opened.
+                // Project Overview -> Save must work before canvas is ever opened.
                 root._loadedPages = [firstPage]
                 root._loadedPagesProjectId = pid
             }
@@ -1447,14 +1448,14 @@ ApplicationWindow {
             root.resetValidationState()        // 新建工程不继承旧验证成功/时间（任务 C）
             root.refreshRecentProjects()
             root.refreshProjectStructure()   // #1177 包 C：新建工程同步（未保存时为真实空结构）
-            // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 P04 项目驾驶舱。
-            // 「显式选择样例/模板后进入画布 P11」的路径保留在各入口 onBuild*Requested 中。
-            root.activatePage("P04")
+            // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 projectOverview 项目驾驶舱。
+            // 「显式选择样例/模板后进入画布 canvas」的路径保留在各入口 onBuild*Requested 中。
+            root.activatePage("projectOverview")
         } else {
             root.showStatus("新建工程失败：未获得工程身份")
         }
     }
-    // 真实「打开工程」——控制器 loadProject 在打开层核验并切到工程概览（P04）；
+    // 真实「打开工程」——控制器 loadProject 在打开层核验并切到工程概览（projectOverview）；
     // 用户从概览进入主画面时 ensureCanvasLoaded 按工程身份投影画布（_canvasLoadedProjectId 守卫）。
     // #1177 P0-B Task1：openProjectAt 为调度入口——存在未保存修改时先进入 保存/放弃/取消 确认；
     // 实际打开逻辑见 _doOpen。
@@ -1553,7 +1554,7 @@ ApplicationWindow {
         }
     }
     // 结构合法性：pages / 每页 items 必须是数组（或缺失=合法空）；字符串/对象等类型错误
-    // 一律 fail-closed。此项此前寄生在画布 readList 中，现前移到打开层——合法性核验不依赖 P11。
+    // 一律 fail-closed。此项此前寄生在画布 readList 中，现前移到打开层——合法性核验不依赖 canvas。
     function isArrayLike(x) {
         return (typeof x === "object") && (x !== null) && (typeof x.length === "number")
     }
@@ -1572,8 +1573,8 @@ ApplicationWindow {
         return true
     }
     // 实际打开逻辑（不含确认）。工程读取与合法性核验在打开层完成并 fail-closed：
-    // 成功后立即建立编辑会话、敲定 projectReady 并落 P04 工程概览；画布只是工程的投影，
-    // 用户进入 P11 时再按需载入，会话就绪不再依赖画布（见 ensureCanvasLoaded）。
+    // 成功后立即建立编辑会话、敲定 projectReady 并落 projectOverview 工程概览；画布只是工程的投影，
+    // 用户进入 canvas 时再按需载入，会话就绪不再依赖画布（见 ensureCanvasLoaded）。
     function _doOpen(filePath, restoreContext) {
         if (!projectDocumentController || !filePath) return false
         const shouldRestoreContext = !!restoreContext
@@ -1627,9 +1628,9 @@ ApplicationWindow {
             for (let ti = 0; ti < rawTags.length; ++ti) tagList.push(rawTags[ti])
         }
         root.projectTags = tagList
-        // P06 只读资料与同一份 canonical 文档同步刷新，保证显示与 .hy 一致。
+        // projectSettings 只读资料与同一份 canonical 文档同步刷新，保证显示与 .hy 一致。
         root.refreshProjectMetadata(doc)
-        // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
+        // 立即写入新工程身份，使进入 canvas 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。
         root.currentProject = { projectId: doc.project.projectId, name: doc.project.name, status: "" }
         root.currentProjectFilePath = filePath
         // 部署目标随 canonical presentation 读回。合法值→显示且 explicit=true（已有事实）；
@@ -1660,15 +1661,15 @@ ApplicationWindow {
         root.projectReady = true
         root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
         root.lastOpenError = ""
-        root._canvasLoadedProjectId = ""   // 进 P11 后由画布按需投影（复用本会话，不重读旧快照）
+        root._canvasLoadedProjectId = ""   // 进 canvas 后由画布按需投影（复用本会话，不重读旧快照）
         root.pendingCanvasPageId = ""      // 清掉上一工程遗留的「打开主画面」请求，避免异步把新工程切回画布
         root._pendingProject = null
         root._preOpen = null
         root.resetValidationState()        // 新工程不继承旧验证成功/时间（任务 C）
         root.recordProjectAccess(String(doc.project.projectId))
         root.refreshRecentProjects()
-        root.refreshProjectStructure()     // P04/P05/P10 全工程事实来自刚建立的权威会话
-        root.activatePage("P04")           // 首次着陆工程概览；主画面由概览入口按 entryPageId 进入
+        root.refreshProjectStructure()     // projectOverview/projectStructure/pageManager 全工程事实来自刚建立的权威会话
+        root.activatePage("projectOverview")           // 首次着陆工程概览；主画面由概览入口按 entryPageId 进入
         // 最近工程继续编辑：有可靠上次上下文时直接回到该工作位置，否则保留概览入口。
         if (shouldRestoreContext) root.restoreWorkContext(String(doc.project.projectId))
         return true
@@ -1697,7 +1698,7 @@ ApplicationWindow {
             return ({ ok: false, error: "当前控制器不支持工程副本导出" })
         return projectDocumentController.exportEngineeringCopy(source, targetPath)
     }
-    // #1177/#3077 正式发布链（P23 发布 UI）：把已保存 canonical 工程导出为真实 RuntimePackage
+    // #1177/#3077 正式发布链（publish 发布 UI）：把已保存 canonical 工程导出为真实 RuntimePackage
     // （huayan-runtime-package/1.0，含 contentHash + manifestJson），供独立 Runtime 接纳运行。
     // 与 CLI --export-runtime-package 共用同一 buildRuntimePackage，产出逐字节一致。
     // 签名/部署（Release Baseline→Snapshot→接纳/激活）属生产写入，按既有合同未在本动作内接线。
@@ -1718,7 +1719,7 @@ ApplicationWindow {
             return ({ ok: false, error: "当前控制器不支持运行包导出" })
         return projectDocumentController.exportRuntimePackage(source, targetPath)
     }
-    // PR #3097 B3 — P23 formal DIRECTORY package: real verify-only publish chain.
+    // PR #3097 B3 — publish formal DIRECTORY package: real verify-only publish chain.
     // Designer consumes a release bundle minted by the SEPARATE controlled signer
     // (--sign-release). It verifies with the embedded PUBLIC key only; a local
     // operator label is never a release authorization. The label-based legacy
@@ -1744,7 +1745,7 @@ ApplicationWindow {
             return ({ ok: false, error: "正式运行包发布控制器不可用" })
         return projectDocumentController.publishSignedRuntimePackage(source, targetDir, b)
     }
-    // 由 listProjects 投影出 P01「继续开发」真实列表（name/path/tag），不缓存工程事实。
+    // 由 listProjects 投影出 welcome「继续开发」真实列表（name/path/tag），不缓存工程事实。
     function refreshRecentProjects() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
@@ -1770,7 +1771,7 @@ ApplicationWindow {
         })
         root.realRecentProjects = items
     }
-    // P13 edits go through the same live ProjectDocument authority as P10/P11.
+    // dataSources edits go through the same live ProjectDocument authority as pageManager/canvas.
     // The ordinary project Save command commits these changes to content.data.
     function createProjectDataSource() {
         const ctrl = projectDocumentController
@@ -1812,7 +1813,7 @@ ApplicationWindow {
         root.showStatus("数据源定义已删除，保存工程后生效")
         return true
     }
-    // #1177 包 C：从唯一权威控制器载入当前工程的真实画面与数据源，供 P05/P13 绑定（不缓存假事实）。
+    // #1177 包 C：从唯一权威控制器载入当前工程的真实画面与数据源，供 projectStructure/dataSources 绑定（不缓存假事实）。
     function refreshProjectStructure() {
         let pages = []
         let ds = []
@@ -1892,8 +1893,8 @@ ApplicationWindow {
         note: "设计器中的编辑和模拟预览不等于正式发布。现场运行须经过工程发布、运行包核验与环境授权。"
     })
     property string selectedProblemId: ""
-    property var lastPageByWorkspace: ({ "project": "P01" })
-    property var openTabs: ["P01"]
+    property var lastPageByWorkspace: ({ "project": "welcome" })
+    property var openTabs: ["welcome"]
     // #1177 G2：问题/输出面板默认收起（32px 工具条），有校验问题或用户展开时才展开，不再恒显示占屏。
     property bool problemsVisible: false
 
@@ -1903,12 +1904,12 @@ ApplicationWindow {
             label: "项目",
             shortLabel: "项",
             pages: [
-                { id: "P01", title: "启动与项目选择", state: "empty", maturity: "real" },
-                { id: "P02", title: "新建工程向导", state: "blocked", maturity: "prototype" },
-                { id: "P03", title: "工程导入与迁移", state: "blocked", maturity: "prototype" },
-                { id: "P04", title: "项目驾驶舱", state: "empty", maturity: "prototype" },
-                { id: "P05", title: "工程结构与导航配置", state: "blocked", maturity: "prototype" },
-                { id: "P06", title: "项目设置", state: "read-only", maturity: "prototype" }
+                { id: "welcome", title: "启动与项目选择", state: "empty", maturity: "real" },
+                { id: "projectNew", title: "新建工程向导", state: "blocked", maturity: "prototype" },
+                { id: "projectImport", title: "工程导入与迁移", state: "blocked", maturity: "prototype" },
+                { id: "projectOverview", title: "项目驾驶舱", state: "empty", maturity: "prototype" },
+                { id: "projectStructure", title: "工程结构与导航配置", state: "blocked", maturity: "prototype" },
+                { id: "projectSettings", title: "项目设置", state: "read-only", maturity: "prototype" }
             ]
         },
         {
@@ -1916,9 +1917,9 @@ ApplicationWindow {
             label: "模型",
             shortLabel: "模",
             pages: [
-                { id: "P07", title: "模型浏览器", state: "active", maturity: "real" },
-                { id: "P08", title: "模型定义编辑器", state: "active", maturity: "real" },
-                { id: "P09", title: "模型实例配置", state: "active", maturity: "real" }
+                { id: "modelBrowser", title: "模型浏览器", state: "active", maturity: "real" },
+                { id: "modelDefinition", title: "模型定义编辑器", state: "active", maturity: "real" },
+                { id: "modelInstances", title: "模型实例配置", state: "active", maturity: "real" }
             ]
         },
         {
@@ -1926,9 +1927,9 @@ ApplicationWindow {
             label: "画面",
             shortLabel: "画",
             pages: [
-                { id: "P10", title: "页面管理", state: "empty", maturity: "prototype" },
-                { id: "P11", title: "画面画布编辑器", state: "active", maturity: "real" },
-                { id: "P12", title: "组件与图元资产浏览", state: "active", maturity: "real" }
+                { id: "pageManager", title: "页面管理", state: "empty", maturity: "prototype" },
+                { id: "canvas", title: "画面画布编辑器", state: "active", maturity: "real" },
+                { id: "library", title: "组件与图元资产浏览", state: "active", maturity: "real" }
             ]
         },
         {
@@ -1936,8 +1937,8 @@ ApplicationWindow {
             label: "数据",
             shortLabel: "数",
             pages: [
-                { id: "P13", title: "数据源管理", state: "blocked", maturity: "prototype" },
-                { id: "P14", title: "Tag 与点位映射", state: "blocked", maturity: "prototype" }
+                { id: "dataSources", title: "数据源管理", state: "blocked", maturity: "prototype" },
+                { id: "tags", title: "Tag 与点位映射", state: "blocked", maturity: "prototype" }
             ]
         },
         {
@@ -1945,8 +1946,8 @@ ApplicationWindow {
             label: "逻辑",
             shortLabel: "逻",
             pages: [
-                { id: "P15", title: "Binding 编辑器", state: "active", maturity: "real" },
-                { id: "P16", title: "逻辑与动作编辑器", state: "blocked", maturity: "placeholder" }
+                { id: "bindings", title: "Binding 编辑器", state: "active", maturity: "real" },
+                { id: "actionEditor", title: "逻辑与动作编辑器", state: "blocked", maturity: "placeholder" }
             ]
         },
         {
@@ -1954,11 +1955,11 @@ ApplicationWindow {
             label: "运行配置",
             shortLabel: "运",
             pages: [
-                { id: "P17", title: "告警规则编辑器", state: "blocked", maturity: "prototype" },
-                { id: "P18", title: "历史策略与趋势编辑器", state: "blocked", maturity: "prototype" },
-                { id: "P19", title: "校验与问题中心", state: "empty", maturity: "real" },
-                { id: "P20", title: "预览与仿真", state: "disabled", maturity: "prototype" },
-                { id: "P21", title: "在线诊断", state: "read-only", maturity: "prototype" }
+                { id: "alarmRules", title: "告警规则编辑器", state: "blocked", maturity: "prototype" },
+                { id: "historyTrend", title: "历史策略与趋势编辑器", state: "blocked", maturity: "prototype" },
+                { id: "validation", title: "校验与问题中心", state: "empty", maturity: "real" },
+                { id: "preview", title: "预览与仿真", state: "disabled", maturity: "prototype" },
+                { id: "diagnostics", title: "在线诊断", state: "read-only", maturity: "prototype" }
             ]
         },
         {
@@ -1966,8 +1967,8 @@ ApplicationWindow {
             label: "发布",
             shortLabel: "发",
             pages: [
-                { id: "P22", title: "部署目标与发布配置", state: "blocked", maturity: "prototype" },
-                { id: "P23", title: "构建、发布与证据", state: "active", maturity: "real" }
+                { id: "deployTarget", title: "部署目标与发布配置", state: "blocked", maturity: "prototype" },
+                { id: "publish", title: "构建、发布与证据", state: "active", maturity: "real" }
             ]
         }
     ]
@@ -2037,6 +2038,9 @@ ApplicationWindow {
     }
 
     function activatePage(pageId) {
+        // 唯一外部旧值入口：CLI --open-page / 历史设置可能传原型编号；
+        // 在此单点归一化为语义键，业务层与写入路径永不接触旧编号。
+        pageId = Intents.normalizePageId(pageId)
         const page = pageById(pageId)
         if (!page)
             return false
@@ -2056,14 +2060,14 @@ ApplicationWindow {
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
 
-        // #1177 P0-B #5：离开画布页（进入其它页）时清空载入守卫，使再次进入 P11 时
+        // #1177 P0-B #5：离开画布页（进入其它页）时清空载入守卫，使再次进入 canvas 时
         // 重新从 .hy 载入，避免页面切换销毁/重建画布实例后残留空画布。
         if (pageId !== root.canvasPageKey) root._canvasLoadedProjectId = ""
 
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
         if (pageId === root.canvasPageKey) Qt.callLater(root.ensureCanvasLoaded)
 
-        // #1177 模型创作 UI 打磨：离开 P11 时清除跳转高亮/删除线索（进入 P11 时保留，供画布处理）。
+        // #1177 模型创作 UI 打磨：离开 canvas 时清除跳转高亮/删除线索（进入 canvas 时保留，供画布处理）。
         if (pageId !== root.canvasPageKey) {
             root.pendingHighlightType = ""
             root.pendingHighlightWidgetId = ""
@@ -2160,7 +2164,7 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
-            // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（P11）预览态。
+            // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（canvas）预览态。
             Rectangle {
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
@@ -2397,7 +2401,7 @@ ApplicationWindow {
             border.width: HyTokens.borderWidthDefault
 
             // #1177 B｜三层导航第二层：上下文资源树（随 currentProject 变化），
-            // 取代此前固定的 P01–P23 页面功能菜单；工作区页面导航仍完整保留在树下半部。
+            // 取代此前固定的 welcome–publish 页面功能菜单；工作区页面导航仍完整保留在树下半部。
             DesignerComponents.HyContextTree {
                 // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
                 // Layout.fillWidth/fillHeight 在这里不会生效（曾导致资源树宽度塌缩为空白）。
@@ -2536,31 +2540,31 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 sourceComponent: {
                     switch (root.activePageId) {
-                    case "P01": return welcomePageComponent
-                    case "P02": return templateEntryPageComponent
-                    case "P03": return importMigrationPageComponent
-                    case "P05": return structureNavPageComponent
-                    case "P04": return overviewPageComponent
-                    case "P06": return projectSettingsPageComponent
-                    case "P07": return modelBrowserPageComponent
-                    case "P08": return modelDefinitionEditorComponent
-                    case "P09": return modelInstanceExplorerComponent
-                    case "P11": return canvasEditorPageComponent
-                    case "P10": return pageManagerPageComponent
-                    case "P12": return componentLibraryPageComponent
-                    case "P13": return dataSourcePageComponent
-                    case "P14": return pointImportPageComponent
-                    case "P15": return bindingsActionsPageComponent
-                    // P16 恢复独立页面身份：能力未实现，明确使用占位页（含 P16 专属说明），
-                    // 不得复用 P15 绑定页冒充已实现。
-                    case "P16": return placeholderPageComponent
-                    case "P17": return alarmRulesPageComponent
-                    case "P18": return historyTrendPageComponent
-                    case "P19": return validationPageComponent
-                    case "P20": return previewSimulationPageComponent
-                    case "P21": return onlineDiagnosticsPageComponent
-                    case "P22": return deployTargetPageComponent
-                    case "P23": return buildReleasePageComponent
+                    case "welcome": return welcomePageComponent
+                    case "projectNew": return templateEntryPageComponent
+                    case "projectImport": return importMigrationPageComponent
+                    case "projectStructure": return structureNavPageComponent
+                    case "projectOverview": return overviewPageComponent
+                    case "projectSettings": return projectSettingsPageComponent
+                    case "modelBrowser": return modelBrowserPageComponent
+                    case "modelDefinition": return modelDefinitionEditorComponent
+                    case "modelInstances": return modelInstanceExplorerComponent
+                    case "canvas": return canvasEditorPageComponent
+                    case "pageManager": return pageManagerPageComponent
+                    case "library": return componentLibraryPageComponent
+                    case "dataSources": return dataSourcePageComponent
+                    case "tags": return pointImportPageComponent
+                    case "bindings": return bindingsActionsPageComponent
+                    // actionEditor 恢复独立页面身份：能力未实现，明确使用占位页（含 actionEditor 专属说明），
+                    // 不得复用 bindings 绑定页冒充已实现。
+                    case "actionEditor": return placeholderPageComponent
+                    case "alarmRules": return alarmRulesPageComponent
+                    case "historyTrend": return historyTrendPageComponent
+                    case "validation": return validationPageComponent
+                    case "preview": return previewSimulationPageComponent
+                    case "diagnostics": return onlineDiagnosticsPageComponent
+                    case "deployTarget": return deployTargetPageComponent
+                    case "publish": return buildReleasePageComponent
                     default: return placeholderPageComponent
                     }
                 }
@@ -2629,20 +2633,20 @@ ApplicationWindow {
                     recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
-                    // P01 四类入口接线（#2991 走查：原信号未接=死链接）：
-                    // 新建→P02 向导；打开/导入→P03；样例→P02（模板入口）；
-                    // 继续开发（最近工程）→P04 驾驶舱；运行→P20 预览仿真。
+                    // welcome 四类入口接线（#2991 走查：原信号未接=死链接）：
+                    // 新建→projectNew 向导；打开/导入→projectImport；样例→projectNew（模板入口）；
+                    // 继续开发（最近工程）→projectOverview 驾驶舱；运行→preview 预览仿真。
                     // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
-                    onNewProjectRequested: root.activatePage("P02")
+                    onNewProjectRequested: root.activatePage("projectNew")
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
-                    // P01 preview is an engineering action, not a shortcut to
+                    // welcome preview is an engineering action, not a shortcut to
                     // an unrelated mock page when no canonical project exists.
                     onRunProjectRequested: {
                         if (root.projectReady && root.currentProject
                                 && root.currentProject.projectId) {
-                            root.activatePage("P20")
+                            root.activatePage("preview")
                         } else {
                             root.lastOpenError = "请先创建或打开有效工程，再进入模拟预览。"
                             root.showStatus(root.lastOpenError)
@@ -2655,7 +2659,7 @@ ApplicationWindow {
                 id: overviewPageComponent
                 DesignerComponents.HyOverviewPage {
                     anchors.fill: parent
-                    // 真实工程上下文（P04 驾驶舱不再使用固定 PLC/HMI 演示）
+                    // 真实工程上下文（projectOverview 驾驶舱不再使用固定 PLC/HMI 演示）
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
                     projectFilePath: root.currentProjectFilePath
                     projectReady: root.projectReady
@@ -2676,7 +2680,7 @@ ApplicationWindow {
                     // 真实工程投影：统计来自当前工程 ProjectDocument 权威，不取画布快照。
                     pageCount: root.overviewPageCount
                     elementCount: root.overviewElementCount
-                    // 驾驶舱"回到欢迎页"→ 壳层路由 P01(工作区切换只改视图上下文)。
+                    // 驾驶舱"回到欢迎页"→ 壳层路由 welcome(工作区切换只改视图上下文)。
                     onBackToWelcomeRequested: root.navigateTo("project.entry")
                     // 「打开主画面」进入工程默认画面（entryPageId），不是无条件落到画布首页。
                     onOpenCanvasRequested: root.navigateTo("screen.canvas", { screenId: root.overviewEntryPageId })
@@ -2691,32 +2695,32 @@ ApplicationWindow {
             }
 
             // #1177 模型创作 UI：合并「规范资产目录（B 接入）+ 本工程用户定义可复用类型」
-            // 为单一组件源，使 P07 定义的类型也进入 P12 库并可拖拽实例化（继承类型默认）。
+            // 为单一组件源，使 modelBrowser 定义的类型也进入 library 库并可拖拽实例化（继承类型默认）。
 
             Component {
                 // 领域实现：HyModelDefinitionEditor；此处实例化旧类型名仅为兼容路由与测试身份。
                 id: modelDefinitionEditorComponent
-                Workspaces.HyP08ModelDefinitionEditorPage { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyModelDefinitionEditor { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
-                // P07 模型浏览器（历史文件名曾误作 P08ReusableCatalog）。
+                // modelBrowser 模型浏览器（历史文件名曾误作 P08ReusableCatalog）。
                 id: modelBrowserPageComponent
-                Workspaces.HyP07ModelBrowserPage { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyModelBrowserPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 // 领域实现：HyModelInstanceExplorer；旧类型名仅作兼容路由与测试身份。
                 id: modelInstanceExplorerComponent
-                Workspaces.HyP09ModelInstancePage { anchors.fill: parent; shellRoot: root }
+                Workspaces.HyModelInstanceExplorer { anchors.fill: parent; shellRoot: root }
             }
 
             Component {
                 id: componentLibraryPageComponent
                 DesignerComponents.HyComponentLibraryPanel {
                     anchors.fill: parent
-                    // #1177 阶段 B + 模型创作：P12 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
-                    // userCatalogVersion 变化（保存/删除类型）即重算合并数组，使 P07 新类型即时入册。
+                    // #1177 阶段 B + 模型创作：library 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
+                    // userCatalogVersion 变化（保存/删除类型）即重算合并数组，使 modelBrowser 新类型即时入册。
                     assetComponents: {
                         root.userCatalogVersion  // 依赖：用户类型变化时触发重算
                         const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
@@ -2730,12 +2734,12 @@ ApplicationWindow {
                     assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                         ? (projectDocumentController.assetCatalog().kits || [])
                         : []
-                    // 双击组件 → 进入画面编辑器（P11）并真实把该组件放到画布本地模型：
-                    // 记录待放置组件名与资产信息，跳转 P11，pageHost.onLoaded 后由 P11.addCanvasWidget 注入。
+                    // 双击组件 → 进入画面编辑器（canvas）并真实把该组件放到画布本地模型：
+                    // 记录待放置组件名与资产信息，跳转 canvas，pageHost.onLoaded 后由 canvas.addCanvasWidget 注入。
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         root.insertSharedWidget(widgetType, displayName, widgetInfo)
                     }
-                    // 双击套件 → 进入 P11 并整组展开为资产组件（addCanvasKit）。
+                    // 双击套件 → 进入 canvas 并整组展开为资产组件（addCanvasKit）。
                     onKitDoubleClicked: function(kitInfo) {
                         root.insertSharedKit(kitInfo)
                     }
@@ -2744,7 +2748,7 @@ ApplicationWindow {
 
             Component {
                 id: dataSourcePageComponent
-                Workspaces.HyP13DataSourceManagerPage {
+                Workspaces.HyDataSourceManagerPage {
                     anchors.fill: parent
                     hostShell: root
                     simulationPreviewEnabled: root.simulationPreviewEnabled
@@ -2755,7 +2759,7 @@ ApplicationWindow {
 
             Component {
                 id: importMigrationPageComponent
-                Workspaces.HyP03ProjectImportPage {
+                Workspaces.HyProjectImportPage {
                     anchors.fill: parent
                     onOpenProjectRequested: root.requestOpenProjectFile()
                 }
@@ -2763,7 +2767,7 @@ ApplicationWindow {
 
             Component {
                 id: structureNavPageComponent
-                Workspaces.HyP05ProjectStructurePage {
+                Workspaces.HyProjectStructurePage {
                     anchors.fill: parent
                     // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
@@ -2773,7 +2777,7 @@ ApplicationWindow {
 
             Component {
                 id: pageManagerPageComponent
-                Workspaces.HyP10PageManagerPage {
+                Workspaces.HyScreenManagerPage {
                     anchors.fill: parent
                     hostShell: root
                 }
@@ -2792,7 +2796,7 @@ ApplicationWindow {
             }
 
             Component {
-                // P02 新建工程向导：全部出口接到真实工程命令（不创建「页面」）。
+                // projectNew 新建工程向导：全部出口接到真实工程命令（不创建「页面」）。
                 id: templateEntryPageComponent
                 DesignerComponents.HyTemplateEntryPanel {
                     anchors.fill: parent
@@ -2816,7 +2820,7 @@ ApplicationWindow {
                     currentProjectCreated: root.projectCreatedAt
                     currentProjectModified: root.projectModifiedAt
                     projectTags: root.projectTags
-                    onOpenTagsRequested: root.activatePage("P14")
+                    onOpenTagsRequested: root.activatePage("tags")
                     targetText: root.projectTarget
                     onTargetTextChanged: {
                         if (targetText !== root.projectTarget) {
@@ -2843,7 +2847,7 @@ ApplicationWindow {
                 id: canvasEditorPageComponent
                 DesignerComponents.HyCanvasPanel {
                     anchors.fill: parent
-                    // #1177 版本化模板：把壳引用注入 P11，使其能把实例快照发布到壳（供 P09 跨页阅读）。
+                    // #1177 版本化模板：把壳引用注入 canvas，使其能把实例快照发布到壳（供 modelInstances 跨页阅读）。
                     shellRoot: root
                     projectId: root.currentProject.projectId || ""
                     projectName: root.currentProject.name || ""
@@ -2855,7 +2859,7 @@ ApplicationWindow {
                     selectedObjectId: root.selectedObjectId
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     simulateValue: root.simulateValue
-                    // #1177 模型创作 UI 打磨：来自 P08/P09 的跳转高亮线索。
+                    // #1177 模型创作 UI 打磨：来自 modelDefinition/modelInstances 的跳转高亮线索。
                     highlightedComponentType: root.pendingHighlightType
                     highlightedWidgetId: root.pendingHighlightWidgetId
                     onObjectIdentitySelected: {
@@ -2870,9 +2874,9 @@ ApplicationWindow {
 
             Component {
                 id: pointImportPageComponent
-                DesignerComponents.HyPointImportPrototype {
+                DesignerComponents.HyPointManagerPage {
                     anchors.fill: parent
-                    // #1177 阶段 D：P14 经 hostShell 读写壳共享绑定存储（与 P15 一致），
+                    // #1177 阶段 D：tags 经 hostShell 读写壳共享绑定存储（与 bindings 一致），
                     // 并在数据/Tag 页常驻呈现跨页绑定健康度（悬空诊断）。
                     hostShell: root
                     selectedObjectId: root.selectedObjectId
@@ -2893,7 +2897,7 @@ ApplicationWindow {
 
             Component {
                 id: alarmRulesPageComponent
-                Workspaces.HyP17AlarmRulesEditorPage {
+                Workspaces.HyAlarmRulesEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -2901,7 +2905,7 @@ ApplicationWindow {
 
             Component {
                 id: historyTrendPageComponent
-                Workspaces.HyP18HistoryTrendEditorPage {
+                Workspaces.HyHistoryTrendEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                 }
@@ -2909,7 +2913,7 @@ ApplicationWindow {
 
             Component {
                 id: previewSimulationPageComponent
-                Workspaces.HyP20PreviewSimulationPage {
+                Workspaces.HyPreviewPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
@@ -2921,17 +2925,17 @@ ApplicationWindow {
 
             Component {
                 id: onlineDiagnosticsPageComponent
-                Workspaces.HyP21OnlineDiagnosticsPage { anchors.fill: parent }
+                Workspaces.HyDiagnosticsPage { anchors.fill: parent }
             }
 
             Component {
                 id: deployTargetPageComponent
-                Workspaces.HyP22DeployTargetPage { anchors.fill: parent }
+                Workspaces.HyDeployTargetPage { anchors.fill: parent }
             }
 
             Component {
                 id: buildReleasePageComponent
-                Workspaces.HyP23BuildReleasePage {
+                Workspaces.HyBuildReleasePage {
                     objectName: "buildReleasePage"
                     anchors.fill: parent
                     projectFilePath: root.currentProjectFilePath
@@ -2947,18 +2951,18 @@ ApplicationWindow {
                 id: placeholderPageComponent
                 Workspaces.HyWorkspacePage {
                     anchors.fill: parent
-                    pageId: root.activePage ? root.activePage.id : "P00"
+                    pageId: root.activePage ? root.activePage.id : "unassigned"
                     pageTitle: root.activePage ? root.activePage.title : "未选择页面"
                     workspaceTitle: root.activeWorkspace ? root.activeWorkspace.label : ""
                     pageState: root.activePage ? root.activePage.state : "empty"
                     description: {
                         const pid = root.activePage ? root.activePage.id : ""
                         switch (pid) {
-                        case "P16":
+                        case "actionEditor":
                             return "业务逻辑引擎是 Huayan 目标能力，当前 AT-02 仅建立入口和结构壳。不代表节点编辑、校验、仿真、发布或运行执行已经实现。"
-                        case "P17":
+                        case "alarmRules":
                             return "告警规则编辑器入口已建立，告警规则定义与业务逻辑引擎协作能力由后续 Atomic Task 实现。"
-                        case "P18":
+                        case "historyTrend":
                             return "历史策略与趋势编辑器入口已建立，历史记录策略和趋势分析能力由后续 Atomic Task 实现。"
                         default:
                             return "该页面路由已建立，业务能力将在后续 Atomic Task 中实现。"
@@ -3147,7 +3151,7 @@ ApplicationWindow {
                     Layout.margins: HyTokens.spaceLg
                     spacing: HyTokens.spaceMd
 
-                    // 非画布页：不展示假的组件属性（P11 才有可点选图元）。
+                    // 非画布页：不展示假的组件属性（canvas 才有可点选图元）。
                     Text {
                         Layout.fillWidth: true
                         visible: !root.canvasActive
@@ -3158,7 +3162,7 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap
                     }
 
-                    // ── 真实检查器（P11 选中图元） ──
+                    // ── 真实检查器（canvas 选中图元） ──
                     Item {
                         id: inspectorContainer
                         Layout.fillWidth: true

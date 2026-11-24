@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-// P21 在线诊断（#1177 第一阶段：目的建设页面）
+// diagnostics 在线诊断（#1177 第一阶段：目的建设页面）
 // 职责：通过 Runtime Backend 执行只读诊断、差异查看和受控操作（IA 基线任务）。
 // 交互：Backend 连接状态 → 只读实时表（刷新）→ 选中 Tag 三轴详情 + 差异视图 →
 //       受控操作区（只读禁用，附说明）。
@@ -10,7 +10,7 @@ import "../prototype"
 
 Rectangle {
     id: root
-    color: HyPrototypeTheme.bgLight
+    color: HyDesignerPageTheme.bgLight
 
     // #1177 U4 边界：本页为只读诊断原型，示例数据不代表实时质量信号；
     // 真实连接态须由 Runtime Backend 驱动，未连接时绝不显示绿/红等质量着色。
@@ -25,10 +25,10 @@ Rectangle {
     property var baselineValues: ({ "pressure": "1.68", "tank_level": "0.46" })
 
     readonly property var qualityColor: ({
-        "good": HyPrototypeTheme.success,
-        "uncertain": HyPrototypeTheme.warning,
-        "bad": HyPrototypeTheme.dangerRed,
-        "unknown": HyPrototypeTheme.textSecondary
+        "good": HyDesignerPageTheme.success,
+        "uncertain": HyDesignerPageTheme.warning,
+        "bad": HyDesignerPageTheme.dangerRed,
+        "unknown": HyDesignerPageTheme.textSecondary
     })
 
     function selectedRow() {
@@ -38,8 +38,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyPrototypeTheme.marginPage + 6
-        spacing: HyPrototypeTheme.spacingMd
+        anchors.margins: HyDesignerPageTheme.marginPage + 6
+        spacing: HyDesignerPageTheme.spacingMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -47,38 +47,38 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
-                    text: "P21 · 在线诊断"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.headingFont
+                    text: "diagnostics · 在线诊断"
+                    color: HyDesignerPageTheme.textPrimary
+                    font.family: HyDesignerPageTheme.headingFont
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "通过 Runtime Backend 执行只读诊断、差异查看和受控操作；Designer 不直接控制现场设备。"
-                    color: HyPrototypeTheme.textSecondary
-                    font.family: HyPrototypeTheme.bodyFont
+                    color: HyDesignerPageTheme.textSecondary
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 12
                 }
             }
             Rectangle {
                 implicitWidth: connText.implicitWidth + 20
                 implicitHeight: 24
-                radius: HyPrototypeTheme.radiusMd
-                color: HyPrototypeTheme.bgLight
-                border.color: root.connected ? HyPrototypeTheme.success : HyPrototypeTheme.dangerRed
+                radius: HyDesignerPageTheme.radiusMd
+                color: HyDesignerPageTheme.bgLight
+                border.color: root.connected ? HyDesignerPageTheme.success : HyDesignerPageTheme.dangerRed
                 border.width: 1
                 RowLayout {
                     anchors.centerIn: parent
                     spacing: 6
                     Rectangle {
                         width: 8; height: 8; radius: 4
-                        color: root.connected ? HyPrototypeTheme.success : HyPrototypeTheme.dangerRed
+                        color: root.connected ? HyDesignerPageTheme.success : HyDesignerPageTheme.dangerRed
                     }
                     Text {
                         id: connText
                         text: root.connected ? "Backend 已连接" : "Backend 未连接"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 12
                     }
                 }
@@ -88,42 +88,42 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyPrototypeTheme.spacingMd
+            spacing: HyDesignerPageTheme.spacingMd
 
             // ── 左：实时只读表 ──────────────────────────────────────────
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
-                border.color: HyPrototypeTheme.borderLight
+                radius: HyDesignerPageTheme.radiusLg
+                color: HyDesignerPageTheme.panelLight
+                border.color: HyDesignerPageTheme.borderLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
+                    anchors.margins: HyDesignerPageTheme.spacingMd
+                    spacing: HyDesignerPageTheme.spacingSm
 
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
                             text: "实时 Tag（只读）"
-                            color: HyPrototypeTheme.textPrimary
-                            font.family: HyPrototypeTheme.bodyFont
+                            color: HyDesignerPageTheme.textPrimary
+                            font.family: HyDesignerPageTheme.bodyFont
                             font.pixelSize: 13
                             font.bold: true
                         }
                         Rectangle {
                             implicitWidth: refreshText.implicitWidth + 20
                             implicitHeight: 26
-                            radius: HyPrototypeTheme.radiusSm
-                            color: root.connected ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: root.connected ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
                             Text {
                                 id: refreshText
                                 anchors.centerIn: parent
                                 text: "刷新"
-                                color: HyPrototypeTheme.onAccentText
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: HyDesignerPageTheme.onAccentText
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -146,17 +146,17 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 28
-                        color: HyPrototypeTheme.tableHeaderBg
+                        color: HyDesignerPageTheme.tableHeaderBg
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 8
                             anchors.rightMargin: 8
                             spacing: 8
-                            Text { Layout.preferredWidth: 110; text: "Tag"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
-                            Text { Layout.preferredWidth: 80; text: "值"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
-                            Text { Layout.preferredWidth: 80; text: "质量"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
-                            Text { Layout.preferredWidth: 110; text: "新鲜度"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
-                            Text { Layout.fillWidth: true; text: "来源时间"; color: HyPrototypeTheme.textSecondary; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                            Text { Layout.preferredWidth: 110; text: "Tag"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                            Text { Layout.preferredWidth: 80; text: "值"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                            Text { Layout.preferredWidth: 80; text: "质量"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                            Text { Layout.preferredWidth: 110; text: "新鲜度"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                            Text { Layout.fillWidth: true; text: "来源时间"; color: HyDesignerPageTheme.textSecondary; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
                         }
                     }
 
@@ -170,8 +170,8 @@ Rectangle {
                             required property var modelData
                             width: ListView.view.width
                             implicitHeight: 34
-                            color: modelData.tag === root.selectedTag ? HyPrototypeTheme.tableRowHover : HyPrototypeTheme.bgLight
-                            border.color: modelData.tag === root.selectedTag ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                            color: modelData.tag === root.selectedTag ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
+                            border.color: modelData.tag === root.selectedTag ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -181,16 +181,16 @@ Rectangle {
                                 Text {
                                     Layout.preferredWidth: 110
                                     text: modelData.tag
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.monoFont
+                                    color: HyDesignerPageTheme.textPrimary
+                                    font.family: HyDesignerPageTheme.monoFont
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
                                 }
                                 Text {
                                     Layout.preferredWidth: 80
                                     text: modelData.value
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.monoFont
+                                    color: HyDesignerPageTheme.textPrimary
+                                    font.family: HyDesignerPageTheme.monoFont
                                     font.pixelSize: 11
                                 }
                                 RowLayout {
@@ -198,27 +198,27 @@ Rectangle {
                                     spacing: 4
                                     Rectangle {
                                         width: 8; height: 8; radius: 4
-                                        color: root.connected ? (root.qualityColor[modelData.quality] || HyPrototypeTheme.textSecondary) : HyPrototypeTheme.textSecondary
+                                        color: root.connected ? (root.qualityColor[modelData.quality] || HyDesignerPageTheme.textSecondary) : HyDesignerPageTheme.textSecondary
                                     }
                                     Text {
                                         text: modelData.quality
-                                        color: HyPrototypeTheme.textSecondary
-                                        font.family: HyPrototypeTheme.monoFont
+                                        color: HyDesignerPageTheme.textSecondary
+                                        font.family: HyDesignerPageTheme.monoFont
                                         font.pixelSize: 10
                                     }
                                 }
                                 Text {
                                     Layout.preferredWidth: 110
                                     text: modelData.freshness
-                                    color: modelData.freshness === "stale" ? HyPrototypeTheme.warning : HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.monoFont
+                                    color: modelData.freshness === "stale" ? HyDesignerPageTheme.warning : HyDesignerPageTheme.textSecondary
+                                    font.family: HyDesignerPageTheme.monoFont
                                     font.pixelSize: 10
                                 }
                                 Text {
                                     Layout.fillWidth: true
                                     text: modelData.ts
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.monoFont
+                                    color: HyDesignerPageTheme.textSecondary
+                                    font.family: HyDesignerPageTheme.monoFont
                                     font.pixelSize: 10
                                 }
                             }
@@ -234,8 +234,8 @@ Rectangle {
                         visible: !root.connected
                         Layout.fillWidth: true
                         text: "Backend 未连接：无实时数据。连接恢复后自动刷新；不显示陈旧值冒充实时。"
-                        color: HyPrototypeTheme.dangerRed
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.dangerRed
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                     }
@@ -246,19 +246,19 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 380
                 Layout.fillHeight: true
-                radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
-                border.color: HyPrototypeTheme.borderLight
+                radius: HyDesignerPageTheme.radiusLg
+                color: HyDesignerPageTheme.panelLight
+                border.color: HyDesignerPageTheme.borderLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
+                    anchors.margins: HyDesignerPageTheme.spacingMd
+                    spacing: HyDesignerPageTheme.spacingSm
 
                     Text {
                         text: "诊断详情 · " + root.selectedTag
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -282,15 +282,15 @@ Rectangle {
                                 Text {
                                     Layout.preferredWidth: 72
                                     text: modelData.k
-                                    color: HyPrototypeTheme.textSecondary
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    color: HyDesignerPageTheme.textSecondary
+                                    font.family: HyDesignerPageTheme.bodyFont
                                     font.pixelSize: 11
                                 }
                                 Text {
                                     Layout.fillWidth: true
                                     text: modelData.v
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.monoFont
+                                    color: HyDesignerPageTheme.textPrimary
+                                    font.family: HyDesignerPageTheme.monoFont
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
                                 }
@@ -299,19 +299,19 @@ Rectangle {
                     }
 
                     Text {
-                        Layout.topMargin: HyPrototypeTheme.spacingSm
+                        Layout.topMargin: HyDesignerPageTheme.spacingSm
                         text: "差异视图（当前 vs 基线修订）"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 12
                         font.bold: true
                     }
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 44
-                        radius: HyPrototypeTheme.radiusSm
-                        color: HyPrototypeTheme.bgLight
-                        border.color: HyPrototypeTheme.borderLight
+                        radius: HyDesignerPageTheme.radiusSm
+                        color: HyDesignerPageTheme.bgLight
+                        border.color: HyDesignerPageTheme.borderLight
                         border.width: 1
                         Text {
                             anchors.fill: parent
@@ -324,8 +324,8 @@ Rectangle {
                                 return "基线 " + base + " → 当前 " + row.value
                                        + (base !== row.value ? "（存在差异）" : "（一致）")
                             }
-                            color: HyPrototypeTheme.textPrimary
-                            font.family: HyPrototypeTheme.monoFont
+                            color: HyDesignerPageTheme.textPrimary
+                            font.family: HyDesignerPageTheme.monoFont
                             font.pixelSize: 11
                             wrapMode: Text.WordWrap
                             verticalAlignment: Text.AlignVCenter
@@ -333,26 +333,26 @@ Rectangle {
                     }
 
                     Text {
-                        Layout.topMargin: HyPrototypeTheme.spacingSm
+                        Layout.topMargin: HyDesignerPageTheme.spacingSm
                         text: "受控操作"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 12
                         font.bold: true
                     }
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 56
-                        radius: HyPrototypeTheme.radiusSm
-                        color: HyPrototypeTheme.panelLight
-                        border.color: HyPrototypeTheme.borderLight
+                        radius: HyDesignerPageTheme.radiusSm
+                        color: HyDesignerPageTheme.panelLight
+                        border.color: HyDesignerPageTheme.borderLight
                         border.width: 1
                         Text {
                             anchors.fill: parent
                             anchors.margins: 8
                             text: "只读模式：诊断不提供写入口。受控写操作（如参数调整）需在获得明确授权的运行时入口执行，并留审计证据。"
-                            color: HyPrototypeTheme.textSecondary
-                            font.family: HyPrototypeTheme.bodyFont
+                            color: HyDesignerPageTheme.textSecondary
+                            font.family: HyDesignerPageTheme.bodyFont
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap
                             verticalAlignment: Text.AlignVCenter

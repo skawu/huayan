@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 
-// P22 部署目标与发布配置（#1177 第一阶段：目的建设页面）
+// deployTarget 部署目标与发布配置（#1177 第一阶段：目的建设页面）
 // 职责：选择部署目标、锁定依赖并配置发布参数（IA 基线任务）。
 // 交互：目标选择（本机 Runtime / 边缘网关，含能力说明）→ 依赖锁展示 →
 //       发布参数表单（版本/通道/说明）→ 配置摘要。
@@ -10,7 +10,7 @@ import "../prototype"
 
 Rectangle {
     id: root
-    color: HyPrototypeTheme.bgLight
+    color: HyDesignerPageTheme.bgLight
 
     property var targets: [
         { id: "local", name: "本机 Runtime", detail: "便携安装 · 单实例 · 适合试用与验收", ready: true },
@@ -41,8 +41,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyPrototypeTheme.marginPage + 6
-        spacing: HyPrototypeTheme.spacingMd
+        anchors.margins: HyDesignerPageTheme.marginPage + 6
+        spacing: HyDesignerPageTheme.spacingMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -50,16 +50,16 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
-                    text: "P22 · 部署目标与发布配置"
-                    color: HyPrototypeTheme.textPrimary
-                    font.family: HyPrototypeTheme.headingFont
+                    text: "deployTarget · 部署目标与发布配置"
+                    color: HyDesignerPageTheme.textPrimary
+                    font.family: HyDesignerPageTheme.headingFont
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
-                    text: "选择部署目标、锁定依赖并配置发布参数；发布任务在 P23 发起。"
-                    color: HyPrototypeTheme.textSecondary
-                    font.family: HyPrototypeTheme.bodyFont
+                    text: "选择部署目标、锁定依赖并配置发布参数；发布任务在 publish 发起。"
+                    color: HyDesignerPageTheme.textSecondary
+                    font.family: HyDesignerPageTheme.bodyFont
                     font.pixelSize: 12
                 }
             }
@@ -67,18 +67,18 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            implicitHeight: p22Banner.implicitHeight + 16
-            radius: HyPrototypeTheme.radiusMd
-            color: HyPrototypeTheme.bgLight
-            border.color: HyPrototypeTheme.warning
+            implicitHeight: deployBanner.implicitHeight + 16
+            radius: HyDesignerPageTheme.radiusMd
+            color: HyDesignerPageTheme.bgLight
+            border.color: HyDesignerPageTheme.warning
             border.width: 1
             Text {
-                id: p22Banner
+                id: deployBanner
                 anchors.fill: parent
                 anchors.margins: 8
                 text: "原型演示边界：本页仅采集发布配置（目标 / 依赖锁 / 参数）。真实 Release Baseline / RuntimePackage 构建与发布由持续集成 / 交付流水线执行，本页不触发真实发布。"
-                color: HyPrototypeTheme.textPrimary
-                font.family: HyPrototypeTheme.bodyFont
+                color: HyDesignerPageTheme.textPrimary
+                font.family: HyDesignerPageTheme.bodyFont
                 font.pixelSize: 11
                 wrapMode: Text.WordWrap
             }
@@ -87,25 +87,25 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyPrototypeTheme.spacingMd
+            spacing: HyDesignerPageTheme.spacingMd
 
             // ── 左：部署目标 ────────────────────────────────────────────
             Rectangle {
                 Layout.preferredWidth: 340
                 Layout.fillHeight: true
-                radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
-                border.color: HyPrototypeTheme.borderLight
+                radius: HyDesignerPageTheme.radiusLg
+                color: HyDesignerPageTheme.panelLight
+                border.color: HyDesignerPageTheme.borderLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
+                    anchors.margins: HyDesignerPageTheme.spacingMd
+                    spacing: HyDesignerPageTheme.spacingSm
 
                     Text {
                         text: "部署目标"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -115,9 +115,9 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 64
-                            radius: HyPrototypeTheme.radiusSm
-                            color: modelData.id === root.selectedTarget ? HyPrototypeTheme.tableRowHover : HyPrototypeTheme.bgLight
-                            border.color: modelData.id === root.selectedTarget ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: modelData.id === root.selectedTarget ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
+                            border.color: modelData.id === root.selectedTarget ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -126,33 +126,33 @@ Rectangle {
                                 Rectangle {
                                     Layout.alignment: Qt.AlignTop
                                     width: 12; height: 12; radius: 6
-                                    border.color: modelData.id === root.selectedTarget ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                    border.color: modelData.id === root.selectedTarget ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
                                     border.width: 1.5
-                                    color: modelData.id === root.selectedTarget ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: modelData.id === root.selectedTarget ? HyDesignerPageTheme.primaryBlue : "transparent"
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
                                         text: modelData.name
-                                        color: HyPrototypeTheme.textPrimary
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: HyDesignerPageTheme.textPrimary
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 12
                                         font.bold: true
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: modelData.detail
-                                        color: HyPrototypeTheme.textSecondary
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: HyDesignerPageTheme.textSecondary
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 10
                                         wrapMode: Text.WordWrap
                                     }
                                     Text {
                                         visible: !modelData.ready
                                         text: "未就绪：缺少网关凭证（原型演示禁用）"
-                                        color: HyPrototypeTheme.warning
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: HyDesignerPageTheme.warning
+                                        font.family: HyDesignerPageTheme.bodyFont
                                         font.pixelSize: 10
                                     }
                                 }
@@ -166,10 +166,10 @@ Rectangle {
                     }
 
                     Text {
-                        Layout.topMargin: HyPrototypeTheme.spacingSm
+                        Layout.topMargin: HyDesignerPageTheme.spacingSm
                         text: "依赖锁（dependencies.lock）"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 12
                         font.bold: true
                     }
@@ -179,9 +179,9 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 30
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.bgLight
-                            border.color: HyPrototypeTheme.borderLight
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: HyDesignerPageTheme.bgLight
+                            border.color: HyDesignerPageTheme.borderLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -190,20 +190,20 @@ Rectangle {
                                 Text {
                                     Layout.fillWidth: true
                                     text: modelData.name
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    color: HyDesignerPageTheme.textPrimary
+                                    font.family: HyDesignerPageTheme.bodyFont
                                     font.pixelSize: 11
                                 }
                                 Text {
                                     text: modelData.version
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: HyPrototypeTheme.monoFont
+                                    color: HyDesignerPageTheme.textPrimary
+                                    font.family: HyDesignerPageTheme.monoFont
                                     font.pixelSize: 11
                                 }
                                 Text {
                                     text: modelData.state
-                                    color: modelData.state === "locked" ? HyPrototypeTheme.success : HyPrototypeTheme.primaryBlue
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    color: modelData.state === "locked" ? HyDesignerPageTheme.success : HyDesignerPageTheme.primaryBlue
+                                    font.family: HyDesignerPageTheme.bodyFont
                                     font.pixelSize: 10
                                 }
                             }
@@ -217,19 +217,19 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyPrototypeTheme.radiusLg
-                color: HyPrototypeTheme.panelLight
-                border.color: HyPrototypeTheme.borderLight
+                radius: HyDesignerPageTheme.radiusLg
+                color: HyDesignerPageTheme.panelLight
+                border.color: HyDesignerPageTheme.borderLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyPrototypeTheme.spacingMd
-                    spacing: HyPrototypeTheme.spacingSm
+                    anchors.margins: HyDesignerPageTheme.spacingMd
+                    spacing: HyDesignerPageTheme.spacingSm
 
                     Text {
                         text: "发布参数"
-                        color: HyPrototypeTheme.textPrimary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textPrimary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -246,23 +246,23 @@ Rectangle {
                             spacing: 2
                             Text {
                                 text: modelData.label
-                                color: HyPrototypeTheme.textSecondary
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: HyDesignerPageTheme.textSecondary
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 11
                             }
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: modelData.key === "releaseNotes" ? 72 : 30
-                                radius: HyPrototypeTheme.radiusSm
-                                color: HyPrototypeTheme.bgLight
-                                border.color: HyPrototypeTheme.borderLight
+                                radius: HyDesignerPageTheme.radiusSm
+                                color: HyDesignerPageTheme.bgLight
+                                border.color: HyDesignerPageTheme.borderLight
                                 border.width: 1
                                 TextInput {
                                     anchors.fill: parent
                                     anchors.margins: 7
                                     text: root[modelData.key]
-                                    color: HyPrototypeTheme.textPrimary
-                                    font.family: modelData.key === "version" ? HyPrototypeTheme.monoFont : HyPrototypeTheme.bodyFont
+                                    color: HyDesignerPageTheme.textPrimary
+                                    font.family: modelData.key === "version" ? HyDesignerPageTheme.monoFont : HyDesignerPageTheme.bodyFont
                                     font.pixelSize: 12
                                     selectByMouse: true
                                     wrapMode: modelData.key === "releaseNotes" ? TextInput.Wrap : TextInput.NoWrap
@@ -273,8 +273,8 @@ Rectangle {
                                 visible: modelData.hint !== ""
                                 Layout.fillWidth: true
                                 text: modelData.hint
-                                color: HyPrototypeTheme.textSecondary
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: HyDesignerPageTheme.textSecondary
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 10
                                 wrapMode: Text.WordWrap
                             }
@@ -283,8 +283,8 @@ Rectangle {
 
                     Text {
                         text: "发布通道"
-                        color: HyPrototypeTheme.textSecondary
-                        font.family: HyPrototypeTheme.bodyFont
+                        color: HyDesignerPageTheme.textSecondary
+                        font.family: HyDesignerPageTheme.bodyFont
                         font.pixelSize: 11
                     }
                     Repeater {
@@ -293,15 +293,15 @@ Rectangle {
                             required property var modelData
                             implicitWidth: 72
                             implicitHeight: 26
-                            radius: HyPrototypeTheme.radiusSm
-                            color: root.channel === modelData ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.bgLight
-                            border.color: root.channel === modelData ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                            radius: HyDesignerPageTheme.radiusSm
+                            color: root.channel === modelData ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.bgLight
+                            border.color: root.channel === modelData ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
                             border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData
-                                color: root.channel === modelData ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.textPrimary
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: root.channel === modelData ? HyDesignerPageTheme.onAccentText : HyDesignerPageTheme.textPrimary
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 11
                             }
                             MouseArea {
@@ -314,11 +314,11 @@ Rectangle {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.topMargin: HyPrototypeTheme.spacingSm
+                        Layout.topMargin: HyDesignerPageTheme.spacingSm
                         implicitHeight: summaryRow.implicitHeight + 16
-                        radius: HyPrototypeTheme.radiusMd
-                        color: HyPrototypeTheme.bgLight
-                        border.color: root.canRelease() ? HyPrototypeTheme.success : HyPrototypeTheme.warning
+                        radius: HyDesignerPageTheme.radiusMd
+                        color: HyDesignerPageTheme.bgLight
+                        border.color: root.canRelease() ? HyDesignerPageTheme.success : HyDesignerPageTheme.warning
                         border.width: 1
                         ColumnLayout {
                             id: summaryRow
@@ -327,8 +327,8 @@ Rectangle {
                             spacing: 2
                             Text {
                                 text: "配置摘要"
-                                color: HyPrototypeTheme.textSecondary
-                                font.family: HyPrototypeTheme.bodyFont
+                                color: HyDesignerPageTheme.textSecondary
+                                font.family: HyDesignerPageTheme.bodyFont
                                 font.pixelSize: 10
                             }
                             Text {
@@ -336,8 +336,8 @@ Rectangle {
                                 text: "目标 " + (root.selectedTargetObj() ? root.selectedTargetObj().name : "—")
                                       + " · 版本 " + root.version + " · 通道 " + root.channel
                                       + (root.canRelease() ? " · 可发起发布" : " · 暂不可发起（目标未就绪或版本为空）")
-                                color: HyPrototypeTheme.textPrimary
-                                font.family: HyPrototypeTheme.monoFont
+                                color: HyDesignerPageTheme.textPrimary
+                                font.family: HyDesignerPageTheme.monoFont
                                 font.pixelSize: 11
                                 wrapMode: Text.WordWrap
                             }

@@ -1,7 +1,7 @@
 // new_project_main.cpp — #1177 P0-B 任务二：新建工程真实可编辑性
 //
 // 用真实 ProjectDocumentController + Shell/Canvas 验证：
-//   1. 首次启动进入 P01，无自动创建行为（currentProject 为空，无 .hy 创建）。
+//   1. 首次启动进入 welcome，无自动创建行为（currentProject 为空，无 .hy 创建）。
 //   2. 用户明确新建 → 得到正式工程身份，建立可编辑画布上下文（projectReady）。
 //   3. 首次保存契约：新建后 projectFilePath() 对应的 .hy 尚不存在，保存后才建立。
 //   4. 添加组件 → 保存 → 退出（当前进程关闭意象由重开模拟）→ 重开能够恢复。
@@ -90,7 +90,7 @@ int main(int argc, char* argv[])
     window->show();
     QTest::qWait(300);
 
-    // ── 1. 首次启动：进入 P01，无自动创建 ──
+    // ── 1. 首次启动：进入 welcome，无自动创建 ──
     {
         const QVariantMap p = window->property("currentProject").toMap();
         const bool empty = p.isEmpty() || p.value(QStringLiteral("projectId")).toString().isEmpty();
@@ -98,7 +98,7 @@ int main(int argc, char* argv[])
     }
 
     // ── 2. 用户明确新建 → 正式身份 + 可编辑上下文（文件位置受 QTemporaryDir 约束）──
-    callCreate(window, QStringLiteral("P0B-新建工程"));
+    callCreate(window, QStringLiteral("session-newproject"));
     QTest::qWait(300);
     eng::activateP11(window);
     QString newId;
@@ -142,7 +142,7 @@ int main(int argc, char* argv[])
         // An ordinary workspace round-trip must not reload the prior disk
         // snapshot, discard the new widget, or claim that it was saved.
         const bool openedDataWorkspace = eng::invokeBool(
-            window, "activatePage", QVariant(QStringLiteral("P14")));
+            window, "activatePage", QVariant(QStringLiteral("tags")));
         QTest::qWait(80);
         eng::activateP11(window);
         QTest::qWait(120);
@@ -184,11 +184,11 @@ int main(int argc, char* argv[])
                 .arg(added).arg(afterAdd).arg(dirtyAfterAdd).arg(existsAfterSave).toLocal8Bit().constData());
     }
 
-    // P10 must manage the same editable project and persist a newly created
+    // pageManager must manage the same editable project and persist a newly created
     // page to the real .hy, rather than showing local demo-only pages.
     {
-        const bool p10Opened = eng::invokeBool(
-            window, "activatePage", QVariant(QStringLiteral("P10")));
+        const bool pageManagerOpened = eng::invokeBool(
+            window, "activatePage", QVariant(QStringLiteral("pageManager")));
         QTest::qWait(120);
         QObject* p10 = eng::canvasItem(window);
         const bool created = eng::invokeVoid0(p10, "addPage");
@@ -199,19 +199,19 @@ int main(int argc, char* argv[])
         const QVariantList diskPages = controller.loadProject(newPath)
             .value(QStringLiteral("project")).toMap()
             .value(QStringLiteral("pages")).toList();
-        eng::check(p10Opened && created && sessionPages.size() == 2
+        eng::check(pageManagerOpened && created && sessionPages.size() == 2
                        && diskPages.size() == 2 && !window->property("projectDirty").toBool(),
-            QStringLiteral("P10 real add/save: opened=%1 invoked=%2 session=%3 disk=%4")
-                .arg(p10Opened).arg(created)
+            QStringLiteral("pageManager real add/save: opened=%1 invoked=%2 session=%3 disk=%4")
+                .arg(pageManagerOpened).arg(created)
                 .arg(sessionPages.size()).arg(diskPages.size()).toLocal8Bit().constData());
     }
 
-    // P13 user operation: create and edit a real source definition, reject
+    // dataSources user operation: create and edit a real source definition, reject
     // invalid ports, save to canonical dataSources, then delete and save.
     // No broker connection or credential is fabricated by this flow.
     {
         const bool opened = eng::invokeBool(
-            window, "activatePage", QVariant(QStringLiteral("P13")));
+            window, "activatePage", QVariant(QStringLiteral("dataSources")));
         QTest::qWait(120);
         QObject* p13 = eng::canvasItem(window);
         QVariant createdId;
@@ -254,7 +254,7 @@ int main(int argc, char* argv[])
         eng::check(opened && invoked && renamed && hostSet && invalidRejected
                        && invalidKeptRevision && enabled && draftCorrect
                        && dirty && saved && diskCorrect,
-            QStringLiteral("P13 source CRUD/save: opened=%1 create=%2 rename=%3 host=%4 invalid=%5 revSafe=%6 enabled=%7 draft=%8 dirty=%9 saved=%10 disk=%11")
+            QStringLiteral("dataSources source CRUD/save: opened=%1 create=%2 rename=%3 host=%4 invalid=%5 revSafe=%6 enabled=%7 draft=%8 dirty=%9 saved=%10 disk=%11")
                 .arg(opened).arg(invoked).arg(renamed).arg(hostSet)
                 .arg(invalidRejected).arg(invalidKeptRevision).arg(enabled)
                 .arg(draftCorrect).arg(dirty).arg(saved).arg(diskCorrect)
@@ -267,14 +267,14 @@ int main(int argc, char* argv[])
             .value(QStringLiteral("project")).toMap()
             .value(QStringLiteral("dataSources")).toList();
         eng::check(removed && deleteSaved && afterDelete.isEmpty(),
-                   "P13 delete persists as an empty canonical dataSources list");
+                   "dataSources delete persists as an empty canonical dataSources list");
     }
 
-    // P14 user flow: create a typed point definition in the live project,
+    // tags user flow: create a typed point definition in the live project,
     // reject duplicate names, preserve "no sample value" in canonical storage.
     {
         const bool opened = eng::invokeBool(
-            window, "activatePage", QVariant(QStringLiteral("P14")));
+            window, "activatePage", QVariant(QStringLiteral("tags")));
         QTest::qWait(100);
         QObject* p14 = eng::canvasItem(window);
         const QVariantMap definition{
@@ -300,13 +300,13 @@ int main(int argc, char* argv[])
                 == QStringLiteral("double")
             && !stored.contains(QStringLiteral("value"));
         eng::check(opened && created && duplicateRejected && dirty && saved && correct,
-            QStringLiteral("P14 point definition: opened=%1 created=%2 duplicate=%3 dirty=%4 saved=%5 canonical=%6")
+            QStringLiteral("tags point definition: opened=%1 created=%2 duplicate=%3 dirty=%4 saved=%5 canonical=%6")
                 .arg(opened).arg(created).arg(duplicateRejected).arg(dirty)
                 .arg(saved).arg(correct).toLocal8Bit().constData());
 
-        // Regression: create a SECOND point in P14, return to P11 and save
+        // Regression: create a SECOND point in tags, return to canvas and save
         // from the canvas toolbar path. That save must not silently drop the
-        // unsaved P14 definition or falsely clear the dirty marker.
+        // unsaved tags definition or falsely clear the dirty marker.
         const QVariantMap secondDefinition{
             {QStringLiteral("name"), QStringLiteral("pump.flow")},
             {QStringLiteral("dataType"), QStringLiteral("double")},
@@ -327,7 +327,7 @@ int main(int argc, char* argv[])
         eng::check(secondCreated && dirtyBeforeCanvasSave && canvasSaved
                        && bothTags.size() == 2 && secondPersisted
                        && !window->property("projectDirty").toBool(),
-            "P14 point survives P14-to-P11 canvas Save and canonical reopen");
+            "tags point survives tags-to-canvas canvas Save and canonical reopen");
 
         // A missing source must block validation despite process-global
         // TagManager or sample catalog state.
@@ -359,7 +359,7 @@ int main(int argc, char* argv[])
                 break;
             }
         }
-        eng::check(rejectedMissing, "P19 validation rejects a binding to an absent engineering tag");
+        eng::check(rejectedMissing, "validation validation rejects a binding to an absent engineering tag");
     }
 
     // 重开（模拟完全退出后新进程打开同一工程）：经真实 Controller + 画布 loadCanvasLayout。

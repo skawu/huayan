@@ -51,7 +51,7 @@
         <file alias="apps/designer/qml/components/HyWorkspacePane.qml">apps/designer/qml/components/HyWorkspacePane.qml</file>
         <file alias="apps/designer/qml/components/HyWelcomePage.qml">apps/designer/qml/components/HyWelcomePage.qml</file>
         <file alias="apps/designer/qml/components/HyDeviceModelPrototype.qml">apps/designer/qml/components/HyDeviceModelPrototype.qml</file>
-        <file alias="apps/designer/qml/components/HyPointImportPrototype.qml">apps/designer/qml/components/HyPointImportPrototype.qml</file>
+        <file alias="apps/designer/qml/components/HyPointManagerPage.qml">apps/designer/qml/components/HyPointManagerPage.qml</file>
         <file alias="apps/designer/qml/components/HyBindingActionPrototype.qml">apps/designer/qml/components/HyBindingActionPrototype.qml</file>
         <file alias="apps/designer/qml/components/HyOverviewScene.qml">apps/designer/qml/components/HyOverviewScene.qml</file>
         <file alias="apps/designer/qml/components/HyOverviewStatusPanel.qml">apps/designer/qml/components/HyOverviewStatusPanel.qml</file>
@@ -81,6 +81,7 @@
         <file alias="apps/designer/qml/components/qmldir">apps/designer/qml/components/qmldir</file>
         <!-- prototype theme (componentized refactoring) -->
         <file alias="apps/designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>
+        <file alias="apps/designer/qml/prototype/HyDesignerPageTheme.qml">apps/designer/qml/prototype/HyDesignerPageTheme.qml</file>
         <file alias="apps/designer/qml/prototype/qmldir">apps/designer/qml/prototype/qmldir</file>
         <file alias="apps/designer/qml/prototype/components/HySideNavigation.qml">apps/designer/qml/prototype/components/HySideNavigation.qml</file>
         <!-- runtime prototype components -->

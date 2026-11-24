@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHash>
 #include <QDebug>
 #include <QIcon>
 #include <QQuickWindow>
@@ -42,7 +43,7 @@
 #include "online/MqttConnectionManager.h"
 #include "online/OnlineConfigManager.h"
 
-// #1177 工作台：P01「样例」安全复制只读安装样例到用户可写工程目录；用户对副本编辑保存，
+// #1177 工作台：welcome「样例」安全复制只读安装样例到用户可写工程目录；用户对副本编辑保存，
 // 绝不写回安装文件（避免覆盖只应作为只读模板的原始样例，保证安装样例 SHA 不变）。
 class SampleHelper : public QObject {
     Q_OBJECT
@@ -61,6 +62,38 @@ public:
         return userCopy;
     }
 };
+
+// CLI --open-page 外部旧值单点读取兼容：与 DesignerIntents.js LEGACY_PAGE_ALIASES 对齐。
+// 仅把历史原型编号翻译成语义键；产品路由/写入路径只使用语义键。
+static QString normalizeDesignerPageId(const QString &value)
+{
+    static const QHash<QString, QString> aliases = {
+        {QStringLiteral("P01"), QStringLiteral("welcome")},
+        {QStringLiteral("P02"), QStringLiteral("projectNew")},
+        {QStringLiteral("P03"), QStringLiteral("projectImport")},
+        {QStringLiteral("P04"), QStringLiteral("projectOverview")},
+        {QStringLiteral("P05"), QStringLiteral("projectStructure")},
+        {QStringLiteral("P06"), QStringLiteral("projectSettings")},
+        {QStringLiteral("P07"), QStringLiteral("modelBrowser")},
+        {QStringLiteral("P08"), QStringLiteral("modelDefinition")},
+        {QStringLiteral("P09"), QStringLiteral("modelInstances")},
+        {QStringLiteral("P10"), QStringLiteral("pageManager")},
+        {QStringLiteral("P11"), QStringLiteral("canvas")},
+        {QStringLiteral("P12"), QStringLiteral("library")},
+        {QStringLiteral("P13"), QStringLiteral("dataSources")},
+        {QStringLiteral("P14"), QStringLiteral("tags")},
+        {QStringLiteral("P15"), QStringLiteral("bindings")},
+        {QStringLiteral("P16"), QStringLiteral("actionEditor")},
+        {QStringLiteral("P17"), QStringLiteral("alarmRules")},
+        {QStringLiteral("P18"), QStringLiteral("historyTrend")},
+        {QStringLiteral("P19"), QStringLiteral("validation")},
+        {QStringLiteral("P20"), QStringLiteral("preview")},
+        {QStringLiteral("P21"), QStringLiteral("diagnostics")},
+        {QStringLiteral("P22"), QStringLiteral("deployTarget")},
+        {QStringLiteral("P23"), QStringLiteral("publish")}
+    };
+    return aliases.value(value, value);
+}
 
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -257,7 +290,7 @@ int main(int argc, char *argv[]) {
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("open-page"),
-        QStringLiteral("Open the given workspace page (e.g. P01..P23) on startup. "
+        QStringLiteral("Open the given workspace page (e.g. welcome..publish) on startup. "
                       "Evidence-capture aid: routes the shell to a specific page before a "
                       "--screenshot-path grab. Hidden, no product behavior change."),
         QStringLiteral("page")
@@ -265,7 +298,7 @@ int main(int argc, char *argv[]) {
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("open-sample"),
         QStringLiteral("Open the bundled reference-pump project via the same safe user-copy "
-                      "path as the P01 '样例' button (copies the read-only install sample to a "
+                      "path as the welcome '样例' button (copies the read-only install sample to a "
                       "user-writable project dir, then opens the copy). Evidence-capture aid for "
                       "verifying the sample-open flow headlessly. Hidden, no product behavior change."),
         QStringLiteral("bool"),
@@ -278,8 +311,8 @@ int main(int argc, char *argv[]) {
         QStringLiteral("WxH")
     ));
     parser.addOption(QCommandLineOption(
-        QStringList() << QStringLiteral("scroll-p06-y"),
-        QStringLiteral("Evidence-capture aid: scroll the P06 settings page by the given pixels "
+        QStringList() << QStringLiteral("scroll-settings-y"),
+        QStringLiteral("Evidence-capture aid: scroll the projectSettings settings page by the given pixels "
                       "before the screenshot, to prove small-screen content is reachable. "
                       "Hidden, no product behavior change."),
         QStringLiteral("px"),
@@ -287,14 +320,14 @@ int main(int argc, char *argv[]) {
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("select-widget"),
-        QStringLiteral("Select the given widget id on the P11 canvas at startup (mirrors a real "
+        QStringLiteral("Select the given widget id on the canvas canvas at startup (mirrors a real "
                       "mouse click). Evidence-capture aid to show the populated right-side inspector "
                       "in a screenshot. Hidden, no product behavior change."),
         QStringLiteral("id")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("run-validation"),
-        QStringLiteral("Run the production validation command after project load so the P19 "
+        QStringLiteral("Run the production validation command after project load so the validation "
                        "problem center shows real graded results in an evidence screenshot. "
                        "Hidden, no product behavior change.")
     ));
@@ -388,7 +421,7 @@ int main(int argc, char *argv[]) {
         }
         const QByteArray rawSource = src.readAll();
         src.close();
-        // 共用导出助手：CLI 与 P23 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
+        // 共用导出助手：CLI 与 publish 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
         const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath);
         if (!pr.ok) {
             qCritical().noquote() << QStringLiteral("Export failed: ") << pr.error;
@@ -667,8 +700,8 @@ int main(int argc, char *argv[]) {
     appendStartupLog(QStringLiteral("engine load begin: %1").arg(url.toString()));
 
     // #1177 B：随程序安装的只读参考工程。安装树为 bin/../examples，开发者构建树
-    // （build/<preset>/bin）需逐级上溯到仓库根；逐级定位避免 dev 构建下 P01「样例」
-    // 与 P02 模板入口静默失效。样例原件只读，SampleHelper 一律复制为用户可写副本。
+    // （build/<preset>/bin）需逐级上溯到仓库根；逐级定位避免 dev 构建下 welcome「样例」
+    // 与 projectNew 模板入口静默失效。样例原件只读，SampleHelper 一律复制为用户可写副本。
     const auto locateSample = [&appDir](const QString &fileName) -> QString {
         const QDir dir(appDir);
         const QString rel = QStringLiteral("examples/projects/") + fileName;
@@ -689,7 +722,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty(
         QStringLiteral("bundledSampleProjectPath"), bundledSamplePath);
 
-    // P02 新建工程向导的模板源：仅暴露真实存在、随程序提供的只读样例，不凭空造模板。
+    // projectNew 新建工程向导的模板源：仅暴露真实存在、随程序提供的只读样例，不凭空造模板。
     QStringList templatePaths;
     QStringList templateLabels;
     if (!bundledSamplePath.isEmpty()) {
@@ -791,16 +824,17 @@ int main(int argc, char *argv[]) {
                     // A valid PNG on the WRONG page is not real product
                     // evidence. Assert the live QML state before the grab:
                     // page identity, authoritative project readiness, selected
-                    // Inspector widget, and requested P19 validation.
-                    const QString expectedPage = parser.value(QStringLiteral("open-page"));
+                    // Inspector widget, and requested validation validation.
+                    const QString expectedPage = normalizeDesignerPageId(
+                        parser.value(QStringLiteral("open-page")));
                     const QString expectedWidget = parser.value(QStringLiteral("select-widget"));
                     const bool requireProject = parser.isSet(QStringLiteral("open"))
                                              || parser.isSet(QStringLiteral("open-sample"));
                     const bool requireValidation = parser.isSet(QStringLiteral("run-validation"));
-                    const int p06ScrollY = parser.value(QStringLiteral("scroll-p06-y")).toInt();
+                    const int settingsScrollY = parser.value(QStringLiteral("scroll-settings-y")).toInt();
                     QTimer::singleShot(delayMs, qw,
                         [qw, rootObject, screenshotPath, expectedPage, expectedWidget,
-                         requireProject, requireValidation, p06ScrollY, &app]() {
+                         requireProject, requireValidation, settingsScrollY, &app]() {
                         const QString actualPage =
                             rootObject->property("activePageId").toString();
                         if (!expectedPage.isEmpty() && actualPage != expectedPage) {
@@ -828,19 +862,19 @@ int main(int argc, char *argv[]) {
                         }
                         if (requireValidation
                             && !rootObject->property("validationRan").toBool()) {
-                            qCritical() << "Screenshot failed: requested P19 validation not completed";
+                            qCritical() << "Screenshot failed: requested validation validation not completed";
                             app.exit(3);
                             return;
                         }
-                        if (p06ScrollY > 0) {
+                        if (settingsScrollY > 0) {
                             QQuickItem *flick = rootObject->findChild<QQuickItem*>(
                                 QStringLiteral("projectSettingsFlickable"));
                             if (!flick) {
-                                qCritical() << "Screenshot failed: P06 scroll view not found";
+                                qCritical() << "Screenshot failed: projectSettings scroll view not found";
                                 app.exit(3);
                                 return;
                             }
-                            flick->setProperty("contentY", p06ScrollY);
+                            flick->setProperty("contentY", settingsScrollY);
                         }
                         // Actual Qt pixels are evidence only if the image was
                         // captured AND successfully written. Never exit 0 on a
@@ -938,7 +972,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // 证据采集辅助：启动后把 shell 路由到指定页面（如 P01..P23），再经 --screenshot-path 抓图。
+    // 证据采集辅助：启动后把 shell 路由到指定页面（如 welcome..publish），再经 --screenshot-path 抓图。
     // 隐藏参数，不影响正常产品行为；与既有 --open / --screenshot-path 同属取证工具链。
     if (parser.isSet(QStringLiteral("open-sample"))) {
         if (rootObject) {
@@ -951,11 +985,12 @@ int main(int argc, char *argv[]) {
         }
     }
     if (parser.isSet(QStringLiteral("open-page"))) {
-        const QString pageId = parser.value(QStringLiteral("open-page"));
+        const QString pageId = normalizeDesignerPageId(
+            parser.value(QStringLiteral("open-page")));
         if (rootObject) {
-            // The --open action initially activates P11 to load the canonical
-            // engineering document. Routing immediately to P04/P19/P23 from
-            // another 0-ms timer may destroy P11 before its first onLoaded,
+            // The --open action initially activates canvas to load the canonical
+            // engineering document. Routing immediately to projectOverview/validation/publish from
+            // another 0-ms timer may destroy canvas before its first onLoaded,
             // leaving the real project unready while the page looks populated.
             // For screenshots, route only after actual project readiness.
             const bool waitForProject = parser.isSet(QStringLiteral("open"))
@@ -992,7 +1027,7 @@ int main(int argc, char *argv[]) {
             routeTimer->start(100);
         }
     }
-    // 证据采集辅助：启动后于 P11 画布真实选中指定 id 的图元（等同鼠标点选），
+    // 证据采集辅助：启动后于 canvas 画布真实选中指定 id 的图元（等同鼠标点选），
     // 使右侧检查器渲染出属性/Binding 控件。
     if (parser.isSet(QStringLiteral("select-widget"))) {
         const QString wid = parser.value(QStringLiteral("select-widget"));
@@ -1019,7 +1054,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // 证据采集辅助：启动后执行真实「校验」命令，使 P19 呈现分级结果（阻断/警告/摘要）。
+    // 证据采集辅助：启动后执行真实「校验」命令，使 validation 呈现分级结果（阻断/警告/摘要）。
     if (parser.isSet(QStringLiteral("run-validation")) && rootObject) {
         QTimer::singleShot(2000, rootObject, [rootObject, &appendStartupLog]() {
             const bool invoked = QMetaObject::invokeMethod(rootObject, "runValidation");

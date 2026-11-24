@@ -1,4 +1,4 @@
-// #1177 P19 真实分级校验：Designer 工程校验规则回归。
+// #1177 validation 真实分级校验：Designer 工程校验规则回归。
 //
 // 直接驱动 ProjectDocumentController::validateDesignerDocument（纯 C++，只读工程投影，
 // 不读 repository 缓存、不写状态），覆盖：
@@ -8,7 +8,7 @@
 //     TAG_WITHOUT_UNIT 仍按预期分级；
 //   * 合法文档 ok == true 且无 BINDING_SOURCE_NOT_FOUND。
 //
-// 与 real_page_behavior PROBE(P19) 互补：后者在真实 QML 壳路径下验证，本用例在
+// 与 real_page_behavior PROBE(validation) 互补：后者在真实 QML 壳路径下验证，本用例在
 // 纯 C++ 投影层隔离验证规则本身，便于快速回归且不与 GUI 耦合。
 
 #include "projectdocumentcontroller.h"
@@ -111,7 +111,7 @@ bool hasCode(const QVariantList& issues, const QString& code)
 
 int main()
 {
-    std::cout << "== #1177 P19 Designer validation graded rules ==\n";
+    std::cout << "== #1177 validation Designer validation graded rules ==\n";
     ProjectDocumentController controller;
 
     // 1) 合法文档：ok == true，且无 BINDING_SOURCE_NOT_FOUND。
@@ -134,7 +134,7 @@ int main()
               "dangling binding: BINDING_SOURCE_NOT_FOUND raised");
     }
 
-    // 3) 既有分级规则不退化（与 real_page_behavior PROBE(P19) 负例一致）。
+    // 3) 既有分级规则不退化（与 real_page_behavior PROBE(validation) 负例一致）。
     {
         const QVariantMap doc = makeDocument(false, true, true, true, true);
         const QVariantMap res = controller.validateDesignerDocument(doc);

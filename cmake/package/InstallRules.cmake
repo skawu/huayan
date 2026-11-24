@@ -107,7 +107,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/v1")
 endif()
 
 # ── Canonical reference projects (shipped as read-only templates) ──────────
-# Designer P01/P02 exposes both pump and tank. Ship both from the SAME install
+# Designer welcome/projectNew exposes both pump and tank. Ship both from the SAME install
 # rules instead of relying on the developer source tree to supply the tank.
 # Opening a template still creates a user-writable copy; originals stay intact.
 foreach(_huayan_reference_project

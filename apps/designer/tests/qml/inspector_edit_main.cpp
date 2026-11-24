@@ -1,5 +1,5 @@
 // #1177 PR#3077 审查整改：右侧检查器真实可操作验证（控件级真实路径）。
-// 打开用户副本（安全，安装 SHA 不变）→ P11 真实选中图元 → 经右栏真实控件
+// 打开用户副本（安全，安装 SHA 不变）→ canvas 真实选中图元 → 经右栏真实控件
 // （TextField / SpinBox / 绑定面板）输入新标题 / 位置 / 尺寸 / Tag 绑定 →
 // 保存 → 完全销毁后重开同一用户工程 → 检查实际图元与绑定保持一致。
 // 全程不调用 applyInspectorEdit / bindTagToSelectedObject 等内部函数，只驱动真实 UI 控件。
@@ -183,7 +183,7 @@ int main(int argc, char** argv)
 
     const QString src = QStringLiteral(HUAYAN_SOURCE_ROOT)
         + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
-    // 用户副本（模拟产品 P01「样例」的安全复制，保存只写副本）。
+    // 用户副本（模拟产品 welcome「样例」的安全复制，保存只写副本）。
     const QString userCopy = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
         + QStringLiteral("/huayan-inspector-usercopy.hy");
     QFile::remove(userCopy);
@@ -203,14 +203,14 @@ int main(int argc, char** argv)
             check(false, QStringLiteral("root not HyDesignerShell")); return 1;
         }
 
-        // 打开用户副本并路由到 P11（真实壳路由）。
+        // 打开用户副本并路由到 canvas（真实壳路由）。
         check(QFile::exists(userCopy), QStringLiteral("user copy exists"));
         const bool opened = invoke1(root, "openProjectAt", QVariant(userCopy));
         check(opened, QStringLiteral("openProjectAt(userCopy)"));
-        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated"));
+        check(canvas != nullptr, QStringLiteral("canvas canvas instantiated"));
 
         // 真实选中 metric-pressure 图元（等同鼠标点选：设置 selectedWidgetIndex 并调用 applyWidgetSelection）。
         const int idx = widgetIndex(canvas, QStringLiteral("metric-pressure"));

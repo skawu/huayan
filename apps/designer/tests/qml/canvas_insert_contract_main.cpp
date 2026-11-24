@@ -1,4 +1,4 @@
-// #1177 P11 editor contract: exact chosen component type, failed insertion,
+// #1177 canvas editor contract: exact chosen component type, failed insertion,
 // mixed-size industrial kit layout and single-step undo.
 // Evidence level: QML METHOD-LEVEL in Qt offscreen, NOT human GUI acceptance.
 #include <QCoreApplication>
@@ -69,11 +69,11 @@ int main(int argc, char** argv) {
     QObject* shell = engine.rootObjects().constFirst();
     QMetaObject::invokeMethod(shell, "openProjectAt", Q_ARG(QVariant, QVariant(copy)));
     QMetaObject::invokeMethod(shell, "activatePage",
-        Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(700);
     QObject* canvas = canvasOf(shell);
     if (!canvas) {
-        check(false, "P11 canvas instantiated");
+        check(false, "canvas canvas instantiated");
         return 1;
     }
     const int original = widgets(canvas).size();
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
             == QStringLiteral("Text"), "inserted type equals requested Text");
 
         // Version-pinning is user-visible engineering state. Exercise the
-        // actual P11 serialization boundary, not a test-only JSON mapper.
+        // actual canvas serialization boundary, not a test-only JSON mapper.
         QVariantList pinned = afterText;
         QVariantMap last = pinned.last().toMap();
         last.insert(QStringLiteral("sourceVersion"), QStringLiteral("2.4.1"));
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
         QVariant savedProjection;
         const bool serialized = QMetaObject::invokeMethod(canvas, "buildItemsFromCanvas",
             Q_RETURN_ARG(QVariant, savedProjection));
-        check(serialized, "P11 canonical item projection method available");
+        check(serialized, "canvas canonical item projection method available");
         const QVariantList savedItems = savedProjection.toList();
         check(savedItems.size() == original + 1,
               "canonical projection keeps inserted widget count");

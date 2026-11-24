@@ -8,7 +8,7 @@ Item {
     id: projectPanel
     objectName: "projectSettingsPanel"
 
-    // 生产 Shell 注入 Huayan.DesignSystem tokens；P06 不自建第二套样式系统。
+    // 生产 Shell 注入 Huayan.DesignSystem tokens；projectSettings 不自建第二套样式系统。
     property var tokens: ({})
     // 只读工程事实：来自唯一 Authority（ProjectDocumentController -> Shell 投影）。
     // 注意：canonical metadata 没有 author 字段，故作者固定显示“未记录”，不伪造可编辑输入。
@@ -18,10 +18,10 @@ Item {
     property string currentProjectDescription: ""
     property string currentProjectCreated: ""
     property string currentProjectModified: ""
-    // 与 P14 使用同一份 root.projectTags（canonical content.data.tags 的投影），不得自带示例数据。
+    // 与 tags 使用同一份 root.projectTags（canonical content.data.tags 的投影），不得自带示例数据。
     property var projectTags: []
 
-    // P06 仅保留已具备合法写入契约的两项设置：Target 与 Theme。
+    // projectSettings 仅保留已具备合法写入契约的两项设置：Target 与 Theme。
     property string targetText: "Designer"
     readonly property var targetOptions: ["Designer", "Runtime Preview", "Touch HMI"]
     property int themeIndex: 0
@@ -273,7 +273,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: "点位与 P14 使用同一份工程数据；新增、修改或删除请在点位页面完成。"
+                        text: "点位与 tags 使用同一份工程数据；新增、修改或删除请在点位页面完成。"
                         color: mutedInkColor
                         font.pixelSize: tokens.fontSizeCaption || 11
                         font.family: bodyFontFamily

@@ -1,5 +1,5 @@
 // 首次使用闭环（任务 A-D）offscreen 驱动验证：
-// 打开工程落 P04 + 概览真实事实 → 打开默认画面 → 校验结果随事实失效 → 复制画面 → 保存 → 重开 .hy 保真。
+// 打开工程落 projectOverview + 概览真实事实 → 打开默认画面 → 校验结果随事实失效 → 复制画面 → 保存 → 重开 .hy 保真。
 // 证据边界：offscreen、真实生产壳 + 真实 ProjectDocumentController；非人工可见 GUI。
 #include <QByteArray>
 #include <QCoreApplication>
@@ -77,12 +77,12 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    // A/B：打开工程落 P04，会话就绪，概览统计来自权威。
+    // A/B：打开工程落 projectOverview，会话就绪，概览统计来自权威。
     const bool opened = invoke1(root, "openProjectAt", QVariant(work));
     spin(200);
-    all &= okStep(opened && root->property("activePageId").toString() == QStringLiteral("P04")
+    all &= okStep(opened && root->property("activePageId").toString() == QStringLiteral("projectOverview")
                       && root->property("projectReady").toBool(),
-                  "A: open lands on P04 and project ready without canvas",
+                  "A: open lands on projectOverview and project ready without canvas",
                   QString("opened=%1 page=%2 ready=%3").arg(opened)
                       .arg(root->property("activePageId").toString())
                       .arg(root->property("projectReady").toBool()));
@@ -94,7 +94,7 @@ int main(int argc, char *argv[])
                   "B: overview facts from ProjectDocument",
                   QString("pages=%1 elements=%2 tags=%3 entry=%4").arg(pages).arg(elements).arg(tags).arg(entry));
 
-    // A.3：从概览打开默认画面 → P11 且默认页。
+    // A.3：从概览打开默认画面 → canvas 且默认页。
     invoke1(root, "openCanvasScreen", QVariant(entry));
     spin(300);
     QObject *canvas = root->findChild<QObject *>(QStringLiteral("pageHost"));
@@ -103,9 +103,9 @@ int main(int argc, char *argv[])
         ? canvasItem->property("pageModel").value<QVariantList>().value(0).toMap()
               .value(QStringLiteral("templateName")).toString()
         : QString();
-    all &= okStep(root->property("activePageId").toString() == QStringLiteral("P11")
+    all &= okStep(root->property("activePageId").toString() == QStringLiteral("canvas")
                       && loadedPage == entry,
-                  "A3: open default screen enters P11 on entry page",
+                  "A3: open default screen enters canvas on entry page",
                   QString("page=%1 loaded=%2 entry=%3")
                       .arg(root->property("activePageId").toString()).arg(loadedPage).arg(entry));
 
@@ -197,7 +197,7 @@ int main(int argc, char *argv[])
     spin(250);
     all &= okStep(saved && reopenedPages == 2 && reopened
                       && root->property("overviewPageCount").toInt() == 2
-                      && root->property("activePageId").toString() == QStringLiteral("P04"),
+                      && root->property("activePageId").toString() == QStringLiteral("projectOverview"),
                   "D5: saved .hy keeps duplicated page across reopen",
                   QString("saved=%1 hyPages=%2 reopened=%3 overviewPages=%4 page=%5 err=%6")
                       .arg(saved).arg(reopenedPages).arg(reopened)

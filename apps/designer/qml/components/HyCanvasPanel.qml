@@ -81,7 +81,7 @@ Rectangle {
     // presentation.pages 真实填充，绝不使用硬编码演示页。
     property var pageModel: []
     // #1177 P0-B/#3：最近一次 load 得到的真实工程页面数组（按工程真实 page.id 索引），
-    // 供切换页面、保存时按真实 id 定位，避免把编辑器页 P11 与用户工程画面 id 混淆。
+    // 供切换页面、保存时按真实 id 定位，避免把编辑器页 canvas 与用户工程画面 id 混淆。
     property var _loadedPages: []
     property var layerModel: []
     property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
@@ -115,7 +115,7 @@ Rectangle {
     // #1177 GUI 打磨：画布多选 + 批量删除实例（选择集 + 多选模式开关）。
     property bool multiSelect: false
     property var selectedWidgetIds: []
-    // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 P09 跨页阅读）与接收升级指令。
+    // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 modelInstances 跨页阅读）与接收升级指令。
     property var shellRoot: null
     property var lastCanvasWidgets: []
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
@@ -123,10 +123,10 @@ Rectangle {
     readonly property int selectionCount: (selectedWidgetIds.length > 0)
         ? selectedWidgetIds.length : (selectedWidgetIndex >= 0 ? 1 : 0)
     // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
-    // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
+    // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 tags/15 绑定到同一身份。
     property var objectBindings: ({})
     property string selectedObjectId: ""
-    // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮。
+    // #1177 模型创作 UI 打磨：来自 modelDefinition（按类型）/ modelInstances（按实例）的跳转高亮。
     property string highlightedComponentType: ""
     property string highlightedWidgetId: ""
     // #1177 U4：隔离模拟预览开关与 mock 数据源（来自 Shell）。开启时画布值由纯函数 mock 驱动，
@@ -240,7 +240,7 @@ Rectangle {
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
-    // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
+    // #1177 U2：选中对象身份变化时上报（tags/15 据此绑定到同一 objectId）。
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
     // One result-bearing insertion boundary for drag/drop and picker.
@@ -270,8 +270,8 @@ Rectangle {
         root.insertCanvasComponent(widgetInfo, dropX, dropY)
     }
 
-    // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
-    // #1177 GUI 打磨：额外命中壳级 selectedComponentType（P07/P08 选中类型、P09 点击实例），实现类型→实例实时联动。
+    // #1177 模型创作 UI 打磨：判断某画布实例是否命中 modelDefinition（按类型）/ modelInstances（按 id）的跳转高亮。
+    // #1177 GUI 打磨：额外命中壳级 selectedComponentType（modelBrowser/modelDefinition 选中类型、modelInstances 点击实例），实现类型→实例实时联动。
     function isWidgetHighlighted(w) {
         if (!w) return false
         if (root.highlightedWidgetId && w.id === root.highlightedWidgetId) return true
@@ -665,8 +665,8 @@ Rectangle {
         }
     }
 
-    // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 P09「删除全部实例」批量操作）。
-    // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
+    // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 modelInstances「删除全部实例」批量操作）。
+    // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 canvas 受 _canvasLoadedProjectId 守卫不重载，删除保留。
     function removeCanvasWidgetsByType(typeId) {
         if (!typeId) return
         const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
@@ -870,7 +870,7 @@ Rectangle {
             assetId: info.id || info.assetId || "",
             componentType: info.type || "",
             // #1177 版本化模板：记录实例化时的来源类型版本（sourceVersion）+ 是否随类型自动继承（inherit）。
-            // 默认 inherit=true（重载时按当前目录重算继承）；P11 可冻结为 false 以钉定某版本快照。
+            // 默认 inherit=true（重载时按当前目录重算继承）；canvas 可冻结为 false 以钉定某版本快照。
             sourceVersion: info.version || "",
             inherit: true,
             componentProperties: mergedProps,
@@ -1023,7 +1023,7 @@ Rectangle {
             root.selectedItem = proxy
             // 透传给外壳，供 Inspector 编辑（与已有 legacy 节点选中路径同构）。
             root.selectCanvasItem(proxy, "selected widget " + displayLabel)
-            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
+            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 bindings 绑定到同一 objectId。
             root.objectIdentitySelected(stableId, w.bindableProperties || [], w.label)
         } else {
             root.selectedItem = null
@@ -1105,7 +1105,7 @@ Rectangle {
         canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
-    // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
+    // #1177 P0-B Task1：属性修改标记未保存（tags/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
     function updateWidgetProperties(index, props) {
         if (index < 0 || index >= canvasWidgets.length) return
         root._pushUndo()
@@ -1243,7 +1243,7 @@ Rectangle {
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
             }
-            // #1177 ENG-P0/Fix-B：始终把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
+            // #1177 ENG-P0/Fix-B：始终把 bindings 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
             // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
             // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
             const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
@@ -1297,8 +1297,8 @@ Rectangle {
                 pages: allPages
             }
         }
-        // A point defined in P14 remains part of the SAME engineering document
-        // when the user returns to P11 and saves from the canvas. Otherwise the
+        // A point defined in tags remains part of the SAME engineering document
+        // when the user returns to canvas and saves from the canvas. Otherwise the
         // canvas save clears the dirty marker while silently omitting the tags.
         // applyUiProjectionPatch already owns the tag merge into content.data.
         if (root.shellRoot && root.shellRoot.projectTags !== undefined)
@@ -1378,14 +1378,14 @@ Rectangle {
         console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
         return { present: true, valid: false, value: [] }                                        // 错误字段类型
     }
-    // #3073 R2 BLOCKER 3：P11 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
+    // #3073 R2 BLOCKER 3：canvas 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
     // delegate 与 C++ 测试共用这一份逻辑，避免「测试另算一套」的假证据。
     function previewBindingModels(widget) {
         const base = (widget.bindingModels || []).map(function (b) {
             return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
                      sourcePath: b.sourcePath, options: b.options, id: b.id }
         })
-        // P15 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
+        // bindings 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
         const bindingsStore = (root.shellRoot && root.shellRoot.objectBindings)
             ? root.shellRoot.objectBindings : root.objectBindings
         const ob = (bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : []
@@ -1488,7 +1488,7 @@ Rectangle {
             // 并记录载入时即属用户绑定的 targetProperty 集合，供保存时识别「解除」操作。
             const loadedBindings = readList(w.bindings, "bindings")
             // #1177 ENG-P0：loadedBoundTps 标识「载入时即属用户编辑投影(objectBindings)的绑定 tp」，
-            // 供保存识别「解除」——仅统计 w.bindings（P15 编辑投影恢复项），不统计 w.bindingModels
+            // 供保存识别「解除」——仅统计 w.bindings（bindings 编辑投影恢复项），不统计 w.bindingModels
             // （非资产 widget 的 bindingModels 含历史正式绑定，误计入会导致未编辑的既有绑定被当作可解除项删除）。
             const loadedTps = loadedBindings.valid
                 ? loadedBindings.value.filter(function (x) { return x && x.targetProperty }).map(function (x) { return x.targetProperty })
@@ -1786,8 +1786,8 @@ Rectangle {
             root.showStatus("载入失败：无工程路径")
             return false
         }
-        // Re-entering P11 must project the current editing authority, not
-        // reload an older disk snapshot. P14/P15 or an earlier canvas visit may
+        // Re-entering canvas must project the current editing authority, not
+        // reload an older disk snapshot. tags/bindings or an earlier canvas visit may
         // have unsaved changes. An explicit open (including the same project ID)
         // always reads its requested file instead.
         const editing = projectDocumentController.hasEditingSession
@@ -1822,7 +1822,7 @@ Rectangle {
             try { projectDocumentController.beginEditing(doc) } finally { root._syncingFromController = false }
         }
         // #1177 闭环/#3：画面页签真正来自工程 presentation.pages（真实页面 id，如 page-pump-station），
-        // 绝不用编辑器页编号 P11 充当工程画面 id。
+        // 绝不用编辑器页编号 canvas 充当工程画面 id。
         root.pageModel = pages.map(function (pg) {
             return { pageName: (pg && (pg.title || pg.id)) ? (pg.title || pg.id) : "未命名页",
                      templateName: (pg && pg.id) ? pg.id : "" }
@@ -1878,16 +1878,16 @@ Rectangle {
         canvasWidgets = mapItems(itemsRes.value)
         selectedWidgetIndex = -1
         applyWidgetSelection()
-        // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
+        // #1177 模型实例与影响（modelInstances）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
-        // #1177 版本化模板：若 P09 触发了「升级某实例到类型当前定义」，在载入后应用。
+        // #1177 版本化模板：若 modelInstances 触发了「升级某实例到类型当前定义」，在载入后应用。
         if (root.shellRoot && root.shellRoot.pendingUpgradeWidgetId) {
             const pid = root.shellRoot.pendingUpgradeWidgetId
             root.shellRoot.pendingUpgradeWidgetId = ""
             root.upgradeWidgetToCurrentType(pid)
         }
-        // #1177 GUI 打磨：若 P09 触发了「删除某类型的全部实例」，在载入后应用（内存删除，待保存落盘）。
+        // #1177 GUI 打磨：若 modelInstances 触发了「删除某类型的全部实例」，在载入后应用（内存删除，待保存落盘）。
         if (root.shellRoot && root.shellRoot.pendingDeleteType) {
             const dt = root.shellRoot.pendingDeleteType
             root.shellRoot.pendingDeleteType = ""
@@ -2344,7 +2344,7 @@ Rectangle {
                                 componentMetadata: ({
                                     designerEntryUri: resolvedDesigner,
                                     runtimeEntryUri: resolvedRuntime,
-                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
+                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 bindings 写入的
                                     // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
                                     // 使画布 live 组件按用户绑定显示真实标签值。
                                     bindingModels: root.previewBindingModels(modelData),
@@ -2496,7 +2496,7 @@ Rectangle {
                                 font.pixelSize: 9
                                 font.family: root.bodyFont
                             }
-                            // #1177 GUI 打磨：冻结态在画布与 P09 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
+                            // #1177 GUI 打磨：冻结态在画布与 modelInstances 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
                             Rectangle {
                                 anchors { left: parent.left; top: parent.top; leftMargin: 4; topMargin: 2 }
                                 visible: (modelData.inherit === false)
@@ -2586,7 +2586,7 @@ Rectangle {
                             }
                             // 图元上的 MOCK 调试角标已移除：数据来源由顶栏统一说明。
 
-                            // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮环。
+                            // #1177 模型创作 UI 打磨：来自 modelDefinition（按类型）/ modelInstances（按实例）的跳转高亮环。
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 8
@@ -3163,8 +3163,8 @@ Rectangle {
 
     // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 HyComponentLibraryPanel，
     // 数据源回退到 widgetFactory.availableWidgets() 真实构件目录），双击构件即按真实 widgetInfo
-    // 插入画布——把 P12 构件库与 P11 画布在产品中连成「浏览→挑选→落位」的闭环
-    // （此前 P12 与 P11 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
+    // 插入画布——把 library 构件库与 canvas 画布在产品中连成「浏览→挑选→落位」的闭环
+    // （此前 library 与 canvas 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
     // 注：用普通 Item 模态遮罩 + 居中面板，而非 Popup——qmllint 对 Popup 显式 x/y/width/height
     // 会判 Quick.layout-positioning，且 Popup.CloseOnOutsideClick 等枚举值会误报 missing-property；
     // 该覆盖层置于 root 直接子项（与 ColumnLayout 同级），避免被误判为布局托管。

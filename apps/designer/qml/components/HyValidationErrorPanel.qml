@@ -145,7 +145,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    // #1177 G4/P19：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
+                    // #1177 G4/validation：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
                     color: errorsTab.checked
                         ? (root.validationErrors.length > 0 ? tokens.pageSurfaceAlarmDeep : tokens.pageSurfaceRaised)
                         : "transparent"
@@ -169,7 +169,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    // #1177 G4/P19：0 警告时中性，仅 ≥1 警告才琥珀色。
+                    // #1177 G4/validation：0 警告时中性，仅 ≥1 警告才琥珀色。
                     color: warningsTab.checked
                         ? (root.validationWarnings.length > 0 ? tokens.pageSurfaceWarnDeep : tokens.pageSurfaceRaised)
                         : "transparent"

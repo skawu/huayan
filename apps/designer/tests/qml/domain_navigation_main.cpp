@@ -94,8 +94,8 @@ int main(int argc, char *argv[])
     QObject *host = root->findChild<QObject *>(QStringLiteral("pageHost"));
     QObject *hostItem = host ? host->property("item").value<QObject *>() : nullptr;
     const QString className = hostItem ? QString::fromLatin1(hostItem->metaObject()->className()) : QString();
-    all &= check(root->property("activePageId").toString() == QStringLiteral("P09")
-                     && className.contains(QStringLiteral("HyP09ModelInstancePage")),
+    all &= check(root->property("activePageId").toString() == QStringLiteral("modelInstances")
+                     && className.contains(QStringLiteral("HyModelInstanceExplorer")),
                  "compat-route-p09",
                  QString("page=%1 type=%2").arg(root->property("activePageId").toString(), className));
     QVariant instances;
@@ -116,7 +116,7 @@ int main(int argc, char *argv[])
         ? canvas->property("pageModel").toList().value(0).toMap()
               .value(QStringLiteral("templateName")).toString()
         : QString();
-    all &= check(root->property("activePageId").toString() == QStringLiteral("P11")
+    all &= check(root->property("activePageId").toString() == QStringLiteral("canvas")
                      && loaded == entry
                      && root->property("selectedObjectId").toString() == QStringLiteral("pump-01"),
                  "locate-returns-to-owning-screen",
@@ -129,7 +129,7 @@ int main(int argc, char *argv[])
     issue.insert(QStringLiteral("objectId"), QStringLiteral("pump-01"));
     all &= step(root, "navigate-validation-issue", "validation.issue", issue);
     spin(250);
-    all &= check(root->property("activePageId").toString() == QStringLiteral("P11")
+    all &= check(root->property("activePageId").toString() == QStringLiteral("canvas")
                      && root->property("selectedObjectId").toString() == QStringLiteral("pump-01")
                      && root->property("activeInspectorTab").toString() == QStringLiteral("binding"),
                  "validation-issue-returns-to-object",
@@ -142,7 +142,7 @@ int main(int argc, char *argv[])
     bindingCtx.insert(QStringLiteral("widgetId"), QStringLiteral("pump-01"));
     all &= step(root, "navigate-binding-editor", "bindings", bindingCtx);
     spin(250);
-    all &= check(root->property("activePageId").toString() == QStringLiteral("P15")
+    all &= check(root->property("activePageId").toString() == QStringLiteral("bindings")
                      && root->property("selectedObjectId").toString() == QStringLiteral("pump-01"),
                  "compat-route-bindings",
                  QString("page=%1 selected=%2")

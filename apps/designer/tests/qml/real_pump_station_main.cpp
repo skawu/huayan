@@ -1,5 +1,5 @@
 // #1177 P0-B 真实工程路径验证：经真实 ProjectDocumentController 加载现存的
-// examples/projects/pump-station-monitoring-canonical.hy，断言 Designer（P11 画布）按真实画面
+// examples/projects/pump-station-monitoring-canonical.hy，断言 Designer（canvas 画布）按真实画面
 // 身份显示/编辑/保存/恢复 6 个实际画面对象（几何/属性/Binding），不依赖测试替身或硬编码演示数据。
 // 同时验证「保存 → 重新打开」往返后对象、几何、Binding 与工程名保持正确（真实持久化闭环）。
 #include <QCoreApplication>
@@ -68,14 +68,14 @@ int main(int argc, char** argv)
     // 阶段 1：真实 Controller 打开现存的 canonical .hy。
     check(QFile::exists(hyPath), QStringLiteral("canonical .hy exists: %1").arg(hyPath));
     const bool opened = invoke1(root, "openProjectAt", QVariant(hyPath));
-    // openProjectAt 按设计落 P04 概览；须显式进入 P11 才会投影真实画布。
-    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    // openProjectAt 按设计落 projectOverview 概览；须显式进入 canvas 才会投影真实画布。
+    invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
     QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
     QTest::qWait(600);
     {
         QObject* canvas = findCanvas(root);
         const bool hasCanvas = canvas != nullptr;
-        check(hasCanvas, QStringLiteral("P11 canvas instantiated for real project"));
+        check(hasCanvas, QStringLiteral("canvas canvas instantiated for real project"));
         const QVariantMap curProj = root->property("currentProject").toMap();
         const QString projName = curProj.value(QStringLiteral("name")).toString();
         check(projName == QStringLiteral("泵站监控样例工程"),
@@ -83,10 +83,10 @@ int main(int argc, char** argv)
         const QVariantList pm = canvas ? canvas->property("pageModel").value<QVariantList>() : QVariantList();
         const QString loadedPageId = (pm.size() > 0) ? pm.at(0).toMap().value(QStringLiteral("templateName")).toString() : QString();
         check(loadedPageId == QStringLiteral("page-pump-station"),
-              QStringLiteral("P11 finds real page id (not P11): %1").arg(loadedPageId));
+              QStringLiteral("canvas finds real page id (not canvas): %1").arg(loadedPageId));
         const QVariantList widgets = canvas ? canvas->property("canvasWidgets").value<QVariantList>() : QVariantList();
         const int n = widgets.size();
-        check(n == 6, QStringLiteral("P11 restores 6 real widgets from canonical .hy: %1").arg(n));
+        check(n == 6, QStringLiteral("canvas restores 6 real widgets from canonical .hy: %1").arg(n));
         QVariantMap mp;
         for (const QVariant& w : widgets)
             if (w.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { mp = w.toMap(); break; }
@@ -126,14 +126,14 @@ int main(int argc, char** argv)
         }
         canvas->setProperty("canvasWidgets", QVariant::fromValue(widgets));
         const QString tmpPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-            + QStringLiteral("/huayan-p0b-pump-reopen.hy");
+            + QStringLiteral("/huayan-session-pump-reopen.hy");
         QFile::remove(tmpPath);
         // 让画布保存目标指向临时文件（projectSourcePath 绑定 currentProjectFilePath）。
         root->setProperty("currentProjectFilePath", tmpPath);
         QMetaObject::invokeMethod(canvas, "saveCanvasLayout");
         QTest::qWait(80);
         const bool reopened = invoke1(root, "openProjectAt", QVariant(tmpPath));
-        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
         QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
         QTest::qWait(600);
         QObject* canvas2 = findCanvas(root);

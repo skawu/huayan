@@ -108,8 +108,11 @@ int main(int argc, char* argv[])
         }
     }
 
-    for (int number = 1; number <= 23; ++number) {
-        const QString pageId = QStringLiteral("P%1").arg(number, 2, 10, QLatin1Char('0'));
+    // 遍历生产壳的语义 pageIds()（不再动态拼接原型编号）。
+    const QStringList allSemanticPages = invokeStringList(root, "pageIds");
+    if (!require(allSemanticPages.size() == 23,
+                 "semantic pageIds() must expose 23 official pages")) return 1;
+    for (const QString& pageId : allSemanticPages) {
         if (!require(invokeBool(root, "activatePage", pageId),
                      "page route is not reachable")) {
             return 1;
@@ -121,9 +124,9 @@ int main(int argc, char* argv[])
     }
 
     // Context preservation: each workspace must restore its most recently active page.
-    // 上面的 P01~P23 遍历结束后，项目工作区最近打开的页面是它的最后一页 P06，
-    // 模型工作区是 P09；随后显式激活 P08 使模型工作区的最近页变为 P08。
-    if (!require(invokeBool(root, "activatePage", QStringLiteral("P08")),
+    // 上面的 welcome~publish 遍历结束后，项目工作区最近打开的页面是它的最后一页 projectSettings，
+    // 模型工作区是 modelInstances；随后显式激活 modelDefinition 使模型工作区的最近页变为 modelDefinition。
+    if (!require(invokeBool(root, "activatePage", QStringLiteral("modelDefinition")),
                  "failed to activate model page")) {
         return 1;
     }
@@ -131,21 +134,21 @@ int main(int argc, char* argv[])
                  "failed to return to project workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P06"),
-                 "project workspace did not restore its most recent page P06")) {
+    if (!require(root->property("activePageId").toString() == QStringLiteral("projectSettings"),
+                 "project workspace did not restore its most recent page projectSettings")) {
         return 1;
     }
     if (!require(invokeBool(root, "activateWorkspace", QStringLiteral("model")),
                  "failed to restore model workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P08"),
-                 "model workspace did not restore P08")) {
+    if (!require(root->property("activePageId").toString() == QStringLiteral("modelDefinition"),
+                 "model workspace did not restore modelDefinition")) {
         return 1;
     }
 
     // 页签路由：直接跳到其它工作区的页面时，被离开工作区的上下文不得丢失。
-    if (!require(invokeBool(root, "activatePage", QStringLiteral("P02")),
+    if (!require(invokeBool(root, "activatePage", QStringLiteral("projectNew")),
                  "failed to jump to a project page from the model workspace")) {
         return 1;
     }
@@ -157,7 +160,7 @@ int main(int argc, char* argv[])
                  "failed to switch back to the model workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P08"),
+    if (!require(root->property("activePageId").toString() == QStringLiteral("modelDefinition"),
                  "model workspace lost its context after a cross-workspace page jump")) {
         return 1;
     }
@@ -165,20 +168,20 @@ int main(int argc, char* argv[])
                  "failed to switch back to the project workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P02"),
+    if (!require(root->property("activePageId").toString() == QStringLiteral("projectNew"),
                  "project workspace did not restore the page opened via tab routing")) {
         return 1;
     }
 
-    // ---- P00 fallback 契约：P00 只是无有效页面时的 UI fallback，不是正式路由。----
+    // ---- unassigned fallback 契约：仅无有效页面时的 UI 占位，不是正式路由。----
     // 运行时验证，不得用源码字符串搜索代替。
     const QStringList officialPages = invokeStringList(root, "pageIds");
     if (!require(officialPages.size() == 23,
                  "pageIds() must return exactly 23 official pages")) {
         return 1;
     }
-    if (!require(!officialPages.contains(QStringLiteral("P00")),
-                 "pageIds() must not contain the P00 fallback")) {
+    if (!require(!officialPages.contains(QStringLiteral("unassigned")),
+                 "pageIds() must not contain the unassigned fallback")) {
         return 1;
     }
 
@@ -187,20 +190,20 @@ int main(int argc, char* argv[])
         const QString beforePage = root->property("activePageId").toString();
         const QString beforeTabs = snapshotVariant(root->property("openTabs"));
 
-        if (!require(!invokeBool(root, "activatePage", QStringLiteral("P00")),
-                     "activatePage(\"P00\") must return false")) {
+        if (!require(!invokeBool(root, "activatePage", QStringLiteral("unassigned")),
+                     "activatePage(\"unassigned\") must return false")) {
             return 1;
         }
         if (!require(root->property("activeWorkspaceId").toString() == beforeWorkspace,
-                     "activatePage(\"P00\") must not change activeWorkspaceId")) {
+                     "activatePage(\"unassigned\") must not change activeWorkspaceId")) {
             return 1;
         }
         if (!require(root->property("activePageId").toString() == beforePage,
-                     "activatePage(\"P00\") must not change activePageId")) {
+                     "activatePage(\"unassigned\") must not change activePageId")) {
             return 1;
         }
         if (!require(snapshotVariant(root->property("openTabs")) == beforeTabs,
-                     "activatePage(\"P00\") must not add a P00 tab")) {
+                     "activatePage(\"unassigned\") must not add a fallback tab")) {
             return 1;
         }
     }

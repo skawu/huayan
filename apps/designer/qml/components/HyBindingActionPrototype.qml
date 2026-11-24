@@ -18,7 +18,7 @@ Dialog {
 
     // Dark overlay background
     background: Rectangle {
-        color: HyPrototypeTheme.bgDark
+        color: HyDesignerPageTheme.bgDark
         radius: 8
     }
 
@@ -38,7 +38,7 @@ Dialog {
 
                 Label {
                     text: "绑定与动作"
-                    color: HyPrototypeTheme.ink
+                    color: HyDesignerPageTheme.ink
                     font.pixelSize: 16
                     font.bold: true
                 }
@@ -52,7 +52,7 @@ Dialog {
                     onClicked: root.close()
                     contentItem: Text {
                         text: parent.text
-                        color: HyPrototypeTheme.muted
+                        color: HyDesignerPageTheme.muted
                         font.pixelSize: 18
                     }
                     background: Rectangle {
@@ -66,7 +66,7 @@ Dialog {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 1
-            color: HyPrototypeTheme.border
+            color: HyDesignerPageTheme.border
         }
 
         // Content area: 2-column layout
@@ -98,7 +98,7 @@ Dialog {
             Rectangle {
                 width: parent.width
                 height: 1
-                color: HyPrototypeTheme.border
+                color: HyDesignerPageTheme.border
             }
 
             RowLayout {
@@ -111,13 +111,13 @@ Dialog {
                     text: "取消"
                     flat: true
                     onClicked: root.close()
-                    contentItem: Text { text: parent.text; color: HyPrototypeTheme.muted }
+                    contentItem: Text { text: parent.text; color: HyDesignerPageTheme.muted }
                 }
 
                 Button {
                     text: "确定"
-                    contentItem: Text { text: parent.text; color: HyPrototypeTheme.onAccentText }
-                    background: Rectangle { radius: 4; color: HyPrototypeTheme.primaryBlue }
+                    contentItem: Text { text: parent.text; color: HyDesignerPageTheme.onAccentText }
+                    background: Rectangle { radius: 4; color: HyDesignerPageTheme.primaryBlue }
                 }
             }
         }

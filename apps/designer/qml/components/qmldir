@@ -25,7 +25,7 @@ HyOverviewPumpRoom 1.0 HyOverviewPumpRoom.qml
 HyOverviewSiloPanel 1.0 HyOverviewSiloPanel.qml
 HyOverviewCameraTag 1.0 HyOverviewCameraTag.qml
 HyOverviewGlobalControls 1.0 HyOverviewGlobalControls.qml
-HyPointImportPrototype 1.0 HyPointImportPrototype.qml
+HyPointManagerPage 1.0 HyPointManagerPage.qml
 HyPresetStatusCards 1.0 HyPresetStatusCards.qml
 HyProjectPanel 1.0 HyProjectPanel.qml
 HyPropertiesPanel 1.0 HyPropertiesPanel.qml

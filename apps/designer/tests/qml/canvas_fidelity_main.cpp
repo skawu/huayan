@@ -38,7 +38,7 @@ QString fidelityFixture(const QString& id)
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
-        "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Fidelity\" },\n"
+        "  \"metadata\": { \"id\": \"%1\", \"name\": \"session-fidelity\" },\n"
         "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
         "  \"content\": {\n"
         "    \"presentation\": {\n"
@@ -226,12 +226,12 @@ int main(int argc, char* argv[])
     }
 
     // #1177 UX-P0: actual page lifecycle against the ONE editing authority.
-    // Former P11 buttons modified only pageModel; such fake tabs were lost
+    // Former canvas buttons modified only pageModel; such fake tabs were lost
     // by every save because canonical _loadedPages never changed.
     {
         QObject* p11 = eng::canvasItem(window);
         if (!p11) {
-            eng::check(false, "P11 available for page lifecycle");
+            eng::check(false, "canvas available for page lifecycle");
         } else {
             p11->setProperty("projectSourcePath", path);
             const int baselineRevision = controller.editingRevision();
@@ -251,7 +251,7 @@ int main(int argc, char* argv[])
                 .value(QStringLiteral("pages")).toList();
             eng::check(invoked && created.toBool() && tabs.size() == 3
                     && authorityPages.size() == 3,
-                "new P11 page exists in tabs AND authoritative editing document");
+                "new canvas page exists in tabs AND authoritative editing document");
             if (created.toBool()) {
                 QVariant inserted;
                 const QVariantMap component{
@@ -301,7 +301,7 @@ int main(int argc, char* argv[])
                 eng::check(restored.size() == 1
                         && restored.first().toMap().value(QStringLiteral("type")).toString()
                             == QStringLiteral("Text"),
-                    "P11 reload and tab switch restore added page's actual widget");
+                    "canvas reload and tab switch restore added page's actual widget");
 
                 // 真实删除入口携带「工程身份 + 目标画面 id + 预期修订」。
                 const QString delProjectId = window->property("currentProject").toMap()
@@ -384,7 +384,7 @@ int main(int argc, char* argv[])
                 for (const QVariant &tab : reloadedPages)
                     actualIds.append(tab.toMap().value(QStringLiteral("templateName")).toString());
                 eng::check(actualIds == expectedIds,
-                    "freshly reloaded P11 tabs match the two surviving canonical page IDs");
+                    "freshly reloaded canvas tabs match the two surviving canonical page IDs");
             }
         }
     }

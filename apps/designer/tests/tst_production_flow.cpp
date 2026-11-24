@@ -667,7 +667,7 @@ int main()
     // ── 证据 10（#1177 闭环）：画布实际写出的 item.bindings 数组形态经 ordinary
     //   save/load 往返存活——画布 saveCanvasLayout 把 objectBindings[w.id]（数组：
     //   [{sourceRef, targetProperty, sourcePath, fallbackValue}]）随 items 写入，
-    //   重开核对必须保留该数组形态，否则 P15 绑定在「保存→退出→重开」后丢失。
+    //   重开核对必须保留该数组形态，否则 bindings 绑定在「保存→退出→重开」后丢失。
     {
         const auto root = makeRoot("e10");
         const auto target = root / "canvas-bindings.hyp";
@@ -684,7 +684,7 @@ int main()
         w[QStringLiteral("width")] = 120; w[QStringLiteral("height")] = 80;
         w[QStringLiteral("bindings")] = QVariantList{bind};
         QVariantMap page;
-        page[QStringLiteral("id")] = QStringLiteral("P11");
+        page[QStringLiteral("id")] = QStringLiteral("canvas");
         page[QStringLiteral("title")] = QStringLiteral("画面编辑器");
         page[QStringLiteral("items")] = QVariantList{w};
         QVariantMap project;
@@ -706,7 +706,7 @@ int main()
               "e10: reopen after canvas-shaped save stays canonical");
         const QVariantMap backProject = back.value("project").toMap();
         const QVariantList backPages = backProject.value("pages").toList();
-        check(backPages.size() == 1, "e10: P11 page survives reopen");
+        check(backPages.size() == 1, "e10: canvas page survives reopen");
         if (backPages.size() == 1) {
             const QVariantMap backPage = backPages.at(0).toMap();
             const QVariantList backItems = backPage.value("items").toList();
@@ -729,8 +729,8 @@ int main()
     }
 
     // ── 证据 11（#1177 ENG-P0 绑定编辑落盘）：画布 item 的「简单绑定 bindings」
-    //   （P15 绑定面板经 objectBindings 写入的 objectId→Tag 数组）在 ordinary save 时须
-    //   合并进正式 bindingModels（运行时消费的权威绑定集合），使 P15 创建的 Tag 绑定经保存/
+    //   （bindings 绑定面板经 objectBindings 写入的 objectId→Tag 数组）在 ordinary save 时须
+    //   合并进正式 bindingModels（运行时消费的权威绑定集合），使 bindings 创建的 Tag 绑定经保存/
     //   重开后被运行时加载驱动——而非仅停留在 Designer 内部简单 bindings。
     {
         const auto root = makeRoot("e11");
@@ -748,7 +748,7 @@ int main()
         w[QStringLiteral("width")] = 120; w[QStringLiteral("height")] = 80;
         w[QStringLiteral("bindings")] = QVariantList{bind};   // 仅简单绑定，无 bindingModels
         QVariantMap page;
-        page[QStringLiteral("id")] = QStringLiteral("P11");
+        page[QStringLiteral("id")] = QStringLiteral("canvas");
         page[QStringLiteral("title")] = QStringLiteral("画面编辑器");
         page[QStringLiteral("items")] = QVariantList{w};
         QVariantMap project;
@@ -797,7 +797,7 @@ int main()
         std::filesystem::remove_all(root);
     }
 
-    // ── #1177 / PR #3097 B3: P23 正式发布的 verify-only 正向链路 ──
+    // ── #1177 / PR #3097 B3: publish 正式发布的 verify-only 正向链路 ──
     // 用 DEV 私钥模拟「受控签名器」产出 bundle，Designer 控制器只用公钥验签 +
     // Producer 冻结 + 原生 admit 独立接纳；Designer 不加载任何签名私钥。
     {
@@ -872,7 +872,7 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
         }
 
         ProjectDocumentController controller;
-        // 负向：手工操作者标签仍恒拒绝（B1 门禁不被 P23 接线绕过）。
+        // 负向：手工操作者标签仍恒拒绝（B1 门禁不被 publish 接线绕过）。
         const auto labelResult = controller.publishFormalPackage(
             QString::fromStdString(hyPath.string()),
             QString::fromStdString((root / "label-pkg").string()),
@@ -889,13 +889,13 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
             QString::fromStdString(outDir.string()),
             QString::fromStdString(bundlePath.string()));
         check(published.value(QStringLiteral("ok")).toBool(),
-              "B3: P23 已签名 bundle 正式发布成功 ("
+              "B3: publish 已签名 bundle 正式发布成功 ("
                   + published.value(QStringLiteral("error")).toString().toStdString() + ")");
         check(!published.value(QStringLiteral("packageId")).toString().isEmpty()
                   && published.value(QStringLiteral("packageDigest")).toString().size() == 64,
               "B3: 返回真实 packageId 与 64 字符 packageDigest");
         const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
-        check(admitted.admitted, "B3: 独立原生 admit 接纳 P23 产出的目录包");
+        check(admitted.admitted, "B3: 独立原生 admit 接纳 publish 产出的目录包");
 
         // 负向：伪造 bundle（改签名末位）必须被拒绝。
         auto forged = bundleJson;
