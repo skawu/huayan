@@ -398,6 +398,41 @@ ApplicationWindow {
             }
         }
     }
+    // A member connection is an authored ENGINEERING reference, not a live
+    // sourceRef tag binding. Keep the selected screen/object context intact.
+    function linkSelectedWidgetToMemberConnection(connectionId, targetProperty) {
+        const ctrl = projectDocumentController
+        const widgetId = String(root.selectedObjectId || "")
+        const prop = String(targetProperty || "").trim()
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession || !widgetId || !prop) {
+            root.showStatus("请先选中画面组件及其显示属性")
+            return false
+        }
+        const instances = root.projectModelInstances()
+        let pageId = ""
+        for (let i = 0; i < instances.length; ++i) {
+            if (String(instances[i].id || "") !== widgetId) continue
+            if (pageId) {
+                root.showStatus("组件身份跨画面重复，拒绝建立成员关联")
+                return false
+            }
+            pageId = String(instances[i]._pageId || "")
+        }
+        if (!pageId) {
+            root.showStatus("无法在当前工程找到选中的组件")
+            return false
+        }
+        const authored = ctrl.attachEditingMemberToWidgetDraft(
+            pageId, widgetId, prop, String(connectionId || ""), ctrl.editingRevision)
+        if (!authored || !authored.id) {
+            root.showStatus("成员关联失败：" + String(ctrl.lastError || "引用无效"))
+            return false
+        }
+        root.projectDirty = true
+        root.showStatus("已建立设计期成员引用；实际采集与 Runtime 展示尚未接通")
+        return true
+    }
+
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
         if (!root.projectReady || root.selectedObjectId.length === 0 || !sourceRef)
             return false
