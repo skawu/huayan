@@ -3494,13 +3494,42 @@ bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
         pages[pi] = page;
     }
     project.insert(QStringLiteral("pages"), pages);
-    // 独立点位是连接专属工程定义：删除连接一并删除该点位，不留假点位。
-    QVariantList tags = project.value(QStringLiteral("tags")).toList();
-    QVariantList keptTags;
-    for (const QVariant &t : tags)
-        if (t.toMap().value(QStringLiteral("id")).toString() != pointId) keptTags.append(t);
-    project.insert(QStringLiteral("tags"), keptTags);
-    data.insert(QStringLiteral("tags"), QJsonArray::fromVariantList(keptTags));
+    // 独立点位只在「无人再引用」时删除：其它连接仍引用同一 pointId 时保留，
+    // 或该点位名仍被画面 bindingModels / Shell 绑定投影引用时保留。
+    // 防止删除一台泵的连接误删另一台泵共享的数据来源或已有正式绑定。
+    bool stillReferenced = false;
+    for (const QJsonValue &v : kept) {
+        if (v.toObject().value(QStringLiteral("source")).toObject()
+                .value(QStringLiteral("pointId")).toString() == pointId) {
+            stillReferenced = true;
+            break;
+        }
+    }
+    QString pointName;
+    QVariantList tagsAll = project.value(QStringLiteral("tags")).toList();
+    for (const QVariant &t : tagsAll)
+        if (t.toMap().value(QStringLiteral("id")).toString() == pointId)
+            pointName = t.toMap().value(QStringLiteral("name")).toString();
+    if (!stillReferenced && !pointName.isEmpty()) {
+        for (const QVariant &pv : pages) {
+            const QVariantList its = pv.toMap().value(QStringLiteral("items")).toList();
+            for (const QVariant &iv : its) {
+                const QVariantMap item = iv.toMap();
+                for (const QVariant &bm : item.value(QStringLiteral("bindingModels")).toList())
+                    if (bm.toMap().value(QStringLiteral("sourceRef")).toString() == pointName)
+                        stillReferenced = true;
+            }
+        }
+    }
+    QVariantList tags = tagsAll;
+    if (!stillReferenced) {
+        QVariantList keptTags;
+        for (const QVariant &t : tags)
+            if (t.toMap().value(QStringLiteral("id")).toString() != pointId) keptTags.append(t);
+        tags = keptTags;
+    }
+    project.insert(QStringLiteral("tags"), tags);
+    data.insert(QStringLiteral("tags"), QJsonArray::fromVariantList(tags));
 
     m_editingDocument.insert(QStringLiteral("project"), project);
     dr::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);

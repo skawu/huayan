@@ -185,6 +185,109 @@ Rectangle {
         root.reloadApplications()
         measurementDialog.close()
     }
+
+    // 成员数据来源行：全部事实按稳定 id 从当前工程权威解析，不另建副本。
+    function connectionRows() {
+        const rows = []
+        const controls = projectDocumentController
+            ? projectDocumentController.editingDocument || {} : {}
+        const project = controls.project || {}
+        const tags = project.tags || []
+        for (const c of (root.measurementConnections || [])) {
+            const oid = ((c.target || {}).objectInstanceId) || ""
+            const mid = ((c.target || {}).memberId) || ""
+            const pid = ((c.source || {}).pointId) || ""
+            let objectName = oid, memberName = mid, pointName = pid
+            for (const o of root.industrialObjects)
+                if (o.id === oid) { objectName = o.name || oid; break }
+            const tr = (root.industrialObjects.find(function (o) { return o.id === oid }) || {}).typeRef || {}
+            for (const t of root.industrialObjectTypes)
+                if (t.id === tr.id && t.version === tr.version)
+                    for (const m of (t.members || []))
+                        if (m.id === mid) { memberName = m.name || mid; break }
+            for (const t of tags)
+                if (t.id === pid) { pointName = t.name || pid; break }
+            rows.push({
+                id: c.id || "", objectName: objectName, memberName: memberName,
+                pointName: pointName, pointId: pid,
+                objectId: oid, memberId: mid,
+                resolution: c.resolution || "Unresolved"
+            })
+        }
+        return rows
+    }
+    // 编辑/删除均捕获稳定上下文；提交时校验工程身份与预期修订。
+    property var connectionEditContext: ({})
+    property string editingConnectionPointName: ""
+    function openConnectionEdit(row) {
+        if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
+        root.connectionEditContext = {
+            connectionId: row.id,
+            projectId: root.currentProjectIdentity(),
+            expectedRevision: projectDocumentController.editingRevision,
+            pointName: row.pointName || ""
+        }
+        root.editingConnectionPointName = row.pointName || ""
+        root.applicationStatus = ""
+        connectionEditDialog.open()
+    }
+    function commitConnectionEdit() {
+        const c = root.connectionEditContext
+        if (!c || !c.connectionId) return
+        if (root.currentProjectIdentity() !== c.projectId
+                || projectDocumentController.editingRevision !== c.expectedRevision) {
+            root.applicationStatus = "修改失败：工程或编辑已变更，请重新打开该连接"
+            connectionEditDialog.close()
+            return
+        }
+        const result = projectDocumentController.updateEditingMeasurementConnectionDraft(
+            c.connectionId, root.editingConnectionPointName.trim(), c.expectedRevision)
+        if (!result || !result.id) {
+            root.applicationStatus = "修改失败：" + projectDocumentController.lastError
+            return
+        }
+        const doc = projectDocumentController.editingDocument || {}
+        if (root.shellRoot && doc.project) root.shellRoot.projectTags = doc.project.tags || []
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.applicationStatus = "数据来源点位已更新（设计期草稿，未接采集）。"
+        root.connectionEditContext = ({})
+        root.reloadApplications()
+        connectionEditDialog.close()
+    }
+    property var connectionRemoveContext: ({})
+    function openConnectionRemove(row) {
+        if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
+        root.connectionRemoveContext = {
+            connectionId: row.id,
+            projectId: root.currentProjectIdentity(),
+            expectedRevision: projectDocumentController.editingRevision,
+            label: (row.objectName || "") + " · " + (row.memberName || "")
+        }
+        root.applicationStatus = ""
+        connectionRemoveDialog.open()
+    }
+    function commitConnectionRemove() {
+        const c = root.connectionRemoveContext
+        if (!c || !c.connectionId) return
+        if (root.currentProjectIdentity() !== c.projectId
+                || projectDocumentController.editingRevision !== c.expectedRevision) {
+            root.applicationStatus = "删除失败：工程或编辑已变更，请重新打开该连接"
+            connectionRemoveDialog.close()
+            return
+        }
+        if (!projectDocumentController.removeEditingMeasurementConnectionDraft(
+                c.connectionId, c.expectedRevision)) {
+            root.applicationStatus = "删除失败：" + projectDocumentController.lastError
+            return
+        }
+        const doc = projectDocumentController.editingDocument || {}
+        if (root.shellRoot && doc.project) root.shellRoot.projectTags = doc.project.tags || []
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.applicationStatus = "成员连接已删除；共享点位与已有绑定按引用保留。"
+        root.connectionRemoveContext = ({})
+        root.reloadApplications()
+        connectionRemoveDialog.close()
+    }
     property int selectedObjectIndex: 0
     property int selectedApplicationIndex: 0
     property string newApplicationName: ""
@@ -697,6 +800,43 @@ Rectangle {
                     }
                     color: root.mutedColor; font.pixelSize: 11
                 }
+                // 两台泵各自的成员连接与数据来源：按稳定 connectionId 查看/修改/删除。
+                Repeater {
+                    model: root.connectionRows()
+                    delegate: Rectangle {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 34
+                        radius: 6
+                        color: "transparent"
+                        border.width: 1; border.color: root.borderColor
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8; anchors.rightMargin: 6
+                            spacing: 6
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.objectName + " · " + modelData.memberName
+                                    + "  ←  " + modelData.pointName
+                                    + "（" + modelData.resolution + "）"
+                                color: root.inkColor; font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                            Button {
+                                objectName: "editConnectionButton"
+                                text: "改数据来源"
+                                font.pixelSize: 10
+                                onClicked: root.openConnectionEdit(modelData)
+                            }
+                            Button {
+                                objectName: "removeConnectionButton"
+                                text: "删除连接"
+                                font.pixelSize: 10
+                                onClicked: root.openConnectionRemove(modelData)
+                            }
+                        }
+                    }
+                }
                 Text {
                     Layout.fillWidth: true
                     visible: root.applicationStatus.length > 0
@@ -887,6 +1027,62 @@ Rectangle {
                 text: "新增点位并建立连接"
                 enabled: root.newMeasurementPointName.trim().length > 0
                 onClicked: root.createMeasurementConnection()
+            }
+        }
+    }
+
+    Dialog {
+        id: connectionEditDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 460
+        modal: true
+        title: "修改成员数据来源"
+        standardButtons: Dialog.Cancel
+        ColumnLayout {
+            width: parent.width
+            spacing: 9
+            Text {
+                Layout.fillWidth: true
+                text: "仅修改这条设计期连接的工程数据来源点位名；不影响其它对象连接与已有正式绑定。"
+                wrapMode: Text.WordWrap; color: root.inkColor
+            }
+            TextField {
+                objectName: "connectionPointNameField"
+                Layout.fillWidth: true
+                text: root.editingConnectionPointName
+                onTextEdited: root.editingConnectionPointName = text
+            }
+            Button {
+                objectName: "commitConnectionEditButton"
+                text: "确认修改"
+                enabled: root.editingConnectionPointName.trim().length > 0
+                onClicked: root.commitConnectionEdit()
+            }
+        }
+    }
+
+    Dialog {
+        id: connectionRemoveDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 460
+        modal: true
+        title: "删除成员连接"
+        standardButtons: Dialog.Cancel
+        ColumnLayout {
+            width: parent.width
+            spacing: 9
+            Text {
+                Layout.fillWidth: true
+                text: "删除「" + (root.connectionRemoveContext.label || "") + "」的这条设计期连接？"
+                    + " 共享点位和已有正式绑定会按引用保留，不受影响。"
+                wrapMode: Text.WordWrap; color: root.inkColor
+            }
+            Button {
+                objectName: "commitConnectionRemoveButton"
+                text: "确认删除连接"
+                onClicked: root.commitConnectionRemove()
             }
         }
     }
