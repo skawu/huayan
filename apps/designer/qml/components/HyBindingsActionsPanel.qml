@@ -83,6 +83,54 @@ Rectangle {
     // 当前对象上下文：只展示用户可读名称/类型与绑定分布，不把 objectId/sourceRef 当主操作语言。
     property string tagSearch: ""
     property string bindingStatusMessage: ""
+    property var industrialMemberChoices: []
+    property int selectedMemberChoiceIndex: 0
+    property string memberLinkFeedback: ""
+    function reloadMemberChoices() {
+        const ctrl = (typeof projectDocumentController !== "undefined")
+            ? projectDocumentController : null
+        if (!ctrl || !ctrl.hasEditingSession) {
+            root.industrialMemberChoices = []
+            return
+        }
+        const connections = ctrl.editingMeasurementConnections() || []
+        const objects = ctrl.editingObjectInstances() || []
+        const types = ctrl.editingObjectTypes() || []
+        const choices = []
+        for (let i = 0; i < connections.length; ++i) {
+            const c = connections[i]
+            const t = c && c.target
+            if (!t || !c.id) continue
+            const obj = objects.find(function(o) { return o.id === t.objectInstanceId })
+            if (!obj) continue
+            const type = types.find(function(d) {
+                return d.id === obj.typeRef.id && d.version === obj.typeRef.version
+            })
+            const m = type && (type.members || []).find(function(x) { return x.id === t.memberId })
+            if (!m) continue
+            choices.push({ id: c.id, name: obj.name + " / " + m.name + " · 设计连接（未接入）" })
+        }
+        root.industrialMemberChoices = choices
+        if (root.selectedMemberChoiceIndex >= choices.length)
+            root.selectedMemberChoiceIndex = 0
+    }
+    function linkSelectedIndustrialMember() {
+        const chosen = root.industrialMemberChoices[root.selectedMemberChoiceIndex]
+        if (!chosen || !hostShell || !root.bindingProperty) {
+            root.memberLinkFeedback = "请先选择当前组件的显示属性和具体工业对象测量成员"
+            return
+        }
+        const ok = hostShell.linkSelectedWidgetToMemberConnection(chosen.id, root.bindingProperty)
+        root.memberLinkFeedback = ok
+            ? "已建立工程成员引用（设计态）；不代表已有实时值"
+            : (hostShell.statusMessage || "成员引用创建失败")
+    }
+    Component.onCompleted: root.reloadMemberChoices()
+    Connections {
+        target: (typeof projectDocumentController !== "undefined")
+            ? projectDocumentController : null
+        function onEditingDocumentChanged() { root.reloadMemberChoices() }
+    }
     property string newTagName: ""
     property string newTagDataType: "double"
     property string newTagUnit: ""
@@ -571,6 +619,36 @@ Rectangle {
                     wrapMode: Text.WordWrap
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    text: "关联工业对象测量成员（设计期）"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontSm
+                    font.family: root.bodyFontFamily
+                    font.bold: true
+                }
+                ComboBox {
+                    Layout.fillWidth: true
+                    enabled: root.hasSelectedObject && root.industrialMemberChoices.length > 0
+                    model: root.industrialMemberChoices.map(function(x) { return x.name })
+                    currentIndex: root.selectedMemberChoiceIndex
+                    onActivated: function(index) { root.selectedMemberChoiceIndex = index }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "将所选测量成员关联到当前属性"
+                    enabled: root.hasSelectedObject && root.bindingProperty.length > 0
+                        && root.industrialMemberChoices.length > 0
+                    onClicked: root.linkSelectedIndustrialMember()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.memberLinkFeedback
+                    visible: root.memberLinkFeedback.length > 0
+                    wrapMode: Text.WordWrap
+                    color: root.mutedInkColor
+                    font.pixelSize: tokens.fontXs
+                }
                 Button {
                     Layout.fillWidth: true
                     text: "在当前对象重新校验"
