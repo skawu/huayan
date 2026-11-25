@@ -233,11 +233,25 @@ def main():
     try:
         tp = os.path.join(tempfile.mkdtemp(), "transcript.jsonl")
         write_transcript(tp, [
-            ("assistant", "实际成果：规则已更新。验证结果：N/A。耗时分析：读取约1分钟，必须；暂无优化。PR链接：xxx"),
+            ("assistant", "实际成果：规则已更新。验证结果：N/A。耗时分析：总耗时未显示，估算读取约1分钟，必须；校准项：无；暂无优化。PR链接：xxx"),
         ])
         rc, out = run_hook(input_for(d, tp, False), d)
         ok = check("P10 收口回复含耗时分析 -> 放行(exit 0)",
                    rc == 0 and out.get("continue") is True, "rc=%s out=%s" % (rc, out))
+        failures += 0 if ok else 1
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+    # P11: 有耗时分析但无总耗时/校准项 -> 阻止(exit 2)，防止步骤估算与 IDE 总耗时脱节
+    d = make_repo()
+    try:
+        tp = os.path.join(tempfile.mkdtemp(), "transcript.jsonl")
+        write_transcript(tp, [
+            ("assistant", "实际成果：规则已更新。耗时分析：读取约1分钟，必须；暂无优化。PR链接：xxx"),
+        ])
+        rc, out = run_hook(input_for(d, tp, False), d)
+        ok = check("P11 耗时分析未校准总耗时 -> 阻止(exit 2)",
+                   rc == 2 and out.get("continue") is False, "rc=%s out=%s" % (rc, out))
         failures += 0 if ok else 1
     finally:
         shutil.rmtree(d, ignore_errors=True)
