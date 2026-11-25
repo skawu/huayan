@@ -6,7 +6,7 @@ pragma ComponentBehavior: Bound
 //       受控操作区（只读禁用，附说明）。
 import QtQuick
 import QtQuick.Layouts
-import "../prototype"
+import "../components"
 
 Rectangle {
     id: root

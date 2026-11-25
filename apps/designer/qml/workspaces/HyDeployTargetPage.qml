@@ -6,7 +6,7 @@ pragma ComponentBehavior: Bound
 //       发布参数表单（版本/通道/说明）→ 配置摘要。
 import QtQuick
 import QtQuick.Layouts
-import "../prototype"
+import "../components"
 
 Rectangle {
     id: root

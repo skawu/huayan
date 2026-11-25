@@ -7,7 +7,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../prototype"
+import "../components"
 
 Rectangle {
     id: root
@@ -99,6 +99,26 @@ Rectangle {
     function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
     function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyDesignerPageTheme.textSecondary }
 
+    // 数据工作区三类配置集中入口：数据源 / 工程点位 / 成员连接。
+    // 每类都指向真实工程事实与真实编辑入口，不制造假配置。
+    property string dataSection: "sources"
+    function connectionRows() {
+        const rows = []
+        const doc = (typeof projectDocumentController !== "undefined" && projectDocumentController)
+            ? (projectDocumentController.editingDocument || {}) : {}
+        const tags = ((doc.project || {}).tags) || []
+        const conns = (typeof projectDocumentController !== "undefined" && projectDocumentController)
+            ? projectDocumentController.editingMeasurementConnections() : []
+        for (const c of conns) {
+            const src = c.source || {}
+            let pointName = src.pointId || ""
+            for (const t of tags) if (t.id === src.pointId) { pointName = t.name || pointName; break }
+            rows.push({ id: c.id || "", pointName: pointName, tagPath: src.tagPath || "",
+                        dataSourceId: src.dataSourceId || "" })
+        }
+        return rows
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: HyDesignerPageTheme.marginPage + 6
@@ -108,6 +128,10 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             spacing: HyDesignerPageTheme.spacingMd
+
+            Button { text: "数据源"; highlighted: root.dataSection === "sources"; onClicked: root.dataSection = "sources" }
+            Button { text: "工程点位"; highlighted: root.dataSection === "tags"; onClicked: root.dataSection = "tags" }
+            Button { text: "成员连接"; highlighted: root.dataSection === "connections"; onClicked: root.dataSection = "connections" }
 
             ColumnLayout {
                 Layout.fillWidth: true
@@ -156,6 +180,7 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: root.dataSection === "sources"
             spacing: HyDesignerPageTheme.spacingMd
 
             // ── 左：数据源列表 ──────────────────────────────────────────
@@ -469,6 +494,68 @@ Rectangle {
                             }
 
                         }
+                    }
+                }
+            }
+        }
+
+        // ── 工程点位：集中呈现本工程点位，真实编辑在点位页完成 ──
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.dataSection === "tags"
+            radius: HyDesignerPageTheme.radiusLg
+            color: HyDesignerPageTheme.panel
+            border.width: 1; border.color: HyDesignerPageTheme.borderLight
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: "工程点位（设计期定义）"; color: HyDesignerPageTheme.textPrimary; font.pixelSize: 16; font.bold: true }
+                    Item { Layout.fillWidth: true }
+                    Button { text: "前往点位页编辑"; onClicked: { if (root.hostShell) root.hostShell.activatePage("tags") } }
+                }
+                ListView {
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    model: (root.hostShell && root.hostShell.projectTags) || []
+                    delegate: ItemDelegate {
+                        required property var modelData
+                        width: ListView.view.width
+                        text: (modelData.name || "") + "  [" + (modelData.dataType || "未指定") + "]"
+                        font.family: HyDesignerPageTheme.bodyFont
+                    }
+                }
+            }
+        }
+
+        // ── 成员连接：集中呈现两台泵的来源/路径，真实编辑在模型实例页完成 ──
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.dataSection === "connections"
+            radius: HyDesignerPageTheme.radiusLg
+            color: HyDesignerPageTheme.panel
+            border.width: 1; border.color: HyDesignerPageTheme.borderLight
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 14
+                spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: "成员连接采集端点"; color: HyDesignerPageTheme.textPrimary; font.pixelSize: 16; font.bold: true }
+                    Item { Layout.fillWidth: true }
+                    Button { text: "前往配置来源"; onClicked: { if (root.hostShell) root.hostShell.activatePage("modelInstances") } }
+                }
+                ListView {
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
+                    model: root.connectionRows()
+                    delegate: ItemDelegate {
+                        required property var modelData
+                        width: ListView.view.width
+                        text: (modelData.pointName || "") + (modelData.tagPath ? ("  ← " + modelData.tagPath) : "")
+                        font.family: HyDesignerPageTheme.bodyFont
                     }
                 }
             }

@@ -6,7 +6,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../prototype"
+import "../components"
 
 Rectangle {
     id: root
@@ -97,125 +97,145 @@ Rectangle {
         root.industrial = root.industrialModels()
     }
 
-    ColumnLayout {
+    // 资源对象按三类严格分离：工业对象类型 / 工业应用定义 / 表现组件资产。
+    // 不把画面组件当工业模型，也不把工业对象拖进画布。
+    property string selectedCategory: "industrialObject"
+    property string selectedResourceId: ""
+    function categoryResources(cat) {
+        const out = []
+        for (const m of root.industrial)
+            if ((cat === "industrialObject" && m._kind === "工业对象类型")
+                || (cat === "industrialApp" && m._kind === "工业应用定义"))
+                out.push({ id: m.id || "", label: m.name || m.id || "", fact: m })
+        if (cat === "presentation")
+            for (const a of root.catalog)
+                out.push({ id: a.type || a.id || "", label: a.name || a.id || "", fact: a })
+        return out
+    }
+    property var currentResources: root.categoryResources(root.selectedCategory)
+    property var selectedFact: {
+        for (const r of root.currentResources)
+            if (r.id === root.selectedResourceId) return r.fact
+        return null
+    }
+    function selectCategory(cat) {
+        root.selectedCategory = cat
+        root.selectedResourceId = ""
+    }
+
+    HyWorkspaceFrame {
         anchors.fill: parent
-        spacing: 0
+        resourcesTitle: "模型资源"
+        editorTitle: root.selectedCategory === "presentation" ? "表现组件资产" : "工业模型定义"
+        inspectorTitle: "上下文检查器"
+        selectedResourceId: root.selectedCategory
+        emptyHint: "当前工程暂无该类模型资源"
 
-        Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 52
-            color: root.panelColor; border.width: 1; border.color: root.borderColor
-            RowLayout {
-                anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                Text { text: "模型与资产"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.headingFont; font.pixelSize: 15 }
-                Button {
-                    text: "工业模型"
-                    highlighted: root.modelSection === "industrial"
-                    onClicked: root.modelSection = "industrial"
-                }
-                Button {
-                    text: "表现资产"
-                    highlighted: root.modelSection === "presentation"
-                    onClicked: root.modelSection = "presentation"
-                }
-                Text {
-                    text: root.modelSection === "industrial"
-                        ? (root.industrial.length + " 个工程工业模型定义")
-                        : (root.catalog.length + " 个画面可复用资产")
-                    color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 11
-                }
-                Item { Layout.fillWidth: true }
-                Button {
-                    text: "打开组件与图元库"
-                    visible: root.modelSection === "presentation"
-                    onClicked: { if (root.shellRoot) root.shellRoot.activatePage("library") }
-                }
-            }
-        }
+        // 左列是三类模型资源导航（严格分离工业对象/工业应用/表现组件）。
+        resources: [
+            { id: "industrialObject", label: "工业对象类型（" + root.categoryResources("industrialObject").length + "）" },
+            { id: "industrialApp", label: "工业应用定义（" + root.categoryResources("industrialApp").length + "）" },
+            { id: "presentation", label: "表现组件资产（" + root.categoryResources("presentation").length + "）" }
+        ]
+        onResourceSelected: function (id) { root.selectCategory(id) }
 
-        // #1177 GUI 打磨：本工程暂无自定义可复用类型时的引导（与 modelDefinition 定义端呼应）。
-        Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 40
-            visible: root.modelSection === "presentation" && root.userTypeCount === 0
-            color: root.panelAltColor
-            Text {
-                anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
-                text: "本工程暂无自定义画面资产——在模型定义中建立后，会出现在表现资产分区。"
-                color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
-            }
-        }
-
-        ListView {
-            Layout.fillWidth: true; Layout.fillHeight: true
-            Layout.margins: 12
-            model: root.modelSection === "industrial" ? root.industrial : root.catalog
-            spacing: 6
-            clip: true
-            visible: (root.modelSection === "industrial" ? root.industrial.length : root.catalog.length) > 0
-            delegate: Rectangle {
-                required property var modelData
-                width: ListView.view.width
-                implicitHeight: 56
-                radius: 8
-                color: root.panelAltColor
-                border.width: 1; border.color: root.borderColor
-                RowLayout {
-                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10
-                    Column {
-                        Layout.fillWidth: true
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: root.modelSection === "industrial"
-                                ? root.goToIndustrial(modelData) : root.goToInstances(modelData)
+        editorContent: ColumnLayout {
+            anchors.fill: parent
+            spacing: HyTokens.spaceSm
+            Repeater {
+                model: root.categoryResources(root.selectedCategory)
+                delegate: Rectangle {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    radius: HyTokens.radiusSm
+                    color: HyTokens.surfacePanelAlt
+                    border.width: 1
+                    border.color: modelData.id === root.selectedResourceId
+                        ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: HyTokens.spaceSm
+                        anchors.rightMargin: HyTokens.spaceSm
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                color: HyTokens.textPrimary
+                                font.pixelSize: HyTokens.fontSizeBody
+                                font.bold: true
+                                font.family: HyTokens.fontFamily
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.selectedCategory === "presentation"
+                                    ? ((modelData.fact.category || "画面组件") + " · "
+                                       + ((modelData.fact.bindingModels || []).length) + " 默认绑定")
+                                    : (modelData.fact._detail || "")
+                                color: HyTokens.textSecondary
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                                elide: Text.ElideRight
+                            }
                         }
-                        Text { text: (modelData.name || modelData.id || ""); color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 13 }
-                        Text {
-                            text: root.modelSection === "industrial"
-                                ? (modelData._kind + " · " + modelData._detail)
-                                : ((modelData.category || "") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定 · " + ((modelData.editableProperties || []).length) + " 默认属性")
-                            color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
+                        Button {
+                            text: root.selectedCategory === "presentation" ? "实例化到画面"
+                                  : root.selectedCategory === "industrialApp" ? "配置应用与角色" : "配置实例"
+                            onClicked: {
+                                root.selectedResourceId = modelData.id
+                                root.selectedCategory === "presentation"
+                                    ? root.goToInstantiate(modelData.fact) : root.goToIndustrial(modelData.fact)
+                            }
                         }
                     }
-                    Button {
-                        text: root.modelSection === "industrial" ? "配置实例与角色" : "实例化到画面"
-                        font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
-                        onClicked: root.modelSection === "industrial"
-                            ? root.goToIndustrial(modelData) : root.goToInstantiate(modelData)
-                    }
-                    Rectangle {
-                        visible: root.modelSection === "presentation"
-                        Layout.preferredWidth: 74; Layout.preferredHeight: 22; radius: 11
-                        color: modelData._source === "本工程定义" ? HyDesignerPageTheme.rowActive : "transparent"
-                        border.width: 1; border.color: modelData._source === "本工程定义" ? root.successColor : root.borderColor
-                        Label {
-                            anchors.centerIn: parent
-                            text: modelData._source
-                            color: modelData._source === "本工程定义" ? root.successColor : root.mutedColor
-                            font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
-                        }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.selectedResourceId = modelData.id
+                        z: -1
                     }
                 }
             }
+            // 吸收剩余高度，让资源列表从顶部开始，不被布局居中推到中部。
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
         }
 
-        // #1177 GUI 打磨：整个可复用构件库为空时的空态引导（防御性，与 modelInstances/canvas 空态呼应）。
-        Item {
-            Layout.fillWidth: true; Layout.fillHeight: true
-            visible: (root.modelSection === "industrial" ? root.industrial.length : root.catalog.length) === 0
-            ColumnLayout {
-                anchors.centerIn: parent
-                spacing: 10
-                Text {
-                    text: root.modelSection === "industrial" ? "工程暂无工业模型定义" : "画面可复用资产为空"
-                    color: root.inkColor; font.bold: true; font.pixelSize: 15
-                    font.family: HyDesignerPageTheme.headingFont; Layout.alignment: Qt.AlignHCenter
-                }
-                Text {
-                    text: root.modelSection === "industrial"
-                        ? "在模型定义中建立工业对象类型或应用定义后显示。"
-                        : "确认工程已加载，或切换到工业模型分区。"
-                    color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont
-                    font.pixelSize: 11; Layout.alignment: Qt.AlignHCenter
-                }
+        inspectorContent: ColumnLayout {
+            anchors.fill: parent
+            spacing: HyTokens.spaceSm
+            Label {
+                Layout.fillWidth: true
+                text: root.selectedFact ? (root.selectedFact.name || root.selectedFact.id || "")
+                                        : "未选择模型资源"
+                color: HyTokens.textPrimary
+                font.pixelSize: HyTokens.fontSizeBody
+                font.bold: true
+                font.family: HyTokens.fontFamily
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: !root.selectedFact ? "在左侧选择一类模型资源，再在中间选择一个对象查看其工程事实。"
+                      : root.selectedCategory === "presentation"
+                        ? ("来源：" + (root.selectedFact._source || "内置资产")
+                           + "\n类别：" + (root.selectedFact.category || "画面组件")
+                           + "\n默认绑定：" + ((root.selectedFact.bindingModels || []).length))
+                        : ("类别：" + (root.selectedFact._kind || "")
+                           + "\n" + (root.selectedFact._detail || "")
+                           + "\n身份：" + (root.selectedFact.id || ""))
+                color: HyTokens.textSecondary
+                font.pixelSize: HyTokens.fontSizeCaption
+                font.family: HyTokens.fontFamily
+                wrapMode: Text.WordWrap
+            }
+            Item { Layout.fillHeight: true }
+            Button {
+                Layout.fillWidth: true
+                visible: root.selectedCategory === "presentation"
+                text: "打开组件与图元库"
+                onClicked: { if (root.shellRoot) root.shellRoot.activatePage("library") }
             }
         }
     }

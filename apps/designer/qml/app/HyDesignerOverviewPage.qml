@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 import "../prototype"
+import "../components"
 import "../prototype/overview/components"
 
 Item {

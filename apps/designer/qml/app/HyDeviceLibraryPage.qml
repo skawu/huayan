@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../prototype"
+import "../components"
 import "../prototype/device-library/components"
 
 import "../../../common/qml/theme" as SharedTokens

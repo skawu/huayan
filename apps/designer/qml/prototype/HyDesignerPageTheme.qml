@@ -1,66 +1,65 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Huayan.DesignSystem 1.0
 
 pragma Singleton
+// Designer 正式页面令牌桥：所有取值直接引用唯一权威 HyTokens，不再保留第二套硬编码色板。
+// 属性名维持兼容（生产页面已大量使用），但值只有一个事实源；历史原型资产仍用 HyPrototypeTheme。
 QtObject {
-    // Designer 正式页面令牌桥：取值与冻结浅色设计系统 Huayan.DesignSystem.HyTokens 对齐。
-    // 仅复用既有 token 值，不另建视觉框架；供已迁移出原型命名的正式工作区页面使用。
-    // 历史原型资产仍可使用 HyPrototypeTheme，两者不互为第二事实源（同一组取值）。
+    // Panel & Surface Colors
+    readonly property color panel: HyTokens.surfacePanel
+    readonly property color panelAlt: HyTokens.fillReadOnly
+    readonly property color panelSoft: HyTokens.surfacePanelAlt
+    readonly property color border: HyTokens.borderSubtle
+    readonly property color ink: HyTokens.textPrimary
+    readonly property color muted: HyTokens.textSecondary
+    readonly property color accent: HyTokens.brandPrimary
+    readonly property color highlight: HyTokens.brandPrimaryHover
 
-    // Panel & Surface Colors（对齐 HyTokens.surfacePanel / fillReadOnly / surfacePanelAlt）
-    readonly property color panel: "#FFFFFF"
-    readonly property color panelAlt: "#F8FAFC"
-    readonly property color panelSoft: "#ECEFF3"
-    readonly property color border: "#E2E8F0"
-    readonly property color ink: "#1B2633"
-    readonly property color muted: "#647386"
-    readonly property color accent: "#2563EB"
-    readonly property color highlight: "#1E55C9"
+    // Semantic Colors
+    readonly property color success: HyTokens.stateGood
+    readonly property color danger: HyTokens.stateCritical
+    readonly property color warning: HyTokens.stateWarning
+    readonly property color info: HyTokens.stateSimulated
 
-    // Semantic Colors（对齐 HyTokens 的 state* 语义族）
-    readonly property color success: "#1E9E68"
-    readonly property color danger: "#D94343"
-    readonly property color warning: "#D88700"
-    readonly property color info: "#0E7490"
+    // Background Variants
+    readonly property color bgDark: HyTokens.surfaceCanvas
+    readonly property color bgDarker: HyTokens.surfacePanelAlt
+    readonly property color bgNav: HyTokens.surfacePanel
+    readonly property color bgTopbar: HyTokens.surfacePanel
+    readonly property color rowActive: HyTokens.selectionBackground
+    readonly property color rowInactive: HyTokens.surfacePanel
+    readonly property color tableHeader: HyTokens.fillReadOnly
 
-    // Background Variants（对齐 HyTokens.surfaceCanvas / surfacePanelAlt / selectionBackground）
-    readonly property color bgDark: "#F3F5F7"
-    readonly property color bgDarker: "#ECEFF3"
-    readonly property color bgNav: "#FFFFFF"
-    readonly property color bgTopbar: "#FFFFFF"
-    readonly property color rowActive: "#EAF2FF"
-    readonly property color rowInactive: "#FFFFFF"
-    readonly property color tableHeader: "#F8FAFC"
-
-    // Typography
-    readonly property string headingFont: "Segoe UI"
-    readonly property string bodyFont: "Segoe UI"
-    readonly property string monoFont: "Cascadia Mono"
+    // Typography（统一到 HyTokens 的真实字体族）
+    readonly property string headingFont: HyTokens.fontFamily
+    readonly property string bodyFont: HyTokens.fontFamily
+    readonly property string monoFont: HyTokens.fontCodeFamily
 
     // Spacing
-    readonly property int spacingXs: 4
-    readonly property int spacingSm: 8
-    readonly property int spacingMd: 12
-    readonly property int spacingLg: 16
-    readonly property int marginPage: 10
+    readonly property int spacingXs: HyTokens.spaceXs
+    readonly property int spacingSm: HyTokens.spaceSm
+    readonly property int spacingMd: HyTokens.spaceMd
+    readonly property int spacingLg: HyTokens.spaceLg
+    readonly property int marginPage: HyTokens.spaceMd
 
     // Border Radii
-    readonly property int radiusSm: 5
-    readonly property int radiusMd: 8
-    readonly property int radiusLg: 10
-    readonly property int radiusXl: 13
+    readonly property int radiusSm: HyTokens.radiusSm
+    readonly property int radiusMd: HyTokens.radiusMd
+    readonly property int radiusLg: HyTokens.radiusLg
+    readonly property int radiusXl: HyTokens.radiusXl
 
-    // Light theme aliases（保留历史属性名，值与上方浅色令牌完全一致，避免两套色板）
-    readonly property color bgLight: "#FFFFFF"
-    readonly property color onAccentText: "#FFFFFF"
-    readonly property color panelLight: "#F8FAFC"
-    readonly property color textPrimary: "#1B2633"
-    readonly property color textSecondary: "#647386"
-    readonly property color borderLight: "#E2E8F0"
-    readonly property color tableHeaderBg: "#F8FAFC"
-    readonly property color tableRowHover: "#EAF2FF"
-    readonly property color primaryBlue: "#2563EB"
-    readonly property color primaryBlueDark: "#1E55C9"
-    readonly property color dangerRed: "#D94343"
-    readonly property color sidebarDark: "#ECEFF3"
+    // 兼容别名（历史属性名 → 同一 HyTokens 值）
+    readonly property color bgLight: HyTokens.surfacePanel
+    readonly property color onAccentText: HyTokens.textOnAccent
+    readonly property color panelLight: HyTokens.fillReadOnly
+    readonly property color textPrimary: HyTokens.textPrimary
+    readonly property color textSecondary: HyTokens.textSecondary
+    readonly property color borderLight: HyTokens.borderSubtle
+    readonly property color tableHeaderBg: HyTokens.fillReadOnly
+    readonly property color tableRowHover: HyTokens.selectionBackground
+    readonly property color primaryBlue: HyTokens.brandPrimary
+    readonly property color primaryBlueDark: HyTokens.brandPrimaryHover
+    readonly property color dangerRed: HyTokens.stateCritical
+    readonly property color sidebarDark: HyTokens.surfacePanelAlt
 }

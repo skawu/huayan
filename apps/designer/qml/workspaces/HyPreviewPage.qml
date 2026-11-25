@@ -6,7 +6,7 @@ pragma ComponentBehavior: Bound
 //       → 边界声明：该投影不是生产 RuntimeSnapshot。
 import QtQuick
 import QtQuick.Layouts
-import "../prototype"
+import "../components"
 import "../components" as DesignerComponents
 
 Rectangle {

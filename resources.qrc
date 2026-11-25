@@ -42,6 +42,7 @@
         <file alias="apps/designer/qml/components/HyLibraryPanel.qml">apps/designer/qml/components/HyLibraryPanel.qml</file>
         <file alias="apps/designer/qml/components/HyProjectPanel.qml">apps/designer/qml/components/HyProjectPanel.qml</file>
         <file alias="apps/designer/qml/components/HySectionCard.qml">apps/designer/qml/components/HySectionCard.qml</file>
+        <file alias="apps/designer/qml/components/HyWorkspaceFrame.qml">apps/designer/qml/components/HyWorkspaceFrame.qml</file>
         <file alias="apps/designer/qml/components/HyPropertiesPanel.qml">apps/designer/qml/components/HyPropertiesPanel.qml</file>
         <file alias="apps/designer/qml/components/HySideNavPanel.qml">apps/designer/qml/components/HySideNavPanel.qml</file>
         <file alias="apps/designer/qml/components/HyStyledComboBox.qml">apps/designer/qml/components/HyStyledComboBox.qml</file>
@@ -83,6 +84,7 @@
         <!-- prototype theme (componentized refactoring) -->
         <file alias="apps/designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>
         <file alias="apps/designer/qml/prototype/HyDesignerPageTheme.qml">apps/designer/qml/prototype/HyDesignerPageTheme.qml</file>
+        <file alias="apps/designer/qml/components/HyDesignerPageTheme.qml">apps/designer/qml/components/HyDesignerPageTheme.qml</file>
         <file alias="apps/designer/qml/prototype/qmldir">apps/designer/qml/prototype/qmldir</file>
         <file alias="apps/designer/qml/prototype/components/HySideNavigation.qml">apps/designer/qml/prototype/components/HySideNavigation.qml</file>
         <!-- runtime prototype components -->
