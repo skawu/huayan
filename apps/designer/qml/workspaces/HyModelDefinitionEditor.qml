@@ -7,21 +7,22 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import QtQuick.Dialogs
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgDark
+    color: HyTokens.surfaceCanvas
 
-    readonly property color panelColor: HyDesignerPageTheme.panel
-    readonly property color panelAltColor: HyDesignerPageTheme.panelAlt
-    readonly property color borderColor: HyDesignerPageTheme.border
-    readonly property color inkColor: HyDesignerPageTheme.ink
-    readonly property color mutedColor: HyDesignerPageTheme.muted
-    readonly property color accentColor: HyDesignerPageTheme.accent
-    readonly property color dangerColor: HyDesignerPageTheme.danger
-    readonly property color successColor: HyDesignerPageTheme.success
+    readonly property color panelColor: HyTokens.surfacePanel
+    readonly property color panelAltColor: HyTokens.surfacePanelAlt
+    readonly property color borderColor: HyTokens.borderSubtle
+    readonly property color inkColor: HyTokens.textPrimary
+    readonly property color mutedColor: HyTokens.textSecondary
+    readonly property color accentColor: HyTokens.brandPrimary
+    readonly property color dangerColor: HyTokens.stateCritical
+    readonly property color successColor: HyTokens.stateGood
 
     property var types: []
     property var objectTypeDrafts: []
@@ -192,7 +193,7 @@ Rectangle {
         if (ok) root.savedSnapshot = JSON.stringify(root.draft)
     }
 
-    Component.onCompleted: { root.refreshTypes(); root.reloadObjectTypes() }
+    Component.onCompleted: { root.refreshTypes(); root.reloadObjectTypes(); root.syncInspector() }
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.refreshTypes() }
@@ -201,11 +202,23 @@ Rectangle {
 
     property string statusText: "定义可复用类型：一次定义默认属性与绑定，画布实例自动继承（差异化闭环·定义端）。"
 
+    // 定义工作区职责边界：表现组件定义与工业对象类型定义同页呈现但分区清晰，
+    // 并由第四层上下文检查器投影当前编辑身份与真实边界，不伪造应用定义编辑能力。
+    function syncInspector() {
+        if (!shellRoot || typeof shellRoot.setContextSelection !== "function") return
+        shellRoot.setContextSelection("模型定义", [
+            { label: "编辑身份", value: root.selectedId || "未选择类型" },
+            { label: "表现组件定义", value: "画面可复用图元类型（默认属性与绑定）" },
+            { label: "工业对象类型", value: "工程领域模型草稿（参数与测量成员）" },
+            { label: "边界", value: "定义只写本地工程；不自动产生实例、绑定或现场数据。" }
+        ])
+    }
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
 
-        // 左：类型列表
+        // 左：表现组件类型列表
         Rectangle {
             Layout.preferredWidth: 280
             Layout.fillHeight: true
@@ -218,11 +231,11 @@ Rectangle {
                 Item { Layout.fillWidth: true; Layout.preferredHeight: 8 }
                 RowLayout {
                     Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10
-                    Text { text: "可复用类型"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.headingFont; font.pixelSize: 14 }
+                    Text { text: "可复用类型"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 14 }
                     Item { Layout.fillWidth: true }
                     Button {
                         text: "新建"
-                        font.family: HyDesignerPageTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                         onClicked: root.newDraft()
                     }
                 }
@@ -238,7 +251,7 @@ Rectangle {
                         width: ListView.view.width
                         implicitHeight: 46
                         radius: 6
-                        color: (modelData.id === root.selectedId) ? HyDesignerPageTheme.rowActive : root.panelAltColor
+                        color: (modelData.id === root.selectedId) ? HyTokens.selectionBackground : root.panelAltColor
                         border.width: 1; border.color: root.borderColor
                         opacity: ma.drag.active ? 0.6 : 1.0
                         z: ma.drag.active ? 10 : 0
@@ -265,15 +278,15 @@ Rectangle {
                             anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
                             Column {
                                 Layout.fillWidth: true
-                                Text { text: modelData.name || modelData.id; color: root.inkColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 12 }
+                                Text { text: modelData.name || modelData.id; color: root.inkColor; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                                 Text {
                                     text: (modelData.category || "") + " · v" + (modelData.version || "1.0.0") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定"
-                                    color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
+                                    color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                                 }
                             }
                             Button {
                                 text: "删"
-                                font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
+                                font.family: HyTokens.fontFamily; font.pixelSize: 10
                                 onClicked: root.deleteType(modelData.id)
                             }
                         }
@@ -281,8 +294,8 @@ Rectangle {
                 }
                 RowLayout {
                     Layout.fillWidth: true; Layout.leftMargin: 8; Layout.rightMargin: 8; Layout.bottomMargin: 8
-                    Button { text: "导出 JSON"; font.family: HyDesignerPageTheme.bodyFont; onClicked: root.doExport() }
-                    Button { text: "导入 JSON"; font.family: HyDesignerPageTheme.bodyFont; onClicked: { root.ioText = ""; root.ioMode = "import" } }
+                    Button { text: "导出 JSON"; font.family: HyTokens.fontFamily; onClicked: root.doExport() }
+                    Button { text: "导入 JSON"; font.family: HyTokens.fontFamily; onClicked: { root.ioText = ""; root.ioMode = "import" } }
                 }
             }
         }
@@ -304,14 +317,14 @@ Rectangle {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.headingFont; font.pixelSize: 15 }
+                        Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15 }
                         Item { Layout.fillWidth: true }
                         // #1177 GUI 打磨：类型编辑「未保存」即时反馈（与预览缩略同源实时）。
                         Rectangle {
                             visible: root.draftDirty
                             Layout.preferredWidth: 76; Layout.preferredHeight: 22; radius: 11
-                            color: HyDesignerPageTheme.rowActive; border.width: 1; border.color: root.dangerColor
-                            Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                            color: HyTokens.selectionBackground; border.width: 1; border.color: root.dangerColor
+                            Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                         }
                     }
 
@@ -386,14 +399,14 @@ Rectangle {
                             spacing: 6
                             RowLayout {
                                 Layout.fillWidth: true
-                                Text { text: (root.draft.name || root.draft.id || "（未命名类型）"); color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 13 }
+                                Text { text: (root.draft.name || root.draft.id || "（未命名类型）"); color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 13 }
                                 Rectangle {
                                     Layout.preferredWidth: 60; Layout.preferredHeight: 18; radius: 9
-                                    color: HyDesignerPageTheme.rowActive; border.width: 1; border.color: root.successColor
-                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: root.successColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                                    color: HyTokens.selectionBackground; border.width: 1; border.color: root.successColor
+                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: root.successColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                                 }
                                 Item { Layout.fillWidth: true }
-                                Text { text: ((root.draft.bindingModels || []).length) + " 默认绑定 · " + ((root.draft.editableProperties || []).length) + " 默认属性"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10 }
+                                Text { text: ((root.draft.bindingModels || []).length) + " 默认绑定 · " + ((root.draft.editableProperties || []).length) + " 默认属性"; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -407,7 +420,7 @@ Rectangle {
                                         Text {
                                             id: chipText
                                             anchors.centerIn: parent; text: (modelData.sourceRef || "?") + " → " + (modelData.targetProperty || "?")
-                                            color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
+                                            color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                                         }
                                     }
                                 }
@@ -415,7 +428,7 @@ Rectangle {
                             Text {
                                 Layout.fillWidth: true; visible: (root.draft.bindingModels || []).length === 0
                                 text: "（该类型暂无默认绑定；落位实例不继承任何 Tag 绑定）"
-                                color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10
+                                color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                             }
                         }
                     }
@@ -423,52 +436,59 @@ Rectangle {
                     GridLayout {
                         columns: 2; Layout.fillWidth: true
                         columnSpacing: 10; rowSpacing: 8
-                        Label { text: "类型 id"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont }
+                        Label { text: "类型 id"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         TextField {
                             Layout.fillWidth: true
                             text: root.draft.id || ""
                             placeholderText: "如 user.pump.custom"
                             onTextChanged: root.draft = Object.assign({}, root.draft, { id: text })
                         }
-                        Label { text: "显示名"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont }
+                        Label { text: "显示名"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         TextField {
                             Layout.fillWidth: true
                             text: root.draft.name || ""
                             onTextChanged: root.draft = Object.assign({}, root.draft, { name: text })
                         }
-                        Label { text: "类别"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont }
+                        Label { text: "类别"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         TextField {
                             Layout.fillWidth: true
                             text: root.draft.category || ""
                             onTextChanged: root.draft = Object.assign({}, root.draft, { category: text })
                         }
-                        Label { text: "默认尺寸"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont }
+                        Label { text: "默认尺寸"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         RowLayout {
                             TextField {
                                 Layout.preferredWidth: 70
                                 text: root.draft.defaultWidth ? String(root.draft.defaultWidth) : "160"
-                                onTextChanged: root.draft = Object.assign({}, root.draft, { defaultWidth: text })
+                                // 只在真实输入与草稿不同时写回，避免 text<->draft 绑定循环。
+                                onTextEdited: {
+                                    if (String(root.draft.defaultWidth || "160") !== text)
+                                        root.draft = Object.assign({}, root.draft, { defaultWidth: text })
+                                }
                             }
                             Text { text: "×"; color: root.mutedColor }
                             TextField {
                                 Layout.preferredWidth: 70
                                 text: root.draft.defaultHeight ? String(root.draft.defaultHeight) : "100"
-                                onTextChanged: root.draft = Object.assign({}, root.draft, { defaultHeight: text })
+                                onTextEdited: {
+                                    if (String(root.draft.defaultHeight || "100") !== text)
+                                        root.draft = Object.assign({}, root.draft, { defaultHeight: text })
+                                }
                             }
                         }
-                        Label { text: "版本"; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont }
+                        Label { text: "版本"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         Text {
                             text: (root.draft.version || "1.0.0") + (root.selectedId ? "（保存时若定义变更自动升级）" : "（新建为 1.0.0）")
-                            color: root.inkColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 11
+                            color: root.inkColor; font.family: HyTokens.fontFamily; font.pixelSize: 11
                         }
                     }
 
                     // editableProperties
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { text: "默认可编辑属性（实例继承）"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 12 }
+                        Text { text: "默认可编辑属性（实例继承）"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
-                        Button { text: "添加属性"; font.family: HyDesignerPageTheme.bodyFont; onClicked: root.addPropRow() }
+                        Button { text: "添加属性"; font.family: HyTokens.fontFamily; onClicked: root.addPropRow() }
                     }
                     Repeater {
                         model: root.draft.editableProperties || []
@@ -488,7 +508,7 @@ Rectangle {
                             }
                             Button {
                                 text: "×"
-                                font.family: HyDesignerPageTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                                 onClicked: root.removePropRow(index)
                             }
                         }
@@ -497,9 +517,9 @@ Rectangle {
                     // bindingModels
                     RowLayout {
                         Layout.fillWidth: true
-                        Text { text: "默认绑定（sourceRef → targetProperty，实例继承）"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 12 }
+                        Text { text: "默认绑定（sourceRef → targetProperty，实例继承）"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
-                        Button { text: "添加绑定"; font.family: HyDesignerPageTheme.bodyFont; onClicked: root.addBindingRow() }
+                        Button { text: "添加绑定"; font.family: HyTokens.fontFamily; onClicked: root.addBindingRow() }
                     }
                     Repeater {
                         model: root.draft.bindingModels || []
@@ -520,7 +540,7 @@ Rectangle {
                             }
                             Button {
                                 text: "×"
-                                font.family: HyDesignerPageTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                                 onClicked: root.removeBindingRow(index)
                             }
                         }
@@ -530,17 +550,17 @@ Rectangle {
                         Layout.fillWidth: true
                         Button {
                             text: "保存到本工程"
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             onClicked: root.saveDraft()
                         }
-                        Text { text: root.statusText; color: root.mutedColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text { text: root.statusText; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     }
                     // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时提示其画布实例数（保存后重载实例继承新默认；已「冻结」实例不受影响）。
                     Text {
                         Layout.fillWidth: true
                         visible: root.selectedId && root.editImpactCount > 0
                         text: "编辑将影响 " + root.editImpactCount + " 个画布实例（保存后重载实例继承新默认；已「冻结」的实例不受影响）。"
-                        color: root.accentColor; font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
+                        color: root.accentColor; font.family: HyTokens.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap
                     }
                 }
             }
@@ -592,7 +612,7 @@ Rectangle {
         visible: root.ioMode !== ""
         Rectangle {
             anchors.fill: parent
-            color: HyDesignerPageTheme.bgDark
+            color: HyTokens.surfaceCanvas
             opacity: 0.6
             MouseArea { anchors.fill: parent; onClicked: root.ioMode = "" }
         }
@@ -602,21 +622,21 @@ Rectangle {
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 14; spacing: 10
-                Text { text: root.ioMode === "export" ? "导出可复用类型 JSON" : "导入可复用类型 JSON"; color: root.inkColor; font.bold: true; font.family: HyDesignerPageTheme.headingFont; font.pixelSize: 14 }
+                Text { text: root.ioMode === "export" ? "导出可复用类型 JSON" : "导入可复用类型 JSON"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 14 }
                 TextArea {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     text: root.ioText
                     readOnly: root.ioMode === "export"
-                    font.family: HyDesignerPageTheme.bodyFont; font.pixelSize: 11
+                    font.family: HyTokens.fontFamily; font.pixelSize: 11
                     wrapMode: Text.Wrap
                     background: Rectangle { color: root.panelAltColor; radius: 6; border.width: 1; border.color: root.borderColor }
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Button { text: root.ioMode === "export" ? "保存到文件" : "从文件读取"; font.family: HyDesignerPageTheme.bodyFont; onClicked: { if (root.ioMode === "export") exportDialog.open(); else importDialog.open() } }
-                    Button { text: "完成"; font.family: HyDesignerPageTheme.bodyFont; onClicked: { if (root.ioMode === "import") root.doImportText(); else root.ioMode = "" } }
+                    Button { text: root.ioMode === "export" ? "保存到文件" : "从文件读取"; font.family: HyTokens.fontFamily; onClicked: { if (root.ioMode === "export") exportDialog.open(); else importDialog.open() } }
+                    Button { text: "完成"; font.family: HyTokens.fontFamily; onClicked: { if (root.ioMode === "import") root.doImportText(); else root.ioMode = "" } }
                     Item { Layout.fillWidth: true }
-                    Button { text: "关闭"; font.family: HyDesignerPageTheme.bodyFont; onClicked: root.ioMode = "" }
+                    Button { text: "关闭"; font.family: HyTokens.fontFamily; onClicked: root.ioMode = "" }
                 }
             }
         }
