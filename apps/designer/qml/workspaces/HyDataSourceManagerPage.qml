@@ -178,6 +178,7 @@ Rectangle {
             font.pixelSize: 12
         }
         RowLayout {
+            objectName: "dataSectionSources"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dataSection === "sources"
@@ -501,6 +502,7 @@ Rectangle {
 
         // ── 工程点位：集中呈现本工程点位，真实编辑在点位页完成 ──
         Rectangle {
+            objectName: "dataSectionTags"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dataSection === "tags"
@@ -532,6 +534,7 @@ Rectangle {
 
         // ── 成员连接：集中呈现两台泵的来源/路径，真实编辑在模型实例页完成 ──
         Rectangle {
+            objectName: "dataSectionConnections"
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dataSection === "connections"

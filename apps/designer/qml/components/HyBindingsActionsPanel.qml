@@ -389,6 +389,16 @@ Rectangle {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: tokens.spaceXs
+                    text: "绑定目标"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontXs
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
@@ -470,7 +480,17 @@ Rectangle {
                         }
                     }
 
-                    Item { Layout.columnSpan: 2; Layout.preferredHeight: 2 }
+                    // 分组标题（跨两列）：把设置项按语义分段，避免表单无差别纵向堆叠。
+                    Label {
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        Layout.topMargin: tokens.spaceSm
+                        text: "数据源与回退"
+                        color: root.inkColor
+                        font.pixelSize: tokens.fontXs
+                        font.bold: true
+                        font.family: root.headingFontFamily
+                    }
 
                     Button {
                         Layout.columnSpan: 2
@@ -583,6 +603,16 @@ Rectangle {
                         currentIndex: 0
                         onActivated: root.setFallbackTypeMode(currentIndex)
                     }
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: tokens.spaceSm
+                    text: "校验与提交"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontXs
+                    font.bold: true
+                    font.family: root.headingFontFamily
                 }
 
                 RowLayout {

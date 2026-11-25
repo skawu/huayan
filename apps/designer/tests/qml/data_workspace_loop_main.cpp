@@ -2,6 +2,7 @@
 // 权威点位稳定 id / 连接按 connectionId 编辑 / 跨页成员引用统计 /
 // 校验 fail-closed + dirty 失效 / 保存重开 / 陈旧与缺失上下文反例。
 #include "engineering_helpers.h"
+#include <QQuickItem>
 
 namespace {
 QVariantList callList(QObject* o, const char* m)
@@ -122,6 +123,35 @@ int main(int argc, char* argv[])
     eng::check(renamedRestored && connRe.size() == 2, "connection closure preserved after reopen");
     const QVariantList refsRe = callList(ctl, "editingMemberPresentationRefs");
     eng::check(refsRe.size() == refs.size(), "member presentation refs preserved after reopen");
+
+    // 6) 数据工作区三类集中入口：数据源 / 工程点位 / 成员连接视图按切换互斥呈现。
+    eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("dataSources")));
+    QTest::qWait(200);
+    QObject* dataPage = nullptr;
+    for (QObject* o : window->findChildren<QObject*>()) {
+        if (o->objectName() == QStringLiteral("dataSectionSources")
+            || o->objectName() == QStringLiteral("dataSectionTags")
+            || o->objectName() == QStringLiteral("dataSectionConnections")) {
+            dataPage = o->parent();
+            break;
+        }
+    }
+    eng::check(dataPage != nullptr, "data workspace exposes three centralized sections");
+    for (const QString& section : { QStringLiteral("sources"), QStringLiteral("tags"), QStringLiteral("connections") }) {
+        dataPage->setProperty("dataSection", section);
+        QTest::qWait(60);
+        const QString expected = section == QStringLiteral("sources") ? QStringLiteral("dataSectionSources")
+                                 : section == QStringLiteral("tags") ? QStringLiteral("dataSectionTags")
+                                                                     : QStringLiteral("dataSectionConnections");
+        int visibleCount = 0;
+        for (QObject* o : dataPage->findChildren<QObject*>()) {
+            if (!o->objectName().startsWith(QStringLiteral("dataSection"))) continue;
+            QQuickItem* item = qobject_cast<QQuickItem*>(o);
+            if (item && item->isVisible()) ++visibleCount;
+        }
+        eng::check(visibleCount == 1,
+                   QString("only one data section visible when %1 selected").arg(section).toUtf8().constData());
+    }
 
     std::printf("DATA-WORKSPACE-LOOP %s (%d failures)\n",
                 eng::g_failures == 0 ? "PASS" : "FAIL", eng::g_failures);
