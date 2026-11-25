@@ -198,8 +198,16 @@ Rectangle {
                         { label: "图元", value: root.elementCount >= 0 ? String(root.elementCount) : "—", hint: "全工程图元总数" },
                         { label: "点位", value: root.tagCount >= 0 ? String(root.tagCount) : "—", hint: "工程点位定义" },
                         { label: "默认画面", value: root.entryPageTitle || "—", hint: root.entryPageId || "未设置起始画面" },
-                        { label: "校验错误", value: !root.validationRan ? "未校验" : (root.validationStale ? "已过期" : String(root.errorCount)), hint: "阻断项", bad: root.validationRan && !root.validationStale && root.errorCount > 0 },
-                        { label: "校验警告", value: !root.validationRan ? "未校验" : (root.validationStale ? "已过期" : String(root.warningCount)), hint: "建议项", warn: root.validationRan && !root.validationStale && root.warningCount > 0 }
+                        // 校验结论只呈现一次：未校验/过期/错误+警告合并为一张卡，避免重复"未校验"卡。
+                        { label: "校验状态",
+                          value: !root.validationRan ? "未校验"
+                                 : (root.validationStale ? "已过期"
+                                    : (root.errorCount + root.warningCount === 0 ? "通过"
+                                       : (root.errorCount + " 错误 / " + root.warningCount + " 警告"))),
+                          hint: !root.validationRan ? "尚未运行工程校验"
+                                : (root.validationStale ? "工程已修改，请重新校验" : "阻断项 / 建议项"),
+                          bad: root.validationRan && !root.validationStale && root.errorCount > 0,
+                          warn: root.validationRan && !root.validationStale && root.errorCount === 0 && root.warningCount > 0 }
                     ]
                     delegate: Rectangle {
                         required property var modelData

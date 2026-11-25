@@ -41,6 +41,7 @@
         <file alias="apps/designer/qml/components/HyLeftPanel.qml">apps/designer/qml/components/HyLeftPanel.qml</file>
         <file alias="apps/designer/qml/components/HyLibraryPanel.qml">apps/designer/qml/components/HyLibraryPanel.qml</file>
         <file alias="apps/designer/qml/components/HyProjectPanel.qml">apps/designer/qml/components/HyProjectPanel.qml</file>
+        <file alias="apps/designer/qml/components/HySectionCard.qml">apps/designer/qml/components/HySectionCard.qml</file>
         <file alias="apps/designer/qml/components/HyPropertiesPanel.qml">apps/designer/qml/components/HyPropertiesPanel.qml</file>
         <file alias="apps/designer/qml/components/HySideNavPanel.qml">apps/designer/qml/components/HySideNavPanel.qml</file>
         <file alias="apps/designer/qml/components/HyStyledComboBox.qml">apps/designer/qml/components/HyStyledComboBox.qml</file>

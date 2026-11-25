@@ -68,34 +68,10 @@ Item {
             width: pageScroll.availableWidth
             spacing: tokens.spaceMd || 12
 
-            Rectangle {
+            DesignerComponents.HySectionCard {
                 Layout.fillWidth: true
-                implicitHeight: 322
-                radius: tokens.radiusMd || 8
-                color: panelAltColor
-                border.width: 1
-                border.color: borderColor
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: tokens.spaceMd || 12
-                    spacing: tokens.spaceSm || 8
-
-                    Label {
-                        text: "工程设置"
-                        color: inkColor
-                        font.pixelSize: tokens.fontSizePanelTitle || 16
-                        font.bold: true
-                        font.family: headingFontFamily
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "工程资料来自当前 .hy 工程文档，为只读信息；点位请到「数据 / 点位」页面维护。"
-                        color: mutedInkColor
-                        font.pixelSize: tokens.fontSizeCaption || 11
-                        font.family: bodyFontFamily
-                        wrapMode: Text.WordWrap
-                    }
+                title: "工程设置"
+                subtitle: "工程资料来自当前 .hy 工程文档，为只读信息；点位请到「数据 / 点位」页面维护。"
 
                     Label { text: "工程名称"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
                     Rectangle {
@@ -166,29 +142,11 @@ Item {
                             Label { text: projectPanel.formatTimestamp(projectPanel.currentProjectModified); color: inkColor; font.pixelSize: tokens.fontSizeBody || 13; font.family: bodyFontFamily }
                         }
                     }
-                }
             }
 
-            Rectangle {
+            DesignerComponents.HySectionCard {
                 Layout.fillWidth: true
-                implicitHeight: 208
-                radius: tokens.radiusMd || 8
-                color: panelAltColor
-                border.width: 1
-                border.color: borderColor
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: tokens.spaceMd || 12
-                    spacing: tokens.spaceSm || 8
-
-                    Label {
-                        text: "运行设置"
-                        color: inkColor
-                        font.pixelSize: tokens.fontSizePanelTitle || 16
-                        font.bold: true
-                        font.family: headingFontFamily
-                    }
+                title: "运行设置"
 
                     Label { text: "部署目标"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
                     DesignerComponents.HyStyledComboBox {
@@ -238,46 +196,21 @@ Item {
                         wrapMode: Text.WordWrap
                         font.family: bodyFontFamily
                     }
-                }
             }
 
-            Rectangle {
+            DesignerComponents.HySectionCard {
                 Layout.fillWidth: true
-                implicitHeight: 272
-                radius: tokens.radiusMd || 8
-                color: panelAltColor
-                border.width: 1
-                border.color: borderColor
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: tokens.spaceMd || 12
-                    spacing: tokens.spaceSm || 8
+                title: "工程点位（只读）"
+                subtitle: "点位与 tags 使用同一份工程数据；新增、修改或删除请在点位页面完成。"
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Label {
-                            text: "工程点位（只读）"
-                            color: inkColor
-                            font.pixelSize: tokens.fontSizePanelTitle || 16
-                            font.bold: true
-                            font.family: headingFontFamily
-                        }
                         Item { Layout.fillWidth: true }
                         Button {
                             text: "前往点位页面"
                             objectName: "projectOpenTagsButton"
                             onClicked: projectPanel.openTagsRequested()
                         }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        text: "点位与 tags 使用同一份工程数据；新增、修改或删除请在点位页面完成。"
-                        color: mutedInkColor
-                        font.pixelSize: tokens.fontSizeCaption || 11
-                        font.family: bodyFontFamily
-                        wrapMode: Text.WordWrap
                     }
 
                     Rectangle {
@@ -339,7 +272,6 @@ Item {
                         font.pixelSize: tokens.fontSizeCaption || 11
                         font.family: bodyFontFamily
                     }
-                }
             }
         }
     }
