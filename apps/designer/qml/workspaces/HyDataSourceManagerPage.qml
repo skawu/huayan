@@ -64,6 +64,9 @@ Rectangle {
                 ])
                 return
             }
+            // 无数据源选择时清空失效上下文，禁止落入其它分区的错误标题。
+            hostShell.clearContextSelection()
+            return
         }
         if (root.dataSection === "tags") {
             hostShell.setContextSelection("工程点位", [
@@ -76,7 +79,7 @@ Rectangle {
         hostShell.setContextSelection("成员连接", [
             { label: "分区", value: "设计期采集端点" },
             { label: "数量", value: String(root.connectionRows().length) },
-            { label: "提示", value: "配置来源请在模型实例工作区完成；Unresolved 不等于已连接。" }
+            { label: "提示", value: "在当前区选择对象与成员后直接创建/配置/删除；Unresolved 不等于已连接。" }
         ])
     }
     onSelectedIdChanged: root.syncInspector()
@@ -134,6 +137,16 @@ Rectangle {
     function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
     function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyTokens.textSecondary }
 
+    function refreshConnectionEditor() {
+        if (memberConnectionEditor && typeof memberConnectionEditor.refreshConnections === "function")
+            memberConnectionEditor.refreshConnections()
+    }
+    function focusConnection(connectionId, objectId) {
+        root.dataSection = "connections"
+        if (objectId && hostShell) hostShell.selectedObjectId = objectId
+        if (memberConnectionEditor)
+            Qt.callLater(function () { memberConnectionEditor.focusObject(objectId, connectionId) })
+    }
     function connectionRows() {
         const rows = []
         const doc = (typeof projectDocumentController !== "undefined" && projectDocumentController)
@@ -564,7 +577,7 @@ Rectangle {
             }
         }
 
-        // ── 成员连接：集中呈现两台泵的来源/路径，真实编辑在模型实例页完成 ──
+        // ── 成员连接：数据工作区直接创建/配置/删除，模型工作区只摘要与定位 ──
         Rectangle {
             objectName: "dataSectionConnections"
             Layout.fillWidth: true
@@ -581,17 +594,26 @@ Rectangle {
                     Layout.fillWidth: true
                     Label { text: "成员连接采集端点"; color: HyTokens.textPrimary; font.pixelSize: 16; font.bold: true }
                     Item { Layout.fillWidth: true }
-                    Button { text: "前往配置来源"; onClicked: { if (root.hostShell) root.hostShell.activatePage("modelInstances") } }
-                }
-                ListView {
-                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                    model: root.connectionRows()
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        width: ListView.view.width
-                        text: (modelData.pointName || "") + (modelData.tagPath ? ("  ← " + modelData.tagPath) : "")
-                        font.family: HyTokens.fontFamily
+                    Label {
+                        text: "选择对象与测量成员后建立连接；配置真实 MQTT 来源与路径。"
+                        color: HyTokens.textSecondary; font.pixelSize: 11; font.family: HyTokens.fontFamily
                     }
+                }
+                HyMemberConnectionEditor {
+                    id: memberConnectionEditor
+                    objectName: "memberConnectionEditor"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    shellRoot: root.hostShell
+                    industrialObjects: projectDocumentController ? projectDocumentController.editingObjectInstances() : []
+                    industrialObjectTypes: projectDocumentController ? projectDocumentController.editingObjectTypes() : []
+                    applications: projectDocumentController ? projectDocumentController.editingApplicationInstances() : []
+                    measurementConnections: projectDocumentController ? projectDocumentController.editingMeasurementConnections() : []
+                    selectedObjectId: root.hostShell ? root.hostShell.selectedObjectId || "" : ""
+                    selectedApplicationId: root.hostShell ? root.hostShell.selectedApplicationId || "" : ""
+                    onSelectedObjectIdChanged: { if (root.hostShell) root.hostShell.selectedObjectId = selectedObjectId }
+                    onSelectedApplicationIdChanged: { if (root.hostShell) root.hostShell.selectedApplicationId = selectedApplicationId }
+                    Component.onCompleted: root.refreshConnectionEditor()
                 }
             }
         }

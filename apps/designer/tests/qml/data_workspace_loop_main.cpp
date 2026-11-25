@@ -153,6 +153,29 @@ int main(int argc, char* argv[])
                    QString("only one data section visible when %1 selected").arg(section).toUtf8().constData());
     }
 
+    // 7) 成员连接编辑器已迁入数据工作区：创建/配置/删除命令集中在数据区，
+    //    模型工作区只保留稳定身份定位摘要，不再直接暴露旧的编辑/删除按钮。
+    dataPage->setProperty("dataSection", QStringLiteral("connections"));
+    QTest::qWait(100);
+    QObject* editor = dataPage->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+    eng::check(editor != nullptr, "member connection editor is embedded in data workspace");
+    QObject* list = editor ? editor->findChild<QObject*>(QStringLiteral("memberEditorConnectionList")) : nullptr;
+    eng::check(list != nullptr && list->property("count").toInt() == 2,
+               "data workspace editor lists two real pump connections");
+    eng::check(editor != nullptr && list != nullptr,
+               "data workspace owns connection editor with real rows (not a read-only stub)");
+
+    eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("modelInstances")));
+    QTest::qWait(150);
+    int legacyVisible = 0;
+    for (QObject* o : window->findChildren<QObject*>()) {
+        if (o->objectName() != QStringLiteral("editConnectionButton")) continue;
+        QQuickItem* item = qobject_cast<QQuickItem*>(o);
+        if (item && item->isVisible()) ++legacyVisible;
+    }
+    eng::check(legacyVisible == 0,
+               "model workspace exposes no inline connection CRUD");
+
     std::printf("DATA-WORKSPACE-LOOP %s (%d failures)\n",
                 eng::g_failures == 0 ? "PASS" : "FAIL", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;

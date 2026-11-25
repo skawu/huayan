@@ -97,27 +97,22 @@ int main(int argc, char* argv[])
     eng::check(controller.updateEditingDataSource(ds1id, QStringLiteral("enabled"),
         true, controller.editingRevision()), "enable source");
 
-    // 一次真实界面配置操作：进入模型实例工作区，真实点击第一行的"配置MQTT来源"，
-    // 在弹窗里键入点位路径并真实点击"确认配置"。
-    // Explorer 通过 reloadApplications 从权威拉取连接投影；确保 UI 已拿到当前工程事实。
-    for (QObject* o : window->findChildren<QObject*>())
-        if (QString(o->metaObject()->className()).contains(QStringLiteral("HyModelInstanceExplorer")))
-            QMetaObject::invokeMethod(o, "reloadApplications");
-    eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("modelInstances")));
-    QTest::qWait(500);
-    QObject* explorerObj = nullptr;
-    for (QObject* o : window->findChildren<QObject*>())
-        if (QString(o->metaObject()->className()).contains(QStringLiteral("HyModelInstanceExplorer")))
-            { explorerObj = o; break; }
+    // 一次真实界面配置操作：在数据工作区的正式连接编辑器中打开第一行的"配置MQTT来源"，
+    // 在弹窗里键入点位路径并真实点击"确认配置"。模型工作区只摘要与定位，不再持有 CRUD 对话框。
+    eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("dataSources")));
+    QTest::qWait(400);
+    QObject* editorObj = window->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+    QObject* dataPage = editorObj ? editorObj->parent() : nullptr;
+    if (dataPage) dataPage->setProperty("dataSection", QStringLiteral("connections"));
+    QTest::qWait(150);
     QVariant rowsVar;
-    if (explorerObj) QMetaObject::invokeMethod(explorerObj, "connectionRows",
+    if (editorObj) QMetaObject::invokeMethod(editorObj, "connectionRows",
         Qt::DirectConnection, Q_RETURN_ARG(QVariant, rowsVar));
-    // 连接行按钮位于异步 Loader 的 Repeater delegate，offscreen 自动化无法稳定命中；
-    // 用 UI 自身按钮所调用的同一命令 openConnectionEdit 打开真实对话框（不绕过配置逻辑），
+    // 用编辑器自身按钮所调用的同一命令 openConnectionEdit 打开真实对话框（不绕过配置逻辑），
     // 随后的路径键入与提交全部为真实键盘/鼠标事件。
     const QVariantList rows = rowsVar.toList();
-    const bool dialogOpened = explorerObj && !rows.isEmpty()
-        && QMetaObject::invokeMethod(explorerObj, "openConnectionEdit",
+    const bool dialogOpened = editorObj && !rows.isEmpty()
+        && QMetaObject::invokeMethod(editorObj, "openConnectionEdit",
             Qt::DirectConnection, Q_ARG(QVariant, rows.first()));
     QTest::qWait(200);
     eng::check(dialogOpened, "[REAL-UI] MQTT source dialog opened via UI command");

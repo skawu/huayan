@@ -389,6 +389,8 @@ ApplicationWindow {
         if (!root.canvasActive) root.fallbackContext()
     }
     property string selectedObjectId: ""
+    // 数据工作区的成员连接编辑器复用应用选择身份；模型工作区跳入时按稳定 ID 预选。
+    property string selectedApplicationId: ""
     // #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
@@ -2114,6 +2116,17 @@ ApplicationWindow {
         if (openTabs.indexOf(pageId) === -1)
             openTabs = openTabs.concat([pageId])
         return true
+    }
+
+    // 稳定连接定位：模型页传入对象/连接 ID，Shell 切到数据工作区并让正式编辑器选中/打开。
+    function locateConnectionInData(connectionId, objectId) {
+        if (objectId) root.selectedObjectId = String(objectId)
+        root.activatePage("dataSources")
+        Qt.callLater(function () {
+            const page = pageHost.item
+            if (page && typeof page.focusConnection === "function")
+                page.focusConnection(String(connectionId || ""), root.selectedObjectId)
+        })
     }
 
     header: Rectangle {

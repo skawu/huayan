@@ -112,80 +112,7 @@ Rectangle {
     property string newMeasurementPointName: ""
     property string measurementStatus: ""
     // 打开对话框时捕获的稳定上下文：提交只认这份快照，拒绝陈旧/跨工程/换对象。
-    property var measurementDialogContext: ({})
-    function currentProjectIdentity() {
-        const p = root.shellRoot && root.shellRoot.currentProject
-            ? root.shellRoot.currentProject : ({})
-        return String(p.projectId || "")
-    }
-    function openMeasurementDialog() {
-        const object = root.selectedObject()
-        const app = root.selectedApplication()
-        if (!object || !app) {
-            root.applicationStatus = "请先选择应用和具体工业对象"
-            return
-        }
-        const tr = object.typeRef || {}
-        let match = null
-        for (let i = 0; i < root.industrialObjectTypes.length; ++i) {
-            const t = root.industrialObjectTypes[i]
-            if (t.id === tr.id && t.version === tr.version) { match = t; break }
-        }
-        const measures = match
-            ? (match.members || []).filter(function(m) { return m.category === "measurement" }) : []
-        if (measures.length === 0) {
-            root.applicationStatus = "对象类型没有可用于数据映射的测量成员"
-            return
-        }
-        root.selectedMeasurementMembers = measures
-        // 捕获全部稳定身份 + 预期修订；成员按 id 选择，不再用列表 index。
-        root.measurementDialogContext = {
-            projectId: root.currentProjectIdentity(),
-            applicationId: app.id,
-            objectInstanceId: object.id,
-            typeId: tr.id,
-            typeVersion: tr.version,
-            expectedRevision: projectDocumentController.editingRevision,
-            memberIds: measures.map(function(m) { return m.id })
-        }
-        root.selectedMeasurementMemberId = ""
-        root.newMeasurementPointName = ""
-        root.measurementStatus = ""
-        measurementDialog.open()
-    }
-    function createMeasurementConnection() {
-        const c = root.measurementDialogContext
-        const member = (root.selectedMeasurementMembers || []).find(function(m) {
-            return m.id === root.selectedMeasurementMemberId
-        })
-        if (!c || !c.applicationId || !c.objectInstanceId || !member || !member.id) {
-            root.measurementStatus = "关联失败：测量上下文缺失，请重新选择对象与成员"
-            return
-        }
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision
-                || c.memberIds.indexOf(member.id) < 0) {
-            root.measurementStatus = "关联失败：工程或编辑已变更，请重新打开此对话框确认上下文"
-            measurementDialog.close()
-            return
-        }
-        const result = projectDocumentController.createEditingMeasurementConnectionDraft(
-            c.applicationId, c.objectInstanceId, member.id,
-            root.newMeasurementPointName.trim(), c.expectedRevision)
-        if (!result || !result.id) {
-            root.measurementStatus = "关联失败：" + projectDocumentController.lastError
-            return
-        }
-        const doc = projectDocumentController.editingDocument || {}
-        if (root.shellRoot && doc.project) {
-            root.shellRoot.projectTags = doc.project.tags || []
-            root.shellRoot.projectDirty = true
-        }
-        root.applicationStatus = "已建立独立点位连接。真实采集和画面组件尚未接线，当前无现场数据。"
-        root.measurementDialogContext = ({})
-        root.reloadApplications()
-        measurementDialog.close()
-    }
+    // 创建/配置/删除命令已迁移到数据工作区的 HyMemberConnectionEditor；本页只摘要与定位。
 
     // 真正可用的 MQTT 数据源：已启用、类型 mqtt、配置了主机；不宣称已连接。
     function mqttSources() {
@@ -236,82 +163,6 @@ Rectangle {
             })
         }
         return rows
-    }
-    // 来源配置/删除均捕获稳定上下文；提交时校验工程身份与预期修订。
-    property var connectionEditContext: ({})
-    property string editingSourceId: ""
-    property string editingTagPath: ""
-    function openConnectionEdit(row) {
-        if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
-        if (root.mqttSources().length === 0) {
-            root.applicationStatus = "请先在数据源工作区创建一个已启用的 MQTT 数据源"
-            return
-        }
-        root.connectionEditContext = {
-            connectionId: row.id,
-            projectId: root.currentProjectIdentity(),
-            expectedRevision: projectDocumentController.editingRevision,
-            pointName: row.pointName || ""
-        }
-        root.editingSourceId = row.dataSourceId || ""
-        root.editingTagPath = row.tagPath || ""
-        root.applicationStatus = ""
-        connectionEditDialog.open()
-    }
-    function commitConnectionEdit() {
-        const c = root.connectionEditContext
-        if (!c || !c.connectionId) return
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision) {
-            root.applicationStatus = "配置失败：工程或编辑已变更，请重新打开该连接"
-            connectionEditDialog.close()
-            return
-        }
-        const result = projectDocumentController.configureEditingConnectionSource(
-            c.connectionId, root.editingSourceId, root.editingTagPath.trim(), c.expectedRevision)
-        if (!result || !result.connectionId) {
-            root.applicationStatus = "配置失败：" + projectDocumentController.lastError
-            return
-        }
-        if (root.shellRoot) root.shellRoot.projectDirty = true
-        root.applicationStatus = "已配置 MQTT 来源与点位路径（设计期草稿，未连接、无现场数据）。"
-        root.connectionEditContext = ({})
-        root.reloadApplications()
-        connectionEditDialog.close()
-    }
-    property var connectionRemoveContext: ({})
-    function openConnectionRemove(row) {
-        if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
-        root.connectionRemoveContext = {
-            connectionId: row.id,
-            projectId: root.currentProjectIdentity(),
-            expectedRevision: projectDocumentController.editingRevision,
-            label: (row.objectName || "") + " · " + (row.memberName || "")
-        }
-        root.applicationStatus = ""
-        connectionRemoveDialog.open()
-    }
-    function commitConnectionRemove() {
-        const c = root.connectionRemoveContext
-        if (!c || !c.connectionId) return
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision) {
-            root.applicationStatus = "删除失败：工程或编辑已变更，请重新打开该连接"
-            connectionRemoveDialog.close()
-            return
-        }
-        if (!projectDocumentController.removeEditingMeasurementConnectionDraft(
-                c.connectionId, c.expectedRevision)) {
-            root.applicationStatus = "删除失败：" + projectDocumentController.lastError
-            return
-        }
-        const doc = projectDocumentController.editingDocument || {}
-        if (root.shellRoot && doc.project) root.shellRoot.projectTags = doc.project.tags || []
-        if (root.shellRoot) root.shellRoot.projectDirty = true
-        root.applicationStatus = "成员连接已删除；共享点位与已有绑定按引用保留。"
-        root.connectionRemoveContext = ({})
-        root.reloadApplications()
-        connectionRemoveDialog.close()
     }
     property int selectedObjectIndex: 0
     property int selectedApplicationIndex: 0
@@ -568,6 +419,14 @@ Rectangle {
             screenId: w._pageId || "",
             widgetId: w.id || ""
         })
+    }
+
+    // 稳定身份定位：模型页只传对象/应用/连接 ID，数据区编辑器据此选择并打开真实配置。
+    function goToConnectionInData(row) {
+        if (!root.shellRoot || typeof root.shellRoot.locateConnectionInData !== "function") return
+        root.shellRoot.selectedApplicationId = root.selectedApplicationId
+        root.shellRoot.locateConnectionInData(row ? row.id : "",
+            row && row.objectId ? row.objectId : root.selectedObjectId)
     }
 
     // 第四层上下文：投影当前选中的工业对象/应用/类型真实事实，不把设计态引用冒充运行值。
@@ -837,10 +696,9 @@ Rectangle {
                         onClicked: root.assignSelectedObject()
                     }
                     Button {
-                        text: "关联测量点位"
-                        enabled: root.applications.length > 0 &&
-                                 root.industrialObjects.length > 0
-                        onClicked: root.openMeasurementDialog()
+                        text: "在数据区新增连接"
+                        enabled: root.applications.length > 0 && root.industrialObjects.length > 0
+                        onClicked: root.goToConnectionInData(null)
                     }
                 }
                 Text {
@@ -852,52 +710,31 @@ Rectangle {
                     }
                     color: root.mutedColor; font.pixelSize: 11
                 }
-                // 两台泵各自的成员连接与数据来源：按稳定 connectionId 查看/修改/删除。
+                // 模型工作区只保留摘要与稳定身份定位；创建/配置/删除统一在数据工作区完成。
                 Repeater {
                     model: root.connectionRows()
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 58
+                        Layout.preferredHeight: 38
                         radius: 6
                         color: root.panelAltColor
                         border.width: 1; border.color: root.borderColor
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10; anchors.rightMargin: 8
-                            anchors.topMargin: 6; anchors.bottomMargin: 6
                             spacing: 8
-                            ColumnLayout {
+                            Text {
                                 Layout.fillWidth: true
-                                spacing: 2
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: modelData.objectName + " · " + modelData.memberName
-                                        + "  ← 点位「" + modelData.pointName + "」"
-                                    color: root.inkColor; font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                    elide: Text.ElideRight
-                                }
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "设计期采集：" + (modelData.dataSourceLabel || "未配置")
-                                        + (modelData.tagPath ? ("  /  路径 " + modelData.tagPath) : "")
-                                        + "  ·  " + modelData.resolution + "  ·  非运行映射"
-                                    color: root.mutedColor; font.pixelSize: 10
-                                    elide: Text.ElideRight
-                                }
+                                text: modelData.objectName + " · " + modelData.memberName
+                                    + "  ← 点位「" + modelData.pointName + "」（" + modelData.resolution + "）"
+                                color: root.inkColor; font.pixelSize: 11; elide: Text.ElideRight
                             }
                             Button {
-                                objectName: "editConnectionButton"
-                                text: "配置MQTT来源"
+                                objectName: "locateConnectionButton"
+                                text: "在数据区配置"
                                 font.pixelSize: 10
-                                onClicked: root.openConnectionEdit(modelData)
-                            }
-                            Button {
-                                objectName: "removeConnectionButton"
-                                text: "删除连接"
-                                font.pixelSize: 10
-                                onClicked: root.openConnectionRemove(modelData)
+                                onClicked: root.goToConnectionInData(modelData)
                             }
                         }
                     }
@@ -1046,138 +883,7 @@ Rectangle {
             }
         }
     }
-    Dialog {
-        id: measurementDialog
-        parent: Overlay.overlay
-        x: parent ? (parent.width - width) / 2 : 0
-        y: parent ? (parent.height - height) / 2 : 0
-        width: 510
-        modal: true
-        title: "关联工业对象测量成员"
-        standardButtons: Dialog.Cancel
-        ColumnLayout {
-            width: parent.width
-            spacing: 9
-            Text {
-                Layout.fillWidth: true
-                text: "为选中的工程对象测量成员新增独立点位。此操作只建立工程设计连接，不能证明采集已连接、已观测或实时有效。"
-                wrapMode: Text.WordWrap
-                color: root.inkColor
-            }
-            ComboBox {
-                Layout.fillWidth: true
-                model: root.selectedMeasurementMembers.map(function(m) {
-                    return m.name + (m.unit ? "（" + m.unit + "）" : "")
-                })
-                currentIndex: {
-                    for (let i = 0; i < root.selectedMeasurementMembers.length; ++i)
-                        if (root.selectedMeasurementMembers[i].id === root.selectedMeasurementMemberId)
-                            return i
-                    return -1
-                }
-                onActivated: function(index) {
-                    const m = root.selectedMeasurementMembers[index]
-                    root.selectedMeasurementMemberId = m ? m.id : ""
-                }
-            }
-            TextField {
-                Layout.fillWidth: true
-                placeholderText: "新点位名称（必须与现有点位不同）"
-                text: root.newMeasurementPointName
-                onTextEdited: root.newMeasurementPointName = text
-            }
-            Text {
-                Layout.fillWidth: true
-                text: root.measurementStatus
-                visible: root.measurementStatus.length > 0
-                color: root.accentColor
-                wrapMode: Text.WordWrap
-            }
-            Button {
-                text: "新增点位并建立连接"
-                enabled: root.newMeasurementPointName.trim().length > 0
-                onClicked: root.createMeasurementConnection()
-            }
-        }
-    }
 
-    Dialog {
-        id: connectionEditDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 460
-        modal: true
-        title: "配置 MQTT 数据来源"
-        standardButtons: Dialog.Cancel
-        ColumnLayout {
-            width: parent.width
-            spacing: 9
-            Text {
-                Layout.fillWidth: true
-                text: "点位名与数据来源分别配置。此处选择已启用的 MQTT 数据源，并填写真实点位路径"
-                    + "（wire: huayan/v1/tags/<点位路径>）。配置有效不等于已连接或已取得现场数据；"
-                    + "不影响其它泵的来源与已有绑定。"
-                wrapMode: Text.WordWrap; color: root.inkColor
-            }
-            Text {
-                Layout.fillWidth: true
-                text: "工程点位：" + (root.connectionEditContext.pointName || "")
-                color: root.mutedColor; font.pixelSize: 11
-            }
-            ComboBox {
-                objectName: "connectionSourceCombo"
-                Layout.fillWidth: true
-                model: root.mqttSources()
-                textRole: "label"
-                valueRole: "id"
-                currentIndex: {
-                    for (let i = 0; i < model.length; ++i)
-                        if (model[i].id === root.editingSourceId) return i
-                    return -1
-                }
-                onActivated: function(index) {
-                    root.editingSourceId = index >= 0 && index < model.length ? model[index].id : ""
-                }
-            }
-            TextField {
-                objectName: "connectionTagPathField"
-                Layout.fillWidth: true
-                placeholderText: "点位路径，如：pump1.outlet_pressure"
-                text: root.editingTagPath
-                onTextEdited: root.editingTagPath = text
-            }
-            Button {
-                objectName: "commitConnectionEditButton"
-                text: "确认配置"
-                enabled: root.editingSourceId.length > 0 && root.editingTagPath.trim().length > 0
-                onClicked: root.commitConnectionEdit()
-            }
-        }
-    }
 
-    Dialog {
-        id: connectionRemoveDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 460
-        modal: true
-        title: "删除成员连接"
-        standardButtons: Dialog.Cancel
-        ColumnLayout {
-            width: parent.width
-            spacing: 9
-            Text {
-                Layout.fillWidth: true
-                text: "删除「" + (root.connectionRemoveContext.label || "") + "」的这条设计期连接？"
-                    + " 共享点位和已有正式绑定会按引用保留，不受影响。"
-                wrapMode: Text.WordWrap; color: root.inkColor
-            }
-            Button {
-                objectName: "commitConnectionRemoveButton"
-                text: "确认删除连接"
-                onClicked: root.commitConnectionRemove()
-            }
-        }
-    }
 
 }
