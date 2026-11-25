@@ -159,7 +159,8 @@ foreach(_t ProjectSession:project_session_main
           PanelDrag:panel_drag_main
           IndustrialModelWorkspace:industrial_model_workspace_main
           DataWorkspaceLoop:data_workspace_loop_main
-          MemberDataSourceFlow:member_data_source_flow_main)
+          MemberDataSourceFlow:member_data_source_flow_main
+          MemberMqttSourceFlow:member_mqtt_source_flow_main)
     string(REPLACE ":" ";" _pair "${_t}")
     list(GET _pair 0 _suffix)
     list(GET _pair 1 _src)

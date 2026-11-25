@@ -137,6 +137,13 @@ public:
     // 表现引用一并校验；陈旧/缺失/跨工程上下文一律拒绝（authority fail-closed）。
     Q_INVOKABLE QVariantMap updateEditingMeasurementConnectionDraft(
         const QString &connectionId, const QString &pointName, int expectedRevision);
+    // 为某条成员连接配置真实 MQTT 数据来源身份 + 点位路径（tagPath）。
+    // 与点位名分离：只改 connection.source 的 dataSourceId/tagPath，不动 pointId，
+    // 也不置 resolution（配置有效 != 已连接/有现场值）。校验：来源存在且为已启用的
+    // mqtt 源、tagPath 合法且不与另一条连接复用（两台泵来源身份必须独立）。
+    Q_INVOKABLE QVariantMap configureEditingConnectionSource(
+        const QString &connectionId, const QString &dataSourceId,
+        const QString &tagPath, int expectedRevision);
     Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
         const QString &connectionId, int expectedRevision);
     // 全工程跨页成员引用查询（权威投影）：不再由 QML 用 lastCanvasWidgets 猜测统计。

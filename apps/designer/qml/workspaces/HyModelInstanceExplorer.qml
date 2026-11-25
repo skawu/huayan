@@ -186,6 +186,19 @@ Rectangle {
         measurementDialog.close()
     }
 
+    // 真正可用的 MQTT 数据源：已启用、类型 mqtt、配置了主机；不宣称已连接。
+    function mqttSources() {
+        const controls = projectDocumentController
+            ? projectDocumentController.editingDocument || {} : {}
+        const project = controls.project || {}
+        return (project.dataSources || []).filter(function (s) {
+            const cfg = s.config || {}
+            return s.type === "mqtt" && s.enabled === true
+                && String(cfg.host || "").trim().length > 0
+        }).map(function (s) {
+            return { id: s.id || "", label: s.label || s.id || "MQTT 数据源" }
+        })
+    }
     // 成员数据来源行：全部事实按稳定 id 从当前工程权威解析，不另建副本。
     function connectionRows() {
         const rows = []
@@ -193,10 +206,13 @@ Rectangle {
             ? projectDocumentController.editingDocument || {} : {}
         const project = controls.project || {}
         const tags = project.tags || []
+        const sources = {}
+        for (const s of (project.dataSources || [])) sources[s.id || ""] = s.label || s.id || ""
         for (const c of (root.measurementConnections || [])) {
             const oid = ((c.target || {}).objectInstanceId) || ""
             const mid = ((c.target || {}).memberId) || ""
-            const pid = ((c.source || {}).pointId) || ""
+            const src = c.source || {}
+            const pid = src.pointId || ""
             let objectName = oid, memberName = mid, pointName = pid
             for (const o of root.industrialObjects)
                 if (o.id === oid) { objectName = o.name || oid; break }
@@ -211,23 +227,33 @@ Rectangle {
                 id: c.id || "", objectName: objectName, memberName: memberName,
                 pointName: pointName, pointId: pid,
                 objectId: oid, memberId: mid,
+                dataSourceId: src.dataSourceId || "",
+                dataSourceLabel: src.dataSourceId ? (sources[src.dataSourceId] || src.dataSourceId) : "",
+                tagPath: src.tagPath || "",
+                protocol: src.protocol || "",
                 resolution: c.resolution || "Unresolved"
             })
         }
         return rows
     }
-    // 编辑/删除均捕获稳定上下文；提交时校验工程身份与预期修订。
+    // 来源配置/删除均捕获稳定上下文；提交时校验工程身份与预期修订。
     property var connectionEditContext: ({})
-    property string editingConnectionPointName: ""
+    property string editingSourceId: ""
+    property string editingTagPath: ""
     function openConnectionEdit(row) {
         if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
+        if (root.mqttSources().length === 0) {
+            root.applicationStatus = "请先在数据源工作区创建一个已启用的 MQTT 数据源"
+            return
+        }
         root.connectionEditContext = {
             connectionId: row.id,
             projectId: root.currentProjectIdentity(),
             expectedRevision: projectDocumentController.editingRevision,
             pointName: row.pointName || ""
         }
-        root.editingConnectionPointName = row.pointName || ""
+        root.editingSourceId = row.dataSourceId || ""
+        root.editingTagPath = row.tagPath || ""
         root.applicationStatus = ""
         connectionEditDialog.open()
     }
@@ -236,20 +262,18 @@ Rectangle {
         if (!c || !c.connectionId) return
         if (root.currentProjectIdentity() !== c.projectId
                 || projectDocumentController.editingRevision !== c.expectedRevision) {
-            root.applicationStatus = "修改失败：工程或编辑已变更，请重新打开该连接"
+            root.applicationStatus = "配置失败：工程或编辑已变更，请重新打开该连接"
             connectionEditDialog.close()
             return
         }
-        const result = projectDocumentController.updateEditingMeasurementConnectionDraft(
-            c.connectionId, root.editingConnectionPointName.trim(), c.expectedRevision)
-        if (!result || !result.id) {
-            root.applicationStatus = "修改失败：" + projectDocumentController.lastError
+        const result = projectDocumentController.configureEditingConnectionSource(
+            c.connectionId, root.editingSourceId, root.editingTagPath.trim(), c.expectedRevision)
+        if (!result || !result.connectionId) {
+            root.applicationStatus = "配置失败：" + projectDocumentController.lastError
             return
         }
-        const doc = projectDocumentController.editingDocument || {}
-        if (root.shellRoot && doc.project) root.shellRoot.projectTags = doc.project.tags || []
         if (root.shellRoot) root.shellRoot.projectDirty = true
-        root.applicationStatus = "数据来源点位已更新（设计期草稿，未接采集）。"
+        root.applicationStatus = "已配置 MQTT 来源与点位路径（设计期草稿，未连接、无现场数据）。"
         root.connectionEditContext = ({})
         root.reloadApplications()
         connectionEditDialog.close()
@@ -818,13 +842,15 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: modelData.objectName + " · " + modelData.memberName
                                     + "  ←  " + modelData.pointName
-                                    + "（" + modelData.resolution + "）"
+                                    + "（来源：" + (modelData.dataSourceLabel || "未配置")
+                                    + (modelData.tagPath ? (" / " + modelData.tagPath) : "")
+                                    + "，" + modelData.resolution + "）"
                                 color: root.inkColor; font.pixelSize: 11
                                 elide: Text.ElideRight
                             }
                             Button {
                                 objectName: "editConnectionButton"
-                                text: "改数据来源"
+                                text: "配置MQTT来源"
                                 font.pixelSize: 10
                                 onClicked: root.openConnectionEdit(modelData)
                             }
@@ -1037,26 +1063,49 @@ Rectangle {
         anchors.centerIn: parent
         width: 460
         modal: true
-        title: "修改成员数据来源"
+        title: "配置 MQTT 数据来源"
         standardButtons: Dialog.Cancel
         ColumnLayout {
             width: parent.width
             spacing: 9
             Text {
                 Layout.fillWidth: true
-                text: "仅修改这条设计期连接的工程数据来源点位名；不影响其它对象连接与已有正式绑定。"
+                text: "点位名与数据来源分别配置。此处选择已启用的 MQTT 数据源，并填写真实点位路径"
+                    + "（wire: huayan/v1/tags/<点位路径>）。配置有效不等于已连接或已取得现场数据；"
+                    + "不影响其它泵的来源与已有绑定。"
                 wrapMode: Text.WordWrap; color: root.inkColor
             }
-            TextField {
-                objectName: "connectionPointNameField"
+            Text {
                 Layout.fillWidth: true
-                text: root.editingConnectionPointName
-                onTextEdited: root.editingConnectionPointName = text
+                text: "工程点位：" + (root.connectionEditContext.pointName || "")
+                color: root.mutedColor; font.pixelSize: 11
+            }
+            ComboBox {
+                objectName: "connectionSourceCombo"
+                Layout.fillWidth: true
+                model: root.mqttSources()
+                textRole: "label"
+                valueRole: "id"
+                currentIndex: {
+                    for (let i = 0; i < model.length; ++i)
+                        if (model[i].id === root.editingSourceId) return i
+                    return -1
+                }
+                onActivated: function(index) {
+                    root.editingSourceId = index >= 0 && index < model.length ? model[index].id : ""
+                }
+            }
+            TextField {
+                objectName: "connectionTagPathField"
+                Layout.fillWidth: true
+                placeholderText: "点位路径，如：pump1.outlet_pressure"
+                text: root.editingTagPath
+                onTextEdited: root.editingTagPath = text
             }
             Button {
                 objectName: "commitConnectionEditButton"
-                text: "确认修改"
-                enabled: root.editingConnectionPointName.trim().length > 0
+                text: "确认配置"
+                enabled: root.editingSourceId.length > 0 && root.editingTagPath.trim().length > 0
                 onClicked: root.commitConnectionEdit()
             }
         }

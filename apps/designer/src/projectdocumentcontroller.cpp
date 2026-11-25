@@ -3423,6 +3423,106 @@ QVariantMap ProjectDocumentController::updateEditingMeasurementConnectionDraft(
     return result.toVariantMap();
 }
 
+QVariantMap ProjectDocumentController::configureEditingConnectionSource(
+    const QString &connectionId, const QString &dataSourceId,
+    const QString &tagPath, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_STALE_EDITING_REVISION"));
+        return {};
+    }
+    const QString sourceId = dataSourceId.trimmed();
+    const QString path = tagPath.trimmed();
+    if (connectionId.isEmpty() || sourceId.isEmpty() || path.isEmpty()) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_IDENTITY_REQUIRED"));
+        return {};
+    }
+    // 点位路径是 MQTT wire 的 tagPath（topic = huayan/v1/tags/<tagPath>）；
+    // 不允许通配符/空白/斜杠，避免把无效路径当真实来源配置。
+    if (path.contains(QLatin1Char(' ')) || path.contains(QLatin1Char('/'))
+        || path.contains(QLatin1Char('#')) || path.contains(QLatin1Char('+'))) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_TAG_PATH_INVALID"));
+        return {};
+    }
+    // 数据源必须是已启用的 MQTT 定义；Designer 不创建连接/凭据，不宣称已连接。
+    const QVariantList sources = m_editingDocument.value(QStringLiteral("project"))
+        .toMap().value(QStringLiteral("dataSources")).toList();
+    int sourceMatches = 0;
+    for (const QVariant &v : sources) {
+        const QVariantMap s = v.toMap();
+        if (s.value(QStringLiteral("id")).toString() != sourceId) continue;
+        ++sourceMatches;
+        if (s.value(QStringLiteral("type")).toString() != QLatin1String("mqtt")
+            || !s.value(QStringLiteral("enabled")).toBool()
+            || s.value(QStringLiteral("config")).toMap()
+                   .value(QStringLiteral("host")).toString().trimmed().isEmpty()) {
+            setLastError(QStringLiteral("MEMBER_SOURCE_NOT_MQTT_READY"));
+            return {};
+        }
+    }
+    if (sourceMatches != 1) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_NOT_FOUND"));
+        return {};
+    }
+    QJsonObject data;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_DATA_SLOT_INVALID"));
+        return {};
+    }
+    const QJsonValue entries = data.value(QStringLiteral("objectMemberConnections"));
+    if (!entries.isArray()) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_CONNECTIONS_UNAVAILABLE"));
+        return {};
+    }
+    QJsonArray connections = entries.toArray();
+    int matchIndex = -1;
+    for (int i = 0; i < connections.size(); ++i) {
+        const QJsonObject c = connections.at(i).toObject();
+        if (c.value(QStringLiteral("id")).toString() != connectionId) continue;
+        if (matchIndex >= 0) {
+            setLastError(QStringLiteral("MEMBER_SOURCE_CONNECTION_AMBIGUOUS"));
+            return {};
+        }
+        matchIndex = i;
+    }
+    if (matchIndex < 0) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_CONNECTION_NOT_FOUND"));
+        return {};
+    }
+    // 两台泵的来源身份必须独立：同一 (dataSourceId, tagPath) 不得被另一条连接占用。
+    for (int i = 0; i < connections.size(); ++i) {
+        if (i == matchIndex) continue;
+        const QJsonObject src = connections.at(i).toObject()
+            .value(QStringLiteral("source")).toObject();
+        if (src.value(QStringLiteral("dataSourceId")).toString() == sourceId
+            && src.value(QStringLiteral("tagPath")).toString() == path) {
+            setLastError(QStringLiteral("MEMBER_SOURCE_ALREADY_USED"));
+            return {};
+        }
+    }
+    QJsonObject connection = connections.at(matchIndex).toObject();
+    QJsonObject source = connection.value(QStringLiteral("source")).toObject();
+    // 只配置来源身份；pointId 与 resolution 保持不变（配置有效 != 已连接/有现场值）。
+    source.insert(QStringLiteral("dataSourceId"), sourceId);
+    source.insert(QStringLiteral("tagPath"), path);
+    source.insert(QStringLiteral("protocol"), QStringLiteral("mqtt"));
+    connection.insert(QStringLiteral("source"), source);
+    connections.replace(matchIndex, connection);
+    data.insert(QStringLiteral("objectMemberConnections"), connections);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);
+    m_measurementConnectionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    QVariantMap result = source.toVariantMap();
+    result.insert(QStringLiteral("connectionId"), connectionId);
+    result.insert(QStringLiteral("resolution"),
+        connection.value(QStringLiteral("resolution")).toString(QStringLiteral("Unresolved")));
+    return result;
+}
+
 bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
     const QString &connectionId, int expectedRevision)
 {
