@@ -25,6 +25,7 @@ Rectangle {
     property bool screensExpanded: true
     property bool tagsExpanded: true
     property bool sourcesExpanded: true
+    property bool toolsExpanded: false
     property string searchQuery: ""
 
     // Search the existing read-only project projections; never cache or
@@ -355,16 +356,27 @@ Rectangle {
                 color: HyTokens.borderSubtle
             }
 
+            // 这些页面与顶部编辑器页签同源，默认收起以避免与页签形成重复入口；
+            // 展开仅作为当前工作区的快捷跳转镜像，不是独立功能。
             SectionLabel {
-                label: root.workspaceLabel + "工具"
+                label: root.workspaceLabel + "页面（页签快捷方式）"
                 visible: root.searchQuery.trim().length === 0
             }
 
+            TreeRow {
+                label: root.toolsExpanded ? "收起快捷方式" : "展开快捷方式"
+                visible: root.searchQuery.trim().length === 0
+                expandable: true
+                expanded: root.toolsExpanded
+                onRowClicked: root.toolsExpanded = !root.toolsExpanded
+            }
+
             Repeater {
-                model: root.filtered(root.workspacePages, "title", "")
+                model: root.toolsExpanded ? root.filtered(root.workspacePages, "title", "") : []
                 delegate: TreeRow {
                     required property var modelData
                     label: modelData.title
+                    indent: 1
                     meta: ""
                     selected: modelData.id === root.activePageId
                     onRowClicked: root.pageActivated(modelData.id)

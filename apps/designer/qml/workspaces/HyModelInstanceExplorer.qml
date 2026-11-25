@@ -600,7 +600,7 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(240, industrialCol.implicitHeight + 18)
+            Layout.preferredHeight: industrialCol.implicitHeight + 18
             color: root.panelColor
             border.color: root.borderColor
             ColumnLayout {
@@ -731,7 +731,8 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: Math.min(212, appCol.implicitHeight + 18)
+            // 按实际内容伸展（成员连接行可能有多条），不再用固定上限裁切操作按钮。
+            Layout.preferredHeight: appCol.implicitHeight + 18
             color: root.panelAltColor
             border.color: root.borderColor
             ColumnLayout {
@@ -830,23 +831,34 @@ Rectangle {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 34
+                        Layout.preferredHeight: 58
                         radius: 6
-                        color: "transparent"
+                        color: root.panelAltColor
                         border.width: 1; border.color: root.borderColor
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 8; anchors.rightMargin: 6
-                            spacing: 6
-                            Text {
+                            anchors.leftMargin: 10; anchors.rightMargin: 8
+                            anchors.topMargin: 6; anchors.bottomMargin: 6
+                            spacing: 8
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: modelData.objectName + " · " + modelData.memberName
-                                    + "  ←点位「" + modelData.pointName + "」"
-                                    + "（设计期采集：源 " + (modelData.dataSourceLabel || "未配置")
-                                    + (modelData.tagPath ? (" / 路径 " + modelData.tagPath) : "")
-                                    + "，" + modelData.resolution + "，非运行映射）"
-                                color: root.inkColor; font.pixelSize: 11
-                                elide: Text.ElideRight
+                                spacing: 2
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: modelData.objectName + " · " + modelData.memberName
+                                        + "  ← 点位「" + modelData.pointName + "」"
+                                    color: root.inkColor; font.pixelSize: 12
+                                    font.weight: Font.Medium
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "设计期采集：" + (modelData.dataSourceLabel || "未配置")
+                                        + (modelData.tagPath ? ("  /  路径 " + modelData.tagPath) : "")
+                                        + "  ·  " + modelData.resolution + "  ·  非运行映射"
+                                    color: root.mutedColor; font.pixelSize: 10
+                                    elide: Text.ElideRight
+                                }
                             }
                             Button {
                                 objectName: "editConnectionButton"

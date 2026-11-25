@@ -2169,6 +2169,9 @@ ApplicationWindow {
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
             // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（canvas）预览态。
             Rectangle {
+                // 只在真正展示/预览工程数据的页面出现，避免启动、设置、发布等页的无关状态噪音。
+                visible: ["canvas", "preview", "tags", "dataSources", "bindings"]
+                    .indexOf(root.activePageId) >= 0
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
                 Layout.preferredHeight: 22

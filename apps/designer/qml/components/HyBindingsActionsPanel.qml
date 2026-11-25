@@ -1004,8 +1004,9 @@ Rectangle {
     }
     }
 
-    property int bindingSectionHeight: 720
-    property int actionSectionHeight: 380
+    // 表单区按真实内容尺度设定，不再用过大固定高度制造空白灰块（可滚动容器仍承载完整内容）。
+    property int bindingSectionHeight: 520
+    property int actionSectionHeight: 300
 
     function actionTypeIndex(value) {
         const options = ["writeTag", "setProperty", "switchPage"]
