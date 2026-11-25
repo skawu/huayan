@@ -23,6 +23,9 @@ Rectangle {
 
     // 由壳注入：用于跨页导航（去 canvas）与读取画布实例快照（lastCanvasWidgets）。
     property var shellRoot: null
+    // 业务模式：industrial=模型工作区（对象/应用实例）；screen=画面工作区（画布图元实例/升级）。
+    property string domain: "industrial"
+    readonly property bool screenMode: domain === "screen"
 
     property var applications: []
     property var applicationDefinitions: []
@@ -432,6 +435,11 @@ Rectangle {
     // 第四层上下文：投影当前选中的工业对象/应用/类型真实事实，不把设计态引用冒充运行值。
     function syncInspector() {
         if (!root.shellRoot || typeof root.shellRoot.setContextSelection !== "function") return
+        if (root.screenMode) {
+            // 画面工作区的图元选择属于画布检查器；本摘要页无对象选择时不制造上下文。
+            root.shellRoot.clearContextSelection()
+            return
+        }
         const obj = root.industrialObjects.find(function (o) { return o.id === root.selectedObjectId })
         const app = root.applications.find(function (a) { return a.id === root.selectedApplicationId })
         const type = root.selectedIndustrialType()
@@ -466,7 +474,10 @@ Rectangle {
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                Text { text: "模型实例与影响"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15 }
+                Text {
+                    text: root.screenMode ? "画面图元实例与版本影响" : "工业对象 / 应用实例"
+                    color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15
+                }
                 Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
                 // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
@@ -479,12 +490,15 @@ Rectangle {
             color: root.panelAltColor
             Text {
                 anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 14
-                text: "统计当前工程全部画面的图元实例及类型版本。点击实例可定位到所属画面；升级逐实例执行，不把单画面操作误称为跨页批量修改。"
+                text: root.screenMode
+                    ? "统计当前工程全部画面的图元实例及类型版本。点击实例可定位到所属画面；升级逐实例执行，不把单画面操作误称为跨页批量修改。"
+                    : "这里只管理工业对象与应用实例的真实身份、角色与成员连接摘要；画布图元实例与版本升级在画面工作区维护。"
                 color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap
             }
         }
 
         Rectangle {
+            visible: !root.screenMode
             Layout.fillWidth: true
             Layout.preferredHeight: industrialCol.implicitHeight + 18
             color: root.panelColor
@@ -616,6 +630,7 @@ Rectangle {
         }
 
         Rectangle {
+            visible: !root.screenMode
             Layout.fillWidth: true
             // 按实际内容伸展（成员连接行可能有多条），不再用固定上限裁切操作按钮。
             Layout.preferredHeight: appCol.implicitHeight + 18
@@ -755,7 +770,7 @@ Rectangle {
             model: root.typeSummary
             spacing: 4
             clip: true
-            visible: root.typeSummary.length > 0
+            visible: root.screenMode && root.typeSummary.length > 0
             delegate: Rectangle {
                 required property var modelData
                 width: ListView.view.width
@@ -801,7 +816,7 @@ Rectangle {
         // #1177 GUI 打磨：无类型实例分布时的摘要空态引导（与下方实例空态呼应）。
         RowLayout {
             Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.preferredHeight: 36
-            visible: root.typeSummary.length === 0
+            visible: root.screenMode && root.typeSummary.length === 0
             Text { text: "暂无类型实例分布——在 canvas 落位用户类型实例后，将在此按类型汇总实例数与待升级数。"; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap }
         }
 
@@ -811,7 +826,7 @@ Rectangle {
             model: root.instances
             spacing: 6
             clip: true
-            visible: root.instances.length > 0
+            visible: root.screenMode && root.instances.length > 0
             delegate: Rectangle {
                 required property var modelData
                 width: ListView.view.width
@@ -874,7 +889,7 @@ Rectangle {
         // #1177 GUI 打磨：无实例时的空态引导（与 canvas 画布空态呼应）。
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
-            visible: root.instances.length === 0
+            visible: root.screenMode && root.instances.length === 0
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 10

@@ -59,6 +59,8 @@ ApplicationWindow {
 
     property bool inspectorExpanded: true
     property string activeWorkspaceId: "project"
+    // 画面工作区子模式：browse / presentationDefinition / presentationInstances。
+    property string libraryMode: "browse"
     // #1177 #1：启动进入 welcome（启动与项目选择），不自动进入项目驾驶舱（projectOverview）；
     // 无显式启动参数且不打开工程时，用户停留在 welcome 选择界面。
     property string activePageId: "welcome"
@@ -177,6 +179,7 @@ ApplicationWindow {
         }
         if (target.widgetId) root.selectedObjectId = String(target.widgetId)
         if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
+        if (target.libraryMode) root.libraryMode = String(target.libraryMode)
         return root.activatePage(target.pageId)
     }
     function selectPendingCanvasPage() {
@@ -2482,6 +2485,9 @@ ApplicationWindow {
                 onOverviewActivated: root.navigateTo("project.overview")
                 onScreenCreateRequested: root.requestCreateScreen()
                 onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
+                onPresentationModeActivated: function (mode) {
+                    root.navigateTo("component.library", { libraryMode: mode })
+                }
                 onModelObjectActivated: function (category, objectId) {
                     if (category === "industrialObjectType" || category === "industrialObject")
                         root.selectedObjectId = objectId
@@ -2786,13 +2792,12 @@ ApplicationWindow {
             }
 
             Component {
-                id: componentLibraryPageComponent
+                id: libraryBrowseComponent
                 DesignerComponents.HyComponentLibraryPanel {
                     anchors.fill: parent
-                    // #1177 阶段 B + 模型创作：library 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
-                    // userCatalogVersion 变化（保存/删除类型）即重算合并数组，使 modelBrowser 新类型即时入册。
+                    // library 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
                     assetComponents: {
-                        root.userCatalogVersion  // 依赖：用户类型变化时触发重算
+                        root.userCatalogVersion
                         const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                             ? (projectDocumentController.assetCatalog().components || [])
                             : []
@@ -2804,14 +2809,67 @@ ApplicationWindow {
                     assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                         ? (projectDocumentController.assetCatalog().kits || [])
                         : []
-                    // 双击组件 → 进入画面编辑器（canvas）并真实把该组件放到画布本地模型：
-                    // 记录待放置组件名与资产信息，跳转 canvas，pageHost.onLoaded 后由 canvas.addCanvasWidget 注入。
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         root.insertSharedWidget(widgetType, displayName, widgetInfo)
                     }
-                    // 双击套件 → 进入 canvas 并整组展开为资产组件（addCanvasKit）。
-                    onKitDoubleClicked: function(kitInfo) {
-                        root.insertSharedKit(kitInfo)
+                    onKitDoubleClicked: function(kitInfo) { root.insertSharedKit(kitInfo) }
+                }
+            }
+
+            Component {
+                id: presentationDefinitionComponent
+                Workspaces.HyModelDefinitionEditor {
+                    anchors.fill: parent
+                    domain: "presentation"
+                    shellRoot: root
+                }
+            }
+
+            Component {
+                id: presentationInstancesComponent
+                Workspaces.HyModelInstanceExplorer {
+                    anchors.fill: parent
+                    domain: "screen"
+                    shellRoot: root
+                }
+            }
+
+            Component {
+                id: componentLibraryPageComponent
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 42
+                        color: HyTokens.surfacePanel
+                        border.width: 1; border.color: HyTokens.borderSubtle
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                            Button {
+                                text: "浏览资产"
+                                highlighted: root.libraryMode === "browse"
+                                onClicked: root.libraryMode = "browse"
+                            }
+                            Button {
+                                text: "表现类型定义"
+                                highlighted: root.libraryMode === "presentationDefinition"
+                                onClicked: root.libraryMode = "presentationDefinition"
+                            }
+                            Button {
+                                text: "图元实例与升级"
+                                highlighted: root.libraryMode === "presentationInstances"
+                                onClicked: root.libraryMode = "presentationInstances"
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                    }
+                    Loader {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        sourceComponent: root.libraryMode === "presentationDefinition" ? presentationDefinitionComponent
+                                         : root.libraryMode === "presentationInstances" ? presentationInstancesComponent
+                                                                                        : libraryBrowseComponent
                     }
                 }
             }

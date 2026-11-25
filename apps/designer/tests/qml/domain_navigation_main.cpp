@@ -149,6 +149,54 @@ int main(int argc, char *argv[])
                      .arg(root->property("activePageId").toString(),
                           root->property("selectedObjectId").toString()));
 
+    // 画面工作区承载表现类型定义与图元实例/升级：同一 library 页按稳定子模式切换，
+    // 页面组件由 Shell 注入 domain，表现定义不从模型工作区入口重复进入。
+    QVariantMap presentationDefinitionCtx;
+    presentationDefinitionCtx.insert(QStringLiteral("libraryMode"), QStringLiteral("presentationDefinition"));
+    all &= step(root, "navigate-presentation-definition", "component.library", presentationDefinitionCtx);
+    spin(300);
+    QObject *libraryHost = root->findChild<QObject *>(QStringLiteral("pageHost"));
+    QObject *libraryPage = libraryHost ? libraryHost->property("item").value<QObject *>() : nullptr;
+    QObject *definitionEditor = nullptr;
+    if (libraryPage) {
+        const auto children = libraryPage->findChildren<QObject *>();
+        for (QObject *child : children) {
+            if (QString(child->metaObject()->className()).contains(QStringLiteral("HyModelDefinitionEditor"))) {
+                definitionEditor = child;
+                break;
+            }
+        }
+    }
+    all &= check(root->property("activePageId").toString() == QStringLiteral("library")
+                     && root->property("libraryMode").toString() == QStringLiteral("presentationDefinition")
+                     && definitionEditor
+                     && definitionEditor->property("domain").toString() == QStringLiteral("presentation"),
+                 "presentation-definition-routed-to-screen-workspace",
+                 QString("page=%1 mode=%2").arg(root->property("activePageId").toString(),
+                                                root->property("libraryMode").toString()));
+
+    QVariantMap presentationInstancesCtx;
+    presentationInstancesCtx.insert(QStringLiteral("libraryMode"), QStringLiteral("presentationInstances"));
+    all &= step(root, "navigate-presentation-instances", "component.library", presentationInstancesCtx);
+    spin(300);
+    QObject *instancePage = nullptr;
+    QObject *instanceEditor = nullptr;
+    if (libraryHost) instancePage = libraryHost->property("item").value<QObject *>();
+    if (instancePage) {
+        const auto children = instancePage->findChildren<QObject *>();
+        for (QObject *child : children) {
+            if (QString(child->metaObject()->className()).contains(QStringLiteral("HyModelInstanceExplorer"))) {
+                instanceEditor = child;
+                break;
+            }
+        }
+    }
+    all &= check(root->property("libraryMode").toString() == QStringLiteral("presentationInstances")
+                     && instanceEditor
+                     && instanceEditor->property("domain").toString() == QStringLiteral("screen"),
+                 "presentation-instances-routed-to-screen-workspace",
+                 QString("mode=%1").arg(root->property("libraryMode").toString()));
+
     std::printf("%s\n", all ? "DOMAIN_NAVIGATION_PASS" : "DOMAIN_NAVIGATION_FAIL");
     return all ? 0 : 1;
 }

@@ -34,6 +34,45 @@ Rectangle {
         root.objectTypeDrafts = projectDocumentController
             ? projectDocumentController.editingObjectTypes() : []
     }
+    // 应用定义：真实 controller 命令，角色必须引用已存在的对象类型草稿 (id+version)。
+    property var applicationDefinitions: []
+    property string appDefinitionName: ""
+    property string appRoleName: ""
+    property int appRoleMin: 1
+    property int appRoleMax: 2
+    property int selectedAppTypeIndex: -1
+    property string appDefinitionStatus: ""
+    function reloadApplicationDefinitions() {
+        applicationDefinitions = projectDocumentController
+            ? projectDocumentController.editingApplicationDefinitions() : []
+        if (selectedAppTypeIndex >= objectTypeDrafts.length) selectedAppTypeIndex = -1
+    }
+    function createApplicationDefinition() {
+        if (!projectDocumentController || !shellRoot || !shellRoot.projectReady) return
+        const type = objectTypeDrafts[selectedAppTypeIndex]
+        if (!appDefinitionName.trim() || !appRoleName.trim() || !type) {
+            appDefinitionStatus = "请填写应用名称、角色名，并选择对象类型草稿"
+            return
+        }
+        const role = {
+            name: appRoleName.trim(),
+            typeRef: { id: type.id, version: type.version || "1.0.0" },
+            min: appRoleMin, max: appRoleMax
+        }
+        const def = { name: appDefinitionName.trim(), roles: [role] }
+        const saved = projectDocumentController.createEditingApplicationDefinitionDraft(
+            def, projectDocumentController.editingRevision)
+        if (!saved || !saved.id) {
+            appDefinitionStatus = "创建失败：" + projectDocumentController.lastError
+            return
+        }
+        shellRoot.projectDirty = true
+        appDefinitionStatus = "应用定义草稿已加入工程；实例创建在「模型实例」完成。"
+        appDefinitionName = ""
+        appRoleName = ""
+        reloadApplicationDefinitions()
+    }
+
     function createIndustrialType() {
         if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
         if (!root.objectTypeName.trim() || !root.objectParameterName.trim()
@@ -79,6 +118,9 @@ Rectangle {
     })()
     // 由壳注入：用于「类型→实例实时联动」（把选中类型广播为壳级 selectedComponentType）。
     property var shellRoot: null
+    // 业务模式：industrial=模型工作区工业对象类型；presentation=画面工作区可复用表现类型。
+    property string domain: "industrial"
+    readonly property bool presentationMode: domain === "presentation"
 
     function refreshTypes() {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) { root.types = []; return }
@@ -193,33 +235,42 @@ Rectangle {
         if (ok) root.savedSnapshot = JSON.stringify(root.draft)
     }
 
-    Component.onCompleted: { root.refreshTypes(); root.reloadObjectTypes(); root.syncInspector() }
+    Component.onCompleted: { root.refreshTypes(); root.reloadObjectTypes(); root.reloadApplicationDefinitions(); root.syncInspector() }
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.refreshTypes() }
-        function onEditingDocumentChanged() { root.reloadObjectTypes() }
+        function onEditingDocumentChanged() { root.reloadObjectTypes(); root.reloadApplicationDefinitions() }
+        function onEditingRevisionChanged() { root.reloadApplicationDefinitions() }
     }
 
     property string statusText: "定义可复用类型：一次定义默认属性与绑定，画布实例自动继承（差异化闭环·定义端）。"
 
-    // 定义工作区职责边界：表现组件定义与工业对象类型定义同页呈现但分区清晰，
-    // 并由第四层上下文检查器投影当前编辑身份与真实边界，不伪造应用定义编辑能力。
+    // 定义工作区按业务模式投影真实身份；表现定义归画面、工业对象类型归模型。
     function syncInspector() {
         if (!shellRoot || typeof shellRoot.setContextSelection !== "function") return
-        shellRoot.setContextSelection("模型定义", [
-            { label: "编辑身份", value: root.selectedId || "未选择类型" },
-            { label: "表现组件定义", value: "画面可复用图元类型（默认属性与绑定）" },
-            { label: "工业对象类型", value: "工程领域模型草稿（参数与测量成员）" },
+        if (root.presentationMode) {
+            shellRoot.setContextSelection("表现类型定义", [
+                { label: "编辑身份", value: root.selectedId || "未选择类型" },
+                { label: "所属工作区", value: "画面" },
+                { label: "边界", value: "定义只写本地工程；实例继承与版本影响在画面工作区查看。" }
+            ])
+            return
+        }
+        shellRoot.setContextSelection("工业对象类型定义", [
+            { label: "类型草稿数", value: String(root.objectTypeDrafts.length) },
+            { label: "所属工作区", value: "模型" },
             { label: "边界", value: "定义只写本地工程；不自动产生实例、绑定或现场数据。" }
         ])
     }
+    onDomainChanged: root.syncInspector()
 
     RowLayout {
         anchors.fill: parent
         spacing: 0
 
-        // 左：表现组件类型列表
+        // 左：表现类型列表（仅画面工作区）
         Rectangle {
+            visible: root.presentationMode
             Layout.preferredWidth: 280
             Layout.fillHeight: true
             color: root.panelColor
@@ -316,6 +367,7 @@ Rectangle {
                     spacing: 10
 
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15 }
                         Item { Layout.fillWidth: true }
@@ -329,6 +381,7 @@ Rectangle {
                     }
 
                     Rectangle {
+                        visible: !root.presentationMode
                         Layout.fillWidth: true
                         implicitHeight: objectTypeCol.implicitHeight + 20
                         radius: 8
@@ -385,9 +438,80 @@ Rectangle {
                         }
                     }
 
+                    Rectangle {
+                        visible: !root.presentationMode
+                        Layout.fillWidth: true
+                        implicitHeight: appDefCol.implicitHeight + 20
+                        radius: 8
+                        color: root.panelColor
+                        border.color: root.borderColor
+                        ColumnLayout {
+                            id: appDefCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+                            Text { text: "工业应用定义（工程草稿）"; color: root.inkColor; font.bold: true; font.pixelSize: 14 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "角色必须引用一个已建立的对象类型草稿 (id+version)；这里只生成定义，应用实例与角色分配在「模型实例」完成。"
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "应用定义名称，如：泵组监控"
+                                    text: root.appDefinitionName
+                                    onTextEdited: root.appDefinitionName = text
+                                }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "角色名，如：主泵"
+                                    text: root.appRoleName
+                                    onTextEdited: root.appRoleName = text
+                                }
+                                ComboBox {
+                                    Layout.preferredWidth: 180
+                                    model: root.objectTypeDrafts.map(function (t) { return t.name || t.id })
+                                    enabled: root.objectTypeDrafts.length > 0
+                                    currentIndex: root.selectedAppTypeIndex
+                                    onActivated: function (index) { root.selectedAppTypeIndex = index }
+                                }
+                                SpinBox { from: 1; to: 64; value: root.appRoleMin; onValueModified: root.appRoleMin = value }
+                                SpinBox { from: 1; to: 64; value: root.appRoleMax; onValueModified: root.appRoleMax = value }
+                                Button {
+                                    text: "建立应用定义草稿"
+                                    enabled: root.objectTypeDrafts.length > 0
+                                    onClicked: root.createApplicationDefinition()
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.appDefinitionStatus
+                                visible: root.appDefinitionStatus.length > 0
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            Text {
+                                Layout.fillWidth: true; visible: root.objectTypeDrafts.length === 0
+                                text: "尚无对象类型草稿：请先建立工业对象类型。"
+                                color: root.mutedColor; font.pixelSize: 11
+                            }
+                            Repeater {
+                                model: root.applicationDefinitions
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: "· " + (modelData.name || modelData.id) + " · v" + (modelData.version || "1.0.0")
+                                        + " · " + ((modelData.roles || []).length) + " 角色（草稿）"
+                                    color: root.inkColor; font.pixelSize: 11
+                                }
+                            }
+                        }
+                    }
+
                     // #1177 GUI 打磨：类型预览缩略——以迷你构件呈现该类型的默认继承（属性/绑定），
                     // 让「定义端」所见即「实例端」所得，强化差异化闭环的"定义→实例"直觉。
                     Rectangle {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         radius: 8
                         color: root.panelAltColor
@@ -434,6 +558,7 @@ Rectangle {
                     }
 
                     GridLayout {
+                        visible: root.presentationMode
                         columns: 2; Layout.fillWidth: true
                         columnSpacing: 10; rowSpacing: 8
                         Label { text: "类型 id"; color: root.mutedColor; font.family: HyTokens.fontFamily }
@@ -485,12 +610,14 @@ Rectangle {
 
                     // editableProperties
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         Text { text: "默认可编辑属性（实例继承）"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
                         Button { text: "添加属性"; font.family: HyTokens.fontFamily; onClicked: root.addPropRow() }
                     }
                     Repeater {
+                        visible: root.presentationMode
                         model: root.draft.editableProperties || []
                         RowLayout {
                             Layout.fillWidth: true
@@ -516,12 +643,14 @@ Rectangle {
 
                     // bindingModels
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         Text { text: "默认绑定（sourceRef → targetProperty，实例继承）"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
                         Button { text: "添加绑定"; font.family: HyTokens.fontFamily; onClicked: root.addBindingRow() }
                     }
                     Repeater {
+                        visible: root.presentationMode
                         model: root.draft.bindingModels || []
                         RowLayout {
                             Layout.fillWidth: true
@@ -547,6 +676,7 @@ Rectangle {
                     }
 
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         Button {
                             text: "保存到本工程"
@@ -558,7 +688,7 @@ Rectangle {
                     // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时提示其画布实例数（保存后重载实例继承新默认；已「冻结」实例不受影响）。
                     Text {
                         Layout.fillWidth: true
-                        visible: root.selectedId && root.editImpactCount > 0
+                        visible: root.presentationMode && root.selectedId && root.editImpactCount > 0
                         text: "编辑将影响 " + root.editImpactCount + " 个画布实例（保存后重载实例继承新默认；已「冻结」的实例不受影响）。"
                         color: root.accentColor; font.family: HyTokens.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap
                     }

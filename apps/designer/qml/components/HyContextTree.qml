@@ -60,6 +60,7 @@ Rectangle {
     signal screenCreateRequested()
     signal screenDeleteRequested(string pageId)
     signal modelObjectActivated(string category, string objectId)
+    signal presentationModeActivated(string mode)
 
     component TreeRow: Rectangle {
         id: treeRow
@@ -238,6 +239,27 @@ Rectangle {
                         }
                     }
                 }
+            }
+
+            // 画面工作区：表现资产的浏览/定义/图元实例在同一个 library 页按业务模式承载。
+            SectionLabel { label: "表现资产"; visible: workspaceId === "screen" && root.searchQuery.length === 0 }
+            TreeRow {
+                label: "浏览资产"
+                indent: 14
+                visible: workspaceId === "screen" && root.searchQuery.length === 0
+                onRowClicked: root.presentationModeActivated("browse")
+            }
+            TreeRow {
+                label: "表现类型定义"
+                indent: 14
+                visible: workspaceId === "screen" && root.searchQuery.length === 0
+                onRowClicked: root.presentationModeActivated("presentationDefinition")
+            }
+            TreeRow {
+                label: "图元实例与升级"
+                indent: 14
+                visible: workspaceId === "screen" && root.searchQuery.length === 0
+                onRowClicked: root.presentationModeActivated("presentationInstances")
             }
 
             SectionLabel { label: "工程资源"; visible: root.searchQuery.length === 0 && (root.showScreens || root.showTags || root.showSources) }

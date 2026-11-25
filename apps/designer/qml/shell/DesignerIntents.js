@@ -63,7 +63,11 @@ function resolve(intent, context) {
     case "model.instances":
         return { pageId: PAGES.modelInstances }
     case "component.library":
-        return { pageId: PAGES.library }
+        return { pageId: PAGES.library, libraryMode: ctx.libraryMode ? String(ctx.libraryMode) : "browse" }
+    case "screen.presentationDefinition":
+        return { pageId: PAGES.library, libraryMode: "presentationDefinition" }
+    case "screen.presentationInstances":
+        return { pageId: PAGES.library, libraryMode: "presentationInstances" }
     case "screen.canvas":
         return {
             pageId: PAGES.canvas,
