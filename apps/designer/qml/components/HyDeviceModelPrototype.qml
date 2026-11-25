@@ -3,13 +3,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 import "../../../common/qml/theme" as SharedTokens
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     ColumnLayout {
         anchors.fill: parent
@@ -20,9 +21,9 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 50
-            color: HyDesignerPageTheme.panelLight
+            color: HyTokens.surfacePanelLight
             border.width: 1
-            border.color: HyDesignerPageTheme.borderLight
+            border.color: HyTokens.borderSubtleLight
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 14
@@ -30,16 +31,16 @@ Rectangle {
                 spacing: 10
                 Label {
                     text: "设备模型编辑器"
-                    color: HyDesignerPageTheme.textPrimary
+                    color: HyTokens.textPrimary
                     font.pixelSize: 20
                     font.bold: true
-                    font.family: HyDesignerPageTheme.headingFont
+                    font.family: HyTokens.fontFamily
                 }
                 Label {
                     text: "皮带机模型 / BeltConveyorModel"
-                    color: HyDesignerPageTheme.primaryBlue
+                    color: HyTokens.brandPrimary
                     font.pixelSize: 13
-                    font.family: HyDesignerPageTheme.monoFont
+                    font.family: HyTokens.fontCodeFamily
                 }
                 Item { Layout.fillWidth: true }
 
@@ -50,17 +51,17 @@ Rectangle {
                         implicitWidth: 86
                         implicitHeight: 30
                         radius: 5
-                        color: btnHover.hovered ? HyDesignerPageTheme.borderLight : HyDesignerPageTheme.bgLight
+                        color: btnHover.hovered ? HyTokens.borderSubtleLight : HyTokens.surfacePanel
                         border.width: 1
-                        border.color: HyDesignerPageTheme.borderLight
+                        border.color: HyTokens.borderSubtleLight
                         HoverHandler { id: btnHover }
                         Text {
                             anchors.centerIn: parent
                             text: modelData
-                            color: HyDesignerPageTheme.textPrimary
+                            color: HyTokens.textPrimary
                             font.pixelSize: 12
                             font.bold: true
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                         }
                     }
                 }
@@ -78,9 +79,9 @@ Rectangle {
                 id: tablePanel
                 Layout.preferredWidth: 420
                 Layout.fillHeight: true
-                color: HyDesignerPageTheme.panelLight
+                color: HyTokens.surfacePanelLight
                 border.width: 1
-                border.color: HyDesignerPageTheme.borderLight
+                border.color: HyTokens.borderSubtleLight
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -89,10 +90,10 @@ Rectangle {
 
                     Label {
                         text: "设备模型"
-                        color: HyDesignerPageTheme.textPrimary
+                        color: HyTokens.textPrimary
                         font.pixelSize: 16
                         font.bold: true
-                        font.family: HyDesignerPageTheme.headingFont
+                        font.family: HyTokens.fontFamily
                         Layout.bottomMargin: 8
                     }
 
@@ -100,9 +101,9 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 36
-                        color: HyDesignerPageTheme.tableHeaderBg
+                        color: HyTokens.fillReadOnlyBg
                         border.width: 1
-                        border.color: HyDesignerPageTheme.borderLight
+                        border.color: HyTokens.borderSubtleLight
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 8
@@ -145,9 +146,9 @@ Rectangle {
                             width: deviceTable.width
                             implicitHeight: 34
                             color: {
-                                if (rowHover.hovered) return HyDesignerPageTheme.tableRowHover
-                                if (index % 2 === 1) return HyDesignerPageTheme.panelLight
-                                return HyDesignerPageTheme.bgLight
+                                if (rowHover.hovered) return HyTokens.selectionBackground
+                                if (index % 2 === 1) return HyTokens.surfacePanelLight
+                                return HyTokens.surfacePanel
                             }
                             HoverHandler { id: rowHover }
 
@@ -156,10 +157,10 @@ Rectangle {
                                 anchors.leftMargin: 8
                                 anchors.rightMargin: 8
                                 spacing: 0
-                                TableCell { Layout.preferredWidth: 46; text: devSeq; color: HyDesignerPageTheme.textSecondary }
+                                TableCell { Layout.preferredWidth: 46; text: devSeq; color: HyTokens.textSecondary }
                                 TableCell { Layout.fillWidth: true; text: devName; bold: true }
                                 TableCell { Layout.preferredWidth: 92; text: devType }
-                                TableCell { Layout.preferredWidth: 80; text: devArea; color: HyDesignerPageTheme.textSecondary }
+                                TableCell { Layout.preferredWidth: 80; text: devArea; color: HyTokens.textSecondary }
                                 Rectangle {
                                     Layout.preferredWidth: 56
                                     implicitHeight: 34
@@ -168,11 +169,11 @@ Rectangle {
                                         anchors.centerIn: parent
                                         text: devStatus
                                         font.pixelSize: 12
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        font.family: HyTokens.fontFamily
                                         color: {
                                             if (devStatus === "运行") return tokens.colorSuccess
-                                            if (devStatus === "故障") return HyDesignerPageTheme.dangerRed
-                                            return HyDesignerPageTheme.textSecondary
+                                            if (devStatus === "故障") return HyTokens.stateCriticalRed
+                                            return HyTokens.textSecondary
                                         }
                                     }
                                 }
@@ -187,9 +188,9 @@ Rectangle {
                 id: inspectorPanel
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                color: HyDesignerPageTheme.panelLight
+                color: HyTokens.surfacePanelLight
                 border.width: 1
-                border.color: HyDesignerPageTheme.borderLight
+                border.color: HyTokens.borderSubtleLight
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -198,10 +199,10 @@ Rectangle {
 
                     Label {
                         text: "设备属性"
-                        color: HyDesignerPageTheme.textPrimary
+                        color: HyTokens.textPrimary
                         font.pixelSize: 16
                         font.bold: true
-                        font.family: HyDesignerPageTheme.headingFont
+                        font.family: HyTokens.fontFamily
                     }
 
                     // Tab 栏
@@ -214,18 +215,18 @@ Rectangle {
                                 anchors.bottom: parent.bottom
                                 width: parent.width
                                 height: 1
-                                color: HyDesignerPageTheme.borderLight
+                                color: HyTokens.borderSubtleLight
                             }
                         }
 
                         TabButton {
                             text: "基本信息"
                             font.pixelSize: 13
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             contentItem: Text {
                                 text: parent.text
                                 font: parent.font
-                                color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -235,18 +236,18 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
                             text: "IO参数"
                             font.pixelSize: 13
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             contentItem: Text {
                                 text: parent.text
                                 font: parent.font
-                                color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -256,18 +257,18 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
                             text: "寄存器"
                             font.pixelSize: 13
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             contentItem: Text {
                                 text: parent.text
                                 font: parent.font
-                                color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -277,18 +278,18 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
                             text: "控制命令"
                             font.pixelSize: 13
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             contentItem: Text {
                                 text: parent.text
                                 font: parent.font
-                                color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -298,18 +299,18 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
                             text: "变量映射"
                             font.pixelSize: 13
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             contentItem: Text {
                                 text: parent.text
                                 font: parent.font
-                                color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -319,18 +320,18 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
                             text: "告警规则"
                             font.pixelSize: 13
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             contentItem: Text {
                                 text: parent.text
                                 font: parent.font
-                                color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -340,7 +341,7 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
@@ -373,9 +374,9 @@ Rectangle {
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 36
-                                color: HyDesignerPageTheme.tableHeaderBg
+                                color: HyTokens.fillReadOnlyBg
                                 border.width: 1
-                                border.color: HyDesignerPageTheme.borderLight
+                                border.color: HyTokens.borderSubtleLight
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.leftMargin: 8
@@ -417,9 +418,9 @@ Rectangle {
                                     width: ioTable.width
                                     implicitHeight: 34
                                     color: {
-                                        if (ioRowHover.hovered) return HyDesignerPageTheme.tableRowHover
-                                        if (index % 2 === 1) return HyDesignerPageTheme.panelLight
-                                        return HyDesignerPageTheme.bgLight
+                                        if (ioRowHover.hovered) return HyTokens.selectionBackground
+                                        if (index % 2 === 1) return HyTokens.surfacePanelLight
+                                        return HyTokens.surfacePanel
                                     }
                                     HoverHandler { id: ioRowHover }
 
@@ -429,10 +430,10 @@ Rectangle {
                                         anchors.rightMargin: 8
                                         spacing: 0
                                         TableCell { Layout.preferredWidth: 110; text: ioName; bold: true }
-                                        TableCell { Layout.preferredWidth: 72; text: ioAddr; color: HyDesignerPageTheme.monoFont !== undefined ? HyDesignerPageTheme.textSecondary : HyDesignerPageTheme.textSecondary }
-                                        TableCell { Layout.preferredWidth: 80; text: ioType; color: HyDesignerPageTheme.primaryBlue }
-                                        TableCell { Layout.preferredWidth: 60; text: ioAccess; color: HyDesignerPageTheme.textSecondary }
-                                        TableCell { Layout.fillWidth: true; text: ioDesc; color: HyDesignerPageTheme.textSecondary }
+                                        TableCell { Layout.preferredWidth: 72; text: ioAddr; color: HyTokens.fontCodeFamily !== undefined ? HyTokens.textSecondary : HyTokens.textSecondary }
+                                        TableCell { Layout.preferredWidth: 80; text: ioType; color: HyTokens.brandPrimary }
+                                        TableCell { Layout.preferredWidth: 60; text: ioAccess; color: HyTokens.textSecondary }
+                                        TableCell { Layout.fillWidth: true; text: ioDesc; color: HyTokens.textSecondary }
                                     }
                                 }
                             }
@@ -447,7 +448,7 @@ Rectangle {
                             FormComboRow { label: "功能码"; model: ["01 线圈", "02 离散", "03 保持", "04 输入"]; currentIndex: 2 }
                             FormRow { label: "读取长度"; value: "10" }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "采集周期"; value: "1000 ms" }
                             FormRow { label: "重试次数"; value: "3" }
@@ -459,9 +460,9 @@ Rectangle {
                                 Label {
                                     text: "设备状态"
                                     Layout.preferredWidth: 80
-                                    color: HyDesignerPageTheme.textSecondary
+                                    color: HyTokens.textSecondary
                                     font.pixelSize: 12
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    font.family: HyTokens.fontFamily
                                 }
                                 ButtonGroup { id: enableGroup }
                                 RadioButton {
@@ -469,11 +470,11 @@ Rectangle {
                                     checked: true
                                     ButtonGroup.group: enableGroup
                                     font.pixelSize: 12
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    font.family: HyTokens.fontFamily
                                     contentItem: Text {
                                         text: parent.text
                                         font: parent.font
-                                        color: parent.checked ? HyDesignerPageTheme.textPrimary : HyDesignerPageTheme.textSecondary
+                                        color: parent.checked ? HyTokens.textPrimary : HyTokens.textSecondary
                                         verticalAlignment: Text.AlignVCenter
                                         leftPadding: parent.indicator.width + parent.spacing
                                     }
@@ -483,13 +484,13 @@ Rectangle {
                                         y: parent.height / 2 - height / 2
                                         radius: 8
                                         border.width: 1.5
-                                        border.color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                                        border.color: parent.checked ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                                         color: "transparent"
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 8; height: 8
                                             radius: 4
-                                            color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                            color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                         }
                                     }
                                 }
@@ -497,11 +498,11 @@ Rectangle {
                                     text: "禁用"
                                     ButtonGroup.group: enableGroup
                                     font.pixelSize: 12
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    font.family: HyTokens.fontFamily
                                     contentItem: Text {
                                         text: parent.text
                                         font: parent.font
-                                        color: parent.checked ? HyDesignerPageTheme.textPrimary : HyDesignerPageTheme.textSecondary
+                                        color: parent.checked ? HyTokens.textPrimary : HyTokens.textSecondary
                                         verticalAlignment: Text.AlignVCenter
                                         leftPadding: parent.indicator.width + parent.spacing
                                     }
@@ -511,13 +512,13 @@ Rectangle {
                                         y: parent.height / 2 - height / 2
                                         radius: 8
                                         border.width: 1.5
-                                        border.color: parent.checked ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                                        border.color: parent.checked ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                                         color: "transparent"
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 8; height: 8
                                             radius: 4
-                                            color: parent.parent.checked ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                            color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
                                         }
                                     }
                                 }
@@ -534,13 +535,13 @@ Rectangle {
                             FormRow { label: "命令码"; value: "0x0001" }
                             FormRow { label: "目标地址"; value: "192.168.1.100:502" }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "命令名"; value: "停止命令" }
                             FormRow { label: "命令码"; value: "0x0002" }
                             FormRow { label: "目标地址"; value: "192.168.1.100:502" }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "命令名"; value: "急停" }
                             FormRow { label: "命令码"; value: "0x0003" }
@@ -557,13 +558,13 @@ Rectangle {
                             FormRow { label: "映射地址"; value: "40002" }
                             FormComboRow { label: "数据类型"; model: ["FLOAT32", "INT16", "UINT16", "BOOL"]; currentIndex: 0 }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "变量名"; value: "motor_current" }
                             FormRow { label: "映射地址"; value: "40004" }
                             FormComboRow { label: "数据类型"; model: ["FLOAT32", "INT16", "UINT16", "BOOL"]; currentIndex: 0 }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "变量名"; value: "running_status" }
                             FormRow { label: "映射地址"; value: "40001" }
@@ -580,19 +581,19 @@ Rectangle {
                             FormRow { label: "触发条件"; value: "motor_current > 120.0" }
                             FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 0 }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "告警名"; value: "高温预警" }
                             FormRow { label: "触发条件"; value: "temp_sensor1 > 75.0" }
                             FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 2 }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "告警名"; value: "皮带打滑" }
                             FormRow { label: "触发条件"; value: "belt_speed < 0.5 AND running = 1" }
                             FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 1 }
 
-                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyDesignerPageTheme.borderLight }
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyTokens.borderSubtleLight }
 
                             FormRow { label: "告警名"; value: "通信中断" }
                             FormRow { label: "触发条件"; value: "heartbeat_timeout > 5000" }
@@ -611,31 +612,31 @@ Rectangle {
                         Rectangle {
                             implicitWidth: 76; implicitHeight: 32
                             radius: 5
-                            color: cancelBtnHover.hovered ? HyDesignerPageTheme.borderLight : tokens.pageTextPrimary
+                            color: cancelBtnHover.hovered ? HyTokens.borderSubtleLight : tokens.pageTextPrimary
                             border.width: 1
-                            border.color: HyDesignerPageTheme.borderLight
+                            border.color: HyTokens.borderSubtleLight
                             HoverHandler { id: cancelBtnHover }
                             Text {
                                 anchors.centerIn: parent
                                 text: "取消"
-                                color: HyDesignerPageTheme.textSecondary
+                                color: HyTokens.textSecondary
                                 font.pixelSize: 13
-                                font.family: HyDesignerPageTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                             }
                         }
 
                         Rectangle {
                             implicitWidth: 76; implicitHeight: 32
                             radius: 5
-                            color: saveBtnHover.hovered ? HyDesignerPageTheme.primaryBlueDark : HyDesignerPageTheme.primaryBlue
+                            color: saveBtnHover.hovered ? HyTokens.brandPrimaryDark : HyTokens.brandPrimary
                             HoverHandler { id: saveBtnHover }
                             Text {
                                 anchors.centerIn: parent
                                 text: "保存"
-                                color: HyDesignerPageTheme.onAccentText
+                                color: HyTokens.textOnAccent
                                 font.pixelSize: 13
                                 font.bold: true
-                                font.family: HyDesignerPageTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                             }
                         }
                     }
@@ -655,10 +656,10 @@ Rectangle {
         Text {
             anchors.centerIn: parent
             text: parent.text
-            color: HyDesignerPageTheme.textSecondary
+            color: HyTokens.textSecondary
             font.pixelSize: 12
             font.bold: true
-            font.family: HyDesignerPageTheme.bodyFont
+            font.family: HyTokens.fontFamily
         }
     }
 
@@ -671,10 +672,10 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             text: parent.text
-            color: parent.color || HyDesignerPageTheme.textPrimary
+            color: parent.color || HyTokens.textPrimary
             font.pixelSize: 12
             font.bold: parent.bold
-            font.family: HyDesignerPageTheme.bodyFont
+            font.family: HyTokens.fontFamily
             elide: Text.ElideRight
         }
     }
@@ -688,25 +689,25 @@ Rectangle {
         Label {
             text: parent.label
             Layout.preferredWidth: 80
-            color: HyDesignerPageTheme.textSecondary
+            color: HyTokens.textSecondary
             font.pixelSize: 12
-            font.family: HyDesignerPageTheme.bodyFont
+            font.family: HyTokens.fontFamily
         }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 28
             radius: 4
-            color: HyDesignerPageTheme.bgLight
+            color: HyTokens.surfacePanel
             border.width: 1
-            border.color: HyDesignerPageTheme.borderLight
+            border.color: HyTokens.borderSubtleLight
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 8
                 text: parent.parent.value
-                color: HyDesignerPageTheme.textPrimary
+                color: HyTokens.textPrimary
                 font.pixelSize: 12
-                font.family: HyDesignerPageTheme.monoFont
+                font.family: HyTokens.fontCodeFamily
             }
         }
     }
@@ -721,26 +722,26 @@ Rectangle {
         Label {
             text: parent.label
             Layout.preferredWidth: 80
-            color: HyDesignerPageTheme.textSecondary
+            color: HyTokens.textSecondary
             font.pixelSize: 12
-            font.family: HyDesignerPageTheme.bodyFont
+            font.family: HyTokens.fontFamily
         }
         ComboBox {
             id: comboBox
             Layout.fillWidth: true
             implicitHeight: 28
             font.pixelSize: 12
-            font.family: HyDesignerPageTheme.bodyFont
+            font.family: HyTokens.fontFamily
             background: Rectangle {
                 radius: 4
-                color: HyDesignerPageTheme.bgLight
+                color: HyTokens.surfacePanel
                 border.width: 1
-                border.color: HyDesignerPageTheme.borderLight
+                border.color: HyTokens.borderSubtleLight
             }
             contentItem: Text {
                 text: comboBox.displayText
                 font: comboBox.font
-                color: HyDesignerPageTheme.textPrimary
+                color: HyTokens.textPrimary
                 verticalAlignment: Text.AlignVCenter
                 leftPadding: 8
             }
@@ -748,7 +749,7 @@ Rectangle {
                 x: comboBox.width - width - 10
                 y: comboBox.height / 2 - height / 2
                 text: "▾"
-                color: HyDesignerPageTheme.textSecondary
+                color: HyTokens.textSecondary
                 font.pixelSize: 10
             }
         }

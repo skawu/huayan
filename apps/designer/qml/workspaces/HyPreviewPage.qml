@@ -6,12 +6,13 @@ pragma ComponentBehavior: Bound
 //       → 边界声明：该投影不是生产 RuntimeSnapshot。
 import QtQuick
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 import "../components" as DesignerComponents
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     // 修订投影即当前工程本身（未发布工作草稿），而非历史基线——使「运行当前工程」字面成立，
     // 杜绝占位假修订；模拟投影仍严格隔离、不连接现场设备（见底部边界声明 + 顶栏 PROTOTYPE MOCK 标记）。
@@ -99,8 +100,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyDesignerPageTheme.marginPage + 6
-        spacing: HyDesignerPageTheme.spacingMd
+        anchors.margins: HyTokens.spaceMd + 6
+        spacing: HyTokens.spaceMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -109,15 +110,15 @@ Rectangle {
                 spacing: 2
                 Text {
                     text: "preview · 预览与仿真"
-                    color: HyDesignerPageTheme.textPrimary
-                    font.family: HyDesignerPageTheme.headingFont
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "运行当前工程：按 canvas/tags 实际绑定（objectId→Tag）驱动隔离模拟预览；该投影不是生产 RuntimeSnapshot。"
-                    color: HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -125,16 +126,16 @@ Rectangle {
             Rectangle {
                 implicitWidth: runStateText.implicitWidth + 20
                 implicitHeight: 24
-                radius: HyDesignerPageTheme.radiusMd
-                color: HyDesignerPageTheme.bgLight
-                border.color: root.running ? HyDesignerPageTheme.success : HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusMd
+                color: HyTokens.surfacePanel
+                border.color: root.running ? HyTokens.stateGood : HyTokens.borderSubtleLight
                 border.width: 1
                 Text {
                     id: runStateText
                     anchors.centerIn: parent
                     text: root.running ? "运行中" : "已停止"
-                    color: root.running ? HyDesignerPageTheme.success : HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: root.running ? HyTokens.stateGood : HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
             }
@@ -142,25 +143,25 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
 
             // ── 修订选择 ────────────────────────────────────────────────
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     Text {
                         text: "工程修订投影"
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -171,9 +172,9 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 48
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: modelData.id === root.selectedRevision ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
-                            border.color: modelData.id === root.selectedRevision ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusSm
+                            color: modelData.id === root.selectedRevision ? HyTokens.selectionBackground : HyTokens.surfacePanel
+                            border.color: modelData.id === root.selectedRevision ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             border.width: 1
                             opacity: modelData.state === "rejected" ? 0.55 : 1.0
                             RowLayout {
@@ -183,29 +184,29 @@ Rectangle {
                                 Rectangle {
                                     Layout.alignment: Qt.AlignVCenter
                                     width: 10; height: 10; radius: 5
-                                    color: modelData.state === "validated" ? HyDesignerPageTheme.success : HyDesignerPageTheme.dangerRed
+                                    color: modelData.state === "validated" ? HyTokens.stateGood : HyTokens.stateCriticalRed
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 1
                                     Text {
                                         text: modelData.label
-                                        color: HyDesignerPageTheme.textPrimary
-                                        font.family: HyDesignerPageTheme.monoFont
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 11
                                     }
                                     Text {
                                         text: modelData.note
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                 }
                                 Text {
                                     visible: modelData.state === "rejected"
                                     text: "不可用于预览"
-                                    color: HyDesignerPageTheme.dangerRed
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.stateCriticalRed
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 10
                                 }
                             }
@@ -226,15 +227,15 @@ Rectangle {
                         Rectangle {
                             implicitWidth: startBtnText.implicitWidth + 24
                             implicitHeight: 32
-                            radius: HyDesignerPageTheme.radiusSm
+                            radius: HyTokens.radiusSm
                             color: (!root.simulationPreviewEnabled || root.running || !root.selectedRev() || root.selectedRev().state !== "validated")
-                                ? HyDesignerPageTheme.borderLight : HyDesignerPageTheme.primaryBlue
+                                ? HyTokens.borderSubtleLight : HyTokens.brandPrimary
                             Text {
                                 id: startBtnText
                                 anchors.centerIn: parent
                                 text: root.simulationPreviewEnabled ? "启动预览" : "模拟预览已禁用"
-                                color: HyDesignerPageTheme.onAccentText
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textOnAccent
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -251,16 +252,16 @@ Rectangle {
                         Rectangle {
                             implicitWidth: stopBtnText.implicitWidth + 24
                             implicitHeight: 32
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: HyDesignerPageTheme.bgLight
-                            border.color: HyDesignerPageTheme.dangerRed
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.surfacePanel
+                            border.color: HyTokens.stateCriticalRed
                             border.width: 1
                             Text {
                                 id: stopBtnText
                                 anchors.centerIn: parent
                                 text: "停止"
-                                color: HyDesignerPageTheme.dangerRed
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.stateCriticalRed
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -275,16 +276,16 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 46
-                        radius: HyDesignerPageTheme.radiusMd
-                        color: HyDesignerPageTheme.bgLight
-                        border.color: HyDesignerPageTheme.warning
+                        radius: HyTokens.radiusMd
+                        color: HyTokens.surfacePanel
+                        border.color: HyTokens.stateWarning
                         border.width: 1
                         Text {
                             anchors.fill: parent
                             anchors.margins: 8
                             text: "边界声明：预览/仿真在隔离投影中进行，使用模拟数据；它不连接现场设备，也不是生产 RuntimeSnapshot/RuntimePackage。"
-                            color: HyDesignerPageTheme.textPrimary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap
                             verticalAlignment: Text.AlignVCenter
@@ -294,17 +295,17 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 52
-                        radius: HyDesignerPageTheme.radiusMd
+                        radius: HyTokens.radiusMd
                         visible: !root.simulationPreviewEnabled
-                        color: HyDesignerPageTheme.bgLight
-                        border.color: HyDesignerPageTheme.dangerRed
+                        color: HyTokens.surfacePanel
+                        border.color: HyTokens.stateCriticalRed
                         border.width: 1
                         Text {
                             anchors.fill: parent
                             anchors.margins: 8
                             text: "当前为离线只读模式：模拟预览不可用，且未接入现场设备 / RTDB。演示请保持「模拟预览」开启；发布时以真实 Tag/RTDB 适配器建立连接并完成真实接入，届时才会进入真实运行模式。"
-                            color: HyDesignerPageTheme.textPrimary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 10
                             wrapMode: Text.WordWrap
                             verticalAlignment: Text.AlignVCenter
@@ -317,19 +318,19 @@ Rectangle {
             Rectangle {
                 Layout.preferredWidth: 460
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     Text {
                         text: "模拟运行态（隔离）"
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -338,8 +339,8 @@ Rectangle {
                         visible: root.bindingRows().length === 0
                         Layout.fillWidth: true
                         text: "当前工程尚未绑定任何点位。在 tags 为对象绑定 Tag 后，回到此页即可运行该工程的隔离模拟预览。"
-                        color: HyDesignerPageTheme.textSecondary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textSecondary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                     }
@@ -349,9 +350,9 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 56
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: HyDesignerPageTheme.bgLight
-                            border.color: HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.surfacePanel
+                            border.color: HyTokens.borderSubtleLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -362,14 +363,14 @@ Rectangle {
                                     spacing: 2
                                     Text {
                                         text: modelData.objectId + " · " + modelData.tag
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                     Text {
                                         text: root.running ? (root.liveValues[modelData.key] || "—") : "—"
-                                        color: HyDesignerPageTheme.textPrimary
-                                        font.family: HyDesignerPageTheme.monoFont
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 16
                                         font.bold: true
                                     }
@@ -381,12 +382,12 @@ Rectangle {
                                         spacing: 4
                                         Rectangle {
                                             width: 8; height: 8; radius: 4
-                                            color: root.running ? HyDesignerPageTheme.success : HyDesignerPageTheme.textSecondary
+                                            color: root.running ? HyTokens.stateGood : HyTokens.textSecondary
                                         }
                                         Text {
                                             text: root.running ? "good" : "unknown"
-                                            color: HyDesignerPageTheme.textSecondary
-                                            font.family: HyDesignerPageTheme.monoFont
+                                            color: HyTokens.textSecondary
+                                            font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
                                         }
                                     }
@@ -394,12 +395,12 @@ Rectangle {
                                         spacing: 4
                                         Rectangle {
                                             width: 8; height: 8; radius: 4
-                                            color: root.running ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.textSecondary
+                                            color: root.running ? HyTokens.brandPrimary : HyTokens.textSecondary
                                         }
                                         Text {
                                             text: root.running ? "fresh" : "never-observed"
-                                            color: HyDesignerPageTheme.textSecondary
-                                            font.family: HyDesignerPageTheme.monoFont
+                                            color: HyTokens.textSecondary
+                                            font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
                                         }
                                     }
@@ -407,12 +408,12 @@ Rectangle {
                                         spacing: 4
                                         Rectangle {
                                             width: 8; height: 8; radius: 4
-                                            color: HyDesignerPageTheme.primaryBlueDark
+                                            color: HyTokens.brandPrimaryDark
                                         }
                                         Text {
                                             text: "connected(sim)"
-                                            color: HyDesignerPageTheme.textSecondary
-                                            font.family: HyDesignerPageTheme.monoFont
+                                            color: HyTokens.textSecondary
+                                            font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
                                         }
                                     }
@@ -427,8 +428,8 @@ Rectangle {
                         text: root.running
                             ? "已接收 " + root.tickCount + " 个模拟样本；数据质量随模拟值变化（电机停止样本呈现非 good 时如实呈现）。"
                             : "选择已验证修订并启动预览；样本仅在预览运行期间产生。"
-                        color: HyDesignerPageTheme.textSecondary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textSecondary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap
                     }
@@ -440,19 +441,19 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 400
-            radius: HyDesignerPageTheme.radiusLg
-            color: HyDesignerPageTheme.panelLight
-            border.color: HyDesignerPageTheme.borderLight
+            radius: HyTokens.radiusLg
+            color: HyTokens.surfacePanelLight
+            border.color: HyTokens.borderSubtleLight
             border.width: 1
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: HyDesignerPageTheme.spacingMd
-                spacing: HyDesignerPageTheme.spacingSm
+                anchors.margins: HyTokens.spaceMd
+                spacing: HyTokens.spaceSm
 
                 Text {
                     text: "画面回放（按 canvas 画布真实几何回放 catalog 组件）"
-                    color: HyDesignerPageTheme.textPrimary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 13
                     font.bold: true
                 }
@@ -461,8 +462,8 @@ Rectangle {
                     visible: (root.canvasWidgets || []).filter(function (w) { return !!w && !!w.fromAssetCatalog && (w.designerEntryUri || "").length > 0 }).length === 0
                     Layout.fillWidth: true
                     text: "当前工程画布暂无已渲染资产组件。在 canvas 拖入工业资产组件并保存后，回到此页即可回放其真实渲染。"
-                    color: HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
                 }
@@ -476,7 +477,7 @@ Rectangle {
                     Rectangle {
                         width: root._canvasBounds().width
                         height: root._canvasBounds().height
-                        color: HyDesignerPageTheme.bgLight
+                        color: HyTokens.surfacePanel
                         Repeater {
                             model: root.canvasWidgets
                             delegate: Item {

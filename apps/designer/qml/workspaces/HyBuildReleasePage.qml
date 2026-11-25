@@ -12,12 +12,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import QtQuick.Dialogs
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     // 由壳注入：工程信息与真实导出命令（页面只发意图，落盘由 C++ 权威完成）。
     property string projectFilePath: ""
@@ -171,10 +172,10 @@ Rectangle {
 
         Label {
             text: "运行包导出与发布"
-            color: HyDesignerPageTheme.textPrimary
+            color: HyTokens.textPrimary
             font.pixelSize: 20
             font.bold: true
-            font.family: HyDesignerPageTheme.headingFont
+            font.family: HyTokens.fontFamily
         }
 
         // 边界说明：目录包生成不等于现场激活；正式发布必须携带受控签名器产出的
@@ -183,9 +184,9 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: boundaryText.implicitHeight + 24
             radius: 8
-            color: HyDesignerPageTheme.panelAlt
+            color: HyTokens.surfacePanelAlt
             border.width: 1
-            border.color: HyDesignerPageTheme.warning
+            border.color: HyTokens.stateWarning
             Text {
                 id: boundaryText
                 anchors.fill: parent
@@ -194,9 +195,9 @@ Rectangle {
                 text: "兼容 JSON：用于旧版数据交换，不等同于正式运行包。"
                       + "\n正式发布：先保存工程、选择已签名发布凭证，再指定目录生成经验证的运行包。"
                       + "\n运行包生成后仍需独立的环境授权与运行验收，不会自动连接现场设备。"
-                color: HyDesignerPageTheme.textPrimary
+                color: HyTokens.textPrimary
                 font.pixelSize: 12
-                font.family: HyDesignerPageTheme.bodyFont
+                font.family: HyTokens.fontFamily
             }
         }
 
@@ -205,9 +206,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 8
-            color: HyDesignerPageTheme.bgLight
+            color: HyTokens.surfacePanel
             border.width: 1
-            border.color: HyDesignerPageTheme.borderLight
+            border.color: HyTokens.borderSubtleLight
 
             ColumnLayout {
                 anchors.fill: parent
@@ -216,24 +217,24 @@ Rectangle {
 
                 Label {
                     text: "运行包输出"
-                    color: HyDesignerPageTheme.textPrimary
+                    color: HyTokens.textPrimary
                     font.pixelSize: 16
                     font.bold: true
-                    font.family: HyDesignerPageTheme.headingFont
+                    font.family: HyTokens.fontFamily
                 }
                 Label {
                     Layout.fillWidth: true
                     text: "源工程：" + (root.projectFilePath.length > 0 ? root.projectFilePath : "（尚未打开工程）")
-                    color: HyDesignerPageTheme.textSecondary
+                    color: HyTokens.textSecondary
                     font.pixelSize: 11
-                    font.family: HyDesignerPageTheme.bodyFont
+                    font.family: HyTokens.fontFamily
                     wrapMode: Text.Wrap
                 }
                 Label {
                     Layout.fillWidth: true
                     visible: root.projectDirty
                     text: "当前工程有未保存修改；请先保存，再选择与当前修订匹配的签名发布凭证。"
-                    color: HyDesignerPageTheme.dangerRed
+                    color: HyTokens.stateCriticalRed
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -319,9 +320,9 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 6
-                    color: HyDesignerPageTheme.panelAlt
+                    color: HyTokens.surfacePanelAlt
                     border.width: 1
-                    border.color: HyDesignerPageTheme.borderLight
+                    border.color: HyTokens.borderSubtleLight
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -332,8 +333,8 @@ Rectangle {
                             text: "导出结果"
                             font.pixelSize: 14
                             font.bold: true
-                            color: HyDesignerPageTheme.textPrimary
-                            font.family: HyDesignerPageTheme.headingFont
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
                         }
                         Text {
                             Layout.fillWidth: true
@@ -347,12 +348,12 @@ Rectangle {
                             }
                             color: (function () {
                                 const r = root.exportResult || {}
-                                if (r.ok) return HyDesignerPageTheme.success
-                                if (!r.error) return HyDesignerPageTheme.textSecondary
-                                return HyDesignerPageTheme.dangerRed
+                                if (r.ok) return HyTokens.stateGood
+                                if (!r.error) return HyTokens.textSecondary
+                                return HyTokens.stateCriticalRed
                             })()
                             font.pixelSize: 12
-                            font.family: HyDesignerPageTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                         }
                         GridLayout {
                             columns: 2
@@ -361,21 +362,21 @@ Rectangle {
                             visible: !!(root.exportResult && root.exportResult.ok)
                             Layout.fillWidth: true
 
-                            Label { text: "路径"; color: HyDesignerPageTheme.textSecondary; font.pixelSize: 11 }
-                            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.packageDir || root.exportResult.path || ""; font.pixelSize: 11; font.family: HyDesignerPageTheme.bodyFont }
-                            Label { text: root.exportResult.packageDir ? "Package ID" : "大小"; color: HyDesignerPageTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: root.exportResult.packageDir ? (root.exportResult.packageId || "") : ((root.exportResult.size || 0) + " bytes"); font.pixelSize: 11; font.family: HyDesignerPageTheme.bodyFont }
-                            Label { text: root.exportResult.packageDir ? "Package Digest" : "contentHash"; color: HyDesignerPageTheme.textSecondary; font.pixelSize: 11 }
+                            Label { text: "路径"; color: HyTokens.textSecondary; font.pixelSize: 11 }
+                            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.packageDir || root.exportResult.path || ""; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                            Label { text: root.exportResult.packageDir ? "Package ID" : "大小"; color: HyTokens.textSecondary; font.pixelSize: 11 }
+                            Text { text: root.exportResult.packageDir ? (root.exportResult.packageId || "") : ((root.exportResult.size || 0) + " bytes"); font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                            Label { text: root.exportResult.packageDir ? "Package Digest" : "contentHash"; color: HyTokens.textSecondary; font.pixelSize: 11 }
                             Text {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WrapAnywhere
                                 text: root.exportResult.packageDigest || root.exportResult.contentHash || ""
                                 font.pixelSize: 11
                                 font.family: "Consolas"
-                                color: HyDesignerPageTheme.textPrimary
+                                color: HyTokens.textPrimary
                             }
-                            Label { text: "类型"; color: HyDesignerPageTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyDesignerPageTheme.bodyFont }
+                            Label { text: "类型"; color: HyTokens.textSecondary; font.pixelSize: 11 }
+                            Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         }
                         Item { Layout.fillHeight: true }
                     }

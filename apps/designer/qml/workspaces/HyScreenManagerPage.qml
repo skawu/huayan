@@ -3,11 +3,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
     property var hostShell: null
     property string selectedId: ""
     property string feedback: ""
@@ -151,13 +152,13 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyDesignerPageTheme.marginPage + 6
-        spacing: HyDesignerPageTheme.spacingMd
+        anchors.margins: HyTokens.spaceMd + 6
+        spacing: HyTokens.spaceMd
         Text {
             text: "页面管理"
             font.pixelSize: 18
             font.bold: true
-            color: HyDesignerPageTheme.textPrimary
+            color: HyTokens.textPrimary
         }
         Text {
             Layout.fillWidth: true
@@ -165,7 +166,7 @@ Rectangle {
                 ? "管理当前工程的真实画面。修改会保存到当前 .hy 工程文件。"
                 : "当前未打开工程。请先点击顶部的“新建”或“打开”。"
             font.pixelSize: 12
-            color: HyDesignerPageTheme.textSecondary
+            color: HyTokens.textSecondary
             wrapMode: Text.WordWrap
         }
         RowLayout {
@@ -196,13 +197,13 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                border.color: HyDesignerPageTheme.borderLight
-                color: HyDesignerPageTheme.panelLight
+                radius: HyTokens.radiusLg
+                border.color: HyTokens.borderSubtleLight
+                color: HyTokens.surfacePanelLight
                 ListView {
                     anchors.fill: parent
                     anchors.margins: 8
@@ -216,9 +217,9 @@ Rectangle {
                             && modelData.id === root.selectedPage().id
                         width: ListView.view.width
                         height: 52
-                        radius: HyDesignerPageTheme.radiusSm
-                        color: active ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
-                        border.color: active ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                        radius: HyTokens.radiusSm
+                        color: active ? HyTokens.selectionBackground : HyTokens.surfacePanel
+                        border.color: active ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                         RowLayout {
                             anchors.fill: parent
                             anchors.margins: 10
@@ -226,12 +227,12 @@ Rectangle {
                                 text: root.pageTitle(itemRow.modelData)
                                 Layout.fillWidth: true
                                 font.pixelSize: 13
-                                color: HyDesignerPageTheme.textPrimary
+                                color: HyTokens.textPrimary
                                 elide: Text.ElideRight
                             }
                             Text {
                                 text: itemRow.modelData.id === root.entryPageId ? "起始画面" : ""
-                                color: HyDesignerPageTheme.success
+                                color: HyTokens.stateGood
                                 font.pixelSize: 11
                             }
                         }
@@ -245,15 +246,15 @@ Rectangle {
                     text: !root.hasProject ? "请先打开工程"
                         : root.pages.length === 0 ? "暂无画面，点击新建画面"
                         : "没有匹配的画面"
-                    color: HyDesignerPageTheme.textSecondary
+                    color: HyTokens.textSecondary
                 }
             }
             Rectangle {
                 Layout.preferredWidth: 286
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                border.color: HyDesignerPageTheme.borderLight
-                color: HyDesignerPageTheme.panelLight
+                radius: HyTokens.radiusLg
+                border.color: HyTokens.borderSubtleLight
+                color: HyTokens.surfacePanelLight
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 12
@@ -262,13 +263,13 @@ Rectangle {
                         text: "画面属性"
                         font.pixelSize: 14
                         font.bold: true
-                        color: HyDesignerPageTheme.textPrimary
+                        color: HyTokens.textPrimary
                     }
                     Text {
                         text: root.selectedPage() ? "页面 ID：" + root.selectedPage().id : "未选择画面"
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
-                        color: HyDesignerPageTheme.textSecondary
+                        color: HyTokens.textSecondary
                         font.pixelSize: 11
                     }
                     TextField {
@@ -319,7 +320,7 @@ Rectangle {
             Layout.fillWidth: true
             text: root.feedback
             visible: root.feedback.length > 0
-            color: HyDesignerPageTheme.textSecondary
+            color: HyTokens.textSecondary
             font.pixelSize: 12
             wrapMode: Text.WordWrap
         }

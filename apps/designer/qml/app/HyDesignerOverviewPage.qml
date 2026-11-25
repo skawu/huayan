@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 import "../components"
 import "../prototype/overview/components"
@@ -8,12 +9,12 @@ import "../prototype/overview/components"
 Item {
     id: root
 
-    readonly property color sidebarBg: HyDesignerPageTheme.panel
-    readonly property color sidebarBorder: HyDesignerPageTheme.border
-    readonly property color canvasBg: HyDesignerPageTheme.bgDark
-    readonly property color ink: HyDesignerPageTheme.ink
-    readonly property color muted: HyDesignerPageTheme.muted
-    readonly property color accent: HyDesignerPageTheme.accent
+    readonly property color sidebarBg: HyTokens.surfacePanel
+    readonly property color sidebarBorder: HyTokens.borderSubtle
+    readonly property color canvasBg: HyTokens.surfaceCanvas
+    readonly property color ink: HyTokens.textPrimary
+    readonly property color muted: HyTokens.textSecondary
+    readonly property color accent: HyTokens.brandPrimary
 
     RowLayout {
         anchors.fill: parent
@@ -43,7 +44,7 @@ Item {
                     text: "工程模型"
                     color: ink
                     font.pixelSize: 14; font.bold: true
-                    font.family: HyDesignerPageTheme.bodyFont
+                    font.family: HyTokens.fontFamily
                 }
 
                 Item { Layout.preferredHeight: 8 }
@@ -134,13 +135,13 @@ Item {
         activeBottomPanel: "logs"
         bottomPanelTitle: "日志"
         bottomPanelText: "10:24:01.123  信息  运行  工程 煤矿皮带运输系统 加载成功\n10:24:02.345  信息  仿真  仿真已启动\n10:24:05.678  警告  校验  点位 设备.电流 在 3#皮带机 中未绑定\n10:24:06.789  错误  绑定  绑定表达式错误：设备.带速 对象不存在\n10:24:10.234  信息  发布  发布配置检查完成"
-        panelColor: HyDesignerPageTheme.panel
-        panelSoftColor: HyDesignerPageTheme.panelAlt
-        borderColor: HyDesignerPageTheme.border
-        inkColor: HyDesignerPageTheme.ink
-        mutedInkColor: HyDesignerPageTheme.muted
+        panelColor: HyTokens.surfacePanel
+        panelSoftColor: HyTokens.surfacePanelAlt
+        borderColor: HyTokens.borderSubtle
+        inkColor: HyTokens.textPrimary
+        mutedInkColor: HyTokens.textSecondary
         highlightColor: accent
-        bodyFontFamily: HyDesignerPageTheme.bodyFont
+        bodyFontFamily: HyTokens.fontFamily
         onHideRequested: {}
     }
 

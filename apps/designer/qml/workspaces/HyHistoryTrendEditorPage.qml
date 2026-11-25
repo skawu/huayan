@@ -5,11 +5,12 @@ pragma ComponentBehavior: Bound
 // 交互：采样/保留策略表单 + 趋势定义列表（增删选择）+ 选中趋势的 Canvas 预览。
 import QtQuick
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     // 采样与保留策略（mock）
     property int sampleInterval: 1000
@@ -20,9 +21,9 @@ Rectangle {
     readonly property var aggregations: ["原始", "1m 平均", "5m 平均", "1h 平均"]
 
     property var trends: [
-        { id: "tr-1", name: "泵前压力趋势", tag: "pressure", range: "最近 1 小时", agg: "1m 平均", color: HyDesignerPageTheme.primaryBlue },
-        { id: "tr-2", name: "罐液位趋势", tag: "tank_level", range: "最近 24 小时", agg: "5m 平均", color: HyDesignerPageTheme.success },
-        { id: "tr-3", name: "电机状态趋势", tag: "motor_status", range: "最近 7 天", agg: "1h 平均", color: HyDesignerPageTheme.warning }
+        { id: "tr-1", name: "泵前压力趋势", tag: "pressure", range: "最近 1 小时", agg: "1m 平均", color: HyTokens.brandPrimary },
+        { id: "tr-2", name: "罐液位趋势", tag: "tank_level", range: "最近 24 小时", agg: "5m 平均", color: HyTokens.stateGood },
+        { id: "tr-3", name: "电机状态趋势", tag: "motor_status", range: "最近 7 天", agg: "1h 平均", color: HyTokens.stateWarning }
     ]
     property string selectedId: "tr-1"
     // #1177 U4 边界：趋势预览只在全局「模拟预览」模式下绘制 mock 序列；
@@ -46,8 +47,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyDesignerPageTheme.marginPage + 6
-        spacing: HyDesignerPageTheme.spacingMd
+        anchors.margins: HyTokens.spaceMd + 6
+        spacing: HyTokens.spaceMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -56,15 +57,15 @@ Rectangle {
                 spacing: 2
                 Text {
                     text: "historyTrend · 历史策略与趋势编辑器"
-                    color: HyDesignerPageTheme.textPrimary
-                    font.family: HyDesignerPageTheme.headingFont
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "配置采样、历史保留和趋势展示要求；采样执行与历史存储在运行态，本页只定义策略。"
-                    color: HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
             }
@@ -73,25 +74,25 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
 
             // ── 左：采样与保留策略 ──────────────────────────────────────
             Rectangle {
                 Layout.preferredWidth: 320
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     Text {
                         text: "采样与保留"
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -108,23 +109,23 @@ Rectangle {
                             spacing: 2
                             Text {
                                 text: modelData.label + "（" + modelData.unit + "）"
-                                color: HyDesignerPageTheme.textSecondary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 11
                             }
                             Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: 30
-                                radius: HyDesignerPageTheme.radiusSm
-                                color: HyDesignerPageTheme.bgLight
-                                border.color: HyDesignerPageTheme.borderLight
+                                radius: HyTokens.radiusSm
+                                color: HyTokens.surfacePanel
+                                border.color: HyTokens.borderSubtleLight
                                 border.width: 1
                                 TextInput {
                                     anchors.fill: parent
                                     anchors.margins: 8
                                     text: String(root[modelData.key])
-                                    color: HyDesignerPageTheme.textPrimary
-                                    font.family: HyDesignerPageTheme.monoFont
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 12
                                     selectByMouse: true
                                     onTextEdited: {
@@ -139,10 +140,10 @@ Rectangle {
                     }
 
                     Text {
-                        Layout.topMargin: HyDesignerPageTheme.spacingSm
+                        Layout.topMargin: HyTokens.spaceSm
                         text: "聚合粒度"
-                        color: HyDesignerPageTheme.textSecondary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textSecondary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 11
                     }
                     Repeater {
@@ -151,15 +152,15 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 28
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: root.aggregation === modelData ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
-                            border.color: root.aggregation === modelData ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusSm
+                            color: root.aggregation === modelData ? HyTokens.selectionBackground : HyTokens.surfacePanel
+                            border.color: root.aggregation === modelData ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             border.width: 1
                             Text {
                                 anchors.centerIn: parent
                                 text: modelData
-                                color: HyDesignerPageTheme.textPrimary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textPrimary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -172,11 +173,11 @@ Rectangle {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.topMargin: HyDesignerPageTheme.spacingSm
+                        Layout.topMargin: HyTokens.spaceSm
                         implicitHeight: hintRow.implicitHeight + 16
-                        radius: HyDesignerPageTheme.radiusMd
-                        color: HyDesignerPageTheme.bgLight
-                        border.color: HyDesignerPageTheme.borderLight
+                        radius: HyTokens.radiusMd
+                        color: HyTokens.surfacePanel
+                        border.color: HyTokens.borderSubtleLight
                         border.width: 1
                         ColumnLayout {
                             id: hintRow
@@ -185,16 +186,16 @@ Rectangle {
                             spacing: 2
                             Text {
                                 text: "策略摘要"
-                                color: HyDesignerPageTheme.textSecondary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 10
                             }
                             Text {
                                 Layout.fillWidth: true
                                 text: "每 " + root.sampleInterval + "ms 采样（死区 " + root.deadband
                                       + "），保留 " + root.retentionDays + " 天，聚合 " + root.aggregation
-                                color: HyDesignerPageTheme.textPrimary
-                                font.family: HyDesignerPageTheme.monoFont
+                                color: HyTokens.textPrimary
+                                font.family: HyTokens.fontCodeFamily
                                 font.pixelSize: 11
                                 wrapMode: Text.WordWrap
                             }
@@ -208,35 +209,35 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
                             text: "趋势定义（" + root.trends.length + "）"
-                            color: HyDesignerPageTheme.textPrimary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 13
                             font.bold: true
                         }
                         Rectangle {
                             implicitWidth: 56
                             implicitHeight: 26
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: HyDesignerPageTheme.primaryBlue
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.brandPrimary
                             Text {
                                 anchors.centerIn: parent
                                 text: "新增"
-                                color: HyDesignerPageTheme.onAccentText
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textOnAccent
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -245,7 +246,7 @@ Rectangle {
                                 onClicked: {
                                     const n = root.trends.length + 1
                                     const t = { id: "tr-" + n, name: "新趋势 " + n, tag: "pressure",
-                                                range: "最近 1 小时", agg: "原始", color: HyDesignerPageTheme.warning }
+                                                range: "最近 1 小时", agg: "原始", color: HyTokens.stateWarning }
                                     root.trends = root.trends.concat([t])
                                     root.selectedId = t.id
                                 }
@@ -259,9 +260,9 @@ Rectangle {
                             required property var modelData
                             Layout.fillWidth: true
                             implicitHeight: 40
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: modelData.id === root.selectedId ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
-                            border.color: modelData.id === root.selectedId ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusSm
+                            color: modelData.id === root.selectedId ? HyTokens.selectionBackground : HyTokens.surfacePanel
+                            border.color: modelData.id === root.selectedId ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -275,22 +276,22 @@ Rectangle {
                                 Text {
                                     Layout.fillWidth: true
                                     text: modelData.name
-                                    color: HyDesignerPageTheme.textPrimary
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                     elide: Text.ElideRight
                                 }
                                 Text {
                                     text: modelData.tag + " · " + modelData.range + " · " + modelData.agg
-                                    color: HyDesignerPageTheme.textSecondary
-                                    font.family: HyDesignerPageTheme.monoFont
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 10
                                     elide: Text.ElideRight
                                 }
                                 Text {
                                     text: "删除"
-                                    color: HyDesignerPageTheme.dangerRed
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.stateCriticalRed
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 11
                                     MouseArea {
                                         anchors.fill: parent
@@ -318,10 +319,10 @@ Rectangle {
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.topMargin: HyDesignerPageTheme.spacingSm
-                        radius: HyDesignerPageTheme.radiusMd
-                        color: HyDesignerPageTheme.bgLight
-                        border.color: HyDesignerPageTheme.borderLight
+                        Layout.topMargin: HyTokens.spaceSm
+                        radius: HyTokens.radiusMd
+                        color: HyTokens.surfacePanel
+                        border.color: HyTokens.borderSubtleLight
                         border.width: 1
                         ColumnLayout {
                             anchors.fill: parent
@@ -329,8 +330,8 @@ Rectangle {
                             spacing: 6
                             Text {
                                 text: "预览 · " + (root.selectedTrend() ? root.selectedTrend().name : "未选择")
-                                color: HyDesignerPageTheme.textPrimary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textPrimary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                                 font.bold: true
                             }
@@ -346,14 +347,14 @@ Rectangle {
                                     ctx.clearRect(0, 0, w, h)
                                     if (points.length === 0) return
                                     // 网格
-                                    ctx.strokeStyle = HyDesignerPageTheme.borderLight
+                                    ctx.strokeStyle = HyTokens.borderSubtleLight
                                     ctx.lineWidth = 1
                                     for (let g = 1; g < 4; ++g) {
                                         const y = (h / 4) * g
                                         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke()
                                     }
                                     // 折线
-                                    ctx.strokeStyle = trend ? trend.color : HyDesignerPageTheme.primaryBlue
+                                    ctx.strokeStyle = trend ? trend.color : HyTokens.brandPrimary
                                     ctx.lineWidth = 2
                                     ctx.beginPath()
                                     for (let i = 0; i < points.length; ++i) {
@@ -370,16 +371,16 @@ Rectangle {
                             }
                             Text {
                                 text: "确定性演示序列（非随机，保证可重现）；真实趋势数据来自历史服务。"
-                                color: HyDesignerPageTheme.textSecondary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 10
                             }
                             Text {
                                 Layout.fillWidth: true
                                 visible: !root.simulationPreviewEnabled
                                 text: "真实接入模式：趋势数据由历史服务 / RTDB 提供，原型不绘制模拟序列。"
-                                color: HyDesignerPageTheme.dangerRed
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.stateCriticalRed
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 11
                                 wrapMode: Text.WordWrap
                             }

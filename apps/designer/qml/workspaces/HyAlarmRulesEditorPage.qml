@@ -7,11 +7,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     property var rules: [
         { id: "ar-1", name: "泵前压力高报", tag: "pressure", op: ">", threshold: 1.6, level: "high", enabled: true,
@@ -30,9 +31,9 @@ Rectangle {
 
     readonly property var ops: [">", ">=", "<", "<=", "=="]
     readonly property var levels: [
-        { key: "high", label: "高级", color: HyDesignerPageTheme.dangerRed },
-        { key: "medium", label: "中级", color: HyDesignerPageTheme.warning },
-        { key: "low", label: "低级", color: HyDesignerPageTheme.primaryBlue }
+        { key: "high", label: "高级", color: HyTokens.stateCriticalRed },
+        { key: "medium", label: "中级", color: HyTokens.stateWarning },
+        { key: "low", label: "低级", color: HyTokens.brandPrimary }
     ]
 
     function selectedRule() {
@@ -70,8 +71,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyDesignerPageTheme.marginPage + 6
-        spacing: HyDesignerPageTheme.spacingMd
+        anchors.margins: HyTokens.spaceMd + 6
+        spacing: HyTokens.spaceMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -80,15 +81,15 @@ Rectangle {
                 spacing: 2
                 Text {
                     text: "alarmRules · 告警规则编辑器"
-                    color: HyDesignerPageTheme.textPrimary
-                    font.family: HyDesignerPageTheme.headingFont
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "配置告警条件、级别、确认和恢复语义；规则评估由运行态执行，本页只定义规则。"
-                    color: HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
             }
@@ -97,41 +98,41 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
 
             // ── 左：规则列表 ────────────────────────────────────────────
             Rectangle {
                 Layout.preferredWidth: 380
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
                             text: "规则（" + root.rules.length + "）"
-                            color: HyDesignerPageTheme.textPrimary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 13
                             font.bold: true
                         }
                         Rectangle {
                             implicitWidth: 56
                             implicitHeight: 26
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: HyDesignerPageTheme.primaryBlue
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.brandPrimary
                             Text {
                                 anchors.centerIn: parent
                                 text: "新增"
-                                color: HyDesignerPageTheme.onAccentText
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textOnAccent
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -158,9 +159,9 @@ Rectangle {
                             required property var modelData
                             width: ListView.view.width
                             implicitHeight: 62
-                            radius: HyDesignerPageTheme.radiusMd
-                            color: modelData.id === root.selectedId ? HyDesignerPageTheme.tableRowHover : HyDesignerPageTheme.bgLight
-                            border.color: modelData.id === root.selectedId ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusMd
+                            color: modelData.id === root.selectedId ? HyTokens.selectionBackground : HyTokens.surfacePanel
+                            border.color: modelData.id === root.selectedId ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -179,8 +180,8 @@ Rectangle {
                                     spacing: 2
                                     Text {
                                         text: modelData.name
-                                        color: modelData.enabled ? HyDesignerPageTheme.textPrimary : HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: modelData.enabled ? HyTokens.textPrimary : HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                         font.bold: true
                                         elide: Text.ElideRight
@@ -190,8 +191,8 @@ Rectangle {
                                         text: modelData.tag + " " + modelData.op + " " + modelData.threshold
                                               + " · " + root.levelMeta(modelData.level).label
                                               + (modelData.enabled ? "" : " · 已停用")
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.monoFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
@@ -201,13 +202,13 @@ Rectangle {
                                     implicitWidth: swText.implicitWidth + 8
                                     implicitHeight: 18
                                     radius: 9
-                                    color: modelData.enabled ? HyDesignerPageTheme.success : HyDesignerPageTheme.borderLight
+                                    color: modelData.enabled ? HyTokens.stateGood : HyTokens.borderSubtleLight
                                     Text {
                                         id: swText
                                         anchors.centerIn: parent
                                         text: modelData.enabled ? "启用" : "停用"
-                                        color: HyDesignerPageTheme.onAccentText
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textOnAccent
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                     MouseArea {
@@ -237,19 +238,19 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     Text {
                         text: "条件 · " + (root.selectedRule() ? root.selectedRule().name : "未选择")
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -261,7 +262,7 @@ Rectangle {
                         clip: true
                         ColumnLayout {
                             width: ruleScroll.width
-                            spacing: HyDesignerPageTheme.spacingSm
+                            spacing: HyTokens.spaceSm
 
                             Repeater {
                                 model: root.selectedRule() ? [
@@ -273,20 +274,20 @@ Rectangle {
                                 delegate: RowLayout {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    spacing: HyDesignerPageTheme.spacingSm
+                                    spacing: HyTokens.spaceSm
                                     Text {
                                         Layout.preferredWidth: 72
                                         text: modelData.label
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                     }
                                     Rectangle {
                                         Layout.fillWidth: true
                                         implicitHeight: 30
-                                        radius: HyDesignerPageTheme.radiusSm
-                                        color: HyDesignerPageTheme.bgLight
-                                        border.color: HyDesignerPageTheme.borderLight
+                                        radius: HyTokens.radiusSm
+                                        color: HyTokens.surfacePanel
+                                        border.color: HyTokens.borderSubtleLight
                                         border.width: 1
                                         TextInput {
                                             anchors.fill: parent
@@ -295,8 +296,8 @@ Rectangle {
                                                 const r = root.selectedRule()
                                                 return r ? String(r[modelData.key]) : ""
                                             }
-                                            color: HyDesignerPageTheme.textPrimary
-                                            font.family: modelData.mono ? HyDesignerPageTheme.monoFont : HyDesignerPageTheme.bodyFont
+                                            color: HyTokens.textPrimary
+                                            font.family: modelData.mono ? HyTokens.fontCodeFamily : HyTokens.fontFamily
                                             font.pixelSize: 12
                                             selectByMouse: true
                                             onTextEdited: {
@@ -311,12 +312,12 @@ Rectangle {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: HyDesignerPageTheme.spacingSm
+                                spacing: HyTokens.spaceSm
                                 Text {
                                     Layout.preferredWidth: 72
                                     text: "比较符"
-                                    color: HyDesignerPageTheme.textSecondary
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                 }
                                 Repeater {
@@ -325,18 +326,18 @@ Rectangle {
                                         required property var modelData
                                         implicitWidth: 40
                                         implicitHeight: 28
-                                        radius: HyDesignerPageTheme.radiusSm
+                                        radius: HyTokens.radiusSm
                                         color: root.selectedRule() && root.selectedRule().op === modelData
-                                            ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.bgLight
+                                            ? HyTokens.brandPrimary : HyTokens.surfacePanel
                                         border.color: root.selectedRule() && root.selectedRule().op === modelData
-                                            ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                                            ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                                         border.width: 1
                                         Text {
                                             anchors.centerIn: parent
                                             text: modelData
                                             color: root.selectedRule() && root.selectedRule().op === modelData
-                                                ? HyDesignerPageTheme.onAccentText : HyDesignerPageTheme.textPrimary
-                                            font.family: HyDesignerPageTheme.monoFont
+                                                ? HyTokens.textOnAccent : HyTokens.textPrimary
+                                            font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 12
                                         }
                                         MouseArea {
@@ -350,12 +351,12 @@ Rectangle {
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                spacing: HyDesignerPageTheme.spacingSm
+                                spacing: HyTokens.spaceSm
                                 Text {
                                     Layout.preferredWidth: 72
                                     text: "级别"
-                                    color: HyDesignerPageTheme.textSecondary
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                 }
                                 Repeater {
@@ -364,17 +365,17 @@ Rectangle {
                                         required property var modelData
                                         implicitWidth: 64
                                         implicitHeight: 28
-                                        radius: HyDesignerPageTheme.radiusSm
+                                        radius: HyTokens.radiusSm
                                         color: root.selectedRule() && root.selectedRule().level === modelData.key
-                                            ? modelData.color : HyDesignerPageTheme.bgLight
+                                            ? modelData.color : HyTokens.surfacePanel
                                         border.color: modelData.color
                                         border.width: 1
                                         Text {
                                             anchors.centerIn: parent
                                             text: modelData.label
                                             color: root.selectedRule() && root.selectedRule().level === modelData.key
-                                                ? HyDesignerPageTheme.onAccentText : HyDesignerPageTheme.textPrimary
-                                            font.family: HyDesignerPageTheme.bodyFont
+                                                ? HyTokens.textOnAccent : HyTokens.textPrimary
+                                            font.family: HyTokens.fontFamily
                                             font.pixelSize: 12
                                         }
                                         MouseArea {
@@ -389,11 +390,11 @@ Rectangle {
                             // 求值预览
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.topMargin: HyDesignerPageTheme.spacingSm
+                                Layout.topMargin: HyTokens.spaceSm
                                 implicitHeight: evalRow.implicitHeight + 16
-                                radius: HyDesignerPageTheme.radiusMd
-                                color: HyDesignerPageTheme.bgLight
-                                border.color: HyDesignerPageTheme.borderLight
+                                radius: HyTokens.radiusMd
+                                color: HyTokens.surfacePanel
+                                border.color: HyTokens.borderSubtleLight
                                 border.width: 1
                                 property var evalResult: root.selectedRule() ? root.evaluate(root.selectedRule()) : null
                                 RowLayout {
@@ -405,15 +406,15 @@ Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 10; height: 10; radius: 5
                                         color: parent.parent.evalResult
-                                            ? (parent.parent.evalResult.state === "trigger" ? HyDesignerPageTheme.dangerRed
-                                               : (parent.parent.evalResult.state === "ok" ? HyDesignerPageTheme.success : HyDesignerPageTheme.textSecondary))
-                                            : HyDesignerPageTheme.textSecondary
+                                            ? (parent.parent.evalResult.state === "trigger" ? HyTokens.stateCriticalRed
+                                               : (parent.parent.evalResult.state === "ok" ? HyTokens.stateGood : HyTokens.textSecondary))
+                                            : HyTokens.textSecondary
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: parent.parent.evalResult ? parent.parent.evalResult.text : "未选择规则"
-                                        color: HyDesignerPageTheme.textPrimary
-                                        font.family: HyDesignerPageTheme.monoFont
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 11
                                         wrapMode: Text.WordWrap
                                     }
@@ -423,28 +424,28 @@ Rectangle {
                             Text {
                                 Layout.fillWidth: true
                                 text: "确认与恢复：告警触发后需人工确认（acknowledge）；恢复条件由运行态按规则逆条件判定。消息模板支持 {value}/{threshold} 占位（生产实现）。"
-                                color: HyDesignerPageTheme.textSecondary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 10
                                 wrapMode: Text.WordWrap
                             }
 
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.topMargin: HyDesignerPageTheme.spacingSm
+                                Layout.topMargin: HyTokens.spaceSm
                                 Rectangle {
                                     implicitWidth: delText.implicitWidth + 20
                                     implicitHeight: 28
-                                    radius: HyDesignerPageTheme.radiusSm
-                                    color: HyDesignerPageTheme.bgLight
-                                    border.color: HyDesignerPageTheme.dangerRed
+                                    radius: HyTokens.radiusSm
+                                    color: HyTokens.surfacePanel
+                                    border.color: HyTokens.stateCriticalRed
                                     border.width: 1
                                     Text {
                                         id: delText
                                         anchors.centerIn: parent
                                         text: "删除规则"
-                                        color: HyDesignerPageTheme.dangerRed
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.stateCriticalRed
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                     }
                                     MouseArea {

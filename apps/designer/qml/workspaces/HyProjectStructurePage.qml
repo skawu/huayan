@@ -6,11 +6,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     // 结构树：由真实工程注入（projectName / realPages），不缓存固定演示工程。
     property string projectName: ""
@@ -42,10 +43,10 @@ Rectangle {
         : []
 
     readonly property var kindMeta: ({
-        "project": { label: "工程", color: HyDesignerPageTheme.primaryBlue },
-        "workspace": { label: "工作区", color: HyDesignerPageTheme.primaryBlueDark },
-        "model": { label: "模型", color: HyDesignerPageTheme.success },
-        "page": { label: "画面", color: HyDesignerPageTheme.warning }
+        "project": { label: "工程", color: HyTokens.brandPrimary },
+        "workspace": { label: "工作区", color: HyTokens.brandPrimaryDark },
+        "model": { label: "模型", color: HyTokens.stateGood },
+        "page": { label: "画面", color: HyTokens.stateWarning }
     })
 
     function flatten(nodes, out) {
@@ -69,8 +70,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyDesignerPageTheme.marginPage + 6
-        spacing: HyDesignerPageTheme.spacingMd
+        anchors.margins: HyTokens.spaceMd + 6
+        spacing: HyTokens.spaceMd
 
         RowLayout {
             Layout.fillWidth: true
@@ -79,15 +80,15 @@ Rectangle {
                 spacing: 2
                 Text {
                     text: "projectStructure · 工程结构与导航配置"
-                    color: HyDesignerPageTheme.textPrimary
-                    font.family: HyDesignerPageTheme.headingFont
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "管理工程结构和导航关系；结构与画面的事实源唯一，本页只配置导航投影。"
-                    color: HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
             }
@@ -96,24 +97,24 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
 
             // ── 左：结构树 ──────────────────────────────────────────────
             Rectangle {
                 Layout.preferredWidth: 400
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
                     Text {
                         text: "工程结构"
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -131,10 +132,10 @@ Rectangle {
                                 x: indent
                                 width: treeView.width - indent
                                 implicitHeight: 32
-                                radius: HyDesignerPageTheme.radiusSm
+                                radius: HyTokens.radiusSm
                                 color: modelData.id === root.selectedId
-                                    ? HyDesignerPageTheme.tableRowHover : "transparent"
-                                border.color: modelData.id === root.selectedId ? HyDesignerPageTheme.primaryBlue : "transparent"
+                                    ? HyTokens.selectionBackground : "transparent"
+                                border.color: modelData.id === root.selectedId ? HyTokens.brandPrimary : "transparent"
                                 border.width: 1
                                 RowLayout {
                                     anchors.fill: parent
@@ -144,27 +145,27 @@ Rectangle {
                                     Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 8; height: 8; radius: 4
-                                        color: root.kindMeta[modelData.kind] ? root.kindMeta[modelData.kind].color : HyDesignerPageTheme.textSecondary
+                                        color: root.kindMeta[modelData.kind] ? root.kindMeta[modelData.kind].color : HyTokens.textSecondary
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: modelData.label
-                                        color: HyDesignerPageTheme.textPrimary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                         elide: Text.ElideRight
                                     }
                                     Text {
                                         text: root.kindMeta[modelData.kind] ? root.kindMeta[modelData.kind].label : ""
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                     Text {
                                         visible: modelData.id === root.startPageId
                                         text: "起始"
-                                        color: HyDesignerPageTheme.success
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.stateGood
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                 }
@@ -183,19 +184,19 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.surfacePanelLight
+                border.color: HyTokens.borderSubtleLight
                 border.width: 1
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     Text {
                         text: "导航关系 · " + (root.selectedNode() ? root.selectedNode().label : "未选择")
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -203,8 +204,8 @@ Rectangle {
                         Layout.fillWidth: true
                         visible: !root.selectedNode() || root.selectedNode().kind !== "page"
                         text: "选择左侧的「画面」节点配置其导航目标；工程/工作区/模型节点使用默认层级导航。"
-                        color: HyDesignerPageTheme.textSecondary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textSecondary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 12
                         wrapMode: Text.WordWrap
                     }
@@ -222,9 +223,9 @@ Rectangle {
                             required property int index
                             width: ListView.view.width
                             implicitHeight: 36
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: HyDesignerPageTheme.bgLight
-                            border.color: HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.surfacePanel
+                            border.color: HyTokens.borderSubtleLight
                             border.width: 1
                             RowLayout {
                                 anchors.fill: parent
@@ -232,22 +233,22 @@ Rectangle {
                                 spacing: 6
                                 Text {
                                     text: (index + 1) + "."
-                                    color: HyDesignerPageTheme.textSecondary
-                                    font.family: HyDesignerPageTheme.monoFont
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 11
                                 }
                                 Text {
                                     Layout.fillWidth: true
                                     text: root.labelOf(modelData)
-                                    color: HyDesignerPageTheme.textPrimary
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                     elide: Text.ElideRight
                                 }
                                 Text {
                                     text: "↑"
-                                    color: index > 0 ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: index > 0 ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 13
                                     MouseArea {
                                         anchors.fill: parent
@@ -264,8 +265,8 @@ Rectangle {
                                 }
                                 Text {
                                     text: "↓"
-                                    color: index < root.navTargets.length - 1 ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: index < root.navTargets.length - 1 ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 13
                                     MouseArea {
                                         anchors.fill: parent
@@ -282,8 +283,8 @@ Rectangle {
                                 }
                                 Text {
                                     text: "移除"
-                                    color: HyDesignerPageTheme.dangerRed
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.stateCriticalRed
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 11
                                     MouseArea {
                                         anchors.fill: parent
@@ -301,8 +302,8 @@ Rectangle {
                         Text {
                             visible: root.navTargets.length === 0
                             text: "暂无导航目标。"
-                            color: HyDesignerPageTheme.textSecondary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 12
                             horizontalAlignment: Text.AlignHCenter
                         }
@@ -331,13 +332,13 @@ Rectangle {
                         Rectangle {
                             implicitWidth: 56
                             implicitHeight: 30
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: targetCombo.chosenId ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                            radius: HyTokens.radiusSm
+                            color: targetCombo.chosenId ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             Text {
                                 anchors.centerIn: parent
                                 text: "添加"
-                                color: HyDesignerPageTheme.onAccentText
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textOnAccent
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -355,12 +356,12 @@ Rectangle {
                     // 起始页
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.topMargin: HyDesignerPageTheme.spacingSm
+                        Layout.topMargin: HyTokens.spaceSm
                         spacing: 8
                         Text {
                             text: "起始画面"
-                            color: HyDesignerPageTheme.textSecondary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textSecondary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 12
                         }
                         ComboBox {
