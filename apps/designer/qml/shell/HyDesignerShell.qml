@@ -2792,31 +2792,6 @@ ApplicationWindow {
             }
 
             Component {
-                id: libraryBrowseComponent
-                DesignerComponents.HyComponentLibraryPanel {
-                    anchors.fill: parent
-                    // library 库 = 规范资产目录 ∪ 本工程用户定义可复用类型。
-                    assetComponents: {
-                        root.userCatalogVersion
-                        const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-                            ? (projectDocumentController.assetCatalog().components || [])
-                            : []
-                        const user = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.userComponentCatalog)
-                            ? (projectDocumentController.userComponentCatalog().components || [])
-                            : []
-                        return builtin.concat(user)
-                    }
-                    assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-                        ? (projectDocumentController.assetCatalog().kits || [])
-                        : []
-                    onDoubleClicked: function(widgetType, displayName, widgetInfo) {
-                        root.insertSharedWidget(widgetType, displayName, widgetInfo)
-                    }
-                    onKitDoubleClicked: function(kitInfo) { root.insertSharedKit(kitInfo) }
-                }
-            }
-
-            Component {
                 id: presentationDefinitionComponent
                 Workspaces.HyModelDefinitionEditor {
                     anchors.fill: parent
@@ -2836,40 +2811,68 @@ ApplicationWindow {
 
             Component {
                 id: componentLibraryPageComponent
-                ColumnLayout {
+                // 保留正式 library 页根类型与既有组件库交互；非浏览模式用覆盖层承载表现编辑。
+                DesignerComponents.HyComponentLibraryPanel {
+                    id: libraryPanel
                     anchors.fill: parent
-                    spacing: 0
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 42
-                        color: HyTokens.surfacePanel
-                        border.width: 1; border.color: HyTokens.borderSubtle
-                        RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                            Button {
-                                text: "浏览资产"
-                                highlighted: root.libraryMode === "browse"
-                                onClicked: root.libraryMode = "browse"
-                            }
-                            Button {
-                                text: "表现类型定义"
-                                highlighted: root.libraryMode === "presentationDefinition"
-                                onClicked: root.libraryMode = "presentationDefinition"
-                            }
-                            Button {
-                                text: "图元实例与升级"
-                                highlighted: root.libraryMode === "presentationInstances"
-                                onClicked: root.libraryMode = "presentationInstances"
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
+                    assetComponents: {
+                        root.userCatalogVersion
+                        const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+                            ? (projectDocumentController.assetCatalog().components || [])
+                            : []
+                        const user = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.userComponentCatalog)
+                            ? (projectDocumentController.userComponentCatalog().components || [])
+                            : []
+                        return builtin.concat(user)
                     }
-                    Loader {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        sourceComponent: root.libraryMode === "presentationDefinition" ? presentationDefinitionComponent
-                                         : root.libraryMode === "presentationInstances" ? presentationInstancesComponent
-                                                                                        : libraryBrowseComponent
+                    assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+                        ? (projectDocumentController.assetCatalog().kits || [])
+                        : []
+                    onDoubleClicked: function(widgetType, displayName, widgetInfo) {
+                        root.insertSharedWidget(widgetType, displayName, widgetInfo)
+                    }
+                    onKitDoubleClicked: function(kitInfo) { root.insertSharedKit(kitInfo) }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        z: 20
+                        visible: root.libraryMode !== "browse"
+                        color: HyTokens.surfaceCanvas
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 0
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 42
+                                color: HyTokens.surfacePanel
+                                border.width: 1; border.color: HyTokens.borderSubtle
+                                RowLayout {
+                                    anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
+                                    Button {
+                                        text: "浏览资产"
+                                        onClicked: root.libraryMode = "browse"
+                                    }
+                                    Button {
+                                        text: "表现类型定义"
+                                        highlighted: root.libraryMode === "presentationDefinition"
+                                        onClicked: root.libraryMode = "presentationDefinition"
+                                    }
+                                    Button {
+                                        text: "图元实例与升级"
+                                        highlighted: root.libraryMode === "presentationInstances"
+                                        onClicked: root.libraryMode = "presentationInstances"
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                }
+                            }
+                            Loader {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                sourceComponent: root.libraryMode === "presentationDefinition" ? presentationDefinitionComponent
+                                                 : root.libraryMode === "presentationInstances" ? presentationInstancesComponent
+                                                                                                : null
+                            }
+                        }
                     }
                 }
             }
@@ -3028,6 +3031,7 @@ ApplicationWindow {
                 Workspaces.HyAlarmRulesEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    shellRoot: root
                 }
             }
 
@@ -3036,6 +3040,7 @@ ApplicationWindow {
                 Workspaces.HyHistoryTrendEditorPage {
                     anchors.fill: parent
                     simulationPreviewEnabled: root.simulationPreviewEnabled
+                    shellRoot: root
                 }
             }
 
@@ -3058,7 +3063,7 @@ ApplicationWindow {
 
             Component {
                 id: deployTargetPageComponent
-                Workspaces.HyDeployTargetPage { anchors.fill: parent }
+                Workspaces.HyDeployTargetPage { anchors.fill: parent; shellRoot: root }
             }
 
             Component {

@@ -44,6 +44,7 @@
         <file alias="apps/designer/qml/components/HySectionCard.qml">apps/designer/qml/components/HySectionCard.qml</file>
         <file alias="apps/designer/qml/components/HyWorkspaceFrame.qml">apps/designer/qml/components/HyWorkspaceFrame.qml</file>
         <file alias="apps/designer/qml/components/HyMemberConnectionEditor.qml">apps/designer/qml/components/HyMemberConnectionEditor.qml</file>
+        <file alias="apps/designer/qml/components/HyCapabilityUnavailablePage.qml">apps/designer/qml/components/HyCapabilityUnavailablePage.qml</file>
         <file alias="apps/designer/qml/components/HyPropertiesPanel.qml">apps/designer/qml/components/HyPropertiesPanel.qml</file>
         <file alias="apps/designer/qml/components/HySideNavPanel.qml">apps/designer/qml/components/HySideNavPanel.qml</file>
         <file alias="apps/designer/qml/components/HyStyledComboBox.qml">apps/designer/qml/components/HyStyledComboBox.qml</file>

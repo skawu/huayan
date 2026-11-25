@@ -208,7 +208,7 @@ Rectangle {
             radius: 8
             color: HyTokens.surfacePanel
             border.width: 1
-            border.color: HyTokens.borderSubtleLight
+            border.color: HyTokens.borderSubtle
 
             ColumnLayout {
                 anchors.fill: parent
@@ -234,7 +234,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: root.projectDirty
                     text: "当前工程有未保存修改；请先保存，再选择与当前修订匹配的签名发布凭证。"
-                    color: HyTokens.stateCriticalRed
+                    color: HyTokens.stateCritical
                     font.pixelSize: 12
                     wrapMode: Text.WordWrap
                 }
@@ -322,7 +322,7 @@ Rectangle {
                     radius: 6
                     color: HyTokens.surfacePanelAlt
                     border.width: 1
-                    border.color: HyTokens.borderSubtleLight
+                    border.color: HyTokens.borderSubtle
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -350,7 +350,7 @@ Rectangle {
                                 const r = root.exportResult || {}
                                 if (r.ok) return HyTokens.stateGood
                                 if (!r.error) return HyTokens.textSecondary
-                                return HyTokens.stateCriticalRed
+                                return HyTokens.stateCritical
                             })()
                             font.pixelSize: 12
                             font.family: HyTokens.fontFamily
