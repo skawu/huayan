@@ -356,6 +356,7 @@ ApplicationWindow {
     // 窄屏/高 DPI 下第四层会挤占编辑器：首次获得有效宽度时决定默认折叠状态，
     // 之后用户可通过顶栏「显示/隐藏检查器」自行控制，结构保持四层。
     property bool _inspectorAutoSized: false
+    property var _switchConnectedPages: []
     onWidthChanged: {
         if (_inspectorAutoSized || width < 100) return
         _inspectorAutoSized = true
@@ -369,24 +370,10 @@ ApplicationWindow {
         root.contextSelection = { title: String(title || ""), fields: (fields || []) }
     }
     function clearContextSelection() { root.contextSelection = ({}) }
-    // 通用上下文事实：任何工作区未显式投影资源对象时，第四层仍显示当前页面/工程的真实事实，
-    // 使「工作区 → 资源 → 编辑器 → 上下文检查器」在所有页面成立，且不含未经证实的状态。
-    function fallbackContext() {
-        const w = root.activeWorkspace || {}
-        const p = root.pageById(root.activePageId) || {}
-        const fields = [
-            { label: "工作区", value: String(w.label || root.activeWorkspaceId || "") },
-            { label: "当前页面", value: String(p.title || root.activePageId || "") },
-            { label: "工程", value: (root.currentProject && root.currentProject.name) || "未打开工程" },
-            { label: "保存状态", value: root.projectDirty ? "有未保存修改" : "已保存" },
-            { label: "校验状态", value: !root.validationRan ? "未校验"
-                : (root.validationStale ? "结果已过期"
-                   : ((root.validationErrors || []).length + " 错误 / " + (root.validationWarnings || []).length + " 警告")) }
-        ]
-        root.setContextSelection("当前上下文 · " + (w.label || root.activeWorkspaceId || ""), fields)
-    }
+    // 切换工作区/页面时清除上一对象的上下文，禁止用页面/工程概况填充占位冒充对象事实；
+    // 第四层只在某工作区真正选中了资源对象并显示其实事时才展开内容。
     onActivePageIdChanged: {
-        if (!root.canvasActive) root.fallbackContext()
+        if (!root.canvasActive) root.clearContextSelection()
     }
     property string selectedObjectId: ""
     // 数据工作区的成员连接编辑器复用应用选择身份；模型工作区跳入时按稳定 ID 预选。
@@ -2638,11 +2625,12 @@ ApplicationWindow {
                     if (pageHost.item && ("simulationPreviewEnabled" in pageHost.item)) {
                         pageHost.item.simulationPreviewEnabled = root.simulationPreviewEnabled
                     }
-                    // 画布每次切换页签后同步资源树的当前画面身份。
+                    // 画布每次切换页签后同步资源树的当前画面身份；用 Shell 侧记录避免
+                    // 向 ComponentBehavior:Bound 的页面对象动态写属性（曾经产生 QML 错误）。
                     if (pageHost.item && pageHost.item.switchPage
-                            && !pageHost.item.__shellSwitchConnected) {
+                            && root._switchConnectedPages.indexOf(pageHost.item) < 0) {
                         pageHost.item.switchPage.connect(root.refreshActiveScreenId)
-                        pageHost.item.__shellSwitchConnected = true
+                        root._switchConnectedPages.push(pageHost.item)
                     }
                     root.refreshActiveScreenId()
                 }
@@ -3143,7 +3131,9 @@ ApplicationWindow {
             // 第四层上下文检查器在所有工作区常驻（用户可折叠）：画布显示图元属性/绑定/状态，
             // 其它工作区显示当前资源对象的工程事实。交互结构不再随页面变化。
             objectName: "globalInspector"
+            // 无实际对象事实可展示时收起，不以空态占位填充第四层（Owner 2026-11-25 复核）。
             visible: root.inspectorExpanded
+                && (root.canvasActive || ((root.contextSelection.fields || []).length > 0))
             Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel

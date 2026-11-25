@@ -1,8 +1,7 @@
 pragma ComponentBehavior: Bound
 
-// #1177 模型创作 UI（modelBrowser）：复用类型浏览器（只读）。
-// 展示「规范资产目录（内置）+ 本工程用户定义类型」合并后的全部可复用构件，
-// 让用户看到可拖入画布(library/canvas)的复用来源；内置与用户定义清晰区分。
+// #1177 模型工作区入口：只承载四类工业业务对象——对象类型/实例、应用定义/实例。
+// 表现资产已归画面工作区（canvas/library），本页不再混编表现组件，也不做嵌套资源树。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -17,95 +16,57 @@ Rectangle {
     // 由壳注入：用于跨页导航（去 library）。
     property var shellRoot: null
 
-    // 两类模型必须分开：工业对象/应用定义是工程领域模型，表现资产用于画面组态。
-    // 不把画面组件编辑器堆叠成工业对象模型。
-    property string modelSection: "industrial"   // industrial | presentation
-    property int userTypeCount: 0
-    function industrialModels() {
-        const types = (typeof projectDocumentController !== "undefined"
-            && projectDocumentController && projectDocumentController.editingObjectTypes)
-            ? projectDocumentController.editingObjectTypes() : []
-        const apps = (typeof projectDocumentController !== "undefined"
-            && projectDocumentController && projectDocumentController.editingApplicationDefinitions)
-            ? projectDocumentController.editingApplicationDefinitions() : []
+    // 四类工业业务对象，全部来自 controller 的权威编辑投影，不复制工程事实。
+    function controllerList(name) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return []
+        const fn = projectDocumentController[name]
+        return typeof fn === "function" ? fn.call(projectDocumentController) : []
+    }
+    function businessObjects() {
         const out = []
-        for (let i = 0; i < types.length; ++i)
-            out.push(Object.assign({}, types[i], {
-                _kind: "工业对象类型", _members: (types[i].members || []).length,
-                _detail: "版本 " + (types[i].version || "?") + " · "
-                    + (types[i].members || []).length + " 个定义成员"
-            }))
-        for (let i = 0; i < apps.length; ++i)
-            out.push(Object.assign({}, apps[i], {
-                _kind: "工业应用定义", _members: (apps[i].roles || []).length,
-                _detail: "版本 " + (apps[i].version || "?") + " · "
-                    + (apps[i].roles || []).length + " 个角色"
-            }))
+        for (const t of controllerList("editingObjectTypes"))
+            out.push({ id: t.id || "", label: t.name || t.id || "",
+                       category: "industrialObjectType", fact: t,
+                       detail: "v" + (t.version || "?") + " · " + ((t.members || []).length) + " 成员" })
+        for (const o of controllerList("editingObjectInstances"))
+            out.push({ id: o.id || "", label: o.name || o.id || "",
+                       category: "industrialObject", fact: o,
+                       detail: "实例 · 类型 " + ((o.typeRef || {}).id || "—") })
+        for (const d of controllerList("editingApplicationDefinitions"))
+            out.push({ id: d.id || "", label: d.name || d.id || "",
+                       category: "industrialAppDefinition", fact: d,
+                       detail: "v" + (d.version || "?") + " · " + ((d.roles || []).length) + " 角色" })
+        for (const a of controllerList("editingApplicationInstances"))
+            out.push({ id: a.id || "", label: a.name || a.id || "",
+                       category: "industrialApp", fact: a,
+                       detail: "实例 · 定义 " + ((a.definitionRef || {}).id || "—") })
         return out
     }
-    // 表现资产目录：内置资产 + 本工程用户定义（画面工作区同源）。
-    function merged() {
-        const builtin = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-            ? (projectDocumentController.assetCatalog().components || []) : []
-        const user = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.userComponentCatalog)
-            ? (projectDocumentController.userComponentCatalog().components || []) : []
-        const out = []
-        for (let i = 0; i < builtin.length; ++i)
-            out.push(Object.assign({}, builtin[i], { _source: "内置资产" }))
-        for (let i = 0; i < user.length; ++i)
-            out.push(Object.assign({}, user[i], { _source: "本工程定义" }))
-        // #1177 GUI 打磨：记录本工程自定义类型数，用于「暂无自定义类型」引导（与 modelDefinition 定义端呼应）。
-        root.userTypeCount = user.length
-        return out
-    }
-
-    property var catalog: root.merged()
-    property var industrial: root.industrialModels()
+    property var objects: root.businessObjects()
     Connections {
         target: projectDocumentController
-        function onUserComponentsChanged() { root.catalog = root.merged() }
-        function onEditingDocumentChanged() { root.industrial = root.industrialModels() }
-        function onEditingRevisionChanged() { root.industrial = root.industrialModels() }
+        function onEditingDocumentChanged() { root.objects = root.businessObjects() }
+        function onEditingRevisionChanged() { root.objects = root.businessObjects() }
     }
-    // 工业模型行：按稳定 id 跳到对象/应用实例工作区，绝不当作画面组件拖拽。
-    function goToIndustrial(t) {
-        if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
-        root.shellRoot.activatePage("modelInstances")
+    function targetPageFor(category) {
+        return (category === "industrialObjectType" || category === "industrialAppDefinition")
+            ? "modelDefinition" : "modelInstances"
     }
-    // 表现资产行：去画面画布/组件库落位实例。
-    function goToInstances(t) {
-        if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
-        root.shellRoot.pendingHighlightType = t.type || t.id || ""
-        root.shellRoot.selectedComponentType = t.type || t.id || ""
-        root.shellRoot.activatePage("canvas")
+    function openObject(o) {
+        if (!root.shellRoot || !o) return
+        if (o.category === "industrialObject" || o.category === "industrialObjectType")
+            root.shellRoot.selectedObjectId = o.id
+        if (o.category === "industrialApp" || o.category === "industrialAppDefinition")
+            root.shellRoot.selectedApplicationId = o.id
+        root.shellRoot.activatePage(root.targetPageFor(o.category))
     }
-    function goToInstantiate(t) {
-        if (typeof root.shellRoot === "undefined" || !root.shellRoot) return
-        root.shellRoot.pendingHighlightType = t.type || t.id || ""
-        root.shellRoot.selectedComponentType = t.type || t.id || ""
-        root.shellRoot.activatePage("library")
-    }
+    Component.onCompleted: { root.objects = root.businessObjects(); root.syncInspector() }
 
-    Component.onCompleted: {
-        root.catalog = root.merged()
-        root.industrial = root.industrialModels()
-        root.syncInspector()
-    }
-
-    // 资源对象按三类严格分离：工业对象类型 / 工业应用定义 / 表现组件资产。
-    // 不把画面组件当工业模型，也不把工业对象拖进画布。
-    property string selectedCategory: "industrialObject"
+    // 四类业务对象导航；表现组件资产不在此页出现（归画面工作区）。
+    property string selectedCategory: "industrialObjectType"
     property string selectedResourceId: ""
     function categoryResources(cat) {
-        const out = []
-        for (const m of root.industrial)
-            if ((cat === "industrialObject" && m._kind === "工业对象类型")
-                || (cat === "industrialApp" && m._kind === "工业应用定义"))
-                out.push({ id: m.id || "", label: m.name || m.id || "", fact: m })
-        if (cat === "presentation")
-            for (const a of root.catalog)
-                out.push({ id: a.type || a.id || "", label: a.name || a.id || "", fact: a })
-        return out
+        return root.objects.filter(function (o) { return o.category === cat })
     }
     property var currentResources: root.categoryResources(root.selectedCategory)
     property var selectedFact: {
@@ -122,20 +83,15 @@ Rectangle {
         if (!root.shellRoot || typeof root.shellRoot.setContextSelection !== "function") return
         const f = root.selectedFact
         if (!f) {
-            root.shellRoot.setContextSelection("模型上下文 · " + root.selectedCategory, [
-                { label: "当前分区", value: root.selectedCategory === "presentation" ? "表现组件资产" : "工业模型定义" },
-                { label: "提示", value: "在中间列表选择一个对象以查看其工程事实。" }
-            ])
+            root.shellRoot.clearContextSelection()
             return
         }
-        const fields = root.selectedCategory === "presentation"
-            ? [{ label: "来源", value: f._source || "内置资产" },
-               { label: "类别", value: f.category || "画面组件" },
-               { label: "默认绑定", value: String((f.bindingModels || []).length) }]
-            : [{ label: "类别", value: f._kind || "" },
-               { label: "详情", value: f._detail || "" },
-               { label: "身份", value: f.id || "" }]
-        root.shellRoot.setContextSelection(f.name || f.id || "模型对象", fields)
+        root.shellRoot.setContextSelection(f.label, [
+            { label: "业务对象类别", value: f.category },
+            { label: "详情", value: f.detail },
+            { label: "身份", value: f.id },
+            { label: "边界", value: "四类工业业务对象编辑；表现资产在画面工作区。" }
+        ])
     }
     onSelectedResourceIdChanged: root.syncInspector()
     onSelectedCategoryChanged: root.syncInspector()
@@ -143,15 +99,16 @@ Rectangle {
     HyWorkspaceFrame {
         anchors.fill: parent
         resourcesTitle: "模型资源"
-        editorTitle: root.selectedCategory === "presentation" ? "表现组件资产" : "工业模型定义"
+        editorTitle: "工业业务对象（" + root.categoryResources(root.selectedCategory).length + "）"
         selectedResourceId: root.selectedCategory
-        emptyHint: "当前工程暂无该类模型资源"
+        emptyHint: "当前工程尚无该类工业业务对象"
 
-        // 左列是三类模型资源导航（严格分离工业对象/工业应用/表现组件）。
+        // 左列：四类工业业务对象；表现资产归画面工作区，不在此导航。
         resources: [
-            { id: "industrialObject", label: "工业对象类型（" + root.categoryResources("industrialObject").length + "）" },
-            { id: "industrialApp", label: "工业应用定义（" + root.categoryResources("industrialApp").length + "）" },
-            { id: "presentation", label: "表现组件资产（" + root.categoryResources("presentation").length + "）" }
+            { id: "industrialObjectType", label: "对象类型（" + root.categoryResources("industrialObjectType").length + "）" },
+            { id: "industrialObject", label: "对象实例（" + root.categoryResources("industrialObject").length + "）" },
+            { id: "industrialAppDefinition", label: "应用定义（" + root.categoryResources("industrialAppDefinition").length + "）" },
+            { id: "industrialApp", label: "应用实例（" + root.categoryResources("industrialApp").length + "）" }
         ]
         onResourceSelected: function (id) { root.selectCategory(id) }
 
@@ -187,10 +144,7 @@ Rectangle {
                             }
                             Label {
                                 Layout.fillWidth: true
-                                text: root.selectedCategory === "presentation"
-                                    ? ((modelData.fact.category || "画面组件") + " · "
-                                       + ((modelData.fact.bindingModels || []).length) + " 默认绑定")
-                                    : (modelData.fact._detail || "")
+                                text: modelData.detail
                                 color: HyTokens.textSecondary
                                 font.pixelSize: HyTokens.fontSizeCaption
                                 font.family: HyTokens.fontFamily
@@ -198,12 +152,11 @@ Rectangle {
                             }
                         }
                         Button {
-                            text: root.selectedCategory === "presentation" ? "实例化到画面"
-                                  : root.selectedCategory === "industrialApp" ? "配置应用与角色" : "配置实例"
+                            text: root.targetPageFor(modelData.category) === "modelDefinition"
+                                  ? "编辑定义" : "配置实例"
                             onClicked: {
                                 root.selectedResourceId = modelData.id
-                                root.selectedCategory === "presentation"
-                                    ? root.goToInstantiate(modelData.fact) : root.goToIndustrial(modelData.fact)
+                                root.openObject(modelData)
                             }
                         }
                     }
@@ -216,12 +169,6 @@ Rectangle {
             }
             // 吸收剩余高度，让资源列表从顶部开始，不被布局居中推到中部。
             Item { Layout.fillWidth: true; Layout.fillHeight: true }
-            Button {
-                Layout.fillWidth: true
-                visible: root.selectedCategory === "presentation"
-                text: "打开组件与图元库"
-                onClicked: { if (root.shellRoot) root.shellRoot.activatePage("library") }
-            }
         }
     }
 }
