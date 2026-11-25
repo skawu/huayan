@@ -570,7 +570,33 @@ Rectangle {
         })
     }
 
-    Component.onCompleted: root.reload()
+    // 第四层上下文：投影当前选中的工业对象/应用/类型真实事实，不把设计态引用冒充运行值。
+    function syncInspector() {
+        if (!root.shellRoot || typeof root.shellRoot.setContextSelection !== "function") return
+        const obj = root.industrialObjects.find(function (o) { return o.id === root.selectedObjectId })
+        const app = root.applications.find(function (a) { return a.id === root.selectedApplicationId })
+        const type = root.selectedIndustrialType()
+        const fields = []
+        if (obj) {
+            fields.push({ label: "工业对象", value: obj.name || obj.id })
+            fields.push({ label: "对象身份", value: obj.id })
+            if (obj.typeRef) fields.push({ label: "类型版本", value: String(obj.typeRef.id || "") + " @ " + String(obj.typeRef.version || "") })
+            if (obj.parameterValues) fields.push({ label: "参数覆盖", value: String(Object.keys(obj.parameterValues).length) + " 项" })
+        }
+        if (app) {
+            fields.push({ label: "工业应用", value: app.name || app.id })
+            fields.push({ label: "应用身份", value: app.id })
+        }
+        if (type) fields.push({ label: "所选类型", value: (type.name || type.id || "") + " · " + ((type.members || []).length) + " 成员" })
+        fields.push({ label: "采集连接", value: root.measurementConnections.length + " 条（设计期 Unresolved）" })
+        if (fields.length === 0) fields.push({ label: "提示", value: "选择工业对象或应用以查看其工程事实。" })
+        root.shellRoot.setContextSelection("模型实例上下文", fields)
+    }
+    onSelectedObjectIdChanged: root.syncInspector()
+    onSelectedApplicationIdChanged: root.syncInspector()
+    onSelectedIndustrialTypeIdChanged: root.syncInspector()
+    onMeasurementConnectionsChanged: root.syncInspector()
+    Component.onCompleted: { root.reload(); root.syncInspector() }
 
     ColumnLayout {
         anchors.fill: parent
@@ -956,11 +982,16 @@ Rectangle {
                 radius: 8
                 color: root.panelAltColor
                 border.width: 1; border.color: (root.isDrifted(modelData) ? root.accentColor : (modelData.fromAssetCatalog ? root.successColor : root.borderColor))
+                // 点击区在 delegate 根部，避免 Column 内 anchors.fill 的无效布局警告。
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.goToWidget(modelData)
+                }
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 10
+                    z: 1
                     Column {
                         Layout.fillWidth: true
-                        MouseArea { anchors.fill: parent; onClicked: root.goToWidget(modelData) }
                         Text { text: (modelData.label || modelData.id || "") + " · " + (modelData._pageTitle || modelData._pageId || "未知画面"); color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Text {
                             text: (modelData.inherit === false)

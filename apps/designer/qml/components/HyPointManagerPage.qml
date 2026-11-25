@@ -124,14 +124,25 @@ Rectangle {
     }
     onSelectedObjectIdChanged: { root.refreshBindings(); root.computeHealth() }
     onObjectBindingsChanged: root.computeHealth()
-    onProjectTagsChanged: root.computeHealth()
+    onProjectTagsChanged: { root.computeHealth(); root.syncInspector() }
     // 工程事实变化（含成员连接/画面引用）即重算，避免统计滞后。
     Connections {
         target: (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
         function onEditingDocumentChanged() { root.computeHealth() }
         function onEditingRevisionChanged() { root.computeHealth() }
     }
-    Component.onCompleted: root.computeHealth()
+    // 第四层上下文：投影点位工程的真实统计与健康度，不展示未经证实的现场值。
+    function syncInspector() {
+        if (!hostShell || typeof hostShell.setContextSelection !== "function") return
+        hostShell.setContextSelection("工程点位上下文", [
+            { label: "点位定义", value: (root.projectTags || []).length + " 个（设计期）" },
+            { label: "绑定健康度", value: root.healthSummary || "未计算" },
+            { label: "悬空引用", value: (root.danglingList || []).length + " 处" },
+            { label: "边界", value: "点位是工程定义；现场值与连接态由 Runtime/Adapter 验证，不在此页宣称。" }
+        ])
+    }
+    onHealthSummaryChanged: root.syncInspector()
+    Component.onCompleted: { root.computeHealth(); root.syncInspector() }
 
     // #1177 新建点位：本页只收集输入并发出意图，落盘由壳的「保存」命令经 C++ 权威完成。
     // 明确标注这是「设计态点位定义」，不冒充已连接设备/实时值。
