@@ -841,10 +841,10 @@ Rectangle {
                             Text {
                                 Layout.fillWidth: true
                                 text: modelData.objectName + " · " + modelData.memberName
-                                    + "  ←  " + modelData.pointName
-                                    + "（来源：" + (modelData.dataSourceLabel || "未配置")
-                                    + (modelData.tagPath ? (" / " + modelData.tagPath) : "")
-                                    + "，" + modelData.resolution + "）"
+                                    + "  ←点位「" + modelData.pointName + "」"
+                                    + "（设计期采集：源 " + (modelData.dataSourceLabel || "未配置")
+                                    + (modelData.tagPath ? (" / 路径 " + modelData.tagPath) : "")
+                                    + "，" + modelData.resolution + "，非运行映射）"
                                 color: root.inkColor; font.pixelSize: 11
                                 elide: Text.ElideRight
                             }

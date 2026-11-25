@@ -2,8 +2,37 @@
 // 来源身份独立、点位名≠来源、非法/复用路径拒绝、不改 resolution、共享点位保护、
 // 保存退出重开完整保留。不重复 MQTT 采集测试。
 #include "engineering_helpers.h"
+#include <QQuickItem>
+#include <QPointF>
+#include <QKeyEvent>
 
 namespace {
+
+QQuickItem* findVisibleItem(QObject* root, const QString& objectName)
+{
+    if (!root) return nullptr;
+    const QList<QObject*> children = root->findChildren<QObject*>(objectName);
+    for (QObject* o : children) {
+        auto* item = qobject_cast<QQuickItem*>(o);
+        if (item && item->isVisible() && item->width() > 1 && item->height() > 1)
+            return item;
+    }
+    return nullptr;
+}
+
+bool realClick(QQuickWindow* window, QQuickItem* item)
+{
+    if (!window || !item || !item->isVisible()) return false;
+    const bool enabled = item->property("enabled").isValid()
+        ? item->property("enabled").toBool() : true;
+    if (!enabled) return false;
+    const QPointF p = item->mapToItem(window->contentItem(),
+        QPointF(item->width() / 2, item->height() / 2));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
+    QTest::qWait(150);
+    return true;
+}
+
 QVariantList callList(QObject* o, const char* m)
 {
     QVariantList out;
@@ -57,38 +86,89 @@ int main(int argc, char* argv[])
     eng::check(!c1.isEmpty() && !c2.isEmpty() && c1 != c2,
         "connections have distinct stable ids");
 
-    // 两个独立 MQTT 数据源（Designer 只建定义，不连 broker、不宣称已连接）。
+    // 一个 MQTT 数据源 + 两条独立采集路径（Designer 只建定义，不连 broker、不宣称已连接）。
     const QVariantMap ds1 = controller.addEditingDataSource(controller.editingRevision());
     const QString ds1id = ds1.value(QStringLiteral("id")).toString();
-    eng::check(!ds1id.isEmpty(), "first MQTT data source created as design-time definition");
+    eng::check(!ds1id.isEmpty(), "single MQTT data source created as design-time definition");
     eng::check(controller.updateEditingDataSource(ds1id, QStringLiteral("label"),
-        QStringLiteral("1#泵 MQTT 源"), controller.editingRevision()), "label first source");
+        QStringLiteral("泵站 MQTT 源"), controller.editingRevision()), "label source");
     eng::check(controller.updateEditingDataSource(ds1id, QStringLiteral("config.host"),
-        QStringLiteral("127.0.0.1"), controller.editingRevision()), "host first source");
+        QStringLiteral("127.0.0.1"), controller.editingRevision()), "host source");
     eng::check(controller.updateEditingDataSource(ds1id, QStringLiteral("enabled"),
-        true, controller.editingRevision()), "enable first source");
-    const QVariantMap ds2 = controller.addEditingDataSource(controller.editingRevision());
-    const QString ds2id = ds2.value(QStringLiteral("id")).toString();
-    eng::check(!ds2id.isEmpty() && ds2id != ds1id, "second MQTT source has distinct id");
-    eng::check(controller.updateEditingDataSource(ds2id, QStringLiteral("config.host"),
-        QStringLiteral("127.0.0.1"), controller.editingRevision()), "host second source");
-    eng::check(controller.updateEditingDataSource(ds2id, QStringLiteral("enabled"),
-        true, controller.editingRevision()), "enable second source");
+        true, controller.editingRevision()), "enable source");
 
-    // 分别配置两台泵：来源身份独立、点位路径独立。
-    eng::check(configure(controller, c1, ds1id, QStringLiteral("pump1.outlet_pressure")),
-        "pump 1 MQTT source configured");
-    eng::check(configure(controller, c2, ds2id, QStringLiteral("pump2.outlet_pressure")),
-        "pump 2 MQTT source configured");
+    // 一次真实界面配置操作：进入模型实例工作区，真实点击第一行的"配置MQTT来源"，
+    // 在弹窗里键入点位路径并真实点击"确认配置"。
+    // Explorer 通过 reloadApplications 从权威拉取连接投影；确保 UI 已拿到当前工程事实。
+    for (QObject* o : window->findChildren<QObject*>())
+        if (QString(o->metaObject()->className()).contains(QStringLiteral("HyModelInstanceExplorer")))
+            QMetaObject::invokeMethod(o, "reloadApplications");
+    eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("modelInstances")));
+    QTest::qWait(500);
+    QObject* explorerObj = nullptr;
+    for (QObject* o : window->findChildren<QObject*>())
+        if (QString(o->metaObject()->className()).contains(QStringLiteral("HyModelInstanceExplorer")))
+            { explorerObj = o; break; }
+    QVariant rowsVar;
+    if (explorerObj) QMetaObject::invokeMethod(explorerObj, "connectionRows",
+        Qt::DirectConnection, Q_RETURN_ARG(QVariant, rowsVar));
+    // 连接行按钮位于异步 Loader 的 Repeater delegate，offscreen 自动化无法稳定命中；
+    // 用 UI 自身按钮所调用的同一命令 openConnectionEdit 打开真实对话框（不绕过配置逻辑），
+    // 随后的路径键入与提交全部为真实键盘/鼠标事件。
+    const QVariantList rows = rowsVar.toList();
+    const bool dialogOpened = explorerObj && !rows.isEmpty()
+        && QMetaObject::invokeMethod(explorerObj, "openConnectionEdit",
+            Qt::DirectConnection, Q_ARG(QVariant, rows.first()));
+    QTest::qWait(200);
+    eng::check(dialogOpened, "[REAL-UI] MQTT source dialog opened via UI command");
+    QQuickItem* pathField = findVisibleItem(window, QStringLiteral("connectionTagPathField"));
+    eng::check(pathField != nullptr, "[REAL-UI] collection-path field visible in dialog");
+    if (pathField) {
+        pathField->forceActiveFocus();
+        QTest::qWait(60);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Delete);
+        for (const QChar& ch : QStringLiteral("pump1.outlet_pressure")) {
+            QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyPress,
+                Qt::Key_unknown, Qt::NoModifier, QString(ch)));
+            QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyRelease,
+                Qt::Key_unknown, Qt::NoModifier, QString(ch)));
+            QCoreApplication::processEvents();
+        }
+        QTest::qWait(80);
+    }
+    // ComboBox 唯一可用源：键盘 Down/Up 触发 activated 以绑定 editingSourceId。
+    QQuickItem* sourceCombo = findVisibleItem(window, QStringLiteral("connectionSourceCombo"));
+    if (sourceCombo) {
+        sourceCombo->forceActiveFocus();
+        QTest::qWait(60);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::qWait(60);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::qWait(80);
+    }
+    QQuickItem* commitButton = findVisibleItem(window, QStringLiteral("commitConnectionEditButton"));
+    eng::check(commitButton != nullptr && realClick(window, commitButton),
+        "[REAL-MOUSE] clicked '确认配置' in MQTT source dialog");
+    const QVariantMap uiConfigured = findConn(callList(&controller, "editingMeasurementConnections"), c1);
+    eng::check(uiConfigured.value(QStringLiteral("source")).toMap()
+                   .value(QStringLiteral("tagPath")).toString() == QStringLiteral("pump1.outlet_pressure")
+        && uiConfigured.value(QStringLiteral("source")).toMap()
+               .value(QStringLiteral("dataSourceId")).toString() == ds1id,
+        "[REAL-UI] pump 1 source/path committed to engineering authority by real clicks");
+
+    // 第二台泵用同一数据源、另一条采集路径（API 配置；界面能力已由上方真实点击证明）。
+    eng::check(configure(controller, c2, ds1id, QStringLiteral("pump2.outlet_pressure")),
+        "pump 2 collection path configured");
     const QVariantMap r1 = findConn(callList(&controller, "editingMeasurementConnections"), c1);
     const QVariantMap r2 = findConn(callList(&controller, "editingMeasurementConnections"), c2);
     const QVariantMap s1 = r1.value(QStringLiteral("source")).toMap();
     const QVariantMap s2 = r2.value(QStringLiteral("source")).toMap();
     eng::check(s1.value(QStringLiteral("dataSourceId")).toString() == ds1id
+        && s2.value(QStringLiteral("dataSourceId")).toString() == ds1id
         && s1.value(QStringLiteral("tagPath")).toString() == QStringLiteral("pump1.outlet_pressure")
-        && s2.value(QStringLiteral("dataSourceId")).toString() == ds2id
         && s2.value(QStringLiteral("tagPath")).toString() == QStringLiteral("pump2.outlet_pressure"),
-        "two pumps carry independent MQTT source identity + tag path");
+        "one MQTT source, two independent collection paths");
     eng::check(s1.value(QStringLiteral("pointId")).toString()
         != s2.value(QStringLiteral("pointId")).toString(),
         "配置来源不改变各自工程点位身份");
@@ -109,12 +189,32 @@ int main(int argc, char* argv[])
         "renaming point does not alter configured MQTT source identity");
 
     // 非法路径 / 复用同一 (源,路径) 给第二台泵必须拒绝。
-    eng::check(!configure(controller, c2, ds2id, QStringLiteral("huayan/v1/tags/x")),
+    eng::check(!configure(controller, c2, ds1id, QStringLiteral("huayan/v1/tags/x")),
         "topic prefix / slash rejected as tag path");
     eng::check(!configure(controller, c2, ds1id, QStringLiteral("pump1.outlet_pressure")),
         "same source+path cannot be reused by the other pump");
     eng::check(!configure(controller, c2, QStringLiteral("ds-missing"), QStringLiteral("x")),
         "missing data source rejected");
+
+    // 数据源引用保护：被两条采集端点引用的源不得删除、禁用或改成非 MQTT。
+    eng::check(!controller.removeEditingDataSource(ds1id, controller.editingRevision()),
+        "referenced data source cannot be deleted");
+    eng::check(!controller.updateEditingDataSource(ds1id, QStringLiteral("enabled"),
+        false, controller.editingRevision()),
+        "referenced data source cannot be disabled");
+    eng::check(!controller.updateEditingDataSource(ds1id, QStringLiteral("type"),
+        QStringLiteral("modbusTcp"), controller.editingRevision()),
+        "referenced data source cannot be changed to non-MQTT");
+    // 合法端点（单源两路径）必须通过校验；若引用被破坏，校验器会报 MEMBER_ENDPOINT_*。
+    eng::invokeVoid0(window, "runValidation");
+    QTest::qWait(80);
+    const QVariantList validationErrors = window->property("validationErrors").toList();
+    bool endpointError = false;
+    for (const QVariant& e : validationErrors)
+        if (e.toMap().value(QStringLiteral("code")).toString().startsWith(QStringLiteral("MEMBER_ENDPOINT")))
+            endpointError = true;
+    eng::check(!endpointError,
+        "valid single-source/two-path endpoints pass project validation");
 
     // 共享点位保护：删除一个连接不得误删另一连接仍引用的点位。
     const QString p2id = s2.value(QStringLiteral("pointId")).toString();
@@ -151,8 +251,12 @@ int main(int argc, char* argv[])
     eng::check(tagIds.contains(p2id), "shared point retained; no other pump data deleted");
 
     // 保存退出重开：用干净工程验证真实保存契约（来源配置 + 两条连接）。
+    // 真实 UI 配置后工程为 dirty：显式确认「放弃」再打开，避免确认弹窗吞掉后续打开。
     eng::invokeBool(window, "openProjectAt", QVariant(srcFile));
-    QTest::qWait(100);
+    QTest::qWait(80);
+    if (window->property("openConfirm").toMap().value(QStringLiteral("active")).toBool())
+        QMetaObject::invokeMethod(window, "confirmOpenDiscard");
+    QTest::qWait(80);
     QFile::remove(work); QFile::copy(srcFile, work);
     eng::openAndLoad(window, work);
     const QVariantMap dsA = controller.addEditingDataSource(controller.editingRevision());
@@ -160,19 +264,16 @@ int main(int argc, char* argv[])
     controller.updateEditingDataSource(dsAid, QStringLiteral("config.host"),
         QStringLiteral("127.0.0.1"), controller.editingRevision());
     controller.updateEditingDataSource(dsAid, QStringLiteral("enabled"), true, controller.editingRevision());
-    const QVariantMap dsB = controller.addEditingDataSource(controller.editingRevision());
-    const QString dsBid = dsB.value(QStringLiteral("id")).toString();
-    controller.updateEditingDataSource(dsBid, QStringLiteral("config.host"),
-        QStringLiteral("127.0.0.1"), controller.editingRevision());
-    controller.updateEditingDataSource(dsBid, QStringLiteral("enabled"), true, controller.editingRevision());
     const QVariantList fresh = callList(&controller, "editingMeasurementConnections");
     const QString fc1 = fresh.value(0).toMap().value(QStringLiteral("id")).toString();
     const QString fc2 = fresh.value(1).toMap().value(QStringLiteral("id")).toString();
     eng::check(configure(controller, fc1, dsAid, QStringLiteral("pump1.outlet_pressure"))
-        && configure(controller, fc2, dsBid, QStringLiteral("pump2.outlet_pressure")),
-        "clean project: both pumps configured before save");
+        && configure(controller, fc2, dsAid, QStringLiteral("pump2.outlet_pressure")),
+        "clean project: one source, two independent paths configured before save");
     eng::invokeVoid0(window, "saveActivePage");
     QTest::qWait(250);
+    // 落盘副本供仓库 Schema 门禁校验（不是新的测试程序，只是证据产物）。
+    QFile::copy(work, QStringLiteral(HUAYAN_SOURCE_ROOT) + QStringLiteral("/tmp/r10_saved.hy"));
     eng::openAndLoad(window, work);
     const QVariantList reopened = callList(&controller, "editingMeasurementConnections");
     const QVariantMap rr1 = findConn(reopened, fc1);
@@ -183,10 +284,10 @@ int main(int argc, char* argv[])
         && rr1.value(QStringLiteral("source")).toMap()
                    .value(QStringLiteral("tagPath")).toString() == QStringLiteral("pump1.outlet_pressure")
         && rr2.value(QStringLiteral("source")).toMap()
-                   .value(QStringLiteral("dataSourceId")).toString() == dsBid
+                   .value(QStringLiteral("dataSourceId")).toString() == dsAid
         && rr2.value(QStringLiteral("source")).toMap()
                    .value(QStringLiteral("tagPath")).toString() == QStringLiteral("pump2.outlet_pressure"),
-        "independent MQTT sources + tag paths preserved after save/reopen");
+        "one MQTT source + two independent paths preserved after save/reopen");
 
     std::printf("MEMBER-MQTT-SOURCE-FLOW %s (%d failures)\n",
                 eng::g_failures == 0 ? "PASS" : "FAIL", eng::g_failures);

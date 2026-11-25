@@ -923,7 +923,10 @@ ApplicationWindow {
                 name: cur.name || "",
                 entryPageId: entryPageId,
                 pages: pages,
-                tags: root.projectTags
+                tags: root.projectTags,
+                // 采集端点引用保护：校验器必须看到权威数据源投影，否则已配置的
+                // MQTT 来源会被误判为无效。只读取，不在 QML 另建数据源副本。
+                dataSources: project.dataSources || []
             }
         }
     }

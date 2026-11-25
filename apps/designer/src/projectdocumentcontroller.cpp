@@ -4146,6 +4146,24 @@ bool ProjectDocumentController::updateEditingDataSource(
             setLastError(QString());
             return true;
         }
+        // 引用保护：把被成员端点引用的源改为非 MQTT / 禁用 / 清空主机，
+        // 会让连接立即失效。直接拒绝这类修改，而不是留下未被识别的无效连接。
+        const bool stillReady = source.value(QStringLiteral("type")).toString() == QLatin1String("mqtt")
+            && source.value(QStringLiteral("enabled")).toBool()
+            && !source.value(QStringLiteral("config")).toMap()
+                    .value(QStringLiteral("host")).toString().trimmed().isEmpty();
+        if (!stillReady) {
+            QJsonObject data;
+            if (huayan::designer::objectdraft::sessionSlot(
+                    doc, QStringLiteral("data"), &data)) {
+                for (const QJsonValue &cv : data.value(QStringLiteral("objectMemberConnections")).toArray())
+                    if (cv.toObject().value(QStringLiteral("source")).toObject()
+                            .value(QStringLiteral("dataSourceId")).toString() == sourceId) {
+                        setLastError(QStringLiteral("数据源仍被成员采集端点引用，不能禁用或改为不可用"));
+                        return false;
+                    }
+            }
+        }
         sources[i] = source;
         project.insert(QStringLiteral("dataSources"), sources);
         doc.insert(QStringLiteral("project"), project);
@@ -4172,6 +4190,17 @@ bool ProjectDocumentController::removeEditingDataSource(
     QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
     for (int i = 0; i < sources.size(); ++i) {
         if (sources.at(i).toMap().value(QStringLiteral("id")).toString() != sourceId) continue;
+        // 引用保护：成员连接的采集端点正引用该数据源时拒绝删除，避免留下无效连接。
+        QJsonObject data;
+        if (huayan::designer::objectdraft::sessionSlot(
+                doc, QStringLiteral("data"), &data)) {
+            for (const QJsonValue &cv : data.value(QStringLiteral("objectMemberConnections")).toArray())
+                if (cv.toObject().value(QStringLiteral("source")).toObject()
+                        .value(QStringLiteral("dataSourceId")).toString() == sourceId) {
+                    setLastError(QStringLiteral("数据源仍被成员采集端点引用，不能删除"));
+                    return false;
+                }
+        }
         sources.removeAt(i);
         project.insert(QStringLiteral("dataSources"), sources);
         doc.insert(QStringLiteral("project"), project);
@@ -4860,6 +4889,7 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     const QVariantMap project = document.value(QStringLiteral("project")).toMap();
     const QVariantList pages = project.value(QStringLiteral("pages")).toList();
     const QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    const QVariantList validationSources = project.value(QStringLiteral("dataSources")).toList();
 
     QJsonObject definitions;
     QJsonObject objects;
@@ -5047,6 +5077,7 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         } else if (rawConnections.isArray() && !rawConnections.toArray().isEmpty()) {
             QSet<QString> connectionIds;
             QSet<QString> uniqueTargets;
+            QSet<QString> endpointKeys;
             for (const auto &v : rawConnections.toArray()) {
                 if (!v.isObject()) {
                     errors.append(issue(QStringLiteral("error"),
@@ -5086,6 +5117,43 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                     }
                 }
                 valid = valid && pointExists;
+                // 设计期 MQTT 采集端点校验：来源必须仍是已启用的 MQTT 数据源，
+                // 点位路径合法且同一数据源下不被两条连接复用。点位名与采集路径独立，
+                // 配置有效不等于已连接（resolution 仍须 Unresolved）。
+                const QString sourceId = source.value(QStringLiteral("dataSourceId")).toString();
+                const QString tagPath = source.value(QStringLiteral("tagPath")).toString();
+                if (!sourceId.isEmpty() || !tagPath.isEmpty()) {
+                    bool endpointValid = !sourceId.isEmpty() && !tagPath.isEmpty()
+                        && !tagPath.contains(QLatin1Char('/'))
+                        && !tagPath.contains(QLatin1Char('#'))
+                        && !tagPath.contains(QLatin1Char('+'))
+                        && !tagPath.contains(QLatin1Char(' '))
+                        && source.value(QStringLiteral("protocol")).toString()
+                               == QLatin1String("mqtt");
+                    bool sourceFound = false;
+                    for (const QVariant &sv : validationSources) {
+                        const QVariantMap s = sv.toMap();
+                        if (s.value(QStringLiteral("id")).toString() != sourceId) continue;
+                        sourceFound = true;
+                        endpointValid = endpointValid
+                            && s.value(QStringLiteral("type")).toString() == QLatin1String("mqtt")
+                            && s.value(QStringLiteral("enabled")).toBool()
+                            && !s.value(QStringLiteral("config")).toMap()
+                                    .value(QStringLiteral("host")).toString().trimmed().isEmpty();
+                        break;
+                    }
+                    endpointValid = endpointValid && sourceFound;
+                    const QString endpointKey = sourceId + QLatin1Char('/') + tagPath;
+                    if (endpointValid && endpointKeys.contains(endpointKey)) endpointValid = false;
+                    endpointKeys.insert(endpointKey);
+                    if (!endpointValid) {
+                        errors.append(issue(QStringLiteral("error"),
+                            QStringLiteral("MEMBER_ENDPOINT_SOURCE_INVALID"),
+                            QStringLiteral("成员采集端点的数据源、点位路径无效或被复用。"),
+                            {}, objectId));
+                        valid = false;
+                    }
+                }
                 if (validDefinitions && validObjects && validApps) {
                     const auto obj = ad::findInstance(
                         objects.value(QStringLiteral("instances")).toArray(), objectId);

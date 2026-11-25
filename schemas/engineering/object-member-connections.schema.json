@@ -20,6 +20,7 @@
     "source": {
       "type": "object",
       "additionalProperties": false,
+      "description": "source.pointId 是工程点位身份（content.data.tags[].id）；可选 dataSourceId/tagPath/protocol 是设计期采集端点配置，不是正式运行映射：它只表达用户为工程点位选择的 MQTT 来源与采集路径（wire topic = huayan/v1/tags/<tagPath>）。配置存在不代表已连接或取得现场值，resolution 始终 Unresolved；正式运行映射由批准的 Runtime 转换另行产生。",
       "required": [
         "kind",
         "pointId"
@@ -32,6 +33,23 @@
         },
         "pointId": {
           "$ref": "#/definitions/id"
+        },
+        "dataSourceId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "content.data.dataSources[].id：必须引用仍存在、已启用、类型为 mqtt 且配置主机的数据源；删除/禁用该数据源会使此连接失效，须被工程校验识别。"
+        },
+        "tagPath": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^\\s/#+]+$",
+          "description": "MQTT 采集路径（tagPath），与工程点位名独立；运行时 wire topic 为 huayan/v1/tags/<tagPath>。同一 dataSourceId 下不得被两条连接复用。"
+        },
+        "protocol": {
+          "enum": [
+            "mqtt"
+          ],
+          "description": "设计期采集端点协议；当前仅支持 mqtt。"
         }
       }
     },
