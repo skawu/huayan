@@ -68,19 +68,8 @@ Rectangle {
             hostShell.clearContextSelection()
             return
         }
-        if (root.dataSection === "tags") {
-            hostShell.setContextSelection("工程点位", [
-                { label: "分区", value: "设计期点位定义" },
-                { label: "数量", value: String(((hostShell && hostShell.projectTags) || []).length) },
-                { label: "提示", value: "编辑请在点位页完成；此处不显示现场值。" }
-            ])
-            return
-        }
-        hostShell.setContextSelection("成员连接", [
-            { label: "分区", value: "设计期采集端点" },
-            { label: "数量", value: String(root.connectionRows().length) },
-            { label: "提示", value: "在当前区选择对象与成员后直接创建/配置/删除；Unresolved 不等于已连接。" }
-        ])
+        // 分区说明不是对象事实：点位/连接段没有具体选择时一律清空上下文，第四层收起。
+        hostShell.clearContextSelection()
     }
     onSelectedIdChanged: root.syncInspector()
     onDataSectionChanged: root.syncInspector()
@@ -605,6 +594,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     shellRoot: root.hostShell
+                    canEdit: root.canEdit
                     industrialObjects: projectDocumentController ? projectDocumentController.editingObjectInstances() : []
                     industrialObjectTypes: projectDocumentController ? projectDocumentController.editingObjectTypes() : []
                     applications: projectDocumentController ? projectDocumentController.editingApplicationInstances() : []

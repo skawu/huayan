@@ -17,14 +17,16 @@ Rectangle {
     property var projectPages: []
     property var projectTags: []
     property var dataSources: []
+    property var modelObjects: []
     property var workspacePages: []
     property string workspaceLabel: ""
     property string workspaceId: ""
     property string activePageId: ""
     // 资源树按当前工作区聚焦：只显示与该工作区职责相关的工程资源组，避免跨工作区上下文混乱。
-    readonly property bool showScreens: ["project", "screen", "model"].indexOf(workspaceId) >= 0
+    readonly property bool modelFocus: workspaceId === "model"
+    readonly property bool showScreens: ["project", "screen"].indexOf(workspaceId) >= 0
     readonly property bool showTags: ["project", "screen", "data", "logic"].indexOf(workspaceId) >= 0
-    readonly property bool showSources: ["data", "model"].indexOf(workspaceId) >= 0
+    readonly property bool showSources: workspaceId === "data"
     property string selectedScreenId: ""
 
     property bool screensExpanded: true
@@ -57,6 +59,7 @@ Rectangle {
     signal overviewActivated()
     signal screenCreateRequested()
     signal screenDeleteRequested(string pageId)
+    signal modelObjectActivated(string category, string objectId)
 
     component TreeRow: Rectangle {
         id: treeRow
@@ -203,6 +206,38 @@ Rectangle {
                 }
 
                 TapHandler { onTapped: root.overviewActivated() }
+            }
+
+            // 模型工作区：唯一资源树直接呈现四类工业业务对象，按稳定 category/id 定位实际编辑器。
+            SectionLabel { label: "工业业务对象"; visible: root.modelFocus && root.searchQuery.length === 0 }
+            Repeater {
+                model: root.modelFocus ? [
+                    { category: "industrialObjectType", label: "对象类型" },
+                    { category: "industrialObject", label: "对象实例" },
+                    { category: "industrialAppDefinition", label: "应用定义" },
+                    { category: "industrialApp", label: "应用实例" }
+                ] : []
+                delegate: Column {
+                    id: categoryGroup
+                    required property var modelData
+                    width: parent ? parent.width : 0
+                    TreeRow {
+                        label: categoryGroup.modelData.label + "（" + root.modelObjects.filter(function (o) {
+                            return o.category === categoryGroup.modelData.category }).length + "）"
+                        expandable: true
+                        expanded: true
+                    }
+                    Repeater {
+                        model: root.modelObjects.filter(function (o) {
+                            return o.category === categoryGroup.modelData.category })
+                        delegate: TreeRow {
+                            required property var modelData
+                            label: modelData.label || modelData.id
+                            indent: 14
+                            onRowClicked: root.modelObjectActivated(categoryGroup.modelData.category, modelData.id)
+                        }
+                    }
+                }
             }
 
             SectionLabel { label: "工程资源"; visible: root.searchQuery.length === 0 && (root.showScreens || root.showTags || root.showSources) }

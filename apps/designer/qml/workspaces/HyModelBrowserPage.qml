@@ -96,79 +96,64 @@ Rectangle {
     onSelectedResourceIdChanged: root.syncInspector()
     onSelectedCategoryChanged: root.syncInspector()
 
-    HyWorkspaceFrame {
+    // 唯一资源导航在 Shell/HyContextTree；本页只呈现真实统计与编辑引导，不再嵌套分类导航。
+    ColumnLayout {
         anchors.fill: parent
-        resourcesTitle: "模型资源"
-        editorTitle: "工业业务对象（" + root.categoryResources(root.selectedCategory).length + "）"
-        selectedResourceId: root.selectedCategory
-        emptyHint: "当前工程尚无该类工业业务对象"
-
-        // 左列：四类工业业务对象；表现资产归画面工作区，不在此导航。
-        resources: [
-            { id: "industrialObjectType", label: "对象类型（" + root.categoryResources("industrialObjectType").length + "）" },
-            { id: "industrialObject", label: "对象实例（" + root.categoryResources("industrialObject").length + "）" },
-            { id: "industrialAppDefinition", label: "应用定义（" + root.categoryResources("industrialAppDefinition").length + "）" },
-            { id: "industrialApp", label: "应用实例（" + root.categoryResources("industrialApp").length + "）" }
-        ]
-        onResourceSelected: function (id) { root.selectCategory(id) }
-
-        editorContent: ColumnLayout {
-            anchors.fill: parent
-            spacing: HyTokens.spaceSm
+        anchors.margins: HyTokens.spaceLg
+        spacing: HyTokens.spaceMd
+        Label {
+            text: "工业业务对象概览"
+            color: HyTokens.textPrimary
+            font.pixelSize: HyTokens.fontSizeWorkspaceTitle
+            font.bold: true
+            font.family: HyTokens.fontFamily
+        }
+        Label {
+            Layout.fillWidth: true
+            text: "在左侧资源树选择对象类型/实例或应用定义/实例，进入对应编辑器。表现资产在画面工作区维护。"
+            color: HyTokens.textSecondary
+            font.pixelSize: HyTokens.fontSizeBody
+            font.family: HyTokens.fontFamily
+            wrapMode: Text.WordWrap
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            columnSpacing: HyTokens.spaceMd
+            rowSpacing: HyTokens.spaceMd
             Repeater {
-                model: root.categoryResources(root.selectedCategory)
+                model: [
+                    { category: "industrialObjectType", label: "对象类型" },
+                    { category: "industrialObject", label: "对象实例" },
+                    { category: "industrialAppDefinition", label: "应用定义" },
+                    { category: "industrialApp", label: "应用实例" }
+                ]
                 delegate: Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 58
-                    radius: HyTokens.radiusSm
+                    Layout.preferredHeight: 96
+                    radius: HyTokens.radiusMd
                     color: HyTokens.surfacePanelAlt
-                    border.width: 1
-                    border.color: modelData.id === root.selectedResourceId
-                        ? HyTokens.brandPrimary : HyTokens.borderSubtle
-                    RowLayout {
+                    border.width: 1; border.color: HyTokens.borderSubtle
+                    ColumnLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: HyTokens.spaceSm
-                        anchors.rightMargin: HyTokens.spaceSm
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.label
-                                color: HyTokens.textPrimary
-                                font.pixelSize: HyTokens.fontSizeBody
-                                font.bold: true
-                                font.family: HyTokens.fontFamily
-                                elide: Text.ElideRight
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: modelData.detail
-                                color: HyTokens.textSecondary
-                                font.pixelSize: HyTokens.fontSizeCaption
-                                font.family: HyTokens.fontFamily
-                                elide: Text.ElideRight
-                            }
+                        anchors.margins: HyTokens.spaceMd
+                        Label {
+                            text: modelData.label
+                            color: HyTokens.textSecondary
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            font.family: HyTokens.fontFamily
                         }
-                        Button {
-                            text: root.targetPageFor(modelData.category) === "modelDefinition"
-                                  ? "编辑定义" : "配置实例"
-                            onClicked: {
-                                root.selectedResourceId = modelData.id
-                                root.openObject(modelData)
-                            }
+                        Label {
+                            text: String(root.categoryResources(modelData.category).length)
+                            color: HyTokens.textPrimary
+                            font.pixelSize: 28; font.bold: true
+                            font.family: HyTokens.fontFamily
                         }
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: root.selectedResourceId = modelData.id
-                        z: -1
                     }
                 }
             }
-            // 吸收剩余高度，让资源列表从顶部开始，不被布局居中推到中部。
-            Item { Layout.fillWidth: true; Layout.fillHeight: true }
         }
+        Item { Layout.fillWidth: true; Layout.fillHeight: true }
     }
 }

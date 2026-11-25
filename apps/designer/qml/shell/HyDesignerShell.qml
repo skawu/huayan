@@ -138,6 +138,8 @@ ApplicationWindow {
     property bool captureReviewMode: false
     // #1177 包 C：projectStructure/dataSources 真实工程结构（画面与数据源），由控制器权威载入，不缓存假事实。
     property var realProjectPages: []
+    // Shell 唯一资源树消费的四类工业业务对象（对象类型/实例、应用定义/实例）。
+    property var modelObjects: []
     // 任务 B：projectOverview 概览事实——全部来自当前工程 ProjectDocument 权威，不用最后访问的画布快照代替。
     property int overviewPageCount: 0
     property int overviewElementCount: 0
@@ -1880,6 +1882,23 @@ ApplicationWindow {
                 }
             } catch (e) { /* 只读投影，失败不阻断其它页面 */ }
         }
+        // 四类工业业务对象：Shell 唯一资源树的权威投影，模型页不再自建嵌套导航。
+        const objs = []
+        const ctrl = projectDocumentController
+        if (ctrl && root.projectReady) {
+            const lists = [
+                ["industrialObjectType", ctrl.editingObjectTypes()],
+                ["industrialObject", ctrl.editingObjectInstances()],
+                ["industrialAppDefinition", ctrl.editingApplicationDefinitions()],
+                ["industrialApp", ctrl.editingApplicationInstances()]
+            ]
+            for (const entry of lists) {
+                for (const x of (entry[1] || []))
+                    objs.push({ id: x.id || "", category: entry[0],
+                                label: x.name || x.id || "" })
+            }
+        }
+        root.modelObjects = objs
         root.realProjectPages = pages
         root.realDataSources = ds
         root.overviewPageCount = pages.length
@@ -2451,6 +2470,7 @@ ApplicationWindow {
                 projectPages: root.realProjectPages
                 projectTags: root.projectTags
                 dataSources: root.realDataSources
+                modelObjects: root.modelObjects
                 workspacePages: root.activePages
                 workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
                 workspaceId: root.activeWorkspaceId
@@ -2462,6 +2482,14 @@ ApplicationWindow {
                 onOverviewActivated: root.navigateTo("project.overview")
                 onScreenCreateRequested: root.requestCreateScreen()
                 onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
+                onModelObjectActivated: function (category, objectId) {
+                    if (category === "industrialObjectType" || category === "industrialObject")
+                        root.selectedObjectId = objectId
+                    if (category === "industrialAppDefinition" || category === "industrialApp")
+                        root.selectedApplicationId = objectId
+                    root.activatePage(category === "industrialObjectType" || category === "industrialAppDefinition"
+                        ? "modelDefinition" : "modelInstances")
+                }
             }
 
             MouseArea {
@@ -3133,7 +3161,9 @@ ApplicationWindow {
             objectName: "globalInspector"
             // 无实际对象事实可展示时收起，不以空态占位填充第四层（Owner 2026-11-25 复核）。
             visible: root.inspectorExpanded
-                && (root.canvasActive || ((root.contextSelection.fields || []).length > 0))
+                && (root.canvasActive
+                    ? String(root.selectedObjectId || "").length > 0
+                    : ((root.contextSelection.fields || []).length > 0))
             Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel

@@ -12,6 +12,8 @@ Item {
     id: root
 
     property var shellRoot: null
+    // 沿用工程编辑权限：只读会话不提供创建/配置/删除命令，提交仍校验 revision。
+    property bool canEdit: false
     property var industrialObjects: []
     property var industrialObjectTypes: []
     property var applications: []
@@ -46,6 +48,7 @@ Item {
     property string newMeasurementPointName: ""
     property string measurementStatus: ""
     function openMeasurementDialog() {
+        if (!root.canEdit) { root.statusMessage = "当前工程只读，不能新增连接"; return }
         const object = root.selectedObject()
         const app = root.selectedApplication()
         if (!object || !app) {
@@ -157,7 +160,7 @@ Item {
     property string editingSourceId: ""
     property string editingTagPath: ""
     function openConnectionEdit(row) {
-        if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
+        if (!root.canEdit || !row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
         if (root.mqttSources().length === 0) {
             root.statusMessage = "请先在数据源工作区创建一个已启用的 MQTT 数据源"
             return
@@ -197,7 +200,7 @@ Item {
     // ── 删除连接（共享点位与正式绑定按引用保留） ──
     property var connectionRemoveContext: ({})
     function openConnectionRemove(row) {
-        if (!row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
+        if (!root.canEdit || !row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
         root.connectionRemoveContext = {
             connectionId: row.id, projectId: root.currentProjectIdentity(),
             expectedRevision: projectDocumentController.editingRevision,
@@ -278,6 +281,7 @@ Item {
             Button {
                 objectName: "memberEditorCreateButton"
                 text: "新增点位并建立连接"
+                enabled: root.canEdit
                 onClicked: root.openMeasurementDialog()
             }
         }
@@ -327,12 +331,14 @@ Item {
                         objectName: "editConnectionButton"
                         text: "配置MQTT来源"
                         font.pixelSize: 10
+                        enabled: root.canEdit
                         onClicked: root.openConnectionEdit(modelData)
                     }
                     Button {
                         objectName: "removeConnectionButton"
                         text: "删除连接"
                         font.pixelSize: 10
+                        enabled: root.canEdit
                         onClicked: root.openConnectionRemove(modelData)
                     }
                 }
@@ -431,7 +437,7 @@ Item {
             Button {
                 objectName: "commitConnectionEditButton"
                 text: "确认配置"
-                enabled: root.editingSourceId.length > 0 && root.editingTagPath.trim().length > 0
+                enabled: root.canEdit && root.editingSourceId.length > 0 && root.editingTagPath.trim().length > 0
                 onClicked: root.commitConnectionEdit()
             }
         }
