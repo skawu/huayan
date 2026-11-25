@@ -33,6 +33,10 @@ PERMISSION_GRANT_RE = re.compile(
     r"(已授权|已批准|已同意|可以.*执行|允许.*执行|granted|approved|已获得.*授权)", re.IGNORECASE)
 HUMAN_STOP_RE = re.compile(
     r"(停止任务|请停止|结束任务|停止吧|end the task|stop now|please stop|够了|收工)", re.IGNORECASE)
+TIMING_RE = re.compile(r"(耗时分析|耗时复盘|时间统计)", re.IGNORECASE)
+WRAPUP_RE = re.compile(
+    r"(实际成果|验证结果|验收结果|阻塞|回执|PR链接|PR 链接|交付|已完成|提交|推送|本轮|结果|结论|摘要)",
+    re.IGNORECASE)
 
 
 def _log(msg):
@@ -104,10 +108,14 @@ def analyze_transcript(messages):
     permission_req = False
     permission_grant = False
     human_stop = False
+    latest_assistant_text = ""
     for m in messages:
         text = m.get("text", "")
         if not text:
             continue
+        role = str(m.get("role") or "").lower()
+        if role in ("assistant", "model", "ai"):
+            latest_assistant_text = text
         if COMPLETION_RE.search(text):
             completion_claim = True
         if PENDING_RE.search(text):
@@ -118,11 +126,14 @@ def analyze_transcript(messages):
             permission_grant = True
         if m.get("role") == "user" and HUMAN_STOP_RE.search(text):
             human_stop = True
+    timing_missing = bool(latest_assistant_text) and bool(WRAPUP_RE.search(latest_assistant_text)) \
+        and not bool(TIMING_RE.search(latest_assistant_text))
     return {
         "completion_claim": completion_claim,
         "pending_marker": pending_marker,
         "permission_unanswered": permission_req and not permission_grant,
         "human_stop": human_stop,
+        "timing_missing": timing_missing,
     }
 
 
@@ -185,6 +196,7 @@ def collect_facts(input_json, cwd):
         "pending_marker": tx["pending_marker"],
         "permission_unanswered": tx["permission_unanswered"],
         "human_stop": tx["human_stop"],
+        "timing_missing": tx["timing_missing"],
     }
 
 
@@ -205,6 +217,8 @@ def decide(facts, stop_hook_active):
         signals.append("未推送提交")
     if facts["pending_marker"]:
         signals.append("未完成标记")
+    if facts["timing_missing"]:
+        signals.append("最终回复含收口/交付语义但缺少强制「耗时分析」段（见 .codebuddy/rules/response-timing-checklist.md）")
 
     gaps = []
     if facts["completion_claim"]:

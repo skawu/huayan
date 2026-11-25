@@ -214,6 +214,34 @@ def main():
     finally:
         shutil.rmtree(d, ignore_errors=True)
 
+    # P9: 收口回复缺强制「耗时分析」段 -> 阻止(exit 2)，要求补齐
+    d = make_repo()
+    try:
+        tp = os.path.join(tempfile.mkdtemp(), "transcript.jsonl")
+        write_transcript(tp, [
+            ("assistant", "实际成果：规则已更新。验证结果：N/A。PR链接：xxx"),
+        ])
+        rc, out = run_hook(input_for(d, tp, False), d)
+        ok = check("P9 收口回复缺耗时分析 -> 阻止(exit 2)",
+                   rc == 2 and out.get("continue") is False, "rc=%s out=%s" % (rc, out))
+        failures += 0 if ok else 1
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+    # P10: 收口回复含「耗时分析」段 -> 放行(exit 0)
+    d = make_repo()
+    try:
+        tp = os.path.join(tempfile.mkdtemp(), "transcript.jsonl")
+        write_transcript(tp, [
+            ("assistant", "实际成果：规则已更新。验证结果：N/A。耗时分析：读取约1分钟，必须；暂无优化。PR链接：xxx"),
+        ])
+        rc, out = run_hook(input_for(d, tp, False), d)
+        ok = check("P10 收口回复含耗时分析 -> 放行(exit 0)",
+                   rc == 0 and out.get("continue") is True, "rc=%s out=%s" % (rc, out))
+        failures += 0 if ok else 1
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
     print("===== 真实输入测试汇总: %s =====" % ("ALL PASS" if failures == 0 else "%d FAIL" % failures))
     sys.exit(1 if failures else 0)
 
