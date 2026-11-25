@@ -369,6 +369,25 @@ ApplicationWindow {
         root.contextSelection = { title: String(title || ""), fields: (fields || []) }
     }
     function clearContextSelection() { root.contextSelection = ({}) }
+    // 通用上下文事实：任何工作区未显式投影资源对象时，第四层仍显示当前页面/工程的真实事实，
+    // 使「工作区 → 资源 → 编辑器 → 上下文检查器」在所有页面成立，且不含未经证实的状态。
+    function fallbackContext() {
+        const w = root.activeWorkspace || {}
+        const p = root.pageById(root.activePageId) || {}
+        const fields = [
+            { label: "工作区", value: String(w.label || root.activeWorkspaceId || "") },
+            { label: "当前页面", value: String(p.title || root.activePageId || "") },
+            { label: "工程", value: (root.currentProject && root.currentProject.name) || "未打开工程" },
+            { label: "保存状态", value: root.projectDirty ? "有未保存修改" : "已保存" },
+            { label: "校验状态", value: !root.validationRan ? "未校验"
+                : (root.validationStale ? "结果已过期"
+                   : ((root.validationErrors || []).length + " 错误 / " + (root.validationWarnings || []).length + " 警告")) }
+        ]
+        root.setContextSelection("当前上下文 · " + (w.label || root.activeWorkspaceId || ""), fields)
+    }
+    onActivePageIdChanged: {
+        if (!root.canvasActive) root.fallbackContext()
+    }
     property string selectedObjectId: ""
     // #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
@@ -2434,6 +2453,7 @@ ApplicationWindow {
                 dataSources: root.realDataSources
                 workspacePages: root.activePages
                 workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
+                workspaceId: root.activeWorkspaceId
                 activePageId: root.activePageId
                 selectedScreenId: root.activeScreenId
                 onPageActivated: function(pageId) { root.activatePage(pageId) }

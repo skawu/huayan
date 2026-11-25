@@ -19,7 +19,12 @@ Rectangle {
     property var dataSources: []
     property var workspacePages: []
     property string workspaceLabel: ""
+    property string workspaceId: ""
     property string activePageId: ""
+    // 资源树按当前工作区聚焦：只显示与该工作区职责相关的工程资源组，避免跨工作区上下文混乱。
+    readonly property bool showScreens: ["project", "screen", "model"].indexOf(workspaceId) >= 0
+    readonly property bool showTags: ["project", "screen", "data", "logic"].indexOf(workspaceId) >= 0
+    readonly property bool showSources: ["data", "model"].indexOf(workspaceId) >= 0
     property string selectedScreenId: ""
 
     property bool screensExpanded: true
@@ -200,7 +205,7 @@ Rectangle {
                 TapHandler { onTapped: root.overviewActivated() }
             }
 
-            SectionLabel { label: "工程资源"; visible: root.searchQuery.length === 0 }
+            SectionLabel { label: "工程资源"; visible: root.searchQuery.length === 0 && (root.showScreens || root.showTags || root.showSources) }
 
             TreeRow {
                 label: root.projectReady && root.projectName.length > 0 ? root.projectName : "（无工程）"
@@ -215,7 +220,7 @@ Rectangle {
                 implicitHeight: 28
                 radius: HyTokens.radiusSm
                 color: screenHeaderHover.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                visible: root.searchQuery.trim().length === 0
+                visible: root.searchQuery.trim().length === 0 && root.showScreens
 
                 MouseArea {
                     id: screenHeaderArea
@@ -269,7 +274,7 @@ Rectangle {
                 }
             }
             Repeater {
-                model: root.screensExpanded || root.searchQuery.trim().length > 0
+                model: root.showScreens && (root.screensExpanded || root.searchQuery.trim().length > 0)
                        ? root.filtered(root.projectPages, "label", "id") : []
                 delegate: TreeRow {
                     required property var modelData
@@ -283,7 +288,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: root.searchQuery.trim().length === 0 && root.screensExpanded && root.projectPages.length === 0
+                visible: root.showScreens && root.searchQuery.trim().length === 0 && root.screensExpanded && root.projectPages.length === 0
                 text: "　暂无画面页"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -293,7 +298,7 @@ Rectangle {
 
             TreeRow {
                 label: "点位 / Tag"
-                visible: root.searchQuery.trim().length === 0
+                visible: root.searchQuery.trim().length === 0 && root.showTags
                 meta: root.projectTags.length + " 点"
                 indent: 14
                 expandable: true
@@ -301,7 +306,7 @@ Rectangle {
                 onRowClicked: root.tagsExpanded = !root.tagsExpanded
             }
             Repeater {
-                model: root.tagsExpanded || root.searchQuery.trim().length > 0
+                model: root.showTags && (root.tagsExpanded || root.searchQuery.trim().length > 0)
                        ? root.filtered(root.projectTags, "name", "unit") : []
                 delegate: TreeRow {
                     required property var modelData
@@ -312,7 +317,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: root.searchQuery.trim().length === 0 && root.tagsExpanded && root.projectTags.length === 0
+                visible: root.showTags && root.searchQuery.trim().length === 0 && root.tagsExpanded && root.projectTags.length === 0
                 text: "　暂无点位定义"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -322,7 +327,7 @@ Rectangle {
 
             TreeRow {
                 label: "数据源"
-                visible: root.searchQuery.trim().length === 0
+                visible: root.searchQuery.trim().length === 0 && root.showSources
                 meta: root.dataSources.length + " 源"
                 indent: 14
                 expandable: true
@@ -330,7 +335,7 @@ Rectangle {
                 onRowClicked: root.sourcesExpanded = !root.sourcesExpanded
             }
             Repeater {
-                model: root.sourcesExpanded || root.searchQuery.trim().length > 0
+                model: root.showSources && (root.sourcesExpanded || root.searchQuery.trim().length > 0)
                        ? root.filtered(root.dataSources, "name", "id") : []
                 delegate: TreeRow {
                     required property var modelData
@@ -340,7 +345,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: root.searchQuery.trim().length === 0 && root.sourcesExpanded && root.dataSources.length === 0
+                visible: root.showSources && root.searchQuery.trim().length === 0 && root.sourcesExpanded && root.dataSources.length === 0
                 text: "　暂无数据源"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
