@@ -7,11 +7,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgLight
+    color: HyTokens.surfacePanel
 
     // Display projection of the active ProjectDocument editing authority.
     // Mutations are dispatched to the shell; this page owns no durable source list.
@@ -43,9 +44,43 @@ Rectangle {
                 ? ("绑定 " + d.tagMappings.length + " 个 tag 映射") : "无 tag 映射"
         }
     })
-    onProjectDataSourcesChanged: root.sources = root.normalizedSources
-    Component.onCompleted: root.sources = root.normalizedSources
+    onProjectDataSourcesChanged: { root.sources = root.normalizedSources; root.syncInspector() }
+    Component.onCompleted: { root.sources = root.normalizedSources; root.syncInspector() }
     property string selectedId: sources.length > 0 ? sources[0].id : ""
+    // 数据工作区三类配置集中入口：数据源 / 工程点位 / 成员连接（真实编辑入口，不制造假配置）。
+    property string dataSection: "sources"
+
+    // 把数据工作区当前选择的真实工程事实投影到 Shell 全局上下文检查器（第四层）。
+    function syncInspector() {
+        if (!hostShell || typeof hostShell.setContextSelection !== "function") return
+        if (root.dataSection === "sources") {
+            const s = root.selectedSource()
+            if (s) {
+                hostShell.setContextSelection(s.name, [
+                    { label: "协议", value: s.protocol },
+                    { label: "主机 / 端口", value: String(s.host || "") + (s.port ? (":" + s.port) : "") },
+                    { label: "定义状态", value: root.statusLabel(s.status) },
+                    { label: "映射", value: s.description }
+                ])
+                return
+            }
+        }
+        if (root.dataSection === "tags") {
+            hostShell.setContextSelection("工程点位", [
+                { label: "分区", value: "设计期点位定义" },
+                { label: "数量", value: String(((hostShell && hostShell.projectTags) || []).length) },
+                { label: "提示", value: "编辑请在点位页完成；此处不显示现场值。" }
+            ])
+            return
+        }
+        hostShell.setContextSelection("成员连接", [
+            { label: "分区", value: "设计期采集端点" },
+            { label: "数量", value: String(root.connectionRows().length) },
+            { label: "提示", value: "配置来源请在模型实例工作区完成；Unresolved 不等于已连接。" }
+        ])
+    }
+    onSelectedIdChanged: root.syncInspector()
+    onDataSectionChanged: root.syncInspector()
     property bool readOnly: false
     property bool simulationPreviewEnabled: true
     function protocolType(value) {
@@ -66,8 +101,8 @@ Rectangle {
     // 只表达 Designer 权威已知状态；连接/质量/新鲜度属于 Adapter/Runtime，
     // 本工作区绝不显示"已连接/未连接/错误"等未验证的运行态。
     readonly property var statusMeta: ({
-        "enabled": { label: "已启用（未验证连接）", color: HyDesignerPageTheme.textSecondary },
-        "disabled": { label: "未启用", color: HyDesignerPageTheme.textSecondary }
+        "enabled": { label: "已启用（未验证连接）", color: HyTokens.textSecondary },
+        "disabled": { label: "未启用", color: HyTokens.textSecondary }
     })
 
     function selectedSource() {
@@ -97,11 +132,8 @@ Rectangle {
         return removed
     }
     function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
-    function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyDesignerPageTheme.textSecondary }
+    function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyTokens.textSecondary }
 
-    // 数据工作区三类配置集中入口：数据源 / 工程点位 / 成员连接。
-    // 每类都指向真实工程事实与真实编辑入口，不制造假配置。
-    property string dataSection: "sources"
     function connectionRows() {
         const rows = []
         const doc = (typeof projectDocumentController !== "undefined" && projectDocumentController)
@@ -121,13 +153,13 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyDesignerPageTheme.marginPage + 6
-        spacing: HyDesignerPageTheme.spacingMd
+        anchors.margins: HyTokens.spaceMd + 6
+        spacing: HyTokens.spaceMd
 
         // ── 页头 ────────────────────────────────────────────────────────
         RowLayout {
             Layout.fillWidth: true
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
 
             Button { text: "数据源"; highlighted: root.dataSection === "sources"; onClicked: root.dataSection = "sources" }
             Button { text: "工程点位"; highlighted: root.dataSection === "tags"; onClicked: root.dataSection = "tags" }
@@ -138,15 +170,15 @@ Rectangle {
                 spacing: 2
                 Text {
                     text: "数据源管理"
-                    color: HyDesignerPageTheme.textPrimary
-                    font.family: HyDesignerPageTheme.headingFont
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
                     text: "配置外部数据源连接定义；Designer 不直接控制现场设备，连接语义由 Adapter 独占。"
-                    color: HyDesignerPageTheme.textSecondary
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: HyTokens.textSecondary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
             }
@@ -154,16 +186,16 @@ Rectangle {
             Rectangle {
                 implicitWidth: stateChipText.implicitWidth + 20
                 implicitHeight: 24
-                radius: HyDesignerPageTheme.radiusMd
-                color: HyDesignerPageTheme.bgLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusMd
+                color: HyTokens.surfacePanel
+                border.color: HyTokens.borderSubtle
                 border.width: 1
                 Text {
                     id: stateChipText
                     anchors.centerIn: parent
                     text: !root.hasProject ? "未打开工程" : (root.readOnly ? "只读" : "可编辑")
-                    color: !root.canEdit ? HyDesignerPageTheme.textSecondary : HyDesignerPageTheme.primaryBlue
-                    font.family: HyDesignerPageTheme.bodyFont
+                    color: !root.canEdit ? HyTokens.textSecondary : HyTokens.brandPrimary
+                    font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
             }
@@ -173,7 +205,7 @@ Rectangle {
             Layout.fillWidth: true
             visible: root.feedback.length > 0
             text: root.feedback
-            color: HyDesignerPageTheme.textSecondary
+            color: HyTokens.textSecondary
             wrapMode: Text.WordWrap
             font.pixelSize: 12
         }
@@ -182,42 +214,42 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dataSection === "sources"
-            spacing: HyDesignerPageTheme.spacingMd
+            spacing: HyTokens.spaceMd
 
             // ── 左：数据源列表 ──────────────────────────────────────────
             Rectangle {
                 Layout.preferredWidth: 380
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.fillReadOnly
+                border.color: HyTokens.borderSubtle
                 border.width: 1
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     RowLayout {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
                             text: "数据源（" + root.sources.length + "）"
-                            color: HyDesignerPageTheme.textPrimary
-                            font.family: HyDesignerPageTheme.bodyFont
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
                             font.pixelSize: 13
                             font.bold: true
                         }
                         Rectangle {
                             implicitWidth: 64
                             implicitHeight: 26
-                            radius: HyDesignerPageTheme.radiusSm
-                            color: !root.canEdit ? HyDesignerPageTheme.borderLight : HyDesignerPageTheme.primaryBlue
+                            radius: HyTokens.radiusSm
+                            color: !root.canEdit ? HyTokens.borderSubtle : HyTokens.brandPrimary
                             Text {
                                 anchors.centerIn: parent
                                 text: "新增"
-                                color: HyDesignerPageTheme.onAccentText
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textOnAccent
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
                             }
                             MouseArea {
@@ -240,12 +272,12 @@ Rectangle {
                             required property int index
                             width: ListView.view.width
                             height: 64
-                            radius: HyDesignerPageTheme.radiusMd
+                            radius: HyTokens.radiusMd
                             color: modelData.id === root.selectedId
-                                ? HyDesignerPageTheme.tableRowHover
-                                : (index % 2 === 0 ? HyDesignerPageTheme.bgLight : HyDesignerPageTheme.panelLight)
+                                ? HyTokens.selectionBackground
+                                : (index % 2 === 0 ? HyTokens.surfacePanel : HyTokens.fillReadOnly)
                             border.color: modelData.id === root.selectedId
-                                ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                                ? HyTokens.brandPrimary : HyTokens.borderSubtle
                             border.width: 1
 
                             // Row selection is behind its Delete control, not over it.
@@ -270,8 +302,8 @@ Rectangle {
                                     spacing: 2
                                     Text {
                                         text: modelData.name
-                                        color: HyDesignerPageTheme.textPrimary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 13
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
@@ -280,8 +312,8 @@ Rectangle {
                                         text: modelData.protocol + " · " + modelData.host
                                               + (modelData.port > 0 ? ":" + modelData.port : "")
                                               + " · " + root.statusLabel(modelData.status)
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.monoFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
@@ -290,8 +322,8 @@ Rectangle {
                                 Text {
                                     visible: root.canEdit
                                     text: "删除"
-                                    color: HyDesignerPageTheme.dangerRed
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.stateCritical
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                     MouseArea {
                                         anchors.fill: parent
@@ -315,8 +347,8 @@ Rectangle {
                         text: root.hasProject
                             ? "暂无数据源。点击「新增」创建第一个连接定义。"
                             : "请先新建或打开工程，再配置数据源。"
-                        color: HyDesignerPageTheme.textSecondary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textSecondary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 12
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.WordWrap
@@ -328,20 +360,20 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                radius: HyDesignerPageTheme.radiusLg
-                color: HyDesignerPageTheme.panelLight
-                border.color: HyDesignerPageTheme.borderLight
+                radius: HyTokens.radiusLg
+                color: HyTokens.fillReadOnly
+                border.color: HyTokens.borderSubtle
                 border.width: 1
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyDesignerPageTheme.spacingMd
-                    spacing: HyDesignerPageTheme.spacingSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: HyTokens.spaceSm
 
                     Text {
                         text: root.selectedSource() ? "连接定义 · " + root.selectedSource().name : "连接定义"
-                        color: HyDesignerPageTheme.textPrimary
-                        font.family: HyDesignerPageTheme.bodyFont
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
                         font.pixelSize: 13
                         font.bold: true
                     }
@@ -354,7 +386,7 @@ Rectangle {
 
                         ColumnLayout {
                             width: inspectorScroll.width
-                            spacing: HyDesignerPageTheme.spacingSm
+                            spacing: HyTokens.spaceSm
 
                             Repeater {
                                 model: root.selectedSource() ? [
@@ -368,20 +400,20 @@ Rectangle {
                                 delegate: RowLayout {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    spacing: HyDesignerPageTheme.spacingSm
+                                    spacing: HyTokens.spaceSm
                                     Text {
                                         Layout.preferredWidth: 64
                                         text: modelData.label
-                                        color: HyDesignerPageTheme.textSecondary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                     }
                                     Rectangle {
                                         Layout.fillWidth: true
                                         implicitHeight: 30
-                                        radius: HyDesignerPageTheme.radiusSm
-                                        color: root.readOnly ? HyDesignerPageTheme.panelLight : HyDesignerPageTheme.bgLight
-                                        border.color: HyDesignerPageTheme.borderLight
+                                        radius: HyTokens.radiusSm
+                                        color: root.readOnly ? HyTokens.fillReadOnly : HyTokens.surfacePanel
+                                        border.color: HyTokens.borderSubtle
                                         border.width: 1
                                         TextInput {
                                             anchors.fill: parent
@@ -392,9 +424,9 @@ Rectangle {
                                             }
                                             readOnly: !root.canEdit || modelData.key === "credential"
                                                 || modelData.key === "description"
-                                            color: HyDesignerPageTheme.textPrimary
+                                            color: HyTokens.textPrimary
                                             font.family: modelData.key === "host" || modelData.key === "port"
-                                                ? HyDesignerPageTheme.monoFont : HyDesignerPageTheme.bodyFont
+                                                ? HyTokens.fontCodeFamily : HyTokens.fontFamily
                                             font.pixelSize: 12
                                             selectByMouse: true
                                             property string editingSourceId: ""
@@ -424,22 +456,22 @@ Rectangle {
                             // 状态与操作
                             RowLayout {
                                 Layout.fillWidth: true
-                                Layout.topMargin: HyDesignerPageTheme.spacingSm
-                                spacing: HyDesignerPageTheme.spacingSm
+                                Layout.topMargin: HyTokens.spaceSm
+                                spacing: HyTokens.spaceSm
 
                                 Rectangle {
                                     implicitWidth: enabledText.implicitWidth + 24
                                     implicitHeight: 30
-                                    radius: HyDesignerPageTheme.radiusSm
+                                    radius: HyTokens.radiusSm
                                     color: root.canEdit && root.selectedSource()
-                                        ? HyDesignerPageTheme.primaryBlue : HyDesignerPageTheme.borderLight
+                                        ? HyTokens.brandPrimary : HyTokens.borderSubtle
                                     Text {
                                         id: enabledText
                                         anchors.centerIn: parent
                                         text: root.selectedSource() && root.selectedSource().status === "enabled"
                                             ? "停用定义" : "启用定义"
-                                        color: HyDesignerPageTheme.onAccentText
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textOnAccent
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                     }
                                     MouseArea {
@@ -455,16 +487,16 @@ Rectangle {
                                 Rectangle {
                                     implicitWidth: roBtnText.implicitWidth + 24
                                     implicitHeight: 30
-                                    radius: HyDesignerPageTheme.radiusSm
-                                    color: HyDesignerPageTheme.bgLight
-                                    border.color: HyDesignerPageTheme.borderLight
+                                    radius: HyTokens.radiusSm
+                                    color: HyTokens.surfacePanel
+                                    border.color: HyTokens.borderSubtle
                                     border.width: 1
                                     Text {
                                         id: roBtnText
                                         anchors.centerIn: parent
                                         text: root.readOnly ? "切换为可编辑" : "切换为只读"
-                                        color: HyDesignerPageTheme.textPrimary
-                                        font.family: HyDesignerPageTheme.bodyFont
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                     }
                                     MouseArea {
@@ -477,8 +509,8 @@ Rectangle {
                                 Text {
                                     Layout.fillWidth: true
                                     text: "仅保存连接定义；实际连接与凭据由 Runtime Adapter 管理。"
-                                    color: HyDesignerPageTheme.textSecondary
-                                    font.family: HyDesignerPageTheme.bodyFont
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                     wrapMode: Text.WordWrap
                                 }
@@ -488,8 +520,8 @@ Rectangle {
                                 Layout.fillWidth: true
                                 visible: true
                                 text: "未执行真实连接测试；启用定义不代表设备在线。"
-                                color: HyDesignerPageTheme.textSecondary
-                                font.family: HyDesignerPageTheme.bodyFont
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
                                 font.pixelSize: 11
                                 wrapMode: Text.WordWrap
                             }
@@ -506,16 +538,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dataSection === "tags"
-            radius: HyDesignerPageTheme.radiusLg
-            color: HyDesignerPageTheme.panel
-            border.width: 1; border.color: HyDesignerPageTheme.borderLight
+            radius: HyTokens.radiusLg
+            color: HyTokens.surfacePanel
+            border.width: 1; border.color: HyTokens.borderSubtle
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 14
                 spacing: 8
                 RowLayout {
                     Layout.fillWidth: true
-                    Label { text: "工程点位（设计期定义）"; color: HyDesignerPageTheme.textPrimary; font.pixelSize: 16; font.bold: true }
+                    Label { text: "工程点位（设计期定义）"; color: HyTokens.textPrimary; font.pixelSize: 16; font.bold: true }
                     Item { Layout.fillWidth: true }
                     Button { text: "前往点位页编辑"; onClicked: { if (root.hostShell) root.hostShell.activatePage("tags") } }
                 }
@@ -526,7 +558,7 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         text: (modelData.name || "") + "  [" + (modelData.dataType || "未指定") + "]"
-                        font.family: HyDesignerPageTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                     }
                 }
             }
@@ -538,16 +570,16 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.dataSection === "connections"
-            radius: HyDesignerPageTheme.radiusLg
-            color: HyDesignerPageTheme.panel
-            border.width: 1; border.color: HyDesignerPageTheme.borderLight
+            radius: HyTokens.radiusLg
+            color: HyTokens.surfacePanel
+            border.width: 1; border.color: HyTokens.borderSubtle
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 14
                 spacing: 8
                 RowLayout {
                     Layout.fillWidth: true
-                    Label { text: "成员连接采集端点"; color: HyDesignerPageTheme.textPrimary; font.pixelSize: 16; font.bold: true }
+                    Label { text: "成员连接采集端点"; color: HyTokens.textPrimary; font.pixelSize: 16; font.bold: true }
                     Item { Layout.fillWidth: true }
                     Button { text: "前往配置来源"; onClicked: { if (root.hostShell) root.hostShell.activatePage("modelInstances") } }
                 }
@@ -558,7 +590,7 @@ Rectangle {
                         required property var modelData
                         width: ListView.view.width
                         text: (modelData.pointName || "") + (modelData.tagPath ? ("  ← " + modelData.tagPath) : "")
-                        font.family: HyDesignerPageTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                     }
                 }
             }
@@ -573,7 +605,7 @@ Rectangle {
         standardButtons: Dialog.Yes | Dialog.No
         Text {
             text: "删除当前连接定义？保存工程后才会写入文件。"
-            color: HyDesignerPageTheme.textPrimary
+            color: HyTokens.textPrimary
             wrapMode: Text.WordWrap
         }
         onAccepted: {

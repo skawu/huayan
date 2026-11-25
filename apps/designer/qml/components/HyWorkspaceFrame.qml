@@ -18,10 +18,8 @@ Rectangle {
     property var resources: []
     property string selectedResourceId: ""
     property string editorTitle: "编辑器"
-    property string inspectorTitle: "上下文检查器"
     property string emptyHint: "请先选择一个资源对象"
     property int resourcesWidth: 240
-    property int inspectorWidth: 260
 
     signal resourceSelected(string resourceId)
 
@@ -120,42 +118,9 @@ Rectangle {
             }
         }
 
-        // ── 第三列：上下文检查器（宿主注入所选对象的事实/属性） ──
-        Rectangle {
-            Layout.preferredWidth: root.inspectorWidth
-            Layout.fillHeight: true
-            radius: HyTokens.radiusMd
-            color: HyTokens.surfacePanel
-            border.width: 1
-            border.color: HyTokens.borderSubtle
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: HyTokens.spaceSm
-                spacing: HyTokens.spaceXs
-
-                Label {
-                    text: root.inspectorTitle
-                    color: HyTokens.textPrimary
-                    font.pixelSize: HyTokens.fontSizeBody
-                    font.bold: true
-                    font.family: HyTokens.fontFamily
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: HyTokens.borderSubtle
-                }
-                Item {
-                    id: inspectorSlot
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                }
-            }
-        }
     }
 
-    // 宿主把真实编辑/检查内容注入对应槽位，不复制工程事实。
+    // 工作区内部只承载「资源对象 → 对象编辑器」两层；第四层上下文检查器由 Shell 全局提供。
+    // 宿主把真实编辑内容注入槽位，不复制工程事实。
     property alias editorContent: editorSlot.data
-    property alias inspectorContent: inspectorSlot.data
 }

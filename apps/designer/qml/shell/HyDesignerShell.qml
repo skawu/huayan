@@ -353,7 +353,22 @@ ApplicationWindow {
         root.refreshRecentProjects()
     }
     Component.onCompleted: root.ensureCurrentProject()
+    // 窄屏/高 DPI 下第四层会挤占编辑器：首次获得有效宽度时决定默认折叠状态，
+    // 之后用户可通过顶栏「显示/隐藏检查器」自行控制，结构保持四层。
+    property bool _inspectorAutoSized: false
+    onWidthChanged: {
+        if (_inspectorAutoSized || width < 100) return
+        _inspectorAutoSized = true
+        inspectorExpanded = width >= 1500
+    }
     property string activeInspectorTab: "properties"
+    // 全局上下文检查器：任何工作区的资源对象选择都投影到这里，第四层不再为画布专属。
+    // 只承载只读事实（身份/类型/状态），编辑仍由各工作区的真实编辑器完成。
+    property var contextSelection: ({})
+    function setContextSelection(title, fields) {
+        root.contextSelection = { title: String(title || ""), fields: (fields || []) }
+    }
+    function clearContextSelection() { root.contextSelection = ({}) }
     property string selectedObjectId: ""
     // #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
@@ -2508,8 +2523,8 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
 
                     HyToolButton {
-                        visible: root.canvasActive
-                        text: root.inspectorExpanded ? "隐藏属性" : "显示属性"
+                        objectName: "toggleContextInspector"
+                        text: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
 
@@ -3092,10 +3107,10 @@ ApplicationWindow {
         }
 
         Rectangle {
-            // Inspector is an object editor, not a permanent empty sidebar.
-            // Show only when the editable canvas is active; other workspaces
-            // regain the full width without changing project data or routing.
-            visible: root.canvasActive && root.inspectorExpanded
+            // 第四层上下文检查器在所有工作区常驻（用户可折叠）：画布显示图元属性/绑定/状态，
+            // 其它工作区显示当前资源对象的工程事实。交互结构不再随页面变化。
+            objectName: "globalInspector"
+            visible: root.inspectorExpanded
             Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
@@ -3129,11 +3144,12 @@ ApplicationWindow {
                     spacing: 0
 
                     Repeater {
-                        model: [
-                            { id: "properties", label: "属性" },
-                            { id: "binding", label: "绑定" },
-                            { id: "state", label: "状态" }
-                        ]
+                        // 画布保留图元属性/绑定/状态三页签；其它工作区统一为「上下文」事实页。
+                        model: root.canvasActive
+                            ? [{ id: "properties", label: "属性" },
+                               { id: "binding", label: "绑定" },
+                               { id: "state", label: "状态" }]
+                            : [{ id: "context", label: "上下文" }]
 
                         delegate: HyTabItem {
                             required property var modelData
@@ -3157,15 +3173,68 @@ ApplicationWindow {
                     Layout.margins: HyTokens.spaceLg
                     spacing: HyTokens.spaceMd
 
-                    // 非画布页：不展示假的组件属性（canvas 才有可点选图元）。
-                    Text {
+                    // 非画布工作区：上下文检查器显示所选资源对象的真实工程事实，
+                    // 由各工作区经 setContextSelection 投影；未选择时诚实空态，不伪造属性。
+                    Flickable {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
                         visible: !root.canvasActive
-                        text: "请在画面编辑器中点选一个图元，以查看和编辑其属性与绑定。"
-                        color: HyTokens.textSecondary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: HyTokens.fontSizeBody
-                        wrapMode: Text.WordWrap
+                        clip: true
+                        flickableDirection: Flickable.VerticalFlick
+                        boundsBehavior: Flickable.StopAtBounds
+                        contentWidth: width
+                        contentHeight: ctxColumn.implicitHeight
+                        ColumnLayout {
+                            id: ctxColumn
+                            width: parent.width
+                            spacing: HyTokens.spaceMd
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.contextSelection.title || "上下文检查器"
+                                color: HyTokens.textPrimary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizePanelTitle
+                                font.bold: true
+                                wrapMode: Text.WordWrap
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 1
+                                color: HyTokens.borderSubtle
+                            }
+                            Repeater {
+                                model: root.contextSelection.fields || []
+                                delegate: ColumnLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 2
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.label || ""
+                                        color: HyTokens.textSecondary
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: modelData.value || ""
+                                        color: HyTokens.textPrimary
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: !(root.contextSelection.fields && root.contextSelection.fields.length)
+                                text: "在左侧资源或当前工作区选择一个对象，查看其工程事实。\n编辑请在中间的对象编辑器完成；此处不展示未经证实的状态。"
+                                color: HyTokens.textSecondary
+                                font.family: HyTokens.fontFamily
+                                font.pixelSize: HyTokens.fontSizeBody
+                                wrapMode: Text.WordWrap
+                            }
+                        }
                     }
 
                     // ── 真实检查器（canvas 选中图元） ──

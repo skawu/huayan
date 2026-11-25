@@ -6,19 +6,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import "../components"
 
 Rectangle {
     id: root
-    color: HyDesignerPageTheme.bgDark
-
-    readonly property color panelColor: HyDesignerPageTheme.panel
-    readonly property color panelAltColor: HyDesignerPageTheme.panelAlt
-    readonly property color borderColor: HyDesignerPageTheme.border
-    readonly property color inkColor: HyDesignerPageTheme.ink
-    readonly property color mutedColor: HyDesignerPageTheme.muted
-    readonly property color accentColor: HyDesignerPageTheme.accent
-    readonly property color successColor: HyDesignerPageTheme.success
+    // 统一取 DesignSystem 令牌；本页不再保留旧令牌桥的冗余属性副本。
+    color: HyTokens.surfaceCanvas
 
     // 由壳注入：用于跨页导航（去 library）。
     property var shellRoot: null
@@ -95,6 +89,7 @@ Rectangle {
     Component.onCompleted: {
         root.catalog = root.merged()
         root.industrial = root.industrialModels()
+        root.syncInspector()
     }
 
     // 资源对象按三类严格分离：工业对象类型 / 工业应用定义 / 表现组件资产。
@@ -122,12 +117,33 @@ Rectangle {
         root.selectedCategory = cat
         root.selectedResourceId = ""
     }
+    // 选中对象时把真实工程事实投影到 Shell 全局上下文检查器（第四层）。
+    function syncInspector() {
+        if (!root.shellRoot || typeof root.shellRoot.setContextSelection !== "function") return
+        const f = root.selectedFact
+        if (!f) {
+            root.shellRoot.setContextSelection("模型上下文 · " + root.selectedCategory, [
+                { label: "当前分区", value: root.selectedCategory === "presentation" ? "表现组件资产" : "工业模型定义" },
+                { label: "提示", value: "在中间列表选择一个对象以查看其工程事实。" }
+            ])
+            return
+        }
+        const fields = root.selectedCategory === "presentation"
+            ? [{ label: "来源", value: f._source || "内置资产" },
+               { label: "类别", value: f.category || "画面组件" },
+               { label: "默认绑定", value: String((f.bindingModels || []).length) }]
+            : [{ label: "类别", value: f._kind || "" },
+               { label: "详情", value: f._detail || "" },
+               { label: "身份", value: f.id || "" }]
+        root.shellRoot.setContextSelection(f.name || f.id || "模型对象", fields)
+    }
+    onSelectedResourceIdChanged: root.syncInspector()
+    onSelectedCategoryChanged: root.syncInspector()
 
     HyWorkspaceFrame {
         anchors.fill: parent
         resourcesTitle: "模型资源"
         editorTitle: root.selectedCategory === "presentation" ? "表现组件资产" : "工业模型定义"
-        inspectorTitle: "上下文检查器"
         selectedResourceId: root.selectedCategory
         emptyHint: "当前工程暂无该类模型资源"
 
@@ -200,37 +216,6 @@ Rectangle {
             }
             // 吸收剩余高度，让资源列表从顶部开始，不被布局居中推到中部。
             Item { Layout.fillWidth: true; Layout.fillHeight: true }
-        }
-
-        inspectorContent: ColumnLayout {
-            anchors.fill: parent
-            spacing: HyTokens.spaceSm
-            Label {
-                Layout.fillWidth: true
-                text: root.selectedFact ? (root.selectedFact.name || root.selectedFact.id || "")
-                                        : "未选择模型资源"
-                color: HyTokens.textPrimary
-                font.pixelSize: HyTokens.fontSizeBody
-                font.bold: true
-                font.family: HyTokens.fontFamily
-                wrapMode: Text.WordWrap
-            }
-            Label {
-                Layout.fillWidth: true
-                text: !root.selectedFact ? "在左侧选择一类模型资源，再在中间选择一个对象查看其工程事实。"
-                      : root.selectedCategory === "presentation"
-                        ? ("来源：" + (root.selectedFact._source || "内置资产")
-                           + "\n类别：" + (root.selectedFact.category || "画面组件")
-                           + "\n默认绑定：" + ((root.selectedFact.bindingModels || []).length))
-                        : ("类别：" + (root.selectedFact._kind || "")
-                           + "\n" + (root.selectedFact._detail || "")
-                           + "\n身份：" + (root.selectedFact.id || ""))
-                color: HyTokens.textSecondary
-                font.pixelSize: HyTokens.fontSizeCaption
-                font.family: HyTokens.fontFamily
-                wrapMode: Text.WordWrap
-            }
-            Item { Layout.fillHeight: true }
             Button {
                 Layout.fillWidth: true
                 visible: root.selectedCategory === "presentation"
