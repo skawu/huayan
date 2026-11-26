@@ -77,6 +77,7 @@ Item {
         measurementDialog.open()
     }
     function createMeasurementConnection() {
+        if (!root.canEdit) { root.measurementStatus = "当前工程只读，不能新增连接"; return }
         const c = root.measurementDialogContext
         const member = (root.selectedMeasurementMembers || []).find(function (m) {
             return m.id === root.selectedMeasurementMemberId
@@ -176,6 +177,7 @@ Item {
         connectionEditDialog.open()
     }
     function commitConnectionEdit() {
+        if (!root.canEdit) { root.statusMessage = "当前工程只读，不能配置连接"; return }
         const c = root.connectionEditContext
         if (!c || !c.connectionId) return
         if (root.currentProjectIdentity() !== c.projectId
@@ -210,6 +212,7 @@ Item {
         connectionRemoveDialog.open()
     }
     function commitConnectionRemove() {
+        if (!root.canEdit) { root.statusMessage = "当前工程只读，不能删除连接"; return }
         const c = root.connectionRemoveContext
         if (!c || !c.connectionId) return
         if (root.currentProjectIdentity() !== c.projectId

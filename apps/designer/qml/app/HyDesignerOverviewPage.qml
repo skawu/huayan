@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 import "../components"
-import "../prototype/overview/components"
+import "../components/overview"
 
 Item {
     id: root

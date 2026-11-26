@@ -19,6 +19,7 @@
 #include <QMetaType>
 #include <QTest>
 #include <QStandardPaths>
+#include <QSet>
 #include <QFile>
 #include <QDir>
 #include <QJsonDocument>
@@ -212,6 +213,37 @@ QJsonObject readCanonicalFromDisk(const QString& path, bool* ok = nullptr)
     const QJsonDocument d = QJsonDocument::fromJson(f.readAll());
     if (ok) *ok = !d.isNull() && d.isObject();
     return d.object();
+}
+
+// 绑定写入现在要求 sourceRef 必须是当前工程的真实点位（fail-closed）。
+// 历史夹具使用这些稳定点位名作为测试输入，必须在 canonical data.tags 中显式存在；
+// 这是补真实工程事实，不是放宽产品绑定规则。
+void ensureBindingTestTags(QJsonObject &seed)
+{
+    static const char* names[] = {
+        "motor.status", "motor.vibration", "valve.position", "pump.temperature", "tank.level", "flow.rate",
+        "extra.src", "p1.extra", "p2.edited", "pump.current", "p1.tag", "p2.tag",
+        "user.edit.tag", "frozen.tag", "instance.tag", "preview.tag", "quality.tag",
+        "user.override.tag", "bm.pressure"
+    };
+    QJsonObject content = seed.value(QStringLiteral("content")).toObject();
+    QJsonObject data = content.value(QStringLiteral("data")).toObject();
+    QJsonArray tags = data.value(QStringLiteral("tags")).toArray();
+    QSet<QString> existing;
+    for (const QJsonValue &v : tags)
+        existing.insert(v.toObject().value(QStringLiteral("name")).toString());
+    for (const char* name : names) {
+        if (existing.contains(QString::fromLatin1(name))) continue;
+        QJsonObject tag;
+        tag[QStringLiteral("name")] = QString::fromLatin1(name);
+        tag[QStringLiteral("dataType")] = QStringLiteral("double");
+        tag[QStringLiteral("value")] = 0.0;
+        tag[QStringLiteral("unit")] = QStringLiteral("");
+        tags.append(tag);
+    }
+    data[QStringLiteral("tags")] = tags;
+    content[QStringLiteral("data")] = data;
+    seed[QStringLiteral("content")] = content;
 }
 
 // 正式 canonical 的页面在 content.presentation.pages（不是顶层 pages）。
@@ -939,6 +971,7 @@ void writeAssetScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1404,6 +1437,7 @@ void writePureInheritanceScenario(const QString& path)
     content[QStringLiteral("presentation")] = presentation;
     content[QStringLiteral("data")] = QJsonObject({{QStringLiteral("tags"), QJsonArray()}});
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1679,6 +1713,7 @@ static void writeTwoPageScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1812,6 +1847,7 @@ static void writeP11AddScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1970,6 +2006,7 @@ static void writeP15AddScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -2165,6 +2202,18 @@ int main(int argc, char** argv)
               "R3-QA: independent formal-value-type .hy seeded from pristine sample");
     }
 
+    // 正式类型夹具同样需要测试点位，否则新的 fail-closed 绑定规则会先于类型断言拒绝写入。
+    {
+        bool typedOk = false;
+        QJsonObject typed = readCanonicalFromDisk(typedPath, &typedOk);
+        check(typedOk, "R3-QA: formal-value-type fixture readable");
+        ensureBindingTestTags(typed);
+        QFile typedFile(typedPath);
+        check(typedFile.open(QIODevice::WriteOnly | QIODevice::Truncate),
+              "R3-QA: formal-value-type fixture writable");
+        typedFile.write(QJsonDocument(typed).toJson(QJsonDocument::Indented));
+    }
+
     // 以真实样例为基线预置 tmpPath，并注入契约内 extensions opaque 与项级未知扩展。
     // 注意：canonical 根级只允许 7 个 envelope，任意根键会被 fail-closed 拒绝；
     // 未知扩展必须走 namespaced extensions 槽（opaque-preserve 契约）。
@@ -2192,6 +2241,7 @@ int main(int argc, char** argv)
         pres[QStringLiteral("pages")] = pages;
         content[QStringLiteral("presentation")] = pres;
         seed[QStringLiteral("content")] = content;
+        ensureBindingTestTags(seed);
         QFile sf(tmpPath);
         check(sf.open(QIODevice::WriteOnly | QIODevice::Truncate), "R2-QA: seeded temp .hy writable");
         sf.write(QJsonDocument(seed).toJson(QJsonDocument::Indented));
@@ -2210,7 +2260,8 @@ int main(int argc, char** argv)
 
     // 载入现存 canonical 工程（metric-pressure 既有 bm.pressure，targetProperty="value"）。
     check(QFile::exists(hyPath), "canonical .hy exists");
-    QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(hyPath)));
+    // 打开注入真实测试点位的副本；原始样例保持只读，不改产品仓库资产。
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
     QTest::qWait(60);
     ensureCanvasLoaded(root);
 

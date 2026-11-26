@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components"
-import "../prototype/point-import/components" as PImp
+import "../components/point-import" as PImp
 
 Rectangle {
     id: root

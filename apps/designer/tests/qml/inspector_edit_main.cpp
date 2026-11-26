@@ -142,7 +142,7 @@ int verifyReopenedProject(const QString& path)
                QStringLiteral("cross-process: unknown item extension preserved"));
         bool bindingFound = false;
         for (const QJsonValue& bv : mp.value(QStringLiteral("bindingModels")).toArray())
-            if (bv.toObject().value(QStringLiteral("sourceRef")).toString().contains(QStringLiteral("压力读数")))
+            if (bv.toObject().value(QStringLiteral("sourceRef")).toString()== QStringLiteral("pressure"))
                 bindingFound = true;
         vcheck(bindingFound, QStringLiteral("cross-process: BindingModel persisted"));
     }
@@ -374,9 +374,9 @@ int main(int argc, char** argv)
         panel->setProperty("bindingProperty", QVariant(prop));
         QMetaObject::invokeMethod(panel, "bindingPropertyChangedByUser",
                                   Q_ARG(QString, prop));
-        panel->setProperty("bindingTag", QVariant(QStringLiteral("S1.Sim.压力读数")));
+        panel->setProperty("bindingTag", QVariant(QStringLiteral("pressure")));
         QMetaObject::invokeMethod(panel, "bindingTagChangedByUser",
-                                  Q_ARG(QString, QStringLiteral("S1.Sim.压力读数")));
+                                  Q_ARG(QString, QStringLiteral("pressure")));
         panel->setProperty("bindingSourcePath", QVariant(QStringLiteral("data.value")));
         QMetaObject::invokeMethod(panel, "userEditSourcePath",
                                   Q_ARG(QString, QStringLiteral("data.value")));
@@ -390,13 +390,16 @@ int main(int argc, char** argv)
         const QVariantList binds = obs.value(selId).value<QVariantList>();
         bool newBindOk = false;
         for (const QVariant& b : binds)
-            if (b.toMap().value(QStringLiteral("sourceRef")).toString().contains(QStringLiteral("压力读数")))
+            if (b.toMap().value(QStringLiteral("sourceRef")).toString()== QStringLiteral("pressure"))
                 newBindOk = true;
         check(newBindOk, QStringLiteral("real binding panel added Tag binding to selected object"));
 
         // ── 保存用户副本 ──
         root->setProperty("currentProjectFilePath", QVariant(userCopy));
-        QMetaObject::invokeMethod(canvas, "saveCanvasLayout");
+        QVariant saveRet;
+        const bool saved = QMetaObject::invokeMethod(root, "saveActivePage",
+            Q_RETURN_ARG(QVariant, saveRet));
+        check(saved && saveRet.toBool(), QStringLiteral("save via shell authority before reopen"));
         QTest::qWait(120);
     } // 完全销毁壳 + 引擎
 
@@ -411,6 +414,7 @@ int main(int argc, char** argv)
         root = engine.rootObjects().constFirst();
         const bool reopened = invoke1(root, "openProjectAt", QVariant(userCopy));
         check(reopened, QStringLiteral("reopen user copy"));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
         QVariantMap mp = findWidget(canvas, QStringLiteral("metric-pressure"));
@@ -433,7 +437,7 @@ int main(int argc, char** argv)
         bool reopenBindOk = false;
         const QVariantList allBinds = obs.value(QStringLiteral("metric-pressure")).value<QVariantList>();
         for (const QVariant& b : allBinds)
-            if (b.toMap().value(QStringLiteral("sourceRef")).toString().contains(QStringLiteral("压力读数")))
+            if (b.toMap().value(QStringLiteral("sourceRef")).toString()== QStringLiteral("pressure"))
                 reopenBindOk = true;
         check(reopenBindOk, QStringLiteral("reopen preserves real Tag binding"));
     }

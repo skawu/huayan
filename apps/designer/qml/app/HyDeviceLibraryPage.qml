@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components"
-import "../prototype/device-library/components"
+import "../components/device-library"
 
 import "../../../common/qml/theme" as SharedTokens
 

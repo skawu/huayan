@@ -1890,10 +1890,10 @@ ApplicationWindow {
         const ctrl = projectDocumentController
         if (ctrl && root.projectReady) {
             const lists = [
-                ["industrialObjectType", ctrl.editingObjectTypes()],
-                ["industrialObject", ctrl.editingObjectInstances()],
-                ["industrialAppDefinition", ctrl.editingApplicationDefinitions()],
-                ["industrialApp", ctrl.editingApplicationInstances()]
+                ["industrialObjectType", typeof ctrl.editingObjectTypes === "function" ? ctrl.editingObjectTypes() : []],
+                ["industrialObject", typeof ctrl.editingObjectInstances === "function" ? ctrl.editingObjectInstances() : []],
+                ["industrialAppDefinition", typeof ctrl.editingApplicationDefinitions === "function" ? ctrl.editingApplicationDefinitions() : []],
+                ["industrialApp", typeof ctrl.editingApplicationInstances === "function" ? ctrl.editingApplicationInstances() : []]
             ]
             for (const entry of lists) {
                 for (const x of (entry[1] || []))
@@ -2765,10 +2765,7 @@ ApplicationWindow {
                     }
             }
 
-            Component {
-                id: deviceModelPageComponent
-                DesignerComponents.HyDeviceModelPrototype { anchors.fill: parent }
-            }
+            // 旧的 deviceModel 原型 Component 无正式路由，已移除；正式模型能力由模型定义/实例页承担。
 
             // #1177 模型创作 UI：合并「规范资产目录（B 接入）+ 本工程用户定义可复用类型」
             // 为单一组件源，使 modelBrowser 定义的类型也进入 library 库并可拖拽实例化（继承类型默认）。

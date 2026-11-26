@@ -6,7 +6,7 @@
 //
 // 每页探针（PROBE(Pxx) 标记由一致性门禁解析，禁止只改注册表不补探针）：
 //   welcome 最近工程列表来自 controller.listProjects
-//   modelBrowser 模型浏览器：catalog 来自控制器资产目录（非空）
+//   modelBrowser 模型浏览器：objects 来自四类工业业务对象权威投影（样例可为空）
 //   modelDefinition 模型定义编辑器：saveUserComponentType 后 types +1（写→读闭环）
 //   modelInstances 实例配置：读取画布实例快照（canvas 写入后 instances>=1）
 //   canvas 画布：经真实交互路径（library 双击 → 壳插入）后 canvasWidgets>=1，
@@ -323,12 +323,14 @@ int main(int argc, char* argv[])
           QStringLiteral("PROBE(modelInstances) 读取工程事实：instances=%1（来自画布实例快照）")
               .arg(listLen(pageItem(window), "instances")));
 
-    // ── modelBrowser 模型浏览器：读资产目录 ──
+    // ── modelBrowser 模型浏览器：读四类工业业务对象权威投影 ──
+    // 表现资产已归画面工作区；样例工程可能没有工业对象定义，空投影也是真实事实。
     check(gotoPage(window, "modelBrowser"), QStringLiteral("modelBrowser 可进入"));
     spin(200);
-    check(listLen(pageItem(window), "catalog") > 0,
-          QStringLiteral("PROBE(modelBrowser) 读取工程事实：catalog=%1（控制器资产目录）")
-              .arg(listLen(pageItem(window), "catalog")));
+    QObject* modelPage = pageItem(window);
+    check(modelPage && modelPage->property("objects").isValid(),
+          QStringLiteral("PROBE(modelBrowser) 读取工程事实：objects=%1（四类工业业务对象权威投影）")
+              .arg(modelPage ? listLen(modelPage, "objects") : -1));
 
     // ── modelDefinition 模型定义编辑器：写用户类型 → 重建页面后 types +1 ──
     check(gotoPage(window, "modelDefinition"), QStringLiteral("modelDefinition 可进入"));
@@ -355,17 +357,37 @@ int main(int argc, char* argv[])
               .arg(typesBefore).arg(typesAfter));
 
     // ── bindings 绑定：提交绑定写入 objectBindings ──
+    // 绑定写入必须引用当前工程真实点位；先经真实 addProjectTag 建立探针点位。
+    const QString bindTagName = QStringLiteral("probe.bind.pressure");
+    QVariantMap bindTagDef;
+    bindTagDef.insert(QStringLiteral("name"), bindTagName);
+    bindTagDef.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+    bindTagDef.insert(QStringLiteral("unit"), QStringLiteral("MPa"));
+    bindTagDef.insert(QStringLiteral("description"), QStringLiteral("绑定探针点位"));
+    QVariant bindAddResult;
+    const bool bindTagAdded = QMetaObject::invokeMethod(window, "addProjectTag",
+        Q_RETURN_ARG(QVariant, bindAddResult), Q_ARG(QVariant, QVariant::fromValue(bindTagDef)));
+    spin(80);
+    check(bindTagAdded && (bindAddResult.isValid() ? bindAddResult.toBool() : true),
+          QStringLiteral("PROBE(bindings) 建立真实工程点位：%1").arg(bindTagName));
+
     check(gotoPage(window, "bindings"), QStringLiteral("bindings 可进入"));
     spin(250);
+    check(window->property("selectedObjectId").toString() == widgetId,
+          QStringLiteral("PROBE(bindings) 跨工作区保留画布选中身份：expected=%1 actual=%2")
+              .arg(widgetId, window->property("selectedObjectId").toString()));
     QObject* bindingsPage = pageItem(window);
     if (bindingsPage) {
         bindingsPage->setProperty("bindingProperty", QStringLiteral("value"));
-        bindingsPage->setProperty("bindingTag", QStringLiteral("pump.current"));
+        bindingsPage->setProperty("bindingTag", bindTagName);
         bindingsPage->setProperty("bindingSourcePath", QStringLiteral("value"));
         spin(60);
     }
     const bool committed = bindingsPage && QMetaObject::invokeMethod(bindingsPage, "commitBinding");
     spin(250);
+    check(bindingsPage && bindingsPage->property("bindingFallbackError").toString().isEmpty(),
+          QStringLiteral("PROBE(bindings) 绑定提交无错误：%1")
+              .arg(bindingsPage ? bindingsPage->property("bindingFallbackError").toString() : QStringLiteral("no-page")));
     const QVariantMap bindings = window->property("objectBindings").toMap();
     check(committed && !widgetId.isEmpty() && !bindings.value(widgetId).toList().isEmpty(),
           QStringLiteral("PROBE(bindings) 写入工程事实：objectBindings[%1] 条目=%2")
@@ -401,6 +423,7 @@ int main(int argc, char* argv[])
     // tags 仍为 prototype（导入/删除/查询按钮未接线），此探针只证明「新建点位」这一条
     // 已接上同一份 canonical 权威，不据此把整页升级为 real。
     {
+        const int tagCountBefore = listLen(window, "projectTags");
         const QString tagName = QStringLiteral("probe.pressure");
         QVariantMap def;
         def.insert(QStringLiteral("name"), tagName);
@@ -445,7 +468,7 @@ int main(int argc, char* argv[])
             if (t.toMap().value(QStringLiteral("name")).toString() == tagName)
                 tagRestored = true;
         }
-        check(added && tagCount == 1 && tagVisibleToValidation && saved && reopened && tagRestored,
+        check(added && tagCount > tagCountBefore && tagVisibleToValidation && saved && reopened && tagRestored,
               QStringLiteral("PROBE(tags) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
                   .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
     }

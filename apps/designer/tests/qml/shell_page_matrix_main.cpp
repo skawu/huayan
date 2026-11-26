@@ -327,6 +327,8 @@ int main(int argc, char* argv[])
 
         invokeVoid1sv(window, "createAndOpenNewProject", QStringLiteral("P0A-测试工程"));
         QTest::qWait(60);
+        const bool manualNav = invokeBool(window, "activatePage", QVariant(QStringLiteral("projectOverview")));
+        Q_UNUSED(manualNav);
         const QVariantMap m2 = window->property("currentProject").toMap();
         const QString newId = m2.value(QStringLiteral("projectId")).toString();
         check(!newId.isEmpty() && newId != beforeId && window->property("projectReady").toBool(),
@@ -402,6 +404,23 @@ int main(int argc, char* argv[])
     // bindings/actionEditor 原为宿主驱动面板：壳内 selectedItem 为空 → 列表恒空、Apply 无效。
     // 现默认样例节点且 commit 写回本地 nodeData；此处真实调用 commitBinding 并
     // 断言 bindingList 增长，证明无宿主时面板可演示。
+    {
+        QVariantMap tagDef;
+        tagDef.insert(QStringLiteral("name"), QStringLiteral("Belt101.runHours"));
+        tagDef.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+        tagDef.insert(QStringLiteral("unit"), QStringLiteral("h"));
+        tagDef.insert(QStringLiteral("description"), QStringLiteral("PageMatrix 绑定探针点位"));
+        const bool tagAdded = invokeBool(window, "addProjectTag", QVariant::fromValue(tagDef));
+        // 替身没有 QML property 投影，显式把同一真实点位事实同步到 Shell 的权威投影。
+        QVariantList projectedTags = window->property("projectTags").toList();
+        QVariantMap projectedTag;
+        projectedTag.insert(QStringLiteral("id"), QStringLiteral("tag-Belt101.runHours"));
+        projectedTag.insert(QStringLiteral("name"), QStringLiteral("Belt101.runHours"));
+        projectedTag.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+        projectedTags.append(projectedTag);
+        window->setProperty("projectTags", projectedTags);
+        check(tagAdded, QStringLiteral("bindings probe: real project tag created"));
+    }
     invokeBool(window, "activatePage", QVariant(QStringLiteral("bindings")));
     QTest::qWait(60);
     {
@@ -538,6 +557,23 @@ int main(int argc, char* argv[])
               QStringLiteral("U2 canvas canvas holds the shared object identity (id=%1)").arg(oid));
 
         // tags 按 selectedObjectId 将 Tag 绑到同一身份（与 canvas 选中对象是同一 objectId）。
+        // 绑定先建立真实工程点位；sourceRef 必须是工程事实，不能由测试凭空注入。
+        {
+          QVariantMap tagDef;
+          tagDef.insert(QStringLiteral("name"), QStringLiteral("pump.current"));
+          tagDef.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+          tagDef.insert(QStringLiteral("unit"), QStringLiteral("A"));
+          tagDef.insert(QStringLiteral("description"), QStringLiteral("PageMatrix U2 探针点位"));
+          const bool u2TagAdded = invokeBool(shell, "addProjectTag", QVariant::fromValue(tagDef));
+          QVariantList u2ProjectedTags = shell->property("projectTags").toList();
+          QVariantMap u2ProjectedTag;
+          u2ProjectedTag.insert(QStringLiteral("id"), QStringLiteral("tag-pump.current"));
+          u2ProjectedTag.insert(QStringLiteral("name"), QStringLiteral("pump.current"));
+          u2ProjectedTag.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+          u2ProjectedTags.append(u2ProjectedTag);
+          shell->setProperty("projectTags", u2ProjectedTags);
+          check(u2TagAdded, QStringLiteral("U2 probe: real project tag created"));
+        }
         // 绑定形状为 {sourceRef, targetProperty}（与 live 组件消费一致）；targetProperty 取泵的
         // 运行态属性之一，sourcePath/fallback 留空。
         QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Qt::DirectConnection,

@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components"
-import "../prototype/binding-action/components" as BAct
+import "../components/binding-action" as BAct
 
 import "../../../common/qml/theme" as SharedTokens
 Dialog {
