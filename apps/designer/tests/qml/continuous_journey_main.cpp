@@ -107,7 +107,25 @@ void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
     QTest::qWait(120);
 }
 
-int verifyReopen(const QString& path)
+void collectBindingSources(const QVariant& value, QStringList& sources)
+{
+    if (value.typeId() == QMetaType::QVariantList) {
+        const QVariantList list = value.toList();
+        for (const QVariant& item : list) collectBindingSources(item, sources);
+        return;
+    }
+    const QVariantMap map = value.toMap();
+    if (!map.isEmpty()) {
+        const QString ref = map.value(QStringLiteral("sourceRef")).toString();
+        const QString target = map.value(QStringLiteral("targetProperty")).toString();
+        if (!ref.isEmpty() && !target.isEmpty()) sources.append(ref + QStringLiteral("->") + target);
+        return;
+    }
+    sources.append(value.toString());
+}
+
+int verifyReopen(const QString& path, const QString& objectId, const QString& appId,
+                 const QString& bindingTarget)
 {
     int failures = 0;
     auto vc = [&](bool ok, const char* msg) {
@@ -116,31 +134,78 @@ int verifyReopen(const QString& path)
     };
     QFile f(path);
     vc(f.open(QIODevice::ReadOnly | QIODevice::Text), "[REOPEN] .hy readable");
-    if (!f.isOpen()) return 1;
-    const QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();
     f.close();
-    const QJsonObject content = doc.value(QStringLiteral("content")).toObject();
-    bool labelOk = false;
-    for (const QJsonValue& pv : content.value(QStringLiteral("presentation")).toObject()
-             .value(QStringLiteral("pages")).toArray())
-        for (const QJsonValue& iv : pv.toObject().value(QStringLiteral("items")).toArray()) {
-            const QJsonObject item = iv.toObject();
-            if (item.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")
-                    && item.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(连续旅程)"))
-                labelOk = true;
+
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    int childArgc = 1;
+    char childArg0[] = "verify";
+    char* childArgv[] = { childArg0 };
+    QGuiApplication app(childArgc, childArgv);
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    ProjectDocumentController controller;
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        vc(false, "[REOPEN] production shell loaded");
+        return 1;
+    }
+    QObject* root = engine.rootObjects().constFirst();
+    auto* window = qobject_cast<QQuickWindow*>(root);
+    window->setWidth(1920);
+    window->setHeight(1080);
+    window->show();
+    vc(QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(path))),
+       "[REOPEN] production shell openProjectAt(saved .hy)");
+    QTest::qWait(500);
+    vc(controller.hasEditingSession(), "[REOPEN] real controller editing session established");
+
+    bool objectRestored = false;
+    for (const QVariant& o : callList(&controller, "editingObjectInstances"))
+        if (o.toMap().value(QStringLiteral("id")).toString() == objectId
+                && o.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("连续旅程对象"))
+            objectRestored = true;
+    vc(objectRestored, "[REOPEN] exact journey object stable ID/name restored");
+
+    bool appRestored = false;
+    for (const QVariant& a : callList(&controller, "editingApplicationInstances"))
+        if (a.toMap().value(QStringLiteral("id")).toString() == appId
+                && a.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("连续旅程应用"))
+            appRestored = true;
+    vc(appRestored, "[REOPEN] exact journey application stable ID/name restored");
+
+    const QVariantList pages = controller.editingDocument().value(QStringLiteral("project")).toMap()
+        .value(QStringLiteral("pages")).toList();
+    bool labelRestored = false;
+    bool bindingRestored = false;
+    for (const QVariant& pv : pages) {
+        const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
+        for (const QVariant& iv : items) {
+            const QVariantMap item = iv.toMap();
+            if (item.value(QStringLiteral("id")).toString() != QStringLiteral("metric-pressure")) continue;
+            if (item.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(连续旅程)"))
+                labelRestored = true;
+            QStringList sources;
+            collectBindingSources(item.value(QStringLiteral("bindingModels")), sources);
+            collectBindingSources(item.value(QStringLiteral("bindings")), sources);
+            if (sources.contains(QStringLiteral("pressure->") + bindingTarget))
+                bindingRestored = true;
         }
-    vc(labelOk, "[REOPEN] canvas label persisted across process restart");
-    const QJsonArray conns = content.value(QStringLiteral("data")).toObject()
-        .value(QStringLiteral("objectMemberConnections")).toArray();
-    vc(conns.size() == 2, "[REOPEN] temporary journey connection deleted, original two preserved");
+    }
+    vc(labelRestored, "[REOPEN] exact widget label restored via controller projection");
+    vc(bindingRestored, "[REOPEN] new pressure binding restored via controller projection");
+    vc(callList(&controller, "editingMeasurementConnections").size() == 2,
+       "[REOPEN] temporary connection deleted, original two preserved via controller");
     bool tempPointGone = true;
-    for (const QJsonValue& tv : content.value(QStringLiteral("data")).toObject().value(QStringLiteral("tags")).toArray())
-        if (tv.toObject().value(QStringLiteral("name")).toString() == QStringLiteral("journey.temp.pressure"))
+    const QVariantList tags = controller.editingDocument().value(QStringLiteral("project")).toMap()
+        .value(QStringLiteral("tags")).toList();
+    for (const QVariant& t : tags)
+        if (t.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("journey.temp.pressure"))
             tempPointGone = false;
-    vc(tempPointGone, "[REOPEN] temporary design point removed with connection");
-    vc(!content.value(QStringLiteral("objects")).toObject().value(QStringLiteral("instances")).toArray().isEmpty()
-       && !content.value(QStringLiteral("applications")).toObject().value(QStringLiteral("applicationInstances")).toArray().isEmpty(),
-       "[REOPEN] industrial object/application facts preserved");
+    vc(tempPointGone, "[REOPEN] temporary point removed via controller projection");
 
     std::printf(failures == 0 ? "CONTINUOUS-JOURNEY REOPEN PASS\n" : "CONTINUOUS-JOURNEY REOPEN FAIL\n");
     return failures == 0 ? 0 : 1;
@@ -149,8 +214,11 @@ int verifyReopen(const QString& path)
 
 int main(int argc, char** argv)
 {
-    if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
-        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]));
+    if (argc >= 6 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
+        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]),
+                                   QString::fromLocal8Bit(argv[3]),
+                                   QString::fromLocal8Bit(argv[4]),
+                                   QString::fromLocal8Bit(argv[5]));
         fflush(stdout); fflush(stderr); _exit(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
@@ -168,6 +236,7 @@ int main(int argc, char** argv)
     check(QFile::copy(src, work), "[JOURNEY] writable dual-pump canonical copy created");
 
     int failures = 0;
+    QString journeyObjectId, journeyAppId, journeyBindingTarget;
     {
         QQmlApplicationEngine engine;
         engine.addImportPath(QStringLiteral("qrc:/"));
@@ -193,10 +262,10 @@ int main(int argc, char** argv)
 
         const QVariantMap newObject = controller.instantiateEditingObjectDraft(
             typeId, typeVersion, QStringLiteral("连续旅程对象"), QVariantMap(), controller.editingRevision());
-        const QString objectId = newObject.value(QStringLiteral("id")).toString();
+        const QString objectId = journeyObjectId = newObject.value(QStringLiteral("id")).toString();
         const QVariantMap newApp = controller.createEditingMonitoringApplicationDraft(
             QStringLiteral("连续旅程应用"), objectId, 2, controller.editingRevision());
-        const QString appId = newApp.value(QStringLiteral("id")).toString();
+        const QString appId = journeyAppId = newApp.value(QStringLiteral("id")).toString();
         check(!objectId.isEmpty() && !appId.isEmpty(),
               "[JOURNEY] new industrial object and monitoring application created via authority");
 
@@ -309,7 +378,7 @@ int main(int argc, char** argv)
         QTest::qWait(120);
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
         const QVariantList bindProps = panel ? panel->property("bindingPropertyOptions").toList() : QVariantList();
-        const QString bindProp = bindProps.contains(QStringLiteral("flow"))
+        const QString bindProp = journeyBindingTarget = bindProps.contains(QStringLiteral("flow"))
             ? QStringLiteral("flow") : (bindProps.isEmpty() ? QStringLiteral("value") : bindProps.first().toString());
         if (panel) {
             panel->setProperty("bindingProperty", bindProp);
@@ -366,7 +435,8 @@ int main(int argc, char** argv)
 
     QProcess child;
     child.setProgram(QCoreApplication::applicationFilePath());
-    child.setArguments({QStringLiteral("--verify-reopen"), work});
+    child.setArguments({QStringLiteral("--verify-reopen"), work,
+                        journeyObjectId, journeyAppId, journeyBindingTarget});
     child.start();
     const bool finished = child.waitForFinished(30000);
     std::printf("%s", child.readAllStandardOutput().constData());
