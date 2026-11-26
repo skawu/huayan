@@ -390,6 +390,7 @@ Item {
                 color: HyTokens.stateCritical; wrapMode: Text.WordWrap
             }
             Button {
+                objectName: "commitMeasurementConnectionButton"
                 text: "新增点位并建立连接"
                 enabled: root.newMeasurementPointName.trim().length > 0
                 onClicked: root.createMeasurementConnection()

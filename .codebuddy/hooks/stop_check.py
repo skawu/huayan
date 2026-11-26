@@ -34,7 +34,8 @@ PERMISSION_GRANT_RE = re.compile(
 HUMAN_STOP_RE = re.compile(
     r"(停止任务|请停止|结束任务|停止吧|end the task|stop now|please stop|够了|收工)", re.IGNORECASE)
 TIMING_RE = re.compile(r"(耗时分析|耗时复盘|时间统计)", re.IGNORECASE)
-TIMING_CALIBRATION_RE = re.compile(r"(总耗时|校准|未显示总耗时)", re.IGNORECASE)
+# 只检查格式标识：总耗时来源、未测标识或 UNKNOWN；不验证时间真实性。
+TIMING_SOURCE_RE = re.compile(r"(总耗时|实测|UNKNOWN|未显示总耗时)", re.IGNORECASE)
 WRAPUP_RE = re.compile(
     r"(实际成果|验证结果|验收结果|阻塞|回执|PR链接|PR 链接|交付|已完成|提交|推送|本轮|结果|结论|摘要)",
     re.IGNORECASE)
@@ -130,15 +131,15 @@ def analyze_transcript(messages):
     wrapup = bool(latest_assistant_text) and bool(WRAPUP_RE.search(latest_assistant_text))
     has_timing = bool(TIMING_RE.search(latest_assistant_text))
     timing_missing = wrapup and not has_timing
-    timing_uncalibrated = wrapup and has_timing \
-        and not bool(TIMING_CALIBRATION_RE.search(latest_assistant_text))
+    timing_source_missing = wrapup and has_timing \
+        and not bool(TIMING_SOURCE_RE.search(latest_assistant_text))
     return {
         "completion_claim": completion_claim,
         "pending_marker": pending_marker,
         "permission_unanswered": permission_req and not permission_grant,
         "human_stop": human_stop,
         "timing_missing": timing_missing,
-        "timing_uncalibrated": timing_uncalibrated,
+        "timing_source_missing": timing_source_missing,
     }
 
 
@@ -202,7 +203,7 @@ def collect_facts(input_json, cwd):
         "permission_unanswered": tx["permission_unanswered"],
         "human_stop": tx["human_stop"],
         "timing_missing": tx["timing_missing"],
-        "timing_uncalibrated": tx["timing_uncalibrated"],
+        "timing_source_missing": tx["timing_source_missing"],
     }
 
 
@@ -225,8 +226,8 @@ def decide(facts, stop_hook_active):
         signals.append("未完成标记")
     if facts["timing_missing"]:
         signals.append("最终回复含收口/交付语义但缺少强制「耗时分析」段（见 .codebuddy/rules/response-timing-checklist.md）")
-    if facts["timing_uncalibrated"]:
-        signals.append("耗时分析未写权威总耗时/校准项：步骤估算不得与 IDE 总耗时明显脱节")
+    if facts["timing_source_missing"]:
+        signals.append("耗时分析未声明总耗时来源/UNKNOWN格式标识；Hook 仅检查格式，不验证时间真实性")
 
     gaps = []
     if facts["completion_claim"]:

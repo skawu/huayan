@@ -1,0 +1,381 @@
+// #1177 / PR #3109 连续工程旅程证据（Owner 2026-11-26 唯一缺口）。
+// 同一工程、同一会话、同一候选：工业对象/应用 → 成员连接新增/配置/删除 →
+// 画布属性/绑定 → 真实校验错误定位 → 保存 → 完全退出 → 独立进程重开。
+// 证据等级：CONNECT 创建/配置/删除为真实按钮点击；画布编辑为真实键盘/鼠标；
+// 校验错误由生产 C++ 校验器基于当前工程事实生成；文件选择仍用 openProjectAt 替身。
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QKeyEvent>
+#include <QMetaObject>
+#include <QObject>
+#include <QPointF>
+#include <QProcess>
+#include <QSGRendererInterface>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QStandardPaths>
+#include <QString>
+#include <QTest>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <cstdio>
+#include <cstdlib>
+#include <process.h>
+
+#include "projectdocumentcontroller.h"
+
+namespace {
+int g_failures = 0;
+void check(bool ok, const char* what)
+{
+    std::printf("%s: %s\n", ok ? "PASS" : "FAIL", what);
+    if (!ok) ++g_failures;
+}
+
+QVariantList callList(QObject* o, const char* m)
+{
+    QVariantList out;
+    QMetaObject::invokeMethod(o, m, Qt::DirectConnection, Q_RETURN_ARG(QVariantList, out));
+    return out;
+}
+
+QVariantMap findById(const QVariantList& list, const QString& id)
+{
+    for (const QVariant& v : list)
+        if (v.toMap().value(QStringLiteral("id")).toString() == id) return v.toMap();
+    return QVariantMap();
+}
+
+QQuickItem* findVisibleItem(QObject* root, const QString& objectName)
+{
+    const QList<QObject*> children = root ? root->findChildren<QObject*>(objectName) : QList<QObject*>();
+    for (QObject* o : children) {
+        auto* item = qobject_cast<QQuickItem*>(o);
+        if (item && item->isVisible() && item->width() > 1 && item->height() > 1) return item;
+    }
+    return nullptr;
+}
+
+QQuickItem* findVisibleByPlaceholder(QObject* root, const QString& needle)
+{
+    if (!root) return nullptr;
+    const QList<QObject*> children = root->findChildren<QObject*>();
+    for (QObject* o : children) {
+        auto* item = qobject_cast<QQuickItem*>(o);
+        if (!item || !item->isVisible() || item->width() < 1 || item->height() < 1) continue;
+        if (item->property("placeholderText").toString().contains(needle)) return item;
+    }
+    return nullptr;
+}
+
+bool realClick(QQuickWindow* window, QQuickItem* item)
+{
+    if (!window || !item || !item->isVisible()) return false;
+    const bool enabled = item->property("enabled").isValid()
+        ? item->property("enabled").toBool() : true;
+    if (!enabled) return false;
+    const QPointF p = item->mapToItem(window->contentItem(),
+        QPointF(item->width() / 2, item->height() / 2));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
+    QTest::qWait(150);
+    return true;
+}
+
+void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
+{
+    if (!field) return;
+    field->forceActiveFocus();
+    QTest::qWait(60);
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Delete);
+    for (const QChar& ch : text) {
+        QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyPress,
+            Qt::Key_unknown, Qt::NoModifier, QString(ch)));
+        QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyRelease,
+            Qt::Key_unknown, Qt::NoModifier, QString(ch)));
+        QCoreApplication::processEvents();
+    }
+    QTest::qWait(80);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTest::qWait(120);
+}
+
+int verifyReopen(const QString& path)
+{
+    int failures = 0;
+    auto vc = [&](bool ok, const char* msg) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", msg);
+        if (!ok) ++failures;
+    };
+    QFile f(path);
+    vc(f.open(QIODevice::ReadOnly | QIODevice::Text), "[REOPEN] .hy readable");
+    if (!f.isOpen()) return 1;
+    const QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    const QJsonObject content = doc.value(QStringLiteral("content")).toObject();
+    bool labelOk = false;
+    for (const QJsonValue& pv : content.value(QStringLiteral("presentation")).toObject()
+             .value(QStringLiteral("pages")).toArray())
+        for (const QJsonValue& iv : pv.toObject().value(QStringLiteral("items")).toArray()) {
+            const QJsonObject item = iv.toObject();
+            if (item.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")
+                    && item.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(连续旅程)"))
+                labelOk = true;
+        }
+    vc(labelOk, "[REOPEN] canvas label persisted across process restart");
+    const QJsonArray conns = content.value(QStringLiteral("data")).toObject()
+        .value(QStringLiteral("objectMemberConnections")).toArray();
+    vc(conns.size() == 2, "[REOPEN] temporary journey connection deleted, original two preserved");
+    bool tempPointGone = true;
+    for (const QJsonValue& tv : content.value(QStringLiteral("data")).toObject().value(QStringLiteral("tags")).toArray())
+        if (tv.toObject().value(QStringLiteral("name")).toString() == QStringLiteral("journey.temp.pressure"))
+            tempPointGone = false;
+    vc(tempPointGone, "[REOPEN] temporary design point removed with connection");
+    vc(!content.value(QStringLiteral("objects")).toObject().value(QStringLiteral("instances")).toArray().isEmpty()
+       && !content.value(QStringLiteral("applications")).toObject().value(QStringLiteral("applicationInstances")).toArray().isEmpty(),
+       "[REOPEN] industrial object/application facts preserved");
+
+    std::printf(failures == 0 ? "CONTINUOUS-JOURNEY REOPEN PASS\n" : "CONTINUOUS-JOURNEY REOPEN FAIL\n");
+    return failures == 0 ? 0 : 1;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
+        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]));
+        fflush(stdout); fflush(stderr); _exit(r);
+    }
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+
+    const QString src = QStringLiteral(HUAYAN_SOURCE_ROOT)
+        + QStringLiteral("/examples/projects/dual-pump-monitoring-canonical.hy");
+    const QString work = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/huayan-continuous-journey.hy");
+    QFile::remove(work);
+    check(QFile::copy(src, work), "[JOURNEY] writable dual-pump canonical copy created");
+
+    int failures = 0;
+    {
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral("qrc:/"));
+        ProjectDocumentController controller;
+        engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+        engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) { check(false, "production shell loaded"); return 1; }
+        auto* root = engine.rootObjects().constFirst();
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        window->setWidth(1920); window->setHeight(1080); window->show(); window->requestActivate();
+        QTest::qWait(250);
+
+        check(QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(work))),
+              "[JOURNEY] opened canonical dual-pump project");
+        QTest::qWait(500);
+        const QVariantList objects = callList(&controller, "editingObjectInstances");
+        const QVariantList types = callList(&controller, "editingObjectTypes");
+        const QVariantMap type = types.value(0).toMap();
+        const QString typeId = type.value(QStringLiteral("id")).toString();
+        const QString typeVersion = type.value(QStringLiteral("version")).toString();
+        check(objects.size() >= 2 && !typeId.isEmpty(),
+              "[JOURNEY] industrial object/type stable identities available");
+
+        const QVariantMap newObject = controller.instantiateEditingObjectDraft(
+            typeId, typeVersion, QStringLiteral("连续旅程对象"), QVariantMap(), controller.editingRevision());
+        const QString objectId = newObject.value(QStringLiteral("id")).toString();
+        const QVariantMap newApp = controller.createEditingMonitoringApplicationDraft(
+            QStringLiteral("连续旅程应用"), objectId, 2, controller.editingRevision());
+        const QString appId = newApp.value(QStringLiteral("id")).toString();
+        check(!objectId.isEmpty() && !appId.isEmpty(),
+              "[JOURNEY] new industrial object and monitoring application created via authority");
+
+        const QVariantMap ds = controller.addEditingDataSource(controller.editingRevision());
+        const QString dsId = ds.value(QStringLiteral("id")).toString();
+        check(!dsId.isEmpty()
+              && controller.updateEditingDataSource(dsId, QStringLiteral("config.host"),
+                  QStringLiteral("127.0.0.1"), controller.editingRevision())
+              && controller.updateEditingDataSource(dsId, QStringLiteral("enabled"),
+                  true, controller.editingRevision()),
+              "[JOURNEY] design-time MQTT source created (not connected)");
+
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("dataSources")))),
+              "[JOURNEY] navigated to data workspace");
+        QTest::qWait(300);
+        QObject* editor = root->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+        check(editor != nullptr, "[JOURNEY] member connection editor instantiated in data workspace");
+        if (!editor) { failures = g_failures; std::printf("CONTINUOUS-JOURNEY FAIL (%d)\n", failures); return 1; }
+        QObject* host = root->findChild<QObject*>(QStringLiteral("pageHost"));
+        QObject* dataPage = host ? host->property("item").value<QObject*>() : nullptr;
+        check(dataPage != nullptr && dataPage->property("dataSection").isValid(),
+              "[JOURNEY] data workspace page root available");
+        if (dataPage) dataPage->setProperty("dataSection", QStringLiteral("connections"));
+        QTest::qWait(150);
+        editor->setProperty("selectedObjectId", objectId);
+        editor->setProperty("selectedApplicationId", appId);
+
+        const QVariantList beforeConnsList = callList(&controller, "editingMeasurementConnections");
+        const int beforeConns = beforeConnsList.size();
+        QQuickItem* createButton = findVisibleItem(root, QStringLiteral("memberEditorCreateButton"));
+        check(realClick(window, createButton),
+              "[JOURNEY] real click: create member connection");
+        QTest::qWait(200);
+        const QVariantList measures = editor->property("selectedMeasurementMembers").toList();
+        if (!measures.isEmpty())
+            editor->setProperty("selectedMeasurementMemberId", measures.first().toMap().value(QStringLiteral("id")));
+        QQuickItem* pointField = findVisibleByPlaceholder(root, QStringLiteral("新点位名称"));
+        typeInto(window, pointField, QStringLiteral("journey.temp.pressure"));
+        check(realClick(window, findVisibleItem(root, QStringLiteral("commitMeasurementConnectionButton"))),
+              "[JOURNEY] real click: commit new design point/connection");
+        QTest::qWait(200);
+        const QVariantList afterCreate = callList(&controller, "editingMeasurementConnections");
+        QString newConnId;
+        for (const QVariant& c : afterCreate) {
+            const QString cid = c.toMap().value(QStringLiteral("id")).toString();
+            if (findById(beforeConnsList, cid).isEmpty()) { newConnId = cid; break; }
+        }
+        check(afterCreate.size() == beforeConns + 1 && !newConnId.isEmpty(),
+              "[JOURNEY] new connection created with stable connectionId");
+
+        QVariant rowsVar;
+        QMetaObject::invokeMethod(editor, "connectionRows", Qt::DirectConnection, Q_RETURN_ARG(QVariant, rowsVar));
+        QVariantMap targetRow;
+        for (const QVariant& r : rowsVar.toList())
+            if (r.toMap().value(QStringLiteral("id")).toString() == newConnId) targetRow = r.toMap();
+        check(!targetRow.isEmpty() && QMetaObject::invokeMethod(editor, "openConnectionEdit",
+                  Q_ARG(QVariant, QVariant(targetRow))),
+              "[JOURNEY] opened authoritative MQTT source dialog for new connection");
+        QQuickItem* pathField = findVisibleItem(root, QStringLiteral("connectionTagPathField"));
+        typeInto(window, pathField, QStringLiteral("journey.outlet_pressure"));
+        QQuickItem* sourceCombo = findVisibleItem(root, QStringLiteral("connectionSourceCombo"));
+        if (sourceCombo) {
+            sourceCombo->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_Down);
+            QTest::qWait(60);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::qWait(80);
+        }
+        check(realClick(window, findVisibleItem(root, QStringLiteral("commitConnectionEditButton"))),
+              "[JOURNEY] real click: commit MQTT source/path configuration");
+        QTest::qWait(150);
+        const QVariantMap configured = findById(callList(&controller, "editingMeasurementConnections"), newConnId);
+        check(configured.value(QStringLiteral("source")).toMap().value(QStringLiteral("tagPath")).toString()
+                  == QStringLiteral("journey.outlet_pressure")
+              && configured.value(QStringLiteral("resolution")).toString() == QStringLiteral("Unresolved"),
+              "[JOURNEY] configured endpoint stays design-time Unresolved");
+
+        QMetaObject::invokeMethod(editor, "connectionRows", Qt::DirectConnection, Q_RETURN_ARG(QVariant, rowsVar));
+        for (const QVariant& r : rowsVar.toList())
+            if (r.toMap().value(QStringLiteral("id")).toString() == newConnId) targetRow = r.toMap();
+        check(!targetRow.isEmpty() && QMetaObject::invokeMethod(editor, "openConnectionRemove",
+                  Q_ARG(QVariant, QVariant(targetRow))),
+              "[JOURNEY] opened authoritative remove dialog");
+        check(realClick(window, findVisibleItem(root, QStringLiteral("commitConnectionRemoveButton"))),
+              "[JOURNEY] real click: remove temporary connection");
+        QTest::qWait(180);
+        check(callList(&controller, "editingMeasurementConnections").size() == beforeConns,
+              "[JOURNEY] temporary connection removed; original two preserved");
+
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas")))),
+              "[JOURNEY] navigated to canvas workspace");
+        QTest::qWait(500);
+        QObject* canvas = root->findChild<QObject*>(QStringLiteral("pageHost"));
+        canvas = canvas ? canvas->property("item").value<QObject*>() : nullptr;
+        check(canvas != nullptr, "[JOURNEY] canvas instantiated");
+        check(QMetaObject::invokeMethod(root, "selectWidgetById",
+                  Q_ARG(QVariant, QVariant(QStringLiteral("metric-pressure")))),
+              "[JOURNEY] selected real widget by stable id");
+        QTest::qWait(120);
+        QQuickItem* labelField = findVisibleItem(root, QStringLiteral("inspLabel"));
+        typeInto(window, labelField, QStringLiteral("出口压力(连续旅程)"));
+        bool labelOk = false;
+        for (const QVariant& w : canvas->property("canvasWidgets").toList())
+            if (w.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")
+                    && w.toMap().value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(连续旅程)"))
+                labelOk = true;
+        check(labelOk, "[JOURNEY] real keyboard edit changed canvas property");
+
+        root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));
+        QTest::qWait(120);
+        QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
+        const QVariantList bindProps = panel ? panel->property("bindingPropertyOptions").toList() : QVariantList();
+        const QString bindProp = bindProps.contains(QStringLiteral("flow"))
+            ? QStringLiteral("flow") : (bindProps.isEmpty() ? QStringLiteral("value") : bindProps.first().toString());
+        if (panel) {
+            panel->setProperty("bindingProperty", bindProp);
+            QMetaObject::invokeMethod(panel, "bindingPropertyChangedByUser", Q_ARG(QString, bindProp));
+            panel->setProperty("bindingTag", QStringLiteral("pressure"));
+            QMetaObject::invokeMethod(panel, "bindingTagChangedByUser", Q_ARG(QString, QStringLiteral("pressure")));
+        }
+        typeInto(window, findVisibleItem(panel, QStringLiteral("bindingSourcePathField")), QStringLiteral("data.value"));
+        check(realClick(window, findVisibleItem(root, QStringLiteral("applyBindingButton"))),
+              "[JOURNEY] real click: add binding to selected widget");
+        const QString sel = root->property("selectedObjectId").toString();
+        bool bindOk = false;
+        for (const QVariant& b : root->property("objectBindings").toMap().value(sel).toList())
+            if (b.toMap().value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure")
+                    && b.toMap().value(QStringLiteral("targetProperty")).toString() == bindProp) bindOk = true;
+        check(bindOk, "[JOURNEY] binding entered shared object identity");
+        // [FIXTURE] 以真实绑定投影制造悬空点位；校验器仍从当前工程事实生成错误。
+        const QVariantMap cleanBindings = root->property("objectBindings").toMap();
+        QVariantMap staleBindings = cleanBindings;
+        QVariantList staleList = staleBindings.value(sel).toList();
+        QVariantMap stale;
+        stale.insert(QStringLiteral("sourceRef"), QStringLiteral("journey.removed.tag"));
+        stale.insert(QStringLiteral("targetProperty"), bindProp);
+        staleList.append(stale);
+        staleBindings.insert(sel, staleList);
+        root->setProperty("objectBindings", staleBindings);
+        check(realClick(window, findVisibleItem(root, QStringLiteral("topbar-validate")))
+              && root->property("validationRan").toBool(),
+              "[JOURNEY] real click: run validation on stale binding fixture");
+        QVariantMap realIssue;
+        for (const QVariant& e : root->property("validationErrors").toList())
+            if (e.toMap().value(QStringLiteral("sourceFb")).toString() == QStringLiteral("journey.removed.tag")
+                    && e.toMap().value(QStringLiteral("objectId")).toString() == sel) realIssue = e.toMap();
+        check(!realIssue.isEmpty(), "[JOURNEY] C++ validator produced real object-scoped error");
+        check(QMetaObject::invokeMethod(root, "jumpToIssue", Q_ARG(QVariant, QVariant(realIssue)))
+              && root->property("activePageId").toString() == QStringLiteral("bindings"),
+              "[JOURNEY] validation issue navigated back to owning object");
+        root->setProperty("objectBindings", cleanBindings);
+        QMetaObject::invokeMethod(root, "runValidation");
+        QTest::qWait(120);
+        bool staleCleared = true;
+        for (const QVariant& e : root->property("validationErrors").toList())
+            if (e.toMap().value(QStringLiteral("sourceFb")).toString() == QStringLiteral("journey.removed.tag"))
+                staleCleared = false;
+        check(staleCleared, "[JOURNEY] stale binding removed after locate");
+
+        // 真实用户保存已打开工程：目标文件存在，走 canonical 基线保型覆盖路径。
+        check(realClick(window, findVisibleItem(root, QStringLiteral("topbar-save"))),
+              "[JOURNEY] real click: save project");
+        QTest::qWait(400);
+        check(QFile::exists(work) && !root->property("projectDirty").toBool(),
+              "[JOURNEY] save wrote .hy and cleared dirty state");
+    } // 首个引擎/控制器销毁 = 完整退出
+
+    QProcess child;
+    child.setProgram(QCoreApplication::applicationFilePath());
+    child.setArguments({QStringLiteral("--verify-reopen"), work});
+    child.start();
+    const bool finished = child.waitForFinished(30000);
+    std::printf("%s", child.readAllStandardOutput().constData());
+    if (!child.readAllStandardError().isEmpty())
+        std::fprintf(stderr, "%s", child.readAllStandardError().constData());
+    check(finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
+          "[JOURNEY] independent process reopened saved project");
+    failures = g_failures + (finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0 ? 0 : 1);
+    std::printf(failures == 0 ? "CONTINUOUS-JOURNEY PASS\n" : "CONTINUOUS-JOURNEY FAIL (%d)\n", failures);
+    fflush(stdout); fflush(stderr);
+    _exit(failures == 0 ? 0 : 1);
+}
