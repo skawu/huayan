@@ -30,6 +30,41 @@ Rectangle {
     property string objectParameterName: ""
     property string objectMeasurementName: ""
     property string objectTypeStatus: ""
+    property var pendingMembers: []
+    property var pendingRoles: []
+    function addMember() {
+        root.pendingMembers = root.pendingMembers.concat([{name:"", category:"parameter", valueType:"number", unit:""}])
+    }
+    function updateMember(index, key, value) {
+        const next = root.pendingMembers.slice()
+        if (!next[index]) return
+        const member = Object.assign({}, next[index])
+        member[key] = value
+        next[index] = member
+        root.pendingMembers = next
+    }
+    function removeMember(index) {
+        const next = root.pendingMembers.slice()
+        next.splice(index, 1)
+        root.pendingMembers = next
+    }
+    function addRole() {
+        root.pendingRoles = root.pendingRoles.concat([{name:"", typeId:"", version:"", min:1, max:1}])
+    }
+    function updateRole(index, patch) {
+        const next = root.pendingRoles.slice()
+        if (!next[index]) return
+        next[index] = Object.assign({}, next[index], patch)
+        root.pendingRoles = next
+    }
+    function removeRole(index) {
+        const next = root.pendingRoles.slice()
+        next.splice(index, 1)
+        root.pendingRoles = next
+    }
+    function typeChoiceIndex(typeId, version) {
+        return root.objectTypeDrafts.findIndex(function(t) { return t.id === typeId && t.version === version })
+    }
     function reloadObjectTypes() {
         root.objectTypeDrafts = projectDocumentController
             ? projectDocumentController.editingObjectTypes() : []
@@ -41,25 +76,44 @@ Rectangle {
     property int appRoleMin: 1
     property int appRoleMax: 2
     property int selectedAppTypeIndex: -1
+    property string selectedAppTypeId: ""
+    property string selectedAppTypeVersion: ""
     property string appDefinitionStatus: ""
     function reloadApplicationDefinitions() {
         applicationDefinitions = projectDocumentController
             ? projectDocumentController.editingApplicationDefinitions() : []
-        if (selectedAppTypeIndex >= objectTypeDrafts.length) selectedAppTypeIndex = -1
+        if (root.selectedAppTypeId) root.selectedAppTypeIndex = root.typeChoiceIndex(root.selectedAppTypeId, root.selectedAppTypeVersion)
+        else if (selectedAppTypeIndex >= objectTypeDrafts.length) selectedAppTypeIndex = -1
     }
     function createApplicationDefinition() {
         if (!projectDocumentController || !shellRoot || !shellRoot.projectReady) return
-        const type = objectTypeDrafts[selectedAppTypeIndex]
-        if (!appDefinitionName.trim() || !appRoleName.trim() || !type) {
-            appDefinitionStatus = "请填写应用名称、角色名，并选择对象类型草稿"
+        const roles = []
+        // Existing quick entry remains available; additional roles use exact type versions.
+        if (appRoleName.trim()) {
+            const type = root.selectedAppTypeId
+                ? root.objectTypeDrafts[root.typeChoiceIndex(root.selectedAppTypeId, root.selectedAppTypeVersion)]
+                : root.objectTypeDrafts[selectedAppTypeIndex]
+            if (!type || appRoleMin > appRoleMax) {
+                appDefinitionStatus = "请选择有效对象类型及角色数量范围"
+                return
+            }
+            roles.push({ name: appRoleName.trim(), typeRef: {id:type.id, version:type.version},
+                         min: appRoleMin, max: appRoleMax })
+        }
+        for (const role of root.pendingRoles) {
+            if (!role.name.trim() || root.typeChoiceIndex(role.typeId, role.version) < 0 || role.min > role.max) {
+                appDefinitionStatus = "请填写每个角色的名称、对象类型版本及有效数量范围"
+                return
+            }
+            roles.push({name:role.name.trim(), typeRef:{id:role.typeId,version:role.version},
+                        min:role.min,max:role.max})
+        }
+        if (!appDefinitionName.trim() || !roles.length
+                || roles.some(function(r, i) { return roles.findIndex(function(other) { return other.name === r.name }) !== i })) {
+            appDefinitionStatus = "请填写应用名称和至少一个角色，角色名称不能重复"
             return
         }
-        const role = {
-            name: appRoleName.trim(),
-            typeRef: { id: type.id, version: type.version || "1.0.0" },
-            min: appRoleMin, max: appRoleMax
-        }
-        const def = { name: appDefinitionName.trim(), roles: [role] }
+        const def = { name: appDefinitionName.trim(), roles: roles }
         const saved = projectDocumentController.createEditingApplicationDefinitionDraft(
             def, projectDocumentController.editingRevision)
         if (!saved || !saved.id) {
@@ -70,25 +124,33 @@ Rectangle {
         appDefinitionStatus = "应用定义草稿已加入工程；实例创建在「模型实例」完成。"
         appDefinitionName = ""
         appRoleName = ""
+        root.pendingRoles = []
         reloadApplicationDefinitions()
     }
 
     function createIndustrialType() {
         if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
-        if (!root.objectTypeName.trim() || !root.objectParameterName.trim()
-                || !root.objectMeasurementName.trim()) {
-            root.objectTypeStatus = "请填写类型名称、可配置参数和测量属性名称"
+        const members = []
+        if (root.objectParameterName.trim())
+            members.push({ name:root.objectParameterName.trim(),category:"parameter",valueType:"number",configurable:true })
+        if (root.objectMeasurementName.trim())
+            members.push({ name:root.objectMeasurementName.trim(),category:"measurement",valueType:"number",configurable:false })
+        for (const member of root.pendingMembers) {
+            if (!member.name.trim()) {
+                root.objectTypeStatus = "请填写每个成员的名称"
+                return
+            }
+            const m = {name:member.name.trim(),category:member.category,valueType:member.valueType,
+                       configurable:member.category !== "measurement"}
+            if (member.unit.trim()) m.unit = member.unit.trim()
+            members.push(m)
+        }
+        if (!root.objectTypeName.trim() || !members.length
+                || members.some(function(m, i) { return members.findIndex(function(other) { return other.name === m.name }) !== i })) {
+            root.objectTypeStatus = "请填写类型名称和至少一个成员，成员名称不能重复"
             return
         }
-        const def = {
-            name: root.objectTypeName.trim(),
-            members: [
-                { name: root.objectParameterName.trim(), category: "parameter",
-                  valueType: "number", configurable: true },
-                { name: root.objectMeasurementName.trim(), category: "measurement",
-                  valueType: "number", configurable: false }
-            ]
-        }
+        const def = { name:root.objectTypeName.trim(),members:members }
         const saved = projectDocumentController.createEditingObjectTypeDraft(
             def, projectDocumentController.editingRevision)
         if (!saved || !saved.id) {
@@ -97,6 +159,10 @@ Rectangle {
         }
         root.shellRoot.projectDirty = true
         root.objectTypeStatus = "类型草稿已加入工程。保存后持久化，可在「模型实例」中创建具体对象。"
+        root.pendingMembers = []
+        root.objectTypeName = ""
+        root.objectParameterName = ""
+        root.objectMeasurementName = ""
         root.reloadObjectTypes()
     }
     property var draft: ({})
@@ -402,22 +468,67 @@ Rectangle {
                                 TextField {
                                     Layout.fillWidth: true
                                     placeholderText: "对象类型，如：离心泵"
+                                    text: root.objectTypeName
                                     onTextEdited: root.objectTypeName = text
                                 }
                                 TextField {
                                     Layout.fillWidth: true
-                                    placeholderText: "可配置参数，如：额定压力"
+                                    placeholderText: "参数（可选）"
+                                    text: root.objectParameterName
                                     onTextEdited: root.objectParameterName = text
                                 }
                                 TextField {
                                     Layout.fillWidth: true
-                                    placeholderText: "测量属性，如：出口压力"
+                                    placeholderText: "测量属性（可选）"
+                                    text: root.objectMeasurementName
                                     onTextEdited: root.objectMeasurementName = text
                                 }
                                 Button {
                                     text: "建立类型草稿"
                                     enabled: !!root.shellRoot && root.shellRoot.projectReady
                                     onClicked: root.createIndustrialType()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "自定义成员"; color: root.inkColor; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Button { text: "＋ 添加成员"; onClicked: root.addMember() }
+                            }
+                            Repeater {
+                                model: root.pendingMembers.length
+                                delegate: RowLayout {
+                                    id: memberEditor
+                                    required property int index
+                                    readonly property var member: root.pendingMembers[index] || ({})
+                                    Layout.fillWidth: true
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        placeholderText: "成员名称"
+                                        text: memberEditor.member.name || ""
+                                        onTextEdited: root.updateMember(memberEditor.index, "name", text)
+                                    }
+                                    ComboBox {
+                                        Layout.preferredWidth: 106
+                                        model: [{label:"参数",key:"parameter"},{label:"配置",key:"configuration"},{label:"测量",key:"measurement"}]
+                                        textRole: "label"
+                                        currentIndex: model.findIndex(function(v) { return v.key === memberEditor.member.category })
+                                        onActivated: function(i) { root.updateMember(memberEditor.index,"category",model[i].key) }
+                                    }
+                                    ComboBox {
+                                        Layout.preferredWidth: 100
+                                        model: [{label:"数值",key:"number"},{label:"整数",key:"integer"},{label:"布尔",key:"boolean"},{label:"文本",key:"string"}]
+                                        textRole: "label"
+                                        currentIndex: model.findIndex(function(v) { return v.key === memberEditor.member.valueType })
+                                        onActivated: function(i) { root.updateMember(memberEditor.index,"valueType",model[i].key) }
+                                    }
+                                    TextField {
+                                        Layout.preferredWidth: 82
+                                        placeholderText: "单位"
+                                        text: memberEditor.member.unit || ""
+                                        onTextEdited: root.updateMember(memberEditor.index,"unit",text)
+                                    }
+                                    ToolButton { text: "移除"; onClicked: root.removeMember(memberEditor.index) }
                                 }
                             }
                             Text {
@@ -471,10 +582,15 @@ Rectangle {
                                 }
                                 ComboBox {
                                     Layout.preferredWidth: 180
-                                    model: root.objectTypeDrafts.map(function (t) { return t.name || t.id })
+                                    model: root.objectTypeDrafts.map(function (t) { return (t.name || t.id) + " · " + t.version })
                                     enabled: root.objectTypeDrafts.length > 0
                                     currentIndex: root.selectedAppTypeIndex
-                                    onActivated: function (index) { root.selectedAppTypeIndex = index }
+                                    onActivated: function (index) {
+                                        const t = root.objectTypeDrafts[index]
+                                        root.selectedAppTypeIndex = index
+                                        root.selectedAppTypeId = t ? t.id : ""
+                                        root.selectedAppTypeVersion = t ? t.version : ""
+                                    }
                                 }
                                 SpinBox { from: 1; to: 64; value: root.appRoleMin; onValueModified: root.appRoleMin = value }
                                 SpinBox { from: 1; to: 64; value: root.appRoleMax; onValueModified: root.appRoleMax = value }
@@ -482,6 +598,46 @@ Rectangle {
                                     text: "建立应用定义草稿"
                                     enabled: root.objectTypeDrafts.length > 0
                                     onClicked: root.createApplicationDefinition()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "应用角色"; color: root.inkColor; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Button { text: "＋ 添加角色"; enabled: root.objectTypeDrafts.length > 0; onClicked: root.addRole() }
+                            }
+                            Repeater {
+                                model: root.pendingRoles.length
+                                delegate: ColumnLayout {
+                                    id: roleEditor
+                                    required property int index
+                                    readonly property var role: root.pendingRoles[index] || ({})
+                                    Layout.fillWidth: true
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            placeholderText: "角色名称"
+                                            text: roleEditor.role.name || ""
+                                            onTextEdited: root.updateRole(roleEditor.index,{name:text})
+                                        }
+                                        ComboBox {
+                                            Layout.fillWidth: true
+                                            model: root.objectTypeDrafts.map(function(t) { return (t.name || t.id) + " · " + t.version })
+                                            currentIndex: root.typeChoiceIndex(roleEditor.role.typeId,roleEditor.role.version)
+                                            onActivated: function(i) {
+                                                const t = root.objectTypeDrafts[i]
+                                                if (t) root.updateRole(roleEditor.index,{typeId:t.id,version:t.version})
+                                            }
+                                        }
+                                        ToolButton { text:"移除"; onClicked: root.removeRole(roleEditor.index) }
+                                    }
+                                    RowLayout {
+                                        Label { text:"最少对象" }
+                                        SpinBox { from:0; to:64; value:roleEditor.role.min || 0; onValueModified:root.updateRole(roleEditor.index,{min:value}) }
+                                        Label { text:"最多对象" }
+                                        SpinBox { from:1; to:64; value:roleEditor.role.max || 1; onValueModified:root.updateRole(roleEditor.index,{max:value}) }
+                                    }
                                 }
                             }
                             Text {
