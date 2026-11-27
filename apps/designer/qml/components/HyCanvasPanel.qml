@@ -42,6 +42,46 @@ Rectangle {
     property string selectedItemNodeLabel: selectedItem && selectedItem.nodeLabel ? selectedItem.nodeLabel : ""
     property string currentTool: "select"
     property bool selectedLibraryActive: false
+    property bool toolboxOpen: true
+    readonly property bool toolboxVisible: root.hasProject && root.toolboxOpen && root.width >= 620
+    property var armedAsset: null
+    readonly property var toolboxComponents: {
+        if (root.shellRoot) root.shellRoot.userCatalogVersion
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        const built = ctrl && ctrl.assetCatalog ? (ctrl.assetCatalog().components || []) : []
+        const user = ctrl && ctrl.userComponentCatalog ? (ctrl.userComponentCatalog().components || []) : []
+        return built.concat(user)
+    }
+    readonly property var toolboxKits: {
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        return ctrl && ctrl.assetCatalog ? (ctrl.assetCatalog().kits || []) : []
+    }
+    function armAsset(info) {
+        if (!root.hasProject || !root.pageModel || !root.pageModel.length) {
+            root.showStatus("请先新建或打开画面")
+            return
+        }
+        root.armedAsset = info
+        root.currentTool = "select"
+        root.forceActiveFocus()
+        root.showStatus("点击画布放置 " + (info.displayName || info.kitName || "组件") + "，Esc 取消")
+    }
+    function placeArmedAsset(x, y) {
+        const info = root.armedAsset
+        if (!info) return false
+        const ok = root.insertCanvasComponent(info, Math.round(x), Math.round(y))
+        if (ok) root.armedAsset = null
+        return ok
+    }
+    function insertAtCenter(info) {
+        root.armedAsset = null
+        const size = info.defaultSize || { width: 200, height: 110 }
+        return root.insertCanvasComponent(info,
+            Math.max(0, Math.round((canvasDropZone.width - size.width) / 2)),
+            Math.max(0, Math.round((canvasDropZone.height - size.height) / 2)))
+    }
+    onProjectIdChanged: root.armedAsset = null
+    onCurrentPageIndexChanged: root.armedAsset = null
     property bool bottomPanelVisible: false
     property string activeBottomPanel: "output"
     property string bottomPanelTitle: "输出"
@@ -566,6 +606,12 @@ Rectangle {
             root.removeSelectedWidgets()
             event.accepted = true
         } else if (event.key === Qt.Key_Escape) {
+            if (root.armedAsset) {
+                root.armedAsset = null
+                root.showStatus("已取消放置")
+                event.accepted = true
+                return
+            }
             root.selectedWidgetIndex = -1
             root.clearWidgetSelection()
             root.applyWidgetSelection()
@@ -2011,7 +2057,10 @@ Rectangle {
             headingFontFamily: root.headingFont
             bodyFontFamily: root.bodyFont
             monoFontFamily: root.monoFont
-            onInsertRequested: libraryOverlay.visible = true
+            onInsertRequested: {
+                if (root.width >= 620) root.toolboxOpen = !root.toolboxOpen
+                else libraryOverlay.visible = true
+            }
             onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
             onFitCanvasRequested: root.fitCanvas()
             onResetCanvasRequested: root.resetCanvas()
@@ -2044,7 +2093,50 @@ Rectangle {
 
 
 
-        Rectangle {
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 6
+
+            Rectangle {
+                id: assetToolbox
+                objectName: "canvasAssetToolbox"
+                visible: root.toolboxVisible
+                Layout.preferredWidth: 208
+                Layout.fillHeight: true
+                color: HyTokens.surfacePanel
+                border.color: HyTokens.borderSubtle
+                border.width: 1
+                clip: true
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: "资产工具箱"; font.bold: true; Layout.fillWidth: true }
+                        ToolButton { text: "‹"; onClicked: root.toolboxOpen = false }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.armedAsset ? "点击画布放置 · Esc 取消" : "单击选择后放置，或拖入画布"
+                        color: HyTokens.textSecondary
+                        wrapMode: Text.WordWrap
+                    }
+                    DesignerComponents.HyComponentLibraryPanel {
+                        objectName: "canvasDockedLibrary"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        compact: true
+                        assetComponents: root.toolboxComponents
+                        assetKits: root.toolboxKits
+                        onPlacementRequested: function(info) { root.armAsset(info) }
+                        onDoubleClicked: function(widgetType, displayName, widgetInfo) { root.insertAtCenter(widgetInfo) }
+                        onKitDoubleClicked: function(kitInfo) { root.insertAtCenter(kitInfo) }
+                    }
+                }
+            }
+            Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             id: canvasViewport
@@ -2754,8 +2846,10 @@ Rectangle {
                                     }
                                     const dropX = Math.max(0, Math.round(dropEvent.x))
                                     const dropY = Math.max(0, Math.round(dropEvent.y))
-                                    if (root.insertCanvasComponent(widgetInfo, dropX, dropY))
+                                    if (root.insertCanvasComponent(widgetInfo, dropX, dropY)) {
+                                        root.armedAsset = null
                                         dropEvent.accept()
+                                    }
                                 } catch (error) {
                                     root.showStatus("无法插入：组件数据解析失败")
                                     console.warn("Canvas component drag payload rejected:", error)
@@ -2771,6 +2865,20 @@ Rectangle {
                     z: 0
                     enabled: currentTool === "select"
                     onPressed: {}
+                }
+
+                // Explicit placement mode is above existing widgets so the
+                // click is an insertion, not an accidental selection or drag.
+                MouseArea {
+                    anchors.fill: parent
+                    z: 20
+                    visible: !!root.armedAsset
+                    acceptedButtons: Qt.LeftButton
+                    cursorShape: Qt.CrossCursor
+                    onClicked: function(mouse) {
+                        root.placeArmedAsset(mouse.x, mouse.y)
+                        root.forceActiveFocus()
+                    }
                 }
 
                 // #1177 GUI 打磨：拖拽对齐辅助——与其它实例 / 页面中心对齐时显示对齐线（画布局部坐标，随缩放）。
@@ -2915,6 +3023,8 @@ Rectangle {
             // 避免同一功能出现两套 UI、重复的内部类型名与深色浮块。
             Item { id: propertiesCard; visible: false }
         }
+
+        } // canvas and docked asset toolbox
 
         DesignerComponents.HyBottomPanel {
             Layout.fillWidth: true
@@ -3201,6 +3311,8 @@ Rectangle {
                 DesignerComponents.HyComponentLibraryPanel {
                     objectName: "libraryPanelContent"
                     anchors.fill: parent
+                    assetComponents: root.toolboxComponents
+                    assetKits: root.toolboxKits
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         if (!root.hasProject) {
                             root.showStatus("请先打开或新建工程，再插入组件")

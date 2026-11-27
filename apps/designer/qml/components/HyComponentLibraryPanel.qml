@@ -17,6 +17,9 @@ Item {
 
     property var assetComponents: []
     property var assetKits: []
+    property bool compact: false
+    property bool kitsExpanded: !compact
+    signal placementRequested(var widgetInfo)
     property var kitModel: []
     function reloadKits() { root.kitModel = (root.assetKits || []).map(root.normalizeAssetKit) }
     onAssetKitsChanged: root.reloadKits()
@@ -68,6 +71,7 @@ Item {
                 height: entry.defaultHeight || (entry.defaultSize ? entry.defaultSize.height : 100) || 100
             },
             defaultProperties: entry.defaultProperties || {},
+            bindingModels: entry.bindingModels || [],
             // #1177 版本化模板：把类型版本一并带入落位流程，使画布实例记录 sourceVersion（版本钉定/变更影响）。
             version: entry.version || "",
             fromAssetCatalog: true
@@ -158,6 +162,22 @@ Item {
     property string searchText: ""
     property string activeCategory: "all"
 
+    function componentPayload(entry) {
+        return {
+            id: entry.id || "", assetId: entry.assetId || "",
+            type: entry.type || "", displayName: entry.displayName || entry.name || entry.type || "",
+            category: entry.category || "", qmlTypeName: entry.qmlTypeName || entry.type || "",
+            name: entry.type || "", description: entry.description || "",
+            defaultSize: entry.defaultSize || { width: 160, height: 100 },
+            designerEntryUri: entry.designerEntryUri || "", runtimeEntryUri: entry.runtimeEntryUri || "",
+            defaultProperties: entry.defaultProperties || {}, bindingModels: entry.bindingModels || [],
+            version: entry.version || "", fromAssetCatalog: !!entry.fromAssetCatalog
+        }
+    }
+    function kitPayload(entry) {
+        return { fromAssetKit: true, kitId: entry.id, kitName: entry.displayName,
+                 scenario: entry.scenario, description: entry.description, componentIds: entry.componentIds }
+    }
     signal doubleClicked(string widgetType, string displayName, var widgetInfo)
     signal kitDoubleClicked(var kitInfo)
 
@@ -250,8 +270,19 @@ Item {
             }
         }
 
+        ComboBox {
+            Layout.fillWidth: true
+            visible: root.compact
+            model: root.categories
+            textRole: "label"
+            currentIndex: root.categories.findIndex(function(c) { return c.key === root.activeCategory })
+            onActivated: function(index) {
+                if (index >= 0) root.activeCategory = root.categories[index].key
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
+            visible: !root.compact
             spacing: 4
 
             Repeater {
@@ -309,17 +340,22 @@ Item {
             Layout.leftMargin: 8
             spacing: 6
             Text {
-                text: "资产套件 (Kit)"
-                color: HyTokens.borderSubtle
+                text: "资产套件"
+                color: HyTokens.textSecondary
                 font.family: root.bodyFont
                 font.pixelSize: 11
                 font.bold: true
             }
             Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.borderColor }
+            ToolButton {
+                visible: root.compact && root.kitModel.length > 0
+                text: root.kitsExpanded ? "收起" : "展开"
+                onClicked: root.kitsExpanded = !root.kitsExpanded
+            }
         }
         ColumnLayout {
             Layout.fillWidth: true
-            visible: root.kitModel.length > 0
+            visible: root.kitModel.length > 0 && (!root.compact || root.kitsExpanded)
             spacing: 4
             Repeater {
                 model: root.kitModel
@@ -384,35 +420,15 @@ Item {
                             elide: Text.ElideRight
                         }
                     }
-                    DragHandler {
-                        id: kitDragHandler
-                        target: null
-                        dragThreshold: 4
-                        onActiveChanged: {
-                            if (kitDragHandler.active) {
-                                var kitInfo = {
-                                    fromAssetKit: true,
-                                    kitId: modelData.id,
-                                    kitName: modelData.displayName,
-                                    scenario: modelData.scenario,
-                                    description: modelData.description,
-                                    componentIds: modelData.componentIds
-                                }
-                                cardRoot.Drag.mimeData = { "application/x-widget-component": JSON.stringify(kitInfo) }
-                                cardRoot.Drag.active = true
-                            }
-                        }
-                    }
+                    Drag.dragType: Drag.Automatic
+                    Drag.supportedActions: Qt.CopyAction
+                    Drag.mimeData: ({ "application/x-widget-component": JSON.stringify(root.kitPayload(modelData)) })
+                    Drag.active: kitDragHandler.active
+                    DragHandler { id: kitDragHandler; target: null; dragThreshold: 4 }
                     MouseArea {
                         anchors.fill: parent
-                        onDoubleClicked: root.kitDoubleClicked({
-                            fromAssetKit: true,
-                            kitId: modelData.id,
-                            kitName: modelData.displayName,
-                            scenario: modelData.scenario,
-                            description: modelData.description,
-                            componentIds: modelData.componentIds
-                        })
+                        onClicked: if (root.compact) root.placementRequested(root.kitPayload(modelData))
+                        onDoubleClicked: root.kitDoubleClicked(root.kitPayload(modelData))
                     }
                 }
             }
@@ -436,43 +452,13 @@ Item {
                 border.width: 1
                 border.color: modelData.fromAssetCatalog ? root.accentColor : root.borderColor
 
+                Drag.dragType: Drag.Automatic
                 Drag.active: dragHandler.active
-                Drag.hotSpot.x: 80
-                Drag.hotSpot.y: 26
-                Drag.keys: ["application/x-widget-component"]
+                Drag.hotSpot.x: width / 2
+                Drag.hotSpot.y: height / 2
                 Drag.supportedActions: Qt.CopyAction
-
-                DragHandler {
-                    id: dragHandler
-                    target: null
-                    onActiveChanged: {
-                        if (active) {
-                            var widgetInfo = {
-                                id: modelData.id || "",
-                                assetId: modelData.assetId || "",
-                                type: modelData.type || "",
-                                displayName: modelData.displayName || modelData.type || "",
-                                category: modelData.category || "",
-                                defaultSize: modelData.defaultSize || { width: 160, height: 100 },
-                                fromAssetCatalog: !!modelData.fromAssetCatalog,
-                                runtimeEntryUri: modelData.runtimeEntryUri || "",
-                                designerEntryUri: modelData.designerEntryUri || "",
-                                name: modelData.type || "",
-                                description: modelData.description || "",
-                                defaultProperties: modelData.defaultProperties || {},
-                                // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程，
-                                // 使实例继承类型默认（而非逐 item 重写 copy-paste）。
-                                bindingModels: modelData.bindingModels || [],
-                                // #1177 版本化模板：带入类型版本，使实例记录 sourceVersion。
-                                version: modelData.version || ""
-                            }
-                            parent.Drag.mimeData = {
-                                "application/x-widget-component": JSON.stringify(widgetInfo)
-                            }
-                            parent.Drag.start()
-                        }
-                    }
-                }
+                Drag.mimeData: ({ "application/x-widget-component": JSON.stringify(root.componentPayload(modelData)) })
+                DragHandler { id: dragHandler; target: null; dragThreshold: 4 }
 
                 RowLayout {
                     anchors.fill: parent
@@ -564,33 +550,10 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.OpenHandCursor
+                    onClicked: if (root.compact) root.placementRequested(root.componentPayload(modelData))
                     onDoubleClicked: {
-                        var info = {
-                            id: modelData.id || "",
-                            assetId: modelData.assetId || "",
-                            type: modelData.type || "",
-                            displayName: modelData.displayName || modelData.name || modelData.type || "",
-                            category: modelData.category || "",
-                            qmlTypeName: modelData.qmlTypeName || modelData.type || "",
-                            name: modelData.type || "",
-                            description: modelData.description || "",
-                            // Double click and drag must instantiate the same asset,
-                            // including its real entry points and default geometry.
-                            defaultSize: modelData.defaultSize || { width: 160, height: 100 },
-                            designerEntryUri: modelData.designerEntryUri || "",
-                            runtimeEntryUri: modelData.runtimeEntryUri || "",
-                            defaultProperties: modelData.defaultProperties || {},
-                            // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程。
-                            bindingModels: modelData.bindingModels || [],
-                            // #1177 版本化模板：带入类型版本，使实例记录 sourceVersion。
-                            version: modelData.version || "",
-                            fromAssetCatalog: !!modelData.fromAssetCatalog
-                        }
-                        root.doubleClicked(
-                            modelData.type || "",
-                            modelData.displayName || modelData.name || modelData.type || "",
-                            info
-                        )
+                        const info = root.componentPayload(modelData)
+                        root.doubleClicked(info.type, info.displayName, info)
                     }
                 }
             }
