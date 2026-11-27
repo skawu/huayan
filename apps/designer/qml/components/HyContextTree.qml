@@ -55,6 +55,7 @@ Rectangle {
 
     signal pageActivated(string pageId)
     signal screenResourceActivated(string pageId)
+    signal dataSourceActivated(string sourceId)
     signal tagResourceActivated(string tagName)
     signal overviewActivated()
     signal screenCreateRequested()
@@ -399,6 +400,7 @@ Rectangle {
                     label: modelData.name || modelData.id || "数据源"
                     meta: "源"
                     indent: 30
+                    onRowClicked: root.dataSourceActivated(String(modelData.id || ""))
                 }
             }
             Text {

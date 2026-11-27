@@ -1717,6 +1717,10 @@ ApplicationWindow {
         root.recordProjectAccess(String(doc.project.projectId))
         root.refreshRecentProjects()
         root.refreshProjectStructure()     // projectOverview/projectStructure/pageManager 全工程事实来自刚建立的权威会话
+        // I2：欢迎/新建是工程外临时入口，进入真实工程后不留在工作页签中。
+        root.openTabs = root.openTabs.filter(function (p) {
+            return p !== "welcome" && p !== "projectNew"
+        })
         root.activatePage("projectOverview")           // 首次着陆工程概览；主画面由概览入口按 entryPageId 进入
         // 最近工程继续编辑：有可靠上次上下文时直接回到该工作位置，否则保留概览入口。
         if (shouldRestoreContext) root.restoreWorkContext(String(doc.project.projectId))
@@ -1968,19 +1972,78 @@ ApplicationWindow {
             ? String(root.currentProject.projectId) : ""
         return pid + "|" + String(kind || "") + "|" + String(objectId || "") + "|" + String(pageId || "")
     }
+    function closeObjectTab(key) {
+        root.objectTabs = root.objectTabs.filter(function (t) { return t.key !== key })
+        if (root.objectTabs.length === 0) root.clearTypedSelection()
+    }
+    // 页签激活后把选择真正恢复到页面内部，而不是只留下壳变量。
+    // 各页面的选择属性均来自现有正式组件，不新增第二事实源。
+    function restoreObjectSelectionInPage(kind, objectId, pageId) {
+        Qt.callLater(function () {
+            const item = pageHost.item
+            if (!item || root.activePageId !== pageId) return
+            const id = String(objectId || "")
+            if (kind === "industrialObjectType" || kind === "industrialAppDefinition") {
+                if (typeof item.selectType === "function") item.selectType(id)
+                else if ("selectedId" in item) item.selectedId = id
+            } else if (kind === "industrialObject" || kind === "industrialApp") {
+                if ("selectedObjectId" in item) item.selectedObjectId = id
+                if (kind === "industrialApp" && "selectedApplicationId" in item) item.selectedApplicationId = id
+            } else if (kind === "screen" || kind === "page") {
+                if ("selectedId" in item) item.selectedId = id
+                root.activeScreenId = id
+            } else if (kind === "dataSource" || kind === "point" || kind === "connection") {
+                if (kind === "dataSource" && "selectedId" in item) item.selectedId = id
+                if (kind === "point" && "selectedObjectId" in item) item.selectedObjectId = id
+                if (kind === "connection" && typeof item.focusConnection === "function")
+                    item.focusConnection(id, root.selectedObjectId)
+            }
+        })
+    }
     function activateObjectTab(kind, objectId, pageId, title) {
         const key = root.objectTabKey(kind, objectId, pageId)
         const tabs = root.objectTabs.slice()
+        const label = String(title || objectId || "对象")
         let found = -1
         for (let i = 0; i < tabs.length; ++i) {
             if (tabs[i].key === key) { found = i; break }
         }
-        if (found === -1)
+        if (found >= 0)
+            tabs[found] = Object.assign({}, tabs[found], { title: label })
+        else
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
-                        pageId: String(pageId || ""), title: String(title || objectId || "对象") })
+                        pageId: String(pageId || ""), title: label })
         root.objectTabs = tabs
-        root.setTypedSelection(kind, objectId, pageId)
-        return root.activatePage(pageId)
+        // 先切页再写类型化选择：activatePage 会改工作区，写在前会把旧工作区记入身份。
+        const ok = root.activatePage(pageId)
+        root.setTypedSelection(kind, objectId, "")
+        root.restoreObjectSelectionInPage(kind, objectId, pageId)
+        return ok
+    }
+    function objectDisplayName(kind, objectId) {
+        const ctrl = projectDocumentController
+        if (!ctrl) return String(objectId || "")
+        let rows = []
+        if (kind === "industrialObjectType" && typeof ctrl.editingObjectTypes === "function")
+            rows = ctrl.editingObjectTypes()
+        else if (kind === "industrialObject" && typeof ctrl.editingObjectInstances === "function")
+            rows = ctrl.editingObjectInstances()
+        else if (kind === "industrialAppDefinition" && typeof ctrl.editingApplicationDefinitions === "function")
+            rows = ctrl.editingApplicationDefinitions()
+        else if (kind === "industrialApp" && typeof ctrl.editingApplicationInstances === "function")
+            rows = ctrl.editingApplicationInstances()
+        else if (kind === "dataSource")
+            rows = root.realDataSources || []
+        else if (kind === "point")
+            rows = root.projectTags || []
+        else if (kind === "screen" || kind === "page")
+            rows = root.realProjectPages || []
+        for (let i = 0; i < rows.length; ++i) {
+            const row = rows[i] || {}
+            if (String(row.id || "") === String(objectId || ""))
+                return String(row.name || row.label || row.title || objectId)
+        }
+        return String(objectId || "")
     }
     // #1177 G2：问题/输出面板默认收起（32px 工具条），有校验问题或用户展开时才展开，不再恒显示占屏。
     property bool problemsVisible: false
@@ -2519,8 +2582,21 @@ ApplicationWindow {
                 activePageId: root.activePageId
                 selectedScreenId: root.activeScreenId
                 onPageActivated: function(pageId) { root.activatePage(pageId) }
-                onScreenResourceActivated: function(screenId) { root.navigateTo("screen.canvas", { screenId: screenId }) }
-                onTagResourceActivated: function(tagName) { root.navigateTo("tags") }
+                onScreenResourceActivated: function(screenId) {
+                    root.activateObjectTab("screen", screenId, "pageManager",
+                                           root.objectDisplayName("screen", screenId))
+                }
+                onTagResourceActivated: function(tagName) {
+                    const point = (root.projectTags || []).find(function (t) {
+                        return String((t || {}).name || "") === String(tagName)
+                    })
+                    root.activateObjectTab("point", point ? String(point.id || tagName) : String(tagName),
+                                           "tags", String(tagName))
+                }
+                onDataSourceActivated: function(sourceId) {
+                    root.activateObjectTab("dataSource", sourceId, "dataSources",
+                                           root.objectDisplayName("dataSource", sourceId))
+                }
                 onOverviewActivated: root.navigateTo("project.overview")
                 onScreenCreateRequested: root.requestCreateScreen()
                 onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
@@ -2534,7 +2610,8 @@ ApplicationWindow {
                         root.selectedApplicationId = objectId
                     const targetPage = (category === "industrialObjectType" || category === "industrialAppDefinition")
                         ? "modelDefinition" : "modelInstances"
-                    root.activateObjectTab(category, objectId, targetPage, objectId)
+                    root.activateObjectTab(category, objectId, targetPage,
+                                           root.objectDisplayName(category, objectId))
                 }
             }
 
@@ -2623,18 +2700,29 @@ ApplicationWindow {
                                     && root.activePageId === modelData.pageId
                             Layout.preferredHeight: 26
                             Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: objectTabText.implicitWidth + 30
+                            implicitWidth: objectTabText.implicitWidth + 46
                             radius: 4
                             color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
                             border.width: isActiveTab ? 1 : 0
                             border.color: HyTokens.borderSubtle
                             Text {
                                 id: objectTabText
-                                anchors.centerIn: parent
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 8
                                 text: modelData.title
                                 color: objectTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
                                 font.pixelSize: 12
                                 font.family: HyTokens.fontFamily
+                            }
+                            Text {
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.rightMargin: 7
+                                text: "×"
+                                color: HyTokens.textSecondary
+                                font.pixelSize: 14
+                                TapHandler { onTapped: root.closeObjectTab(modelData.key) }
                             }
                             TapHandler {
                                 onTapped: root.activateObjectTab(modelData.kind, modelData.objectId,
