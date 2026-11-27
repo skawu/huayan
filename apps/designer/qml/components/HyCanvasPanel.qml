@@ -1875,7 +1875,15 @@ Rectangle {
             root.showStatus("画布为空：" + (target.title || target.id || "页面"))
             return true
         }
-        canvasWidgets = mapItems(itemsRes.value)
+        // 载入期同样必须抑制投影回写：否则本次重投影会经 onCanvasWidgetsChanged
+        // 调 syncEditingPageItems，用刚重建的页面内容反向推进 revision，随后
+        // editingDocumentChanged 再重投影，可能把尚未注入的图元覆盖为空页。
+        root._syncingFromController = true
+        try {
+            canvasWidgets = mapItems(itemsRes.value)
+        } finally {
+            root._syncingFromController = false
+        }
         selectedWidgetIndex = -1
         applyWidgetSelection()
         // #1177 模型实例与影响（modelInstances）：发布实例快照（含继承的类型默认绑定）供跨页阅读。

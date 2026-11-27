@@ -375,6 +375,21 @@ ApplicationWindow {
         root.contextSelection = { title: String(title || ""), fields: (fields || []) }
     }
     function clearContextSelection() { root.contextSelection = ({}) }
+    // I2：类型化选择身份。资源种类与 ID 分离，避免类型 ID 被画布当成图元 ID；
+    // 旧 selectedObjectId/selectedApplicationId 保留为兼容读取入口，不新增第二持久化事实源。
+    property var typedSelection: ({})
+    function setTypedSelection(kind, objectId, parentId) {
+        const pid = (root.currentProject && root.currentProject.projectId)
+            ? String(root.currentProject.projectId) : ""
+        const rev = (projectDocumentController && typeof projectDocumentController.editingRevision === "number")
+            ? projectDocumentController.editingRevision : -1
+        root.typedSelection = {
+            projectId: pid, workspaceId: root.activeWorkspaceId,
+            resourceKind: String(kind || ""), resourceId: String(objectId || ""),
+            parentId: String(parentId || ""), revision: rev
+        }
+    }
+    function clearTypedSelection() { root.typedSelection = ({}) }
     // 切换工作区/页面时清除上一对象的上下文，禁止用页面/工程概况填充占位冒充对象事实；
     // 第四层只在某工作区真正选中了资源对象并显示其实事时才展开内容。
     onActivePageIdChanged: {
@@ -1645,6 +1660,8 @@ ApplicationWindow {
         root.activeScreenId = ""
         root.objectBindings = ({})
         root.selectedObjectId = ""
+        root.objectTabs = []              // I2：工程切换清除上一工程的对象页签身份
+        root.clearTypedSelection()
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
         root._loadedPages = []
@@ -1943,6 +1960,28 @@ ApplicationWindow {
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "welcome" })
     property var openTabs: ["welcome"]
+    // I2：对象级页签与集合页签分开。身份=工程+资源种类+对象ID+页面页签，
+    // 同对象只开一个页签；openTabs 继续承载原页面路由，兼容既有导航测试。
+    property var objectTabs: []
+    function objectTabKey(kind, objectId, pageId) {
+        const pid = (root.currentProject && root.currentProject.projectId)
+            ? String(root.currentProject.projectId) : ""
+        return pid + "|" + String(kind || "") + "|" + String(objectId || "") + "|" + String(pageId || "")
+    }
+    function activateObjectTab(kind, objectId, pageId, title) {
+        const key = root.objectTabKey(kind, objectId, pageId)
+        const tabs = root.objectTabs.slice()
+        let found = -1
+        for (let i = 0; i < tabs.length; ++i) {
+            if (tabs[i].key === key) { found = i; break }
+        }
+        if (found === -1)
+            tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
+                        pageId: String(pageId || ""), title: String(title || objectId || "对象") })
+        root.objectTabs = tabs
+        root.setTypedSelection(kind, objectId, pageId)
+        return root.activatePage(pageId)
+    }
     // #1177 G2：问题/输出面板默认收起（32px 工具条），有校验问题或用户展开时才展开，不再恒显示占屏。
     property bool problemsVisible: false
 
@@ -2493,8 +2532,9 @@ ApplicationWindow {
                         root.selectedObjectId = objectId
                     if (category === "industrialAppDefinition" || category === "industrialApp")
                         root.selectedApplicationId = objectId
-                    root.activatePage(category === "industrialObjectType" || category === "industrialAppDefinition"
-                        ? "modelDefinition" : "modelInstances")
+                    const targetPage = (category === "industrialObjectType" || category === "industrialAppDefinition")
+                        ? "modelDefinition" : "modelInstances"
+                    root.activateObjectTab(category, objectId, targetPage, objectId)
                 }
             }
 
@@ -2570,6 +2610,35 @@ ApplicationWindow {
 
                             TapHandler {
                                 onTapped: root.activatePage(editorTab.modelData)
+                            }
+                        }
+                    }
+
+                    Repeater {
+                        model: root.objectTabs
+                        delegate: Rectangle {
+                            id: objectTab
+                            required property var modelData
+                            readonly property bool isActiveTab: root.typedSelection.resourceId === modelData.objectId
+                                    && root.activePageId === modelData.pageId
+                            Layout.preferredHeight: 26
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: objectTabText.implicitWidth + 30
+                            radius: 4
+                            color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
+                            border.width: isActiveTab ? 1 : 0
+                            border.color: HyTokens.borderSubtle
+                            Text {
+                                id: objectTabText
+                                anchors.centerIn: parent
+                                text: modelData.title
+                                color: objectTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
+                                font.pixelSize: 12
+                                font.family: HyTokens.fontFamily
+                            }
+                            TapHandler {
+                                onTapped: root.activateObjectTab(modelData.kind, modelData.objectId,
+                                                                 modelData.pageId, modelData.title)
                             }
                         }
                     }
@@ -2683,6 +2752,11 @@ ApplicationWindow {
                 target: projectDocumentController
                 function onUserComponentsChanged() {
                     root.userCatalogVersion += 1
+                }
+                // I2：成功变更即时投影资源树。refreshProjectStructure 优先取 editingDocument，
+                // 同工程不会重读磁盘覆盖未保存编辑；不再只在保存后手工刷新。
+                function onEditingDocumentChanged() {
+                    if (root.projectReady) root.refreshProjectStructure()
                 }
             }
 
