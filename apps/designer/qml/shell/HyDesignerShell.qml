@@ -3233,6 +3233,7 @@ ApplicationWindow {
                     projectFilePath: root.currentProjectFilePath
                     projectName: (root.currentProject && root.currentProject.name) ? root.currentProject.name : ""
                     projectDirty: root.projectDirty
+                    saveHandler: function () { root.saveActivePage() }
                     exportHandler: function (target) { return root.exportRuntimePackage(target) }
                     publishFormalHandler: function (dir, bundle) { return root.publishFormalPackage(dir, bundle) }
                     publishSignedHandler: function (dir, bundle) { return root.publishFormalPackage(dir, bundle) }

@@ -24,6 +24,7 @@ Rectangle {
     property string projectFilePath: ""
     property string projectName: ""
     property bool projectDirty: false
+    property var saveHandler: null
     property var exportHandler: null
     property var publishFormalHandler: null
     property var publishSignedHandler: null
@@ -71,6 +72,10 @@ Rectangle {
     }
 
     function runExport(target) {
+        if (root.projectDirty) {
+            root.exportResult = ({ ok:false, error:"请先保存工程，再导出运行包" })
+            return
+        }
         const t = String(target || "").trim()
         if (t.length === 0) {
             root.exportResult = ({ ok: false, error: "请先填写目标路径" })
@@ -91,6 +96,10 @@ Rectangle {
     }
 
     function runPublishFormal(targetDir) {
+        if (root.projectDirty) {
+            root.exportResult = ({ ok:false, error:"请先保存工程，再选择与当前修订对应的发布凭证" })
+            return
+        }
         const t = String(targetDir || "").trim()
         if (t.length === 0) {
             root.exportResult = ({ ok: false, error: "请先填写正式发布目录" })
@@ -230,13 +239,20 @@ Rectangle {
                     font.family: HyTokens.fontFamily
                     wrapMode: Text.Wrap
                 }
-                Label {
+                RowLayout {
                     Layout.fillWidth: true
                     visible: root.projectDirty
-                    text: "当前工程有未保存修改；请先保存，再选择与当前修订匹配的签名发布凭证。"
-                    color: HyTokens.stateCritical
-                    font.pixelSize: 12
-                    wrapMode: Text.WordWrap
+                    Label {
+                        Layout.fillWidth: true
+                        text: "工程有未保存修改。保存后，请重新选择与当前工程对应的发布凭证。"
+                        color: HyTokens.stateCritical
+                        wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        text: "保存工程"
+                        enabled: !!root.saveHandler && !root.exporting
+                        onClicked: root.saveHandler()
+                    }
                 }
 
                 RowLayout {
@@ -262,7 +278,7 @@ Rectangle {
                     Button {
                         objectName: "runExport"
                         text: root.exporting ? "处理中…" : "兼容 JSON 导出"
-                        enabled: !root.exporting && root.projectFilePath.length > 0
+                        enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
                     }
                 }
@@ -280,7 +296,7 @@ Rectangle {
                         font.pixelSize: 12
                     }
                     Button {
-                        text: "选择 bundle…"
+                        text: "选择凭证…"
                         Accessible.name: "选择已签名发布凭证"
                         onClicked: bundleFileDialog.open()
                     }
@@ -311,7 +327,7 @@ Rectangle {
                         text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
                         Accessible.name: "正式发布运行包"
                         Accessible.description: "核验已签名凭证并生成独立目录包；不自动激活现场"
-                        enabled: !root.exporting && root.projectFilePath.length > 0
+                        enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
                         onClicked: root.runPublishFormal(formalDirField.text)
                     }
                 }

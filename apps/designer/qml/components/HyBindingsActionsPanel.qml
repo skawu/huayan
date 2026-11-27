@@ -52,7 +52,7 @@ Rectangle {
         }
     })
     property var bindingPropertyOptions: hostShell ? (hostShell.selectedObjectBindableProperties || []) : []
-    property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : (root.hasSelectedObject)
+    property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : false
     property string bindingProperty: ""
     property string bindingTag: ""
     property string bindingSourcePath: ""
@@ -84,18 +84,35 @@ Rectangle {
     property string tagSearch: ""
     property string bindingStatusMessage: ""
     property var industrialMemberChoices: []
-    property int selectedMemberChoiceIndex: 0
+    property int selectedMemberChoiceIndex: -1
+    property string selectedMemberConnectionId: ""
+    property var currentMemberRefs: []
+    function refreshSelectedMemberRefs() {
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        const oid = root.hostShell ? String(root.hostShell.selectedObjectId || "") : ""
+        root.currentMemberRefs = ctrl && ctrl.hasEditingSession && oid
+            ? (ctrl.editingMemberPresentationRefs() || []).filter(function(r) { return r.widgetId === oid })
+            : []
+    }
+    function resetMemberSelection() {
+        root.selectedMemberConnectionId = ""
+        root.selectedMemberChoiceIndex = -1
+        root.memberLinkFeedback = ""
+        root.refreshSelectedMemberRefs()
+    }
     property string memberLinkFeedback: ""
     function reloadMemberChoices() {
         const ctrl = (typeof projectDocumentController !== "undefined")
             ? projectDocumentController : null
         if (!ctrl || !ctrl.hasEditingSession) {
             root.industrialMemberChoices = []
+            root.resetMemberSelection()
             return
         }
         const connections = ctrl.editingMeasurementConnections() || []
         const objects = ctrl.editingObjectInstances() || []
         const types = ctrl.editingObjectTypes() || []
+        const apps = ctrl.editingApplicationInstances() || []
         const choices = []
         for (let i = 0; i < connections.length; ++i) {
             const c = connections[i]
@@ -108,14 +125,18 @@ Rectangle {
             })
             const m = type && (type.members || []).find(function(x) { return x.id === t.memberId })
             if (!m) continue
-            choices.push({ id: c.id, name: obj.name + " / " + m.name + " · 设计连接（未接入）" })
+            const app = apps.find(function(a) { return a.id === c.applicationInstanceId })
+            if (!app || c.direction !== "Read" || c.resolution !== "Unresolved") continue
+            choices.push({ id:c.id, objectId:obj.id, applicationId:app.id,
+                name:app.name + " / " + obj.name + " / " + m.name })
         }
         root.industrialMemberChoices = choices
-        if (root.selectedMemberChoiceIndex >= choices.length)
-            root.selectedMemberChoiceIndex = 0
+        root.selectedMemberChoiceIndex = choices.findIndex(function(c) { return c.id === root.selectedMemberConnectionId })
+        if (root.selectedMemberChoiceIndex < 0) root.selectedMemberConnectionId = ""
+        root.refreshSelectedMemberRefs()
     }
     function linkSelectedIndustrialMember() {
-        const chosen = root.industrialMemberChoices[root.selectedMemberChoiceIndex]
+        const chosen = root.industrialMemberChoices.find(function(c) { return c.id === root.selectedMemberConnectionId })
         if (!chosen || !hostShell || !root.bindingProperty) {
             root.memberLinkFeedback = "请先选择当前组件的显示属性和具体工业对象测量成员"
             return
@@ -124,6 +145,7 @@ Rectangle {
         root.memberLinkFeedback = ok
             ? "已建立工程成员引用（设计态）；不代表已有实时值"
             : (hostShell.statusMessage || "成员引用创建失败")
+        if (ok) root.refreshSelectedMemberRefs()
     }
     Connections {
         target: (typeof projectDocumentController !== "undefined")
@@ -671,14 +693,45 @@ Rectangle {
                     enabled: root.hasSelectedObject && root.industrialMemberChoices.length > 0
                     model: root.industrialMemberChoices.map(function(x) { return x.name })
                     currentIndex: root.selectedMemberChoiceIndex
-                    onActivated: function(index) { root.selectedMemberChoiceIndex = index }
+                    displayText: currentIndex < 0 ? "请选择应用、对象及测量成员" : currentText
+                    onActivated: function(index) {
+                        const c = root.industrialMemberChoices[index]
+                        root.selectedMemberConnectionId = c ? c.id : ""
+                        root.selectedMemberChoiceIndex = index
+                    }
                 }
                 Button {
                     Layout.fillWidth: true
                     text: "将所选测量成员关联到当前属性"
                     enabled: root.hasSelectedObject && root.bindingProperty.length > 0
-                        && root.industrialMemberChoices.length > 0
+                        && root.selectedMemberConnectionId.length > 0
                     onClicked: root.linkSelectedIndustrialMember()
+                }
+                Repeater {
+                    model: root.currentMemberRefs
+                    delegate: RowLayout {
+                        id: memberRefRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        readonly property var memberChoice: root.industrialMemberChoices.find(function(c) {
+                            return c.id === modelData.connectionId
+                        }) || null
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.targetProperty + " ← " + (memberRefRow.memberChoice
+                                ? memberRefRow.memberChoice.name : "引用不可用")
+                            color: root.inkColor
+                            wrapMode: Text.WordWrap
+                        }
+                        Button {
+                            text: "定位连接"
+                            enabled: !!memberRefRow.memberChoice && !!root.hostShell
+                            onClicked: {
+                                const c = memberRefRow.memberChoice
+                                if (c) root.hostShell.locateConnectionInData(c.id, c.objectId)
+                            }
+                        }
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
@@ -1300,7 +1353,8 @@ Rectangle {
     onHostShellChanged: { root.ensureInitialProperty(); root.refreshLists() }
     Connections {
         target: root.hostShell
-        function onSelectedObjectIdChanged() { root.ensureInitialProperty(); root.refreshLists() }
+        function onSelectedObjectIdChanged() { root.resetMemberSelection(); root.ensureInitialProperty(); root.refreshLists() }
+        function onCurrentProjectChanged() { root.resetMemberSelection(); root.reloadMemberChoices() }
         function onObjectBindingsChanged() { root.refreshLists() }
     }
 
