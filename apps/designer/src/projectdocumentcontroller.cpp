@@ -3108,7 +3108,13 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
                     const QString pt = sp.value(QStringLiteral("valueType")).toString();
                     typeCompatible = (pt == memberValueType)
                         || (pt == QLatin1String("double") && memberValueType == QLatin1String("number"))
-                        || (pt == QLatin1String("int") && memberValueType == QLatin1String("integer"));
+                        || (pt == QLatin1String("int") && memberValueType == QLatin1String("integer"))
+                        // 工业资产 schema 用 bool，工业对象成员契约用 boolean；
+                        // 与 double/number、int/integer 同样是同一标量的两种拼写。
+                        || (pt == QLatin1String("bool") && memberValueType == QLatin1String("boolean"))
+                        // 工业资产的 bindable 插槽声明为 tag（未指定标量），实际类型由
+                        // 所连接的工程成员决定；不能把通用绑定插槽误判为类型不匹配。
+                        || pt == QLatin1String("tag");
                     break;
                 }
                 if (!propertyAllowed) {
