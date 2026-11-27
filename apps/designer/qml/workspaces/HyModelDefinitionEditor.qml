@@ -308,6 +308,25 @@ Rectangle {
         function onEditingDocumentChanged() { root.reloadObjectTypes(); root.reloadApplicationDefinitions() }
         function onEditingRevisionChanged() { root.reloadApplicationDefinitions() }
     }
+    // 工程身份变化必须丢弃上一工程的未提交草稿；普通成员编辑只刷新集合，不清输入。
+    property string loadedProjectId: ""
+    Connections {
+        target: root.shellRoot
+        enabled: !!root.shellRoot
+        function onCurrentProjectChanged() {
+            const pid = root.shellRoot.currentProject ? String(root.shellRoot.currentProject.projectId || "") : ""
+            if (pid === root.loadedProjectId) return
+            root.loadedProjectId = pid
+            root.newDraft()
+            root.pendingMembers = []
+            root.objectTypeName = ""
+            root.objectParameterName = ""
+            root.objectMeasurementName = ""
+            root.selectedAppTypeIndex = -1
+            root.reloadObjectTypes()
+            root.reloadApplicationDefinitions()
+        }
+    }
 
     property string statusText: "定义可复用类型：一次定义默认属性与绑定，画布实例自动继承（差异化闭环·定义端）。"
 
