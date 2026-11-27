@@ -291,6 +291,10 @@ Rectangle {
             root.showStatus("请先打开或新建工程，再插入组件")
             return false
         }
+        if (!root.pageModel || root.currentPageIndex < 0 || root.currentPageIndex >= root.pageModel.length) {
+            root.showStatus("请先新建或打开画面，再插入组件")
+            return false
+        }
         if (!widgetInfo || typeof widgetInfo !== "object") {
             root.showStatus("无法插入：组件信息无效")
             return false
@@ -3311,6 +3315,11 @@ Rectangle {
                 DesignerComponents.HyComponentLibraryPanel {
                     objectName: "libraryPanelContent"
                     anchors.fill: parent
+                    compact: root.width < 620
+                    onPlacementRequested: function(info) {
+                        libraryOverlay.visible = false
+                        root.armAsset(info)
+                    }
                     assetComponents: root.toolboxComponents
                     assetKits: root.toolboxKits
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
@@ -3332,7 +3341,7 @@ Rectangle {
                         const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 100))
                         // Keep the library visible on missing/invalid kit
                         // dependencies so the user can choose another asset.
-                        if (root.addCanvasKit(kitInfo, cx, cy))
+                        if (root.insertCanvasComponent(kitInfo, cx, cy))
                             libraryOverlay.visible = false
                     }
                 }
