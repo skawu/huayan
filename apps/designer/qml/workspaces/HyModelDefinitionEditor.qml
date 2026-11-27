@@ -319,9 +319,18 @@ Rectangle {
             root.loadedProjectId = pid
             root.newDraft()
             root.pendingMembers = []
+            root.pendingRoles = []
             root.objectTypeName = ""
             root.objectParameterName = ""
             root.objectMeasurementName = ""
+            root.objectTypeStatus = ""
+            root.appDefinitionName = ""
+            root.appRoleName = ""
+            root.appRoleMin = 1
+            root.appRoleMax = 2
+            root.appDefinitionStatus = ""
+            root.selectedAppTypeId = ""
+            root.selectedAppTypeVersion = ""
             root.selectedAppTypeIndex = -1
             root.reloadObjectTypes()
             root.reloadApplicationDefinitions()

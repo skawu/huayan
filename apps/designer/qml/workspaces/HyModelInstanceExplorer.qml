@@ -85,7 +85,7 @@ Rectangle {
         root.selectedIndustrialTypeId = t ? t.id : ""
         root.selectedIndustrialTypeVersion = t ? t.version : ""
         root.selectedIndustrialTypeIndex = index
-        root.parameterInputs = ({})
+        root.newParameterInputs = ({})
     }
     // 刷新后按 id 回选 index；未匹配则清除失效身份与 index，明确"无选择"而非误选。
     function resyncIndicesFromIds() {
@@ -353,6 +353,65 @@ Rectangle {
     property var industrialObjects: []
     property int selectedIndustrialTypeIndex: 0
     property var parameterInputs: ({})
+    property var newParameterInputs: ({})
+    // Creation and update drafts must not leak values into another instance.
+    onSelectedIndustrialTypeIdChanged: {
+        root.newParameterInputs = ({})
+        root.syncInspector()
+    }
+    onSelectedIndustrialTypeVersionChanged: root.newParameterInputs = ({})
+    property string parameterProjectId: ""
+    Connections {
+        target: root.shellRoot
+        enabled: !!root.shellRoot
+        function onCurrentProjectChanged() {
+            const pid = String((root.shellRoot.currentProject || {}).projectId || "")
+            if (pid === root.parameterProjectId) return
+            root.parameterProjectId = pid
+            root.parameterInputs = ({})
+            root.newParameterInputs = ({})
+            root.newObjectName = ""
+            root.newApplicationName = ""
+            root.selectedRoleId = ""
+        }
+    }
+    function typedOverrides(members, inputs) {
+        const values = {}
+        for (const member of members) {
+            const entered = inputs[member.id]
+            if (entered === undefined) continue
+            const raw = String(entered)
+            const trimmed = raw.trim()
+            if (trimmed === "") continue
+            if (member.valueType === "string") {
+                values[member.id] = raw
+            } else if (member.valueType === "boolean") {
+                if (entered === true || trimmed.toLowerCase() === "true" || trimmed === "是")
+                    values[member.id] = true
+                else if (entered === false || trimmed.toLowerCase() === "false" || trimmed === "否")
+                    values[member.id] = false
+                else return {error:"参数「" + member.name + "」请选择是或否"}
+            } else if (member.valueType === "number" || member.valueType === "integer") {
+                const value = Number(trimmed)
+                if (!isFinite(value) || (member.valueType === "integer" && Math.floor(value) !== value))
+                    return {error:"参数「" + member.name + "」需要有效" + (member.valueType === "integer" ? "整数" : "数值")}
+                values[member.id] = value
+            } else return {error:"参数「" + member.name + "」的数据类型不受当前编辑器支持"}
+        }
+        return {values:values}
+    }
+    function parameterHint(member, creating) {
+        if (member.valueType === "boolean") return creating ? "选择是/否；不选则继承" : "选择是/否；不选则不改"
+        return (member.valueType === "integer" ? "整数" : member.valueType === "number" ? "数值" : "文本")
+            + (creating ? "（留空继承）" : "（留空不改）")
+    }
+    function setParameterInput(memberId, value, creating) {
+        const next = Object.assign({}, creating ? root.newParameterInputs : root.parameterInputs)
+        if (value === undefined || value === "") delete next[memberId]
+        else next[memberId] = value
+        if (creating) root.newParameterInputs = next
+        else root.parameterInputs = next
+    }
     property string newObjectName: ""
     property string industrialObjectStatus: ""
     function currentIndustrialType() {
@@ -380,19 +439,9 @@ Rectangle {
             root.industrialObjectStatus = "请输入具体设备名称"
             return
         }
-        const overrides = {}
-        const members = root.configurableMembers()
-        for (let i = 0; i < members.length; ++i) {
-            const m = members[i]
-            const entered = root.parameterInputs[m.id]
-            if (entered === undefined || String(entered).trim() === "") continue
-            const n = Number(entered)
-            if (!isFinite(n) || (m.valueType === "integer" && Math.floor(n) !== n)) {
-                root.industrialObjectStatus = "参数「" + m.name + "」不是合法数字"
-                return
-            }
-            overrides[m.id] = n
-        }
+        const parsed = root.typedOverrides(root.configurableMembers(), root.newParameterInputs)
+        if (parsed.error) { root.industrialObjectStatus = parsed.error; return }
+        const overrides = parsed.values
         const instance = projectDocumentController.instantiateEditingObjectDraft(
             type.id, type.version, root.newObjectName.trim(), overrides,
             projectDocumentController.editingRevision)
@@ -403,7 +452,7 @@ Rectangle {
         root.shellRoot.projectDirty = true
         root.industrialObjectStatus = "已创建对象实例草稿（保存工程后持久化）；现场点位与画面尚未关联。"
         root.newObjectName = ""
-        root.parameterInputs = ({})
+        root.newParameterInputs = ({})
         root.reloadIndustrialObjects()
         root.selectedObjectId = instance.id
         root.resyncIndicesFromIds()
@@ -415,19 +464,9 @@ Rectangle {
             root.industrialObjectStatus = "请先选择要编辑的对象实例"
             return
         }
-        const overrides = {}
-        const members = root.configurableMembersFor(object)
-        for (let i = 0; i < members.length; ++i) {
-            const m = members[i]
-            const entered = root.parameterInputs[m.id]
-            if (entered === undefined || String(entered).trim() === "") continue
-            const n = Number(entered)
-            if (!isFinite(n) || (m.valueType === "integer" && Math.floor(n) !== n)) {
-                root.industrialObjectStatus = "参数「" + m.name + "」不是合法数字"
-                return
-            }
-            overrides[m.id] = n
-        }
+        const parsed = root.typedOverrides(root.configurableMembersFor(object), root.parameterInputs)
+        if (parsed.error) { root.industrialObjectStatus = parsed.error; return }
+        const overrides = parsed.values
         if (Object.keys(overrides).length === 0) {
             root.industrialObjectStatus = "没有可更新的参数（测量值不是工程参数）"
             return
@@ -567,9 +606,11 @@ Rectangle {
         if (fields.length === 0) fields.push({ label: "提示", value: "选择工业对象或应用以查看其工程事实。" })
         root.shellRoot.setContextSelection("模型实例上下文", fields)
     }
-    onSelectedObjectIdChanged: root.syncInspector()
+    onSelectedObjectIdChanged: {
+        root.parameterInputs = ({})
+        root.syncInspector()
+    }
     onSelectedApplicationIdChanged: root.syncInspector()
-    onSelectedIndustrialTypeIdChanged: root.syncInspector()
     onMeasurementConnectionsChanged: root.syncInspector()
     Component.onCompleted: { root.reload(); root.syncInspector() }
 
@@ -655,17 +696,24 @@ Rectangle {
                         Layout.fillWidth: true
                         Text {
                             Layout.preferredWidth: 155
-                            text: modelData.name + " · " + modelData.valueType
+                            text: modelData.name + (modelData.unit ? " (" + modelData.unit + ")" : "")
                             color: root.inkColor; font.pixelSize: 11
+                        }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            visible: modelData.valueType === "boolean"
+                            model: ["继承默认", "是", "否"]
+                            currentIndex: root.newParameterInputs[modelData.id] === true ? 1 : root.newParameterInputs[modelData.id] === false ? 2 : 0
+                            onActivated: function(i) {
+                                root.setParameterInput(modelData.id, i === 0 ? undefined : i === 1, true)
+                            }
                         }
                         TextField {
                             Layout.fillWidth: true
-                            placeholderText: "实例参数覆盖值（不填则继承定义）"
-                            onTextEdited: {
-                                const next = Object.assign({}, root.parameterInputs)
-                                next[modelData.id] = text
-                                root.parameterInputs = next
-                            }
+                            visible: modelData.valueType !== "boolean"
+                            placeholderText: root.parameterHint(modelData, true)
+                            text: root.newParameterInputs[modelData.id] === undefined ? "" : String(root.newParameterInputs[modelData.id])
+                            onTextEdited: root.setParameterInput(modelData.id, text, true)
                         }
                     }
                 }
@@ -723,14 +771,21 @@ Rectangle {
                             }
                             color: root.mutedColor; font.pixelSize: 11
                         }
+                        ComboBox {
+                            Layout.fillWidth: true
+                            visible: modelData.valueType === "boolean"
+                            model: ["保持现值", "是", "否"]
+                            currentIndex: root.parameterInputs[modelData.id] === true ? 1 : root.parameterInputs[modelData.id] === false ? 2 : 0
+                            onActivated: function(i) {
+                                root.setParameterInput(modelData.id, i === 0 ? undefined : i === 1, false)
+                            }
+                        }
                         TextField {
                             Layout.fillWidth: true
-                            placeholderText: "新覆盖值（留空不改）"
-                            onTextEdited: {
-                                const next = Object.assign({}, root.parameterInputs)
-                                next[modelData.id] = text
-                                root.parameterInputs = next
-                            }
+                            visible: modelData.valueType !== "boolean"
+                            placeholderText: root.parameterHint(modelData, false)
+                            text: root.parameterInputs[modelData.id] === undefined ? "" : String(root.parameterInputs[modelData.id])
+                            onTextEdited: root.setParameterInput(modelData.id, text, false)
                         }
                     }
                 }
