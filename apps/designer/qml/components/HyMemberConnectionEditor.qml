@@ -239,10 +239,27 @@ Item {
     }
 
     function focusObject(objectId, connectionId) {
-        root.selectedObjectId = String(objectId || "")
-        const row = root.connectionRows().find(function (r) { return r.id === connectionId })
-        if (row && row.objectId) root.selectedObjectId = row.objectId
-        if (row) root.openConnectionEdit(row)
+        if (!connectionId) {
+            root.selectedObjectId = root.industrialObjects.some(function(o) { return o.id === objectId })
+                ? String(objectId) : ""
+            return
+        }
+        const connection = root.measurementConnections.find(function(c) { return c.id === connectionId })
+        const oid = connection ? String((connection.target || {}).objectInstanceId || "") : ""
+        const aid = connection ? String(connection.applicationInstanceId || "") : ""
+        if (!connection || !oid || !aid
+                || (objectId && objectId !== oid)
+                || !root.industrialObjects.some(function(o) { return o.id === oid })
+                || !root.applications.some(function(a) { return a.id === aid })) {
+            root.selectedObjectId = ""
+            root.selectedApplicationId = ""
+            root.statusMessage = "连接或所属应用、对象已失效，请重新选择。"
+            return
+        }
+        root.selectedApplicationId = aid
+        root.selectedObjectId = oid
+        const row = root.connectionRows().find(function(r) { return r.id === connectionId })
+        if (row && root.canEdit) root.openConnectionEdit(row)
     }
 
     // ── 编辑器主体：对象/成员选择 + 连接表 ──

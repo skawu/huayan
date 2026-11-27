@@ -184,6 +184,114 @@ Rectangle {
             ? projectDocumentController.editingMemberPresentationRefs() : []
         root.resyncIndicesFromIds()
     }
+    // 通用应用实例：从明确选择的定义版本实例化，不隐式建立新的定义。
+    function openApplicationInstanceDialog() {
+        if (!root.shellRoot || !root.shellRoot.projectReady || !projectDocumentController
+                || !projectDocumentController.hasEditingSession) return
+        root.reloadApplications()
+        if (root.applicationDefinitions.length === 0) {
+            root.applicationStatus = "请先创建应用定义"
+            return
+        }
+        applicationInstanceDialog.projectId = String(root.shellRoot.currentProject.projectId || "")
+        applicationInstanceDialog.revision = projectDocumentController.editingRevision
+        applicationInstanceDialog.choices = root.applicationDefinitions.slice()
+        applicationInstanceDialog.definitionId = ""
+        applicationInstanceDialog.definitionVersion = ""
+        applicationInstanceDialog.feedback = ""
+        applicationDefinitionPicker.currentIndex = -1
+        applicationInstanceName.text = ""
+        applicationInstanceDialog.open()
+    }
+    function submitApplicationInstance() {
+        const d = applicationInstanceDialog
+        if (!root.shellRoot || !root.shellRoot.projectReady || !projectDocumentController
+                || !projectDocumentController.hasEditingSession
+                || !d.projectId || String(root.shellRoot.currentProject.projectId || "") !== d.projectId
+                || projectDocumentController.editingRevision !== d.revision) {
+            d.feedback = "工程或编辑状态已变化，请重新打开窗口。"
+            return
+        }
+        const name = applicationInstanceName.text.trim()
+        if (!d.definitionId || !d.definitionVersion || !name) {
+            d.feedback = "请选择应用定义及版本，并填写实例名称。"
+            return
+        }
+        const created = projectDocumentController.instantiateEditingApplicationDraft(
+            d.definitionId, d.definitionVersion, name, d.revision)
+        if (!created || !created.id) {
+            d.feedback = "创建失败：" + (projectDocumentController.lastError || "请检查输入")
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.selectedApplicationId = created.id
+        root.selectedRoleId = ""
+        root.reloadApplications()
+        root.applicationStatus = "已创建 " + created.name + "，请选择对象及角色完成分配。"
+        d.close()
+    }
+    Dialog {
+        id: applicationInstanceDialog
+        title: "新建应用实例"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(480, Math.max(240, root.width - 32))
+        closePolicy: Popup.CloseOnEscape
+        property string projectId: ""
+        property int revision: -1
+        property var choices: []
+        property string definitionId: ""
+        property string definitionVersion: ""
+        property string feedback: ""
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label { text: "应用定义及版本" }
+            ComboBox {
+                id: applicationDefinitionPicker
+                objectName: "applicationDefinitionPicker"
+                Layout.fillWidth: true
+                model: applicationInstanceDialog.choices.map(function(d) {
+                    return String(d.name || d.id) + " · " + String(d.version || "")
+                })
+                currentIndex: -1
+                displayText: currentIndex < 0 ? "请选择应用定义" : currentText
+                onActivated: function(index) {
+                    const d = applicationInstanceDialog.choices[index]
+                    applicationInstanceDialog.definitionId = d ? String(d.id || "") : ""
+                    applicationInstanceDialog.definitionVersion = d ? String(d.version || "") : ""
+                    applicationInstanceDialog.feedback = ""
+                }
+            }
+            Label { text: "实例名称" }
+            TextField {
+                id: applicationInstanceName
+                objectName: "applicationInstanceName"
+                Layout.fillWidth: true
+                placeholderText: "例如：生产单元监控"
+                onAccepted: root.submitApplicationInstance()
+            }
+            Label {
+                Layout.fillWidth: true
+                text: applicationInstanceDialog.feedback
+                visible: text.length > 0
+                color: root.mutedColor
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "取消"; onClicked: applicationInstanceDialog.close() }
+                Button {
+                    objectName: "createApplicationInstanceButton"
+                    text: "创建"
+                    enabled: applicationInstanceDialog.definitionId.length > 0
+                        && applicationInstanceDialog.definitionVersion.length > 0
+                        && applicationInstanceName.text.trim().length > 0
+                    onClicked: root.submitApplicationInstance()
+                }
+            }
+        }
+    }
     function createMonitoringApplication() {
         const object = root.selectedObject()
         if (!object || !root.newApplicationName.trim() || !root.shellRoot ||
@@ -646,8 +754,19 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "以当前工业对象建立监控应用，随后将其他同类型设备分配到监控角色。不复制设备成员，不改现场点位，也不表示已投运。"
+                    text: "从已有应用定义创建实例并分配对象角色，或使用监控应用快捷创建。"
                     color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Button {
+                        objectName: "newApplicationFromDefinitionButton"
+                        text: "从应用定义新建实例"
+                        enabled: root.applicationDefinitions.length > 0
+                            && !!root.shellRoot && root.shellRoot.projectReady
+                        onClicked: root.openApplicationInstanceDialog()
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 RowLayout {
                     Layout.fillWidth: true
