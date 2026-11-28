@@ -5260,6 +5260,10 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             const QVariantMap item = iv.toMap();
             const QString itemId = item.value(QStringLiteral("id")).toString();
             ++itemCount;
+            // 用户语言：问题文本使用图元显示名（canonical label），定位仍绑定稳定 id。
+            const QString itemLabel = item.value(QStringLiteral("label")).toString().trimmed();
+            const QString itemShown = itemLabel.isEmpty()
+                ? QStringLiteral("未命名图元") : itemLabel;
             if (itemId.isEmpty()) {
                 errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_ITEM_ID"),
                                     QStringLiteral("画面页内存在没有 id 的图元：") + pageId, pageId));
@@ -5278,7 +5282,8 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                              || (ph > 0 && (y + h > ph));
             if (out) {
                 errors.append(issue(QStringLiteral("error"), QStringLiteral("ITEM_OUT_OF_BOUNDS"),
-                                    QStringLiteral("图元超出画面边界：") + itemId, pageId, itemId));
+                                    QStringLiteral("图元「%1」超出画面边界。").arg(itemShown),
+                                    pageId, itemId));
             }
 
             // Design-time member references never provide a Runtime sample.
@@ -5343,8 +5348,8 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                 if (!src.isEmpty() && !tagNames.contains(src)) {
                     errors.append(issue(QStringLiteral("error"),
                                         QStringLiteral("BINDING_SOURCE_NOT_FOUND"),
-                                        QStringLiteral("图元 %1 的绑定引用了不存在的点位：%2")
-                                            .arg(itemId, src),
+                                        QStringLiteral("图元「%1」的绑定引用了不存在的点位：%2")
+                                            .arg(itemShown, src),
                                         pageId, itemId, src));
                 }
             }

@@ -612,7 +612,36 @@ Rectangle {
     }
     onSelectedApplicationIdChanged: root.syncInspector()
     onMeasurementConnectionsChanged: root.syncInspector()
-    Component.onCompleted: { root.reload(); root.syncInspector() }
+    // #1177 F-11：跨页导航请求的目标分区（objectInstance|applicationInstance）与待选中资源。
+    // 仅消费用户显式导航写入的身份；无请求时不做任何默认选择（不选列表第一项）。
+    property string requestedSection: ""
+    function applyRequestedSection() {
+        if (root.requestedSection === "objectInstance") {
+            if (root.shellRoot && String(root.shellRoot.pendingModelObjectId || "") !== "") {
+                root.selectedObjectId = String(root.shellRoot.pendingModelObjectId)
+                root.resyncIndicesFromIds()
+            }
+            newObjectNameField.forceActiveFocus()
+        } else if (root.requestedSection === "applicationInstance") {
+            if (root.shellRoot && String(root.shellRoot.pendingModelApplicationId || "") !== "") {
+                root.selectedApplicationId = String(root.shellRoot.pendingModelApplicationId)
+                root.resyncIndicesFromIds()
+            }
+        }
+    }
+    Connections {
+        target: root.shellRoot
+        enabled: !!root.shellRoot
+        function onPendingModelSectionChanged() {
+            root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+            root.reload()
+            root.applyRequestedSection()
+        }
+    }
+    Component.onCompleted: {
+        if (root.shellRoot) root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+        root.reload(); root.syncInspector(); root.applyRequestedSection()
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -647,11 +676,13 @@ Rectangle {
         }
 
         Rectangle {
+            id: industrialCard
             visible: !root.screenMode
             Layout.fillWidth: true
             Layout.preferredHeight: industrialCol.implicitHeight + 18
             color: root.panelColor
-            border.color: root.borderColor
+            border.width: root.requestedSection === "objectInstance" ? 2 : 1
+            border.color: root.requestedSection === "objectInstance" ? root.accentColor : root.borderColor
             ColumnLayout {
                 id: industrialCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
@@ -677,6 +708,7 @@ Rectangle {
                         onActivated: function(index) { root.selectTypeAtIndex(index) }
                     }
                     TextField {
+                        id: newObjectNameField
                         Layout.fillWidth: true
                         placeholderText: "具体设备名称，如：2# 泵"
                         text: root.newObjectName
@@ -717,11 +749,21 @@ Rectangle {
                         }
                     }
                 }
-                Text {
+                RowLayout {
                     Layout.fillWidth: true
                     visible: root.industrialObjectTypes.length === 0
-                    text: "当前工程尚无工业对象类型，请先在「模型定义」中建立对象类型草稿。"
-                    color: root.mutedColor; font.pixelSize: 11
+                    Text {
+                        Layout.fillWidth: true
+                        text: "当前工程尚无工业对象类型：建立对象类型草稿后才能创建具体对象实例。"
+                        color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        text: "去创建对象类型"
+                        onClicked: {
+                            if (root.shellRoot && typeof root.shellRoot.openModelDefinitionSection === "function")
+                                root.shellRoot.openModelDefinitionSection("objectType")
+                        }
+                    }
                 }
                 Text {
                     Layout.fillWidth: true
@@ -793,12 +835,14 @@ Rectangle {
         }
 
         Rectangle {
+            id: appCard
             visible: !root.screenMode
             Layout.fillWidth: true
             // 按实际内容伸展（成员连接行可能有多条），不再用固定上限裁切操作按钮。
             Layout.preferredHeight: appCol.implicitHeight + 18
             color: root.panelAltColor
-            border.color: root.borderColor
+            border.width: root.requestedSection === "applicationInstance" ? 2 : 1
+            border.color: root.requestedSection === "applicationInstance" ? root.accentColor : root.borderColor
             ColumnLayout {
                 id: appCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
@@ -820,6 +864,20 @@ Rectangle {
                         enabled: root.applicationDefinitions.length > 0
                             && !!root.shellRoot && root.shellRoot.projectReady
                         onClicked: root.openApplicationInstanceDialog()
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.applicationDefinitions.length === 0
+                        text: "尚无应用定义：先在「模型定义」建立应用定义（角色引用对象类型），再实例化。"
+                        color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        visible: root.applicationDefinitions.length === 0
+                        text: "去创建应用定义"
+                        onClicked: {
+                            if (root.shellRoot && typeof root.shellRoot.openModelDefinitionSection === "function")
+                                root.shellRoot.openModelDefinitionSection("applicationDefinition")
+                        }
                     }
                     Item { Layout.fillWidth: true }
                 }

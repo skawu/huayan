@@ -229,13 +229,17 @@ ApplicationWindow {
         category: "Designer.RecentProjects"
         property string lastAccessByProject: ""
     }
-    function recordProjectAccess(projectId, projectName) {
+    function recordProjectAccess(projectId, projectName, filePath) {
         if (!projectId) return
         let map = {}
         try { map = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { map = {} }
-        // 记录显示名（来自保存/打开时的工程权威元数据），仅供本地 UI 标签；
+        // 记录显示名与真实文件位置（来自保存/打开时的工程权威元数据），仅供本地 UI 标签与最近列表定位；
         // 工程事实仍以控制器与 .hy 文件为准（试用 F-09：重启后新建工程需可从最近列表恢复）。
-        map[String(projectId)] = { t: Date.now(), name: String(projectName || "") }
+        // F-08：用户「另存为」到常用位置后，最近列表按该真实路径恢复，不再永远指向 AppData。
+        map[String(projectId)] = {
+            t: Date.now(), name: String(projectName || ""),
+            path: String(filePath || "")
+        }
         recentAccessSettings.lastAccessByProject = JSON.stringify(map)
     }
     function currentScreenId() {
@@ -400,6 +404,35 @@ ApplicationWindow {
     property string selectedObjectId: ""
     // 数据工作区的成员连接编辑器复用应用选择身份；模型工作区跳入时按稳定 ID 预选。
     property string selectedApplicationId: ""
+    // #1177 F-11 模型页导航请求：跨页把「目标表单分区 + 待选中资源」带给模型定义/实例页。
+    // 仅由用户显式导航动作写入；目标页在创建/属性变化时消费，绝不默认选中列表第一项。
+    property string pendingModelSection: ""            // objectType|applicationDefinition|objectInstance|applicationInstance
+    property string pendingModelObjectId: ""
+    property string pendingModelApplicationId: ""
+    function modelSectionFor(category) {
+        if (category === "industrialObjectType") return "objectType"
+        if (category === "industrialAppDefinition") return "applicationDefinition"
+        if (category === "industrialObject") return "objectInstance"
+        if (category === "industrialApp") return "applicationInstance"
+        return ""
+    }
+    function requestModelSection(section, objectId, applicationId) {
+        root.pendingModelSection = ""        // 先清空，保证同值重导航也触发属性变化
+        root.pendingModelObjectId = String(objectId || "")
+        root.pendingModelApplicationId = String(applicationId || "")
+        root.pendingModelSection = String(section || "")
+    }
+    function openModelCategory(category) {
+        const section = root.modelSectionFor(category)
+        if (!section) return
+        root.requestModelSection(section, "", "")
+        root.activatePage((section === "objectType" || section === "applicationDefinition")
+            ? "modelDefinition" : "modelInstances")
+    }
+    function openModelDefinitionSection(section) {
+        root.requestModelSection(section, "", "")
+        root.activatePage("modelDefinition")
+    }
     // #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
@@ -1321,7 +1354,8 @@ ApplicationWindow {
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
             root.recordProjectAccess(String(cur.projectId),
-                String((root.currentProject && root.currentProject.name) || ""))
+                String((root.currentProject && root.currentProject.name) || ""),
+                String(root.currentProjectFilePath || ""))
             root.projectThemeEdited = false  // Theme 补丁已落盘，清除一次性编辑标记
             if (hasAuthority) root.refreshProjectMetadata(ctrl.editingDocument)
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
@@ -1335,6 +1369,23 @@ ApplicationWindow {
     }
     // #1177 U3 / ENG-P0：主工具栏「保存」→ 真实落盘 .hy。
     // 始终刷新画布页缓存（合并 objectBindings），使停留在 bindings 等其它页时也能持久化 Binding 编辑。
+    // F-08：真实「另存为」——切换壳级保存路径后复用既有保存链（quality gate 仍按 currentProjectFilePath 校验）。
+    function requestSaveProjectFile() {
+        if (!root.currentProject || !root.currentProject.projectId) {
+            root.showStatus("请先新建或打开工程，再另存。")
+            return
+        }
+        saveAsFileDialog.open()
+    }
+    function saveProjectToPath(filePath) {
+        if (!projectDocumentController || !filePath) return false
+        let path = String(filePath)
+        if (path.length > 0 && path.slice(-3).toLowerCase() !== ".hy") path += ".hy"
+        root.currentProjectFilePath = path
+        const ok = root.saveActivePage()
+        if (ok) root.showStatus("工程已另存到 " + path)
+        return ok
+    }
     function saveActivePage() {
         // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
         // 而非壳未声明的 projectSourcePath（画布才经 binding 持有）。回退到 projectSourcePath/canvasProjectPath。
@@ -1362,6 +1413,10 @@ ApplicationWindow {
             if (ok) {
                 root.projectDirty = false
                 root.projectThemeEdited = false
+                // F-08：画布保存链同样记录真实文件位置，保证最近列表按当前路径恢复。
+                root.recordProjectAccess(String((root.currentProject || {}).projectId || ""),
+                    String((root.currentProject || {}).name || ""),
+                    String(root.currentProjectFilePath || ""))
             }
             root.refreshProjectStructure()   // #1177 包 C：保存后刷新真实画面/数据源
             return ok
@@ -1717,7 +1772,7 @@ ApplicationWindow {
         root._pendingProject = null
         root._preOpen = null
         root.resetValidationState()        // 新工程不继承旧验证成功/时间（任务 C）
-        root.recordProjectAccess(String(doc.project.projectId), String(doc.project.name || ""))
+        root.recordProjectAccess(String(doc.project.projectId), String(doc.project.name || ""), String(filePath || ""))
         root.refreshRecentProjects()
         root.refreshProjectStructure()     // projectOverview/projectStructure/pageManager 全工程事实来自刚建立的权威会话
         // I2：欢迎/新建是工程外临时入口，进入真实工程后不留在工作页签中。
@@ -1814,13 +1869,17 @@ ApplicationWindow {
         const seen = {}
         const items = []
         const recordOf = function (rec) {
-            if (rec === null || rec === undefined) return { t: 0, name: "" }
-            if (typeof rec === "number") return { t: rec, name: "" }
-            return { t: Number(rec.t || 0), name: String(rec.name || "") }
+            if (rec === null || rec === undefined) return { t: 0, name: "", path: "" }
+            if (typeof rec === "number") return { t: rec, name: "", path: "" }
+            return { t: Number(rec.t || 0), name: String(rec.name || ""), path: String(rec.path || "") }
         }
         const probe = function (pid, rec, fallbackName, fallbackTag) {
             if (seen[pid]) return
-            const path = ctrl.projectFilePath(pid)
+            // F-08：优先访问记录中的真实用户路径；缺失/失效时回退控制器权威 AppData 路径。
+            let path = ctrl.projectFilePath(pid)
+            if (rec.path && rec.path.length > 0
+                    && (typeof ctrl.fileExists !== "function" || ctrl.fileExists(rec.path)))
+                path = rec.path
             const available = (typeof ctrl.fileExists === "function") ? ctrl.fileExists(path) : true
             if (!available) return            // 失效工程不再以「文件不可用」形式刷屏
             seen[pid] = true
@@ -2404,6 +2463,12 @@ ApplicationWindow {
                 onClicked: root.saveActivePage()
             }
             HyToolButton {
+                objectName: "topbar-saveAs"
+                text: "另存为"
+                // F-08 工程文件可管理性：用户显式选择真实 .hy 位置，此后保存即落到该位置。
+                onClicked: root.requestSaveProjectFile()
+            }
+            HyToolButton {
                 objectName: "topbar-validate"
                 text: "校验"
                 // 就地运行校验并展开问题面板，不切离画面页：
@@ -2630,11 +2695,19 @@ ApplicationWindow {
                 onPresentationModeActivated: function (mode) {
                     root.navigateTo("component.library", { libraryMode: mode })
                 }
+                onModelCategoryRequested: function (category, action) {
+                    root.openModelCategory(category)
+                }
                 onModelObjectActivated: function (category, objectId) {
                     if (category === "industrialObjectType" || category === "industrialObject")
                         root.selectedObjectId = objectId
                     if (category === "industrialAppDefinition" || category === "industrialApp")
                         root.selectedApplicationId = objectId
+                    // 资源点击同样声明目标分区，使目标编辑器落在正确表单并按稳定 id 选中。
+                    const section = root.modelSectionFor(category)
+                    root.requestModelSection(section,
+                        (category === "industrialObjectType" || category === "industrialObject") ? objectId : "",
+                        (category === "industrialAppDefinition" || category === "industrialApp") ? objectId : "")
                     const targetPage = (category === "industrialObjectType" || category === "industrialAppDefinition")
                         ? "modelDefinition" : "modelInstances"
                     root.activateObjectTab(category, objectId, targetPage,
@@ -2886,6 +2959,20 @@ ApplicationWindow {
                     const raw = openProjectFileDialog.selectedFile.toString()
                     const local = projectDocumentController.urlToLocalFile(raw)
                     root.openProjectAt(local)
+                }
+            }
+
+            // F-08：真实「另存为」——复用控制器 path-targeted saveProject 契约；
+            // 用户显式选择位置后，壳级 currentProjectFilePath 切换到该文件，后续保存不再回落 AppData。
+            FileDialog {
+                id: saveAsFileDialog
+                title: "另存工程为"
+                fileMode: FileDialog.SaveFile
+                nameFilters: ["Huayan Project (*.hy)"]
+                onAccepted: {
+                    const raw = saveAsFileDialog.selectedFile.toString()
+                    const local = projectDocumentController.urlToLocalFile(raw)
+                    root.saveProjectToPath(local)
                 }
             }
 

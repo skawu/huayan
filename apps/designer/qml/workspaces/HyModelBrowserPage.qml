@@ -110,7 +110,7 @@ Rectangle {
         }
         Label {
             Layout.fillWidth: true
-            text: "在左侧资源树选择对象类型/实例或应用定义/实例，进入对应编辑器。表现资产在画面工作区维护。"
+            text: "点击下方四类资源卡进入对应编辑器：对象类型/应用定义在「模型定义」，对象实例/应用实例在「模型实例」。表现资产在画面工作区维护。"
             color: HyTokens.textSecondary
             font.pixelSize: HyTokens.fontSizeBody
             font.family: HyTokens.fontFamily
@@ -129,12 +129,17 @@ Rectangle {
                     { category: "industrialApp", label: "应用实例" }
                 ]
                 delegate: Rectangle {
+                    id: categoryCard
                     required property var modelData
+                    readonly property int count: root.categoryResources(modelData.category).length
+                    readonly property bool isDefinition:
+                        modelData.category === "industrialObjectType" || modelData.category === "industrialAppDefinition"
                     Layout.fillWidth: true
                     Layout.preferredHeight: 96
                     radius: HyTokens.radiusMd
-                    color: HyTokens.surfacePanelAlt
-                    border.width: 1; border.color: HyTokens.borderSubtle
+                    color: cardHover.hovered ? HyTokens.surfacePanel : HyTokens.surfacePanelAlt
+                    border.width: cardHover.hovered ? 2 : 1
+                    border.color: cardHover.hovered ? HyTokens.brandPrimary : HyTokens.borderSubtle
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: HyTokens.spaceMd
@@ -145,10 +150,27 @@ Rectangle {
                             font.family: HyTokens.fontFamily
                         }
                         Label {
-                            text: String(root.categoryResources(modelData.category).length)
+                            text: String(categoryCard.count)
                             color: HyTokens.textPrimary
                             font.pixelSize: 28; font.bold: true
                             font.family: HyTokens.fontFamily
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: categoryCard.count === 0
+                                ? (categoryCard.isDefinition ? "尚未定义 · 点击开始创建" : "尚未创建 · 点击进入配置")
+                                : "点击进入" + (categoryCard.isDefinition ? "模型定义" : "模型实例") + "管理"
+                            color: categoryCard.count === 0 ? HyTokens.stateWarning : HyTokens.textSecondary
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            font.family: HyTokens.fontFamily
+                            elide: Text.ElideRight
+                        }
+                    }
+                    HoverHandler { id: cardHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler {
+                        onTapped: {
+                            if (root.shellRoot && typeof root.shellRoot.openModelCategory === "function")
+                                root.shellRoot.openModelCategory(categoryCard.modelData.category)
                         }
                     }
                 }

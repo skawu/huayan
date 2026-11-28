@@ -61,6 +61,7 @@ Rectangle {
     signal screenCreateRequested()
     signal screenDeleteRequested(string pageId)
     signal modelObjectActivated(string category, string objectId)
+    signal modelCategoryRequested(string category, string action)
     signal presentationModeActivated(string mode)
 
     component TreeRow: Rectangle {
@@ -211,6 +212,7 @@ Rectangle {
             }
 
             // 模型工作区：唯一资源树直接呈现四类工业业务对象，按稳定 category/id 定位实际编辑器。
+            // 分类行本体可点（进入对应编辑器管理），行内 ＋ 提供一步可达的新建动作（F-11 可发现性）。
             SectionLabel { label: "工业业务对象"; visible: root.modelFocus && root.searchQuery.length === 0 }
             Repeater {
                 model: root.modelFocus ? [
@@ -222,12 +224,69 @@ Rectangle {
                 delegate: Column {
                     id: categoryGroup
                     required property var modelData
+                    readonly property int count: root.modelObjects.filter(function (o) {
+                        return o.category === categoryGroup.modelData.category }).length
                     width: parent ? parent.width : 0
-                    TreeRow {
-                        label: categoryGroup.modelData.label + "（" + root.modelObjects.filter(function (o) {
-                            return o.category === categoryGroup.modelData.category }).length + "）"
-                        expandable: true
-                        expanded: true
+
+                    Rectangle {
+                        id: categoryHeader
+                        width: parent ? parent.width : 0
+                        implicitHeight: 28
+                        radius: HyTokens.radiusSm
+                        color: categoryHeaderHover.hovered ? HyTokens.surfacePanelAlt : "transparent"
+
+                        MouseArea {
+                            anchors.fill: parent
+                            z: 0
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.modelCategoryRequested(categoryGroup.modelData.category, "manage")
+                        }
+                        HoverHandler { id: categoryHeaderHover }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 4
+                            spacing: 6
+                            z: 1
+
+                            Text {
+                                text: "▾"
+                                color: HyTokens.textSecondary
+                                font.pixelSize: 10
+                                font.family: HyTokens.fontFamily
+                                Layout.preferredWidth: 10
+                            }
+                            Text {
+                                text: categoryGroup.modelData.label
+                                color: HyTokens.textPrimary
+                                font.pixelSize: HyTokens.fontSizeControl
+                                font.family: HyTokens.fontFamily
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text {
+                                text: String(categoryGroup.count)
+                                color: HyTokens.textDisabled
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                            }
+                            HyToolButton {
+                                text: "＋"
+                                implicitWidth: 22
+                                implicitHeight: 22
+                                ToolTip.text: "新建" + categoryGroup.modelData.label
+                                onClicked: root.modelCategoryRequested(categoryGroup.modelData.category, "create")
+                            }
+                        }
+                    }
+                    Text {
+                        visible: root.searchQuery.trim().length === 0 && categoryGroup.count === 0
+                        text: "　暂无" + categoryGroup.modelData.label + "——点击 ＋ 新建"
+                        color: HyTokens.textDisabled
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                        Layout.fillWidth: true
                     }
                     Repeater {
                         model: root.modelObjects.filter(function (o) {

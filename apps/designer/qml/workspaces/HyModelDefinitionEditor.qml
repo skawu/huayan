@@ -301,7 +301,35 @@ Rectangle {
         if (ok) root.savedSnapshot = JSON.stringify(root.draft)
     }
 
-    Component.onCompleted: { root.refreshTypes(); root.reloadObjectTypes(); root.reloadApplicationDefinitions(); root.syncInspector() }
+    // #1177 F-11：跨页导航请求的目标表单分区（objectType|applicationDefinition）。
+    // 进入页面/属性变化时滚动到对应表单并聚焦首个输入，不让用户寻找入口或依赖隐藏快捷方式。
+    property string requestedSection: ""
+    function applyRequestedSection() {
+        if (root.presentationMode) return
+        if (root.requestedSection === "objectType") {
+            editorFlick.contentY = Math.max(0, objectTypeCard.mapToItem(editorCol).y - 14)
+            objectTypeNameField.forceActiveFocus()
+        } else if (root.requestedSection === "applicationDefinition") {
+            editorFlick.contentY = Math.max(0, appDefCard.mapToItem(editorCol).y - 14)
+            if (root.objectTypeDrafts.length === 0) {
+                appDefinitionStatus = "请先建立至少一个工业对象类型草稿（角色必须引用对象类型 id+version）。"
+            }
+            appDefinitionNameField.forceActiveFocus()
+        }
+    }
+    Connections {
+        target: root.shellRoot
+        enabled: !!root.shellRoot
+        function onPendingModelSectionChanged() {
+            root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+            root.applyRequestedSection()
+        }
+    }
+    Component.onCompleted: {
+        root.refreshTypes(); root.reloadObjectTypes(); root.reloadApplicationDefinitions(); root.syncInspector()
+        if (root.shellRoot) root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+        root.applyRequestedSection()
+    }
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.refreshTypes() }
@@ -451,6 +479,7 @@ Rectangle {
             color: root.panelAltColor
 
             Flickable {
+                id: editorFlick
                 anchors.fill: parent
                 anchors.margins: 14
                 contentHeight: editorCol.implicitHeight
@@ -475,6 +504,7 @@ Rectangle {
                     }
 
                     Rectangle {
+                        id: objectTypeCard
                         visible: !root.presentationMode
                         Layout.fillWidth: true
                         implicitHeight: objectTypeCol.implicitHeight + 20
@@ -494,6 +524,7 @@ Rectangle {
                             RowLayout {
                                 Layout.fillWidth: true
                                 TextField {
+                                    id: objectTypeNameField
                                     Layout.fillWidth: true
                                     placeholderText: "对象类型，如：离心泵"
                                     text: root.objectTypeName
@@ -578,6 +609,7 @@ Rectangle {
                     }
 
                     Rectangle {
+                        id: appDefCard
                         visible: !root.presentationMode
                         Layout.fillWidth: true
                         implicitHeight: appDefCol.implicitHeight + 20
@@ -597,6 +629,7 @@ Rectangle {
                             RowLayout {
                                 Layout.fillWidth: true
                                 TextField {
+                                    id: appDefinitionNameField
                                     Layout.fillWidth: true
                                     placeholderText: "应用定义名称，如：泵组监控"
                                     text: root.appDefinitionName
@@ -633,6 +666,16 @@ Rectangle {
                                 Label { text: "应用角色"; color: root.inkColor; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Button { text: "＋ 添加角色"; enabled: root.objectTypeDrafts.length > 0; onClicked: root.addRole() }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: root.objectTypeDrafts.length === 0
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "尚无对象类型：应用角色的类型引用需要先建立对象类型草稿。"
+                                    color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                                }
+                                Button { text: "回到对象类型表单"; onClicked: { root.requestedSection = "objectType"; root.applyRequestedSection() } }
                             }
                             Repeater {
                                 model: root.pendingRoles.length

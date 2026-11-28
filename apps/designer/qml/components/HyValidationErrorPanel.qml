@@ -256,7 +256,7 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
@@ -322,7 +322,7 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
@@ -388,7 +388,7 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
