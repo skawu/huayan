@@ -436,13 +436,35 @@ Rectangle {
     }
     function _restoreSnapshot(snap) {
         if (!root.allowExplicitEmptyPage(snap)) return false
+        // 撤销/重做后按图元 id 恢复选中（试用观察：撤销后选中态与检查器一起消失，
+        // 用户需重新点选才能继续编辑，上下文中断）；被撤销删除的图元自然不再选中。
+        const prevIds = (root.selectedWidgetIds || []).slice()
+        // 单选拖动只设置 selectedWidgetIndex，selectedWidgetIds 为空，须把该 id 一并保留。
+        if (root.selectedWidgetIndex >= 0
+                && root.canvasWidgets[root.selectedWidgetIndex]
+                && root.canvasWidgets[root.selectedWidgetIndex].id) {
+            const singleId = String(root.canvasWidgets[root.selectedWidgetIndex].id)
+            if (singleId.length > 0 && prevIds.indexOf(singleId) === -1) prevIds.push(singleId)
+        }
         root._undoSuppressed = true
         try {
             root.canvasWidgets = snap
-            root.selectedWidgetIndex = -1
-            root.selectedWidgetIds = []
+            const restored = []
+            let firstIdx = -1
+            for (let i = 0; i < snap.length; ++i) {
+                const wid = String((snap[i] && snap[i].id) || "")
+                if (wid.length > 0 && prevIds.indexOf(wid) !== -1) {
+                    restored.push(wid)
+                    if (firstIdx < 0) firstIdx = i
+                }
+            }
+            root.selectedWidgetIds = restored
+            root.selectedWidgetIndex = firstIdx
             root.applyWidgetSelection()
-            if (root.shellRoot) root.shellRoot.projectDirty = true
+            if (root.shellRoot) {
+                root.shellRoot.projectDirty = true
+                root.shellRoot.inspectorRevision += 1   // 恢复选中后检查器同步
+            }
         } finally {
             root._undoSuppressed = false
         }
@@ -1130,7 +1152,11 @@ Rectangle {
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
         canvasWidgets = next
-        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+            // 试用 F-07：拖动提交后检查器几何必须即时同步，否则画布浮层与检查器坐标矛盾。
+            root.shellRoot.inspectorRevision += 1
+        }
     }
     // 一次手势提交几何（位置+尺寸）：只压一次撤销栈，避免拖动手柄产生两条历史。
     function applyWidgetGeometry(index, x, y, w, h) {
@@ -1145,7 +1171,10 @@ Rectangle {
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy, w: gw, h: gh })
         canvasWidgets = next
-        if (root.shellRoot) root.shellRoot.projectDirty = true
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.inspectorRevision += 1   // 试用 F-07：缩放提交后检查器几何同步
+        }
         return true
     }
 
@@ -1156,7 +1185,10 @@ Rectangle {
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { w: w, h: h })
         canvasWidgets = next
-        if (root.shellRoot) root.shellRoot.projectDirty = true
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.inspectorRevision += 1   // 试用 F-07：检查器几何同步
+        }
     }
     // #1177 P0-B Task1：属性修改标记未保存（tags/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
     function updateWidgetProperties(index, props) {
@@ -1228,8 +1260,10 @@ Rectangle {
     }
     function autoFitOnce() {
         if (root._initialFitDone || !canvasViewport || canvasViewport.width < 100) return
-        if (!root.pageModel || root.pageModel.length === 0) return
+        // 首次载入即完成一次 fit 语义；空白页不缩放但也不再等待内容触发，
+        // 否则首次放置图元会让视图突然从 100% 跳到自适应比例，图元落点偏离点击位置（试用 F-06）。
         root._initialFitDone = true
+        if (!root.pageModel || root.pageModel.length === 0) return
         Qt.callLater(root.fitCanvas)
     }
     function fitCanvas() {

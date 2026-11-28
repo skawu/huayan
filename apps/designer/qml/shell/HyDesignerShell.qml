@@ -229,11 +229,13 @@ ApplicationWindow {
         category: "Designer.RecentProjects"
         property string lastAccessByProject: ""
     }
-    function recordProjectAccess(projectId) {
+    function recordProjectAccess(projectId, projectName) {
         if (!projectId) return
         let map = {}
         try { map = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { map = {} }
-        map[String(projectId)] = Date.now()
+        // 记录显示名（来自保存/打开时的工程权威元数据），仅供本地 UI 标签；
+        // 工程事实仍以控制器与 .hy 文件为准（试用 F-09：重启后新建工程需可从最近列表恢复）。
+        map[String(projectId)] = { t: Date.now(), name: String(projectName || "") }
         recentAccessSettings.lastAccessByProject = JSON.stringify(map)
     }
     function currentScreenId() {
@@ -1318,7 +1320,8 @@ ApplicationWindow {
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             root.projectDirty = false   // #1177 P0-B Task1：保存成功清除未保存标记
-            root.recordProjectAccess(String(cur.projectId))
+            root.recordProjectAccess(String(cur.projectId),
+                String((root.currentProject && root.currentProject.name) || ""))
             root.projectThemeEdited = false  // Theme 补丁已落盘，清除一次性编辑标记
             if (hasAuthority) root.refreshProjectMetadata(ctrl.editingDocument)
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
@@ -1714,7 +1717,7 @@ ApplicationWindow {
         root._pendingProject = null
         root._preOpen = null
         root.resetValidationState()        // 新工程不继承旧验证成功/时间（任务 C）
-        root.recordProjectAccess(String(doc.project.projectId))
+        root.recordProjectAccess(String(doc.project.projectId), String(doc.project.name || ""))
         root.refreshRecentProjects()
         root.refreshProjectStructure()     // projectOverview/projectStructure/pageManager 全工程事实来自刚建立的权威会话
         // I2：欢迎/新建是工程外临时入口，进入真实工程后不留在工作页签中。
@@ -1798,30 +1801,54 @@ ApplicationWindow {
         return projectDocumentController.publishSignedRuntimePackage(source, targetDir, b)
     }
     // 由 listProjects 投影出 welcome「继续开发」真实列表（name/path/tag），不缓存工程事实。
+    // 试用整改（#1177 本地 Owner 真实桌面走查）：工程仓库长期积累大量历史条目且其 .hy 文件
+    // 多已不存在，此前全部投影导致「文件不可用 · <uuid>.hy」刷屏，而刚保存的新工程可能因
+    // 仓库元数据尚未收录而缺席。改为：只显示文件真实存在的工程、按真实最后访问排序，并以
+    // 访问记录补全仓库未返回的工程身份；打开/保存仍走控制器权威路径，不引入第二事实源。
     function refreshRecentProjects() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
         let access = {}
         try { access = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { access = {} }
         const ctrl = projectDocumentController
-        const items = (list || []).map(function (p) {
-            const pid = String(p.projectId || "")
+        const seen = {}
+        const items = []
+        const recordOf = function (rec) {
+            if (rec === null || rec === undefined) return { t: 0, name: "" }
+            if (typeof rec === "number") return { t: rec, name: "" }
+            return { t: Number(rec.t || 0), name: String(rec.name || "") }
+        }
+        const probe = function (pid, rec, fallbackName, fallbackTag) {
+            if (seen[pid]) return
             const path = ctrl.projectFilePath(pid)
             const available = (typeof ctrl.fileExists === "function") ? ctrl.fileExists(path) : true
-            return {
-                name: p.name || pid,
+            if (!available) return            // 失效工程不再以「文件不可用」形式刷屏
+            seen[pid] = true
+            items.push({
+                name: String(rec.name || fallbackName || "工程"),
                 path: path,
-                tag: p.status || "工程",
-                lastAccess: Number(access[pid] || 0),
-                available: available
-            }
+                tag: fallbackTag,
+                lastAccess: rec.t,
+                available: true
+            })
+        }
+        ;(list || []).forEach(function (p) {
+            const pid = String(p.projectId || "")
+            if (pid.length === 0) return
+            probe(pid, recordOf(access[pid]), p.name, p.status || "工程")
         })
-        // 最近访问优先；无访问记录的按 createdAt 兜底，保证顺序稳定且反映真实使用。
-        items.sort(function (a, b) {
-            if (a.lastAccess !== b.lastAccess) return b.lastAccess - a.lastAccess
-            return String(a.name).localeCompare(String(b.name))
+        // 补全：访问记录中有、但仓库投影未返回的工程（如新建工程保存后仓库尚未收录）；
+        // 路径与存在性均来自控制器权威计算与真实文件检查。
+        Object.keys(access).forEach(function (pid) {
+            const rec = recordOf(access[pid])
+            if (rec.t <= 0) return
+            probe(pid, rec, "", "工程")
         })
+        // 只保留真实访问过的工程；顺序即最近使用顺序，数量收敛保证首屏可读。
         root.realRecentProjects = items
+            .filter(function (it) { return it.lastAccess > 0 })
+            .sort(function (a, b) { return b.lastAccess - a.lastAccess })
+            .slice(0, 8)
     }
     // dataSources edits go through the same live ProjectDocument authority as pageManager/canvas.
     // The ordinary project Save command commits these changes to content.data.

@@ -172,7 +172,9 @@ Rectangle {
                     Text { text: root.hasProject ? root.projectName : "（未打开工程）"; color: root.ink; font.pixelSize: 18; font.bold: true }
                     Text {
                         Layout.fillWidth: true
-                        text: root.hasProject ? ("工程文件：" + root.projectFileName) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
+                        // 试用 F-03：工程文件名为内部生成标识，对普通用户无意义；显示业务工程名，
+                        // 保存状态另以「已保存/未保存」表达。文件路径仍由保存流程权威使用。
+                        text: root.hasProject ? ("工程名称：" + root.projectName) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
                         color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
                     }
                     RowLayout {
@@ -197,7 +199,7 @@ Rectangle {
                         { label: "画面页", value: root.pageCount >= 0 ? String(root.pageCount) : "—", hint: "工程画面总数" },
                         { label: "图元", value: root.elementCount >= 0 ? String(root.elementCount) : "—", hint: "全工程图元总数" },
                         { label: "点位", value: root.tagCount >= 0 ? String(root.tagCount) : "—", hint: "工程点位定义" },
-                        { label: "默认画面", value: root.entryPageTitle || "—", hint: root.entryPageId || "未设置起始画面" },
+                        { label: "默认画面", value: root.entryPageTitle || "—", hint: "工程启动时首先打开的画面" },
                         // 校验结论只呈现一次：未校验/过期/错误+警告合并为一张卡，避免重复"未校验"卡。
                         { label: "校验状态",
                           value: !root.validationRan ? "未校验"
@@ -288,15 +290,15 @@ Rectangle {
                         rowSpacing: 6
                         columnSpacing: 16
 
-                        Text { text: "工程文件"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text { text: "工程名称"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         Text {
-                            text: root.projectFilePath.length > 0 ? root.projectFileName : "（未打开工程）"
+                            text: root.hasProject ? (root.projectName || "未命名工程") : "（未打开工程）"
                             color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
                             elide: Text.ElideMiddle; Layout.fillWidth: true
                         }
                         Text { text: "默认画面"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         Text {
-                            text: root.entryPageTitle || (root.entryPageId || "未设置")
+                            text: root.entryPageTitle || "未设置"
                             color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
                             Layout.fillWidth: true; elide: Text.ElideMiddle
                         }

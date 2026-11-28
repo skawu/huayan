@@ -128,7 +128,7 @@ Rectangle {
                 font.family: HyTokens.fontFamily
             }
             Text {
-                text: "选择一种方式创建新的用户工程身份。工程由 ProjectDocument 权威管理，向导不创建页面，也不生成演示数据。"
+                text: "选择一种方式创建新的用户工程。向导只创建空工程，不创建页面，也不生成演示数据。"
                 color: HyTokens.textSecondary
                 font.pixelSize: HyTokens.fontSizeBody
                 font.family: HyTokens.fontFamily

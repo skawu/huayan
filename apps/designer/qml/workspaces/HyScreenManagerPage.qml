@@ -266,7 +266,8 @@ Rectangle {
                         color: HyTokens.textPrimary
                     }
                     Text {
-                        text: root.selectedPage() ? "页面 ID：" + root.selectedPage().id : "未选择画面"
+                        // 试用 F-04：内部页面 ID 对普通用户无意义，不再直接外露。
+                        text: root.selectedPage() ? "已选中该画面，可重命名、设为起始画面或进入画布编辑" : "未选择画面"
                         Layout.fillWidth: true
                         wrapMode: Text.WrapAnywhere
                         color: HyTokens.textSecondary
