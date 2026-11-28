@@ -19,6 +19,24 @@ QQuickItem* itemNamed(QObject* root, const QString& name)
     }
     return nullptr;
 }
+// 视觉子项树（Owner 指定）：QObject 所有权树不一定暴露 Repeater 委托。
+QQuickItem* findVisual(QQuickItem* root, const QString& name)
+{
+    if (!root) return nullptr;
+    if (root->objectName() == name) return root;
+    for (QQuickItem* child : root->childItems()) {
+        if (QQuickItem* found = findVisual(child, name)) return found;
+    }
+    return nullptr;
+}
+QList<QQuickItem*> findAllVisual(QQuickItem* root, const QString& name)
+{
+    QList<QQuickItem*> out;
+    if (!root) return out;
+    if (root->objectName() == name) out.append(root);
+    for (QQuickItem* child : root->childItems()) out.append(findAllVisual(child, name));
+    return out;
+}
 QPointF center(QQuickWindow* window, QQuickItem* item)
 {
     return item->mapToItem(window->contentItem(), QPointF(item->width() / 2, item->height() / 2));
@@ -161,10 +179,78 @@ int main(int argc, char* argv[])
     QVariantList placed = widgets(canvas);
     eng::check(placed.size() == before + 1, "real toolbox click + canvas click places one widget");
 
-    // 放置后画布 QObject 树未暴露 canvasWidget_<id>/widgetHitArea（实测 hits=0），
-    // 说明图元视觉委托在该隔离测试域未生成；真实移动/尺寸/保存不能由 canvasWidgets 属性伪证。
-    std::printf("UI-CANVAS-JOURNEY: widget delegate not exposed in isolated test domain; "
-                "pointer move/resize/save NOT VERIFIED\n");
+    canvas = canvasOf(shell);
+    auto* canvasItem = qobject_cast<QQuickItem*>(canvas);
+    const QString newId = placed.isEmpty() ? QString() : placed.last().toMap().value(QStringLiteral("id")).toString();
+    auto* widget = findVisual(canvasItem, QStringLiteral("canvasWidget_") + newId);
+    const QList<QQuickItem*> hits = findAllVisual(canvasItem, QStringLiteral("widgetHitArea"));
+    std::printf("UI-CANVAS-JOURNEY visual widget=%p hits=%d vis=%d %.0fx%.0f\n",
+        static_cast<void*>(widget), hits.size(), widget ? (widget->isVisible()?1:0) : -1,
+        widget ? widget->width() : 0.0, widget ? widget->height() : 0.0);
+    eng::check(widget && widget->isVisible() && widget->width() > 10, "placed widget visible in visual tree");
+    if (!widget) { std::printf("UI-CANVAS-JOURNEY FAIL (%d)\n", eng::g_failures); return 1; }
+
+    click(window, widget);
+    auto* hit = findVisual(widget, QStringLiteral("widgetHitArea"));
+    if (!hit) hit = widget;
+    const int x0 = placed.last().toMap().value(QStringLiteral("x")).toInt();
+    const int y0 = placed.last().toMap().value(QStringLiteral("y")).toInt();
+    drag(window, hit, QPointF(70, 45));
+    QVariantList moved = widgets(canvas);
+    const QVariantMap movedLast = moved.isEmpty() ? QVariantMap() : moved.last().toMap();
+    std::printf("UI-CANVAS-JOURNEY move (%d,%d)->(%d,%d)\n", x0, y0,
+        movedLast.value(QStringLiteral("x")).toInt(), movedLast.value(QStringLiteral("y")).toInt());
+    eng::check(movedLast.value(QStringLiteral("x")).toInt() != x0
+               || movedLast.value(QStringLiteral("y")).toInt() != y0,
+               "real mouse drag moves the exact inserted widget");
+
+    // 移动提交会触发权威重投影并重建 Repeater 委托；必须重新按稳定 ID 取视觉项。
+    canvas = canvasOf(shell);
+    widget = findVisual(qobject_cast<QQuickItem*>(canvas), QStringLiteral("canvasWidget_") + newId);
+    const QList<QQuickItem*> handles = widget ? findAllVisual(widget, QStringLiteral("widgetResizeHandle"))
+                                              : QList<QQuickItem*>();
+    const int w0 = movedLast.value(QStringLiteral("w")).toInt();
+    std::printf("UI-CANVAS-JOURNEY handles=%d\n", handles.size());
+    for (int i = 0; i < handles.size(); ++i)
+        std::printf("UI-CANVAS-JOURNEY handle[%d] vis=%d %.0fx%.0f\n", i,
+            handles.at(i)->isVisible() ? 1 : 0, handles.at(i)->width(), handles.at(i)->height());
+    // 视觉树遍历顺序不等于 Repeater index；按 nx/ny 精确取东南角手柄。
+    QQuickItem* se = nullptr;
+    for (QQuickItem* h : handles) {
+        if (h->property("nx").toDouble() == 1.0 && h->property("ny").toDouble() == 1.0) { se = h; break; }
+    }
+    if (se && se->isVisible()) {
+        const QPointF sc = center(window, se);
+        std::printf("UI-CANVAS-JOURNEY se center=%.0f,%.0f window=%dx%d\n", sc.x(), sc.y(), window->width(), window->height());
+        std::printf("UI-CANVAS-JOURNEY visual w before=%.0f\n", widget->width());
+        drag(window, se, QPointF(100, 80));
+        QQuickItem* afterWidget = findVisual(qobject_cast<QQuickItem*>(canvasOf(shell)),
+                                             QStringLiteral("canvasWidget_") + newId);
+        std::printf("UI-CANVAS-JOURNEY visual w after=%.0f\n", afterWidget ? afterWidget->width() : -1.0);
+    }
+    QVariantList resized = widgets(canvas);
+    const int w1 = resized.isEmpty() ? w0 : resized.last().toMap().value(QStringLiteral("w")).toInt();
+    eng::check(w1 != w0, "real resize handle changes inserted widget size");
+
+    // 真实保存按钮（顶栏），不使用 Controller/快捷键焦点边界。
+    QQuickItem* saveButton = nullptr;
+    for (QQuickItem* it : shell->findChildren<QQuickItem*>()) {
+        if (it->isVisible() && it->property("text").toString() == QStringLiteral("保存")) { saveButton = it; break; }
+    }
+    if (saveButton) click(window, saveButton);
+    QTest::qWait(350);
+    eng::check(saveButton && !shell->property("projectDirty").toBool(), "real save button clears dirty");
+
+    // 切页再返回：工程后置事实保留（QML 页签命令，非 Controller 编辑接口）。
+    QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("modelBrowser"))));
+    QTest::qWait(180);
+    QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
+    QTest::qWait(600);
+    canvas = canvasOf(shell);
+    QVariantList afterSwitch = widgets(canvas);
+    eng::check(afterSwitch.size() == before + 1
+               && afterSwitch.last().toMap().value(QStringLiteral("w")).toInt() == w1,
+               "page switch keeps placed widget and resized geometry");
 
     std::printf(eng::g_failures == 0 ? "UI-CANVAS-JOURNEY PASS\n" : "UI-CANVAS-JOURNEY FAIL (%d)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
