@@ -1378,13 +1378,31 @@ ApplicationWindow {
         saveAsFileDialog.open()
     }
     function saveProjectToPath(filePath) {
-        if (!projectDocumentController || !filePath) return false
+        if (!projectDocumentController || !filePath) {
+            root.showStatus("另存失败：未选择有效文件")
+            return false
+        }
         let path = String(filePath)
         if (path.length > 0 && path.slice(-3).toLowerCase() !== ".hy") path += ".hy"
+        const source = String(root.currentProjectFilePath || "")
+        if (!source) { root.showStatus("另存失败：当前工程尚无保存位置"); return false }
+        // 先把当前编辑按既有权威路径完整落盘（目标已有 canonical baseline，
+        // 保留全部模型 slot），再字节级复制到用户位置，最后切换保存目标。
+        if (!root.saveActivePage()) { root.showStatus("另存失败：当前工程保存失败"); return false }
+        if (source === path) { root.showStatus("工程已保存到 " + path); return true }
+        // 全新路径若走 QML 投影「首次保存」，saveProject 只携带
+        // objects/presentation/data/monitoring 四个 slot，会静默丢失对象类型/
+        // 应用定义/应用实例（试用实测数据丢失）。复用 C++ 工程副本契约按字节保真。
+        const copy = projectDocumentController.exportEngineeringCopy(source, path)
+        if (!copy || !copy.ok) {
+            root.showStatus("另存失败：" + String((copy && copy.error) || "无法写入目标位置"))
+            return false
+        }
         root.currentProjectFilePath = path
-        const ok = root.saveActivePage()
-        if (ok) root.showStatus("工程已另存到 " + path)
-        return ok
+        root.recordProjectAccess(String((root.currentProject || {}).projectId || ""),
+            String((root.currentProject || {}).name || ""), path)
+        root.showStatus("工程已另存到 " + path)
+        return true
     }
     function saveActivePage() {
         // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
@@ -1722,8 +1740,12 @@ ApplicationWindow {
         root.clearTypedSelection()
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
-        root._loadedPages = []
-        root._loadedPagesProjectId = ""
+        // 打开/恢复与新建工程同样必须建立跨页保存缓存：commitProject 的 fail-closed
+        // 质量门要求 _loadedPagesProjectId 精确匹配当前工程身份、且已有页面缓存。
+        // 此前这里只清空不重建，导致任何「打开/最近列表恢复」的工程保存与另存为
+        // 都静默失败（用户从概览页保存也不落盘）。事实来源仍是刚读取的 canonical doc。
+        root._loadedPages = root.asNativeArray(doc.project.pages)
+        root._loadedPagesProjectId = String(doc.project.projectId || "")
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
         // #1177 新建点位：点位定义来自同一份 canonical 工程文档（content.data.tags 的投影），
         // 不另建内存事实源；重开核对时由此恢复。
@@ -2521,11 +2543,16 @@ ApplicationWindow {
 
             Text {
                 Layout.fillWidth: true
-                text: (root.currentProject && root.currentProject.name) ? (root.currentProject.name + " · 工程会话已加载") : "未打开工程 · 等待选择"
-                color: HyTokens.textDisabled
+                // 保存/另存/绑定等动作通过 showStatus 写入 statusMessage；此前这里硬编码
+                // 「工程会话已加载」，导致所有失败与成功反馈对用户都不可见。
+                text: root.statusMessage.length > 0
+                      ? root.statusMessage
+                      : ((root.currentProject && root.currentProject.name) ? (root.currentProject.name + " · 工程会话已加载") : "未打开工程 · 等待选择")
+                color: root.statusMessage.length > 0 ? HyTokens.textSecondary : HyTokens.textDisabled
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
                 horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideRight
             }
 
             Text {

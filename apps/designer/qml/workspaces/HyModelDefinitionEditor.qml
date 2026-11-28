@@ -49,7 +49,11 @@ Rectangle {
         root.pendingMembers = next
     }
     function addRole() {
-        root.pendingRoles = root.pendingRoles.concat([{name:"", typeId:"", version:"", min:1, max:1}])
+        const firstType = root.objectTypeDrafts[0] || null
+        root.pendingRoles = root.pendingRoles.concat([{
+            name: "", typeId: firstType ? String(firstType.id || "") : "",
+            version: firstType ? String(firstType.version || "") : "", min: 1, max: 1
+        }])
     }
     function updateRole(index, patch) {
         const next = root.pendingRoles.slice()
@@ -90,9 +94,13 @@ Rectangle {
         const roles = []
         // Existing quick entry remains available; additional roles use exact type versions.
         if (appRoleName.trim()) {
-            const type = root.selectedAppTypeId
+            // 类型下拉 currentIndex<0 时 Qt 仍显示首项文本；提交与视觉一致，
+            // 未显式点选时采用显示的首个类型，避免「看起来已选却被拒」。
+            const idx = root.selectedAppTypeIndex >= 0 ? root.selectedAppTypeIndex : 0
+            let type = root.selectedAppTypeId
                 ? root.objectTypeDrafts[root.typeChoiceIndex(root.selectedAppTypeId, root.selectedAppTypeVersion)]
-                : root.objectTypeDrafts[selectedAppTypeIndex]
+                : null
+            if (!type) type = root.objectTypeDrafts[idx]
             if (!type || appRoleMin > appRoleMax) {
                 appDefinitionStatus = "请选择有效对象类型及角色数量范围"
                 return

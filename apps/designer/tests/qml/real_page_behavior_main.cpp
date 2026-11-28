@@ -377,6 +377,23 @@ int main(int argc, char* argv[])
           QStringLiteral("PROBE(bindings) 跨工作区保留画布选中身份：expected=%1 actual=%2")
               .arg(widgetId, window->property("selectedObjectId").toString()));
     QObject* bindingsPage = pageItem(window);
+    // 回归反例：选中对象且工程有点位时，用户未点任何下拉，「添加绑定」也不得静默禁用。
+    // 修复前 bindingTag 为空但下拉显示首项，按钮 enabled 条件恒 false；
+    // 修复后 filteredTags 变化链经 ensureInitialTag() 自动补齐首个点位。
+    if (bindingsPage) {
+        bindingsPage->setProperty("bindingProperty", QStringLiteral("value"));
+        bindingsPage->setProperty("bindingTag", QString());
+        bindingsPage->setProperty("tagSearch", QStringLiteral("__probe_reset__"));
+        spin(60);
+        bindingsPage->setProperty("tagSearch", QString());
+        spin(100);
+        QObject* applyBtn = bindingsPage->findChild<QObject*>(QStringLiteral("applyBindingButton"));
+        const bool applyEnabled = applyBtn && applyBtn->property("enabled").toBool();
+        const QString autoTag = bindingsPage->property("bindingTag").toString();
+        check(!autoTag.isEmpty() && applyEnabled,
+              QStringLiteral("PROBE(bindings) 点位默认值补齐后添加绑定可用：autoTag=%1 enabled=%2")
+                  .arg(autoTag).arg(applyEnabled));
+    }
     if (bindingsPage) {
         bindingsPage->setProperty("bindingProperty", QStringLiteral("value"));
         bindingsPage->setProperty("bindingTag", bindTagName);
@@ -471,6 +488,60 @@ int main(int argc, char* argv[])
         check(added && tagCount > tagCountBefore && tagVisibleToValidation && saved && reopened && tagRestored,
               QStringLiteral("PROBE(tags) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
                   .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
+    }
+
+    // ── PROBE(reopen-save) 回归反例：打开/恢复后的工程必须能真实保存与另存 ──
+    // 缺陷：_doOpen 清空 _loadedPages/_loadedPagesProjectId 后未重建，commitProject
+    // 的 fail-closed 质量门会拒绝保存且不写盘（用户可见的保存/另存为全部失效）。
+    // 同时验证 showStatus 的反馈真正进入底部状态栏，而非被硬编码文案覆盖。
+    {
+        const QString projectPath = window->property("currentProjectFilePath").toString();
+        QVariant saveRet;
+        const bool invoked = QMetaObject::invokeMethod(
+            window, "saveActivePage", Q_RETURN_ARG(QVariant, saveRet));
+        spin(300);
+        const QString status = window->property("statusMessage").toString();
+        check(invoked && saveRet.toBool() && status.startsWith(QStringLiteral("已保存")),
+              QStringLiteral("PROBE(reopen-save) 重开后概览页保存：invoked=%1 ret=%2 status=%3")
+                  .arg(invoked).arg(saveRet.toBool()).arg(status));
+
+        QMetaObject::invokeMethod(window, "showStatus",
+            Q_ARG(QVariant, QVariant(QStringLiteral("PROBE-STATUS-FEEDBACK"))));
+        spin(100);
+        bool footerShowsStatus = false;
+        const QObjectList allObjects = window->findChildren<QObject*>();
+        for (QObject* obj : allObjects) {
+            if (obj->property("text").toString().contains(QStringLiteral("PROBE-STATUS-FEEDBACK"))) {
+                footerShowsStatus = true;
+                break;
+            }
+        }
+        check(footerShowsStatus, QStringLiteral("PROBE(reopen-save) 状态栏显示 showStatus 反馈"));
+        QMetaObject::invokeMethod(window, "showStatus", Q_ARG(QVariant, QVariant(QString())));
+
+        // 另存为必须逐字节保真：全新路径不得经 QML 投影重建而丢失 canonical slot。
+        const QString copyPath = QDir::tempPath()
+            + QStringLiteral("/huayan-saveas-probe-") + QString::number(QDateTime::currentMSecsSinceEpoch())
+            + QStringLiteral(".hy");
+        QFile::remove(copyPath);
+        QVariant copyRet;
+        const bool copyInvoked = QMetaObject::invokeMethod(
+            window, "saveProjectToPath", Q_RETURN_ARG(QVariant, copyRet),
+            Q_ARG(QVariant, QVariant(copyPath)));
+        spin(300);
+        QFile srcFile(projectPath);
+        QFile copyFile(copyPath);
+        const bool srcOk = srcFile.open(QIODevice::ReadOnly);
+        const bool copyOk = copyFile.open(QIODevice::ReadOnly);
+        const QByteArray srcBytes = srcOk ? srcFile.readAll() : QByteArray();
+        const QByteArray copyBytes = copyOk ? copyFile.readAll() : QByteArray();
+        srcFile.close();
+        copyFile.close();
+        check(copyInvoked && copyRet.toBool() && !srcBytes.isEmpty() && srcBytes == copyBytes,
+              QStringLiteral("PROBE(reopen-save) 另存逐字节保真：invoked=%1 ret=%2 src=%3 copy=%4")
+                  .arg(copyInvoked).arg(copyRet.toBool()).arg(srcBytes.size()).arg(copyBytes.size()));
+        window->setProperty("currentProjectFilePath", projectPath);
+        QFile::remove(copyPath);
     }
 
     // ── PROBE(publish) 工程副本导出：真实文件 + 真实 SHA-256 + dirty 负例 ──

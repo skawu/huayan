@@ -156,13 +156,20 @@ Rectangle {
     property string newTagDataType: "double"
     property string newTagUnit: ""
 
+    // 点位注入有两种形态：宿主用 projectTagNames() 的字符串数组，或 {name} 对象数组。
+    // 统一取点位名称，否则默认值/过滤/选中在字符串数组下恒取到空串。
+    function tagNameOf(entry) {
+        if (entry === null || entry === undefined) return ""
+        if (typeof entry === "object") return String(entry.name || "")
+        return String(entry)
+    }
     readonly property var filteredTags: (function () {
         const all = root.projectTags || []
         const needle = root.tagSearch.trim().toLowerCase()
         const out = []
         for (let i = 0; i < all.length; ++i) {
             const t = all[i]
-            const name = String((t && t.name) || "")
+            const name = root.tagNameOf(t)
             if (!needle || name.toLowerCase().indexOf(needle) >= 0) out.push(t)
         }
         return out
@@ -228,7 +235,7 @@ Rectangle {
 
     function tagIndexInFiltered(name) {
         for (let i = 0; i < root.filteredTags.length; ++i) {
-            if (String((root.filteredTags[i] && root.filteredTags[i].name) || "") === String(name)) return i
+            if (root.tagNameOf(root.filteredTags[i]) === String(name)) return i
         }
         return -1
     }
@@ -491,7 +498,7 @@ Rectangle {
                         currentIndex: Math.max(0, root.tagIndexInFiltered(root.bindingTag))
                         onActivated: {
                             const picked = root.filteredTags[currentIndex]
-                            root.bindingTag = String((picked && picked.name) || currentText)
+                            root.bindingTag = root.tagNameOf(picked) || currentText
                             root.bindingTagChangedByUser(root.bindingTag)
                         }
                         background: Rectangle {
@@ -1342,18 +1349,28 @@ Rectangle {
         if (!root.bindingProperty && root.bindingPropertyOptions.length > 0)
             root.bindingProperty = String(root.bindingPropertyOptions[0])
     }
+    // 点位下拉 currentIndex 在 bindingTag 为空时经 Math.max(0,…) 显示首项；
+    // 显示与内部状态保持一致，否则「添加绑定」在看似可选的状态下被禁用（试用实测）。
+    function ensureInitialTag() {
+        if (root.bindingTag.length > 0) return
+        if (!root.hasSelectedObject) return
+        const tags = root.filteredTags
+        if (tags.length > 0) root.bindingTag = root.tagNameOf(tags[0])
+    }
     onBindingPropertyOptionsChanged: root.ensureInitialProperty()
+    onFilteredTagsChanged: root.ensureInitialTag()
 
     Component.onCompleted: {
         root.reloadMemberChoices()
         root.ensureInitialProperty()
+        root.ensureInitialTag()
         root.refreshLists()
     }
     // #1177 阶段 D：选中对象或绑定存储变化时刷新现有绑定列表。
-    onHostShellChanged: { root.ensureInitialProperty(); root.refreshLists() }
+    onHostShellChanged: { root.ensureInitialProperty(); root.ensureInitialTag(); root.refreshLists() }
     Connections {
         target: root.hostShell
-        function onSelectedObjectIdChanged() { root.resetMemberSelection(); root.ensureInitialProperty(); root.refreshLists() }
+        function onSelectedObjectIdChanged() { root.resetMemberSelection(); root.ensureInitialProperty(); root.ensureInitialTag(); root.refreshLists() }
         function onCurrentProjectChanged() { root.resetMemberSelection(); root.reloadMemberChoices() }
         function onObjectBindingsChanged() { root.refreshLists() }
     }
