@@ -4,6 +4,7 @@
 #include "engineering_helpers.h"
 
 #include <QQuickItem>
+#include <QPointer>
 #include <QPointF>
 #include <QTest>
 #include <QVariantMap>
@@ -53,15 +54,22 @@ QObject* canvasOf(QObject* shell)
     auto* host = shell ? shell->findChild<QObject*>(QStringLiteral("pageHost")) : nullptr;
     return host ? host->property("item").value<QObject*>() : nullptr;
 }
-QQuickItem* assetHitByName(QObject* library, const QString& name)
+QQuickItem* visualItemNamed(QQuickItem* root, const QString& name)
 {
-    if (!library || name.isEmpty()) return nullptr;
-    const QList<QQuickItem*> items = library->findChildren<QQuickItem*>();
-    for (QQuickItem* item : items) {
-        if (!item->isVisible() || item->width() < 8 || item->height() < 8) continue;
-        if (item->property("text").toString() == name) return item;
+    if (!root || !root->isVisible()) return nullptr;
+    if (root->objectName() == name && root->width() > 1 && root->height() > 1) return root;
+    for (auto* child : root->childItems()) {
+        if (auto* found = visualItemNamed(child, name)) return found;
     }
     return nullptr;
+}
+QVariantMap widgetById(QObject* canvas, const QString& id)
+{
+    for (const auto& v : widgets(canvas)) {
+        const auto w = v.toMap();
+        if (w.value(QStringLiteral("id")).toString() == id) return w;
+    }
+    return {};
 }
 } // namespace
 
@@ -136,8 +144,9 @@ int main(int argc, char* argv[])
                "docked toolbox visible with real asset catalog at 1920x1080");
 
     // 精确定位真实资产卡片（云端提供 assetCard_<id>），核实尺寸/可见性后再点击。
+    if (!canvas || !library || assetComponents.isEmpty()) return 1;
     const QString assetId = assetComponents.first().toMap().value(QStringLiteral("id")).toString();
-    auto* list = qobject_cast<QQuickItem*>(shell->findChild<QObject*>(QStringLiteral("assetComponentList")));
+    auto* list = visualItemNamed(library, QStringLiteral("assetComponentList"));
     std::printf("UI-CANVAS-JOURNEY list=%p vis=%d h=%.0f count=%s\n", static_cast<void*>(list),
         list ? (list->isVisible() ? 1 : 0) : -1, list ? list->height() : 0.0,
         qPrintable(list ? list->property("count").toString() : QStringLiteral("-")));
@@ -153,18 +162,76 @@ int main(int argc, char* argv[])
                "real asset card has visible geometry for mouse hit");
     click(window, card);
     std::printf("UI-CANVAS-JOURNEY armed=%s\n", qPrintable(canvas->property("armedAsset").toString()));
-    auto* dropZone = itemNamed(shell, QStringLiteral("canvasDropZone"));
-    if (!dropZone) dropZone = itemNamed(shell, QStringLiteral("canvasBlankArea"));
+    auto* dropZone = visualItemNamed(window->contentItem(), QStringLiteral("canvasDropZone"));
     eng::check(dropZone && dropZone->isVisible(), "canvas drop zone visible");
     if (dropZone) click(window, dropZone);
     QTest::qWait(350);
     QVariantList placed = widgets(canvas);
     eng::check(placed.size() == before + 1, "real toolbox click + canvas click places one widget");
 
-    // 放置后画布 QObject 树未暴露 canvasWidget_<id>/widgetHitArea（实测 hits=0），
-    // 说明图元视觉委托在该隔离测试域未生成；真实移动/尺寸/保存不能由 canvasWidgets 属性伪证。
-    std::printf("UI-CANVAS-JOURNEY: widget delegate not exposed in isolated test domain; "
-                "pointer move/resize/save NOT VERIFIED\n");
+    if (placed.size() != before + 1) return 1;
+    const auto created = placed.last().toMap();
+    const QString widgetId = created.value(QStringLiteral("id")).toString();
+    const QString cardName = QStringLiteral("canvasWidget_") + widgetId;
+    QPointer<QQuickItem> widgetCard;
+    for (int i = 0; i < 20 && !widgetCard; ++i) {
+        widgetCard = visualItemNamed(window->contentItem(), cardName);
+        if (!widgetCard) QTest::qWait(50);
+    }
+    eng::check(widgetCard && widgetCard->width() > 1 && widgetCard->height() > 1,
+               "newly placed widget has a real visible delegate by stable id");
+    if (!widgetCard) return 1;
+    auto* hit = visualItemNamed(widgetCard, QStringLiteral("widgetHitArea"));
+    eng::check(hit != nullptr, "actual widget pointer hit area is visible");
+    if (!hit) return 1;
+    click(window, hit);
+    widgetCard = visualItemNamed(window->contentItem(), cardName);
+    hit = visualItemNamed(widgetCard, QStringLiteral("widgetHitArea"));
+    if (!hit) return 1;
+    drag(window, hit, QPointF(-65, -45));
+    const auto moved = widgetById(canvas, widgetId);
+    eng::check(moved.value(QStringLiteral("x")) != created.value(QStringLiteral("x"))
+              || moved.value(QStringLiteral("y")) != created.value(QStringLiteral("y")),
+              "pointer drag changes actual widget coordinates");
+    widgetCard = visualItemNamed(window->contentItem(), cardName);
+    if (!widgetCard) return 1;
+    click(window, visualItemNamed(widgetCard, QStringLiteral("widgetHitArea")));
+    widgetCard = visualItemNamed(window->contentItem(), cardName);
+    auto* handle = visualItemNamed(widgetCard, QStringLiteral("widgetResizeHandle"));
+    eng::check(handle != nullptr, "selected widget displays resize handles");
+    if (!handle) return 1;
+    drag(window, handle, QPointF(-25, -20));
+    const auto resized = widgetById(canvas, widgetId);
+    eng::check(resized.value(QStringLiteral("w")) != moved.value(QStringLiteral("w"))
+              || resized.value(QStringLiteral("h")) != moved.value(QStringLiteral("h")),
+              "pointer resize changes actual widget dimensions");
+    QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+    QTest::qWait(160);
+    const auto undone = widgetById(canvas, widgetId);
+    eng::check(undone.value(QStringLiteral("w")) == moved.value(QStringLiteral("w"))
+              && undone.value(QStringLiteral("h")) == moved.value(QStringLiteral("h")),
+              "keyboard undo restores preceding size");
+    auto* save = visualItemNamed(window->contentItem(), QStringLiteral("topbar-save"));
+    eng::check(click(window, save), "actual top-bar save button clicked");
+    QTest::qWait(200);
+    eng::check(!shell->property("projectDirty").toBool(), "save clears dirty only on success");
+    ProjectDocumentController reopened;
+    const auto doc = reopened.loadProject(path);
+    bool persisted = false;
+    for (const auto& page : doc.value(QStringLiteral("project")).toMap().value(QStringLiteral("pages")).toList()) {
+        for (const auto& item : page.toMap().value(QStringLiteral("items")).toList()) {
+            const auto v = item.toMap();
+            if (v.value(QStringLiteral("id")).toString() == widgetId) {
+                persisted = v.value(QStringLiteral("x")).toDouble() == undone.value(QStringLiteral("x")).toDouble()
+                         && v.value(QStringLiteral("y")).toDouble() == undone.value(QStringLiteral("y")).toDouble()
+                         && v.value(QStringLiteral("width")).toDouble() == undone.value(QStringLiteral("w")).toDouble()
+                         && v.value(QStringLiteral("height")).toDouble() == undone.value(QStringLiteral("h")).toDouble();
+            }
+        }
+    }
+    eng::check(persisted, "independent disk read preserves pointer-edited widget geometry");
+    // This is an isolated Qt pointer journey, not a headed Windows acceptance.
+    // Inspector property editing, two-page persistence and real desktop drag/drop remain separate.
 
     std::printf(eng::g_failures == 0 ? "UI-CANVAS-JOURNEY PASS\n" : "UI-CANVAS-JOURNEY FAIL (%d)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
