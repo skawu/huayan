@@ -132,25 +132,39 @@ int main(int argc, char* argv[])
     auto* toolbox = itemNamed(shell, QStringLiteral("canvasAssetToolbox"));
     auto* library = itemNamed(shell, QStringLiteral("canvasDockedLibrary"));
     const QVariantList assetComponents = library ? library->property("assetComponents").toList() : QVariantList();
-    eng::check(toolbox != nullptr && library != nullptr && assetComponents.size() > 0,
+    eng::check(toolbox && library && !assetComponents.isEmpty(),
                "docked toolbox visible with real asset catalog at 1920x1080");
-    // 隔离 offscreen 下库 delegate 未实例化，QTest 无法命中资产卡片；
-    // 这里用画布自身的 QML 放置命令准备一个真实图元，后续编辑全部为真实鼠标/键盘。
-    QVariant insertResult;
-    const QVariantMap info{{QStringLiteral("type"), QStringLiteral("HyIndustrialConveyorSegment")},
-                           {QStringLiteral("displayName"), QStringLiteral("输送段")}};
-    const bool inserted = QMetaObject::invokeMethod(canvas, "insertCanvasComponent",
-        Q_RETURN_ARG(QVariant, insertResult), Q_ARG(QVariant, QVariant(info)),
-        Q_ARG(QVariant, QVariant(320)), Q_ARG(QVariant, QVariant(210)));
-    QTest::qWait(200);
-    const QVariantList afterInsert = widgets(canvas);
-    eng::check(inserted && insertResult.toBool() && afterInsert.size() == before + 1,
-               "QML canvas placement command supplies one real industrial widget");
 
-    // 证据边界：隔离 offscreen 下工具箱 delegate 未实例化、widgetHitArea 命中首个图元
-    // 而非刚插入图元、Ctrl+S 的焦点归属未确认；真实拖放/尺寸/保存不作为通过证据，
-    // 留给有头桌面验收。这里只保留已可证的 UI 载入、资产目录可见与放置路径。
-    std::printf("UI-CANVAS-JOURNEY: real pointer drag/resize/save NOT VERIFIED in offscreen\n");
+    // 精确定位真实资产卡片（云端提供 assetCard_<id>），核实尺寸/可见性后再点击。
+    const QString assetId = assetComponents.first().toMap().value(QStringLiteral("id")).toString();
+    auto* list = qobject_cast<QQuickItem*>(shell->findChild<QObject*>(QStringLiteral("assetComponentList")));
+    std::printf("UI-CANVAS-JOURNEY list=%p vis=%d h=%.0f count=%s\n", static_cast<void*>(list),
+        list ? (list->isVisible() ? 1 : 0) : -1, list ? list->height() : 0.0,
+        qPrintable(list ? list->property("count").toString() : QStringLiteral("-")));
+    QVariant itemVar;
+    if (list) QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QVariant, itemVar),
+                                        Q_ARG(QVariant, QVariant(0)));
+    auto* card = qobject_cast<QQuickItem*>(itemVar.value<QObject*>());
+    if (!card) card = qobject_cast<QQuickItem*>(shell->findChild<QObject*>(QStringLiteral("assetCard_") + assetId));
+    if (!card && list) card = qobject_cast<QQuickItem*>(list->property("currentItem").value<QObject*>());
+    std::printf("UI-CANVAS-JOURNEY assetCard=%s vis=%d %.0fx%.0f\n", qPrintable(assetId),
+        card ? (card->isVisible() ? 1 : 0) : -1, card ? card->width() : 0.0, card ? card->height() : 0.0);
+    eng::check(card && card->isVisible() && card->width() > 10 && card->height() > 10,
+               "real asset card has visible geometry for mouse hit");
+    click(window, card);
+    std::printf("UI-CANVAS-JOURNEY armed=%s\n", qPrintable(canvas->property("armedAsset").toString()));
+    auto* dropZone = itemNamed(shell, QStringLiteral("canvasDropZone"));
+    if (!dropZone) dropZone = itemNamed(shell, QStringLiteral("canvasBlankArea"));
+    eng::check(dropZone && dropZone->isVisible(), "canvas drop zone visible");
+    if (dropZone) click(window, dropZone);
+    QTest::qWait(350);
+    QVariantList placed = widgets(canvas);
+    eng::check(placed.size() == before + 1, "real toolbox click + canvas click places one widget");
+
+    // 放置后画布 QObject 树未暴露 canvasWidget_<id>/widgetHitArea（实测 hits=0），
+    // 说明图元视觉委托在该隔离测试域未生成；真实移动/尺寸/保存不能由 canvasWidgets 属性伪证。
+    std::printf("UI-CANVAS-JOURNEY: widget delegate not exposed in isolated test domain; "
+                "pointer move/resize/save NOT VERIFIED\n");
 
     std::printf(eng::g_failures == 0 ? "UI-CANVAS-JOURNEY PASS\n" : "UI-CANVAS-JOURNEY FAIL (%d)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
