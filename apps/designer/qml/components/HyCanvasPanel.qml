@@ -908,6 +908,7 @@ Rectangle {
             id: (objectId && objectId.length > 0) ? objectId : root.nextUniqueWidgetId(),
             type: type,
             label: lbl,
+            displayLabel: lbl,
             x: Math.round(x),
             y: Math.round(y),
             w: Math.round(size.width || (isAsset ? 200 : 120)),
@@ -1045,7 +1046,7 @@ Rectangle {
             const stableId = w.id
             // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
             const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
-                ? String(w.displayLabel) : "未命名图元"
+                ? String(w.displayLabel) : String(w.label || "未命名图元")
             const proxy = {
                 nodeId: stableId,
                 nodeKind: w.componentType || "widget",
@@ -2322,6 +2323,7 @@ Rectangle {
 
             Item {
                 id: canvasDropZone
+                objectName: "canvasDropZone"
                 // A child z cannot lift it above a later sibling of its parent.
                 // Stack the whole page above the viewport background hit area.
                 z: 1
@@ -2762,14 +2764,20 @@ Rectangle {
                                                 if (nx === 0) x = startX + (startW - w)
                                                 if (ny === 0) y = startY + (startH - h)
                                             }
-                                            widgetCard.width = Math.max(24, w)
-                                            widgetCard.height = Math.max(16, h)
+                                            w = Math.max(24, w)
+                                            h = Math.max(16, h)
+                                            if (nx === 0) x = startX + startW - w
+                                            if (ny === 0) y = startY + startH - h
+                                            widgetCard.width = w
+                                            widgetCard.height = h
                                             widgetCard.x = x
                                             widgetCard.y = y
                                         }
                                         onReleased: {
-                                            root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
-                                                                     widgetCard.width, widgetCard.height)
+                                            if (widgetCard.x !== startX || widgetCard.y !== startY
+                                                    || widgetCard.width !== startW || widgetCard.height !== startH)
+                                                root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
+                                                                         widgetCard.width, widgetCard.height)
                                         }
                                         onCanceled: {
                                             widgetCard.x = startX
