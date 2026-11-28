@@ -487,6 +487,8 @@ Rectangle {
         if (!rect || rect.w <= 0 || rect.h <= 0) {
             root.selectedWidgetIds = []
             root.multiSelect = false
+            root.selectedWidgetIndex = -1
+            root.applyWidgetSelection()
             return
         }
         const ids = []
@@ -2320,6 +2322,9 @@ Rectangle {
 
             Item {
                 id: canvasDropZone
+                // A child z cannot lift it above a later sibling of its parent.
+                // Stack the whole page above the viewport background hit area.
+                z: 1
                 width: currentPageWidth
                 height: currentPageHeight
                 scale: canvasZoom / 100.0
@@ -2370,20 +2375,13 @@ Rectangle {
                     anchors.fill: parent
                     z: 3
 
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: root.currentTool === "select"
-                        onClicked: {
-                            root.selectedWidgetIndex = -1
-                            root.applyWidgetSelection()
-                        }
-                    }
-
+                    // Unoccupied pixels fall through to viewport pan/deselect/marquee.
                     Repeater {
                         id: widgetRepeater
                         model: root.canvasWidgets
                         delegate: Rectangle {
                             id: widgetCard
+                            objectName: "canvasWidget_" + String(modelData.id || "")
                             // 捕获外层委托索引：嵌套 Repeater（手柄）会遮蔽 index。
                             readonly property int cardIndex: index
                             required property var modelData
@@ -2773,6 +2771,12 @@ Rectangle {
                                             root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
                                                                      widgetCard.width, widgetCard.height)
                                         }
+                                        onCanceled: {
+                                            widgetCard.x = startX
+                                            widgetCard.y = startY
+                                            widgetCard.width = startW
+                                            widgetCard.height = startH
+                                        }
                                     }
                                 }
                             }
@@ -2796,8 +2800,13 @@ Rectangle {
                             MouseArea {
                                 anchors.fill: parent
                                 objectName: "widgetHitArea"
-                                drag.target: parent
+                                enabled: root.currentTool === "select" && !root.armedAsset
+                                drag.target: root.multiSelect ? null : widgetCard
+                                property real startX: 0
+                                property real startY: 0
                                 onPressed: function (mouse) {
+                                    startX = widgetCard.x
+                                    startY = widgetCard.y
                                     root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
                                     if (mouse.modifiers & Qt.ShiftModifier) {
                                         // Shift+点选：直接加入/移出多选集合（无需先开多选模式）
@@ -2817,10 +2826,16 @@ Rectangle {
                                 }
                                 onReleased: {
                                     // 多选模式下的点选仅切换选择集，不得移动图元（原缺陷）。
-                                    if (!root.multiSelect)
-                                        root.updateWidgetPos(index, parent.x, parent.y)
+                                    if (!root.multiSelect && (widgetCard.x !== startX || widgetCard.y !== startY))
+                                        root.updateWidgetPos(index, widgetCard.x, widgetCard.y)
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
+                                }
+                                onCanceled: {
+                                    root.draggingWidgetIndex = -1
+                                    root.alignGuides = []
+                                    widgetCard.x = startX
+                                    widgetCard.y = startY
                                 }
                             }
                         }
@@ -2863,14 +2878,6 @@ Rectangle {
                     }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    acceptedButtons: Qt.LeftButton
-                    z: 0
-                    enabled: currentTool === "select"
-                    onPressed: {}
-                }
-
                 // Explicit placement mode is above existing widgets so the
                 // click is an insertion, not an accidental selection or drag.
                 MouseArea {
@@ -2904,10 +2911,10 @@ Rectangle {
             Rectangle {
                 objectName: "canvasMarquee"
                 visible: root.marqueeRect !== null
-                x: root.marqueeRect ? root.marqueeRect.x : 0
-                y: root.marqueeRect ? root.marqueeRect.y : 0
-                width: root.marqueeRect ? root.marqueeRect.w : 0
-                height: root.marqueeRect ? root.marqueeRect.h : 0
+                x: root.marqueeRect ? canvasDropZone.x + root.marqueeRect.x * canvasDropZone.scale : 0
+                y: root.marqueeRect ? canvasDropZone.y + root.marqueeRect.y * canvasDropZone.scale : 0
+                width: root.marqueeRect ? root.marqueeRect.w * canvasDropZone.scale : 0
+                height: root.marqueeRect ? root.marqueeRect.h * canvasDropZone.scale : 0
                 color: Qt.rgba(tokens.pageAccentPrimary.r, tokens.pageAccentPrimary.g,
                                tokens.pageAccentPrimary.b, 0.12)
                 border.width: 1
@@ -2916,10 +2923,11 @@ Rectangle {
             }
 
             // 空白区域交互：平移（平移工具或中键）或框选（左键拖拽）。
-            // 图元层 z:3 高于本层，图元点击优先；此处只接空白处事件。
+            // canvasDropZone 整体 z:1 高于本层，图元与放置层优先；此处处理空白区。
             MouseArea {
                 anchors.fill: parent
                 objectName: "canvasBlankArea"
+                z: 0
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                 hoverEnabled: true
                 cursorShape: root.currentTool === "pan" ? Qt.OpenHandCursor : Qt.CrossCursor

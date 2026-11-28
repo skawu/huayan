@@ -436,17 +436,22 @@ Item {
 
         ListView {
             id: libraryList
+            objectName: "assetComponentList"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.minimumHeight: 72
             model: root.filteredModel
             spacing: 4
             clip: true
 
             delegate: Rectangle {
+                id: assetCard
                 required property var modelData
                 required property int index
+                objectName: "assetCard_" + String(modelData.id || modelData.type || "")
                 width: ListView.view.width
-                implicitHeight: 58
+                height: 68
+                implicitHeight: 68
                 radius: 6
                 color: root.panelAltColor
                 border.width: 1
@@ -466,18 +471,39 @@ Item {
                     spacing: 8
 
                     Rectangle {
-                        implicitWidth: 30
-                        implicitHeight: 30
-                        radius: 6
-                        color: categoryBgColor(modelData.category || "")
-
+                        id: thumbnail
+                        Layout.preferredWidth: 58
+                        Layout.preferredHeight: 46
+                        radius: 4
+                        clip: true
+                        color: root.panelSoftColor
+                        // Reuse the actual design-only asset host; never load live runtime.
+                        Loader {
+                            id: thumbnailLoader
+                            anchors.centerIn: parent
+                            width: Math.max(120, Math.min(400, (assetCard.modelData.defaultSize || {}).width || 160))
+                            height: Math.max(80, Math.min(300, (assetCard.modelData.defaultSize || {}).height || 100))
+                            scale: Math.min((thumbnail.width - 4) / width, (thumbnail.height - 4) / height)
+                            active: !!assetCard.modelData.designerEntryUri
+                            asynchronous: true
+                            sourceComponent: Component {
+                                HyComponentHost {
+                                    livePreview: false
+                                    componentMetadata: root.componentPayload(assetCard.modelData)
+                                    componentProperties: assetCard.modelData.defaultProperties || ({})
+                                }
+                            }
+                        }
                         Text {
                             anchors.centerIn: parent
-                            text: categoryInitial(modelData.category || "")
-                            color: categoryColor(modelData.category || "")
-                            font.pixelSize: 12
-                            font.bold: true
-                            font.family: root.monoFont
+                            width: parent.width - 4
+                            horizontalAlignment: Text.AlignHCenter
+                            wrapMode: Text.WordWrap
+                            visible: thumbnailLoader.status !== Loader.Ready
+                            text: thumbnailLoader.status === Loader.Error ? "预览不可用"
+                                : thumbnailLoader.active ? "预览加载中" : "无预览"
+                            color: root.mutedInkColor
+                            font.pixelSize: 10
                         }
                     }
 
@@ -513,7 +539,7 @@ Item {
                             text: {
                                 var cat = modelData.category || ""
                                 var typeStr = modelData.type || ""
-                                return cat + "  |  " + typeStr
+                                return root.compact ? cat : cat + "  |  " + typeStr
                             }
                             color: root.mutedInkColor
                             font.pixelSize: 9
@@ -532,6 +558,7 @@ Item {
                     }
 
                     Rectangle {
+                        visible: !root.compact
                         implicitWidth: 20
                         implicitHeight: 20
                         radius: 4
