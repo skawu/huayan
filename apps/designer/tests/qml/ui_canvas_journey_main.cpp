@@ -3,6 +3,7 @@
 // 保存与重开全部通过真实 QTest 鼠标/键盘命中生产 QML，不直接调 Controller 编辑接口。
 #include "engineering_helpers.h"
 
+#include <QKeyEvent>
 #include <QQuickItem>
 #include <QPointer>
 #include <QPointF>
@@ -211,6 +212,38 @@ int main(int argc, char* argv[])
     eng::check(undone.value(QStringLiteral("w")) == moved.value(QStringLiteral("w"))
               && undone.value(QStringLiteral("h")) == moved.value(QStringLiteral("h")),
               "keyboard undo restores preceding size");
+    // 撤销重投影后重新选中同一图元，恢复统一选择上下文（真实点击命中层）。
+    widgetCard = visualItemNamed(window->contentItem(), cardName);
+    if (widgetCard) click(window, visualItemNamed(widgetCard, QStringLiteral("widgetHitArea")));
+    QTest::qWait(150);
+    // 真实检查器输入：点击标题字段、选中原文、键入新标题并回车提交。
+    auto* inspector = visualItemNamed(window->contentItem(), QStringLiteral("globalInspector"));
+    std::printf("UI-CANVAS-JOURNEY inspector=%p expanded=%d selected=%s\n", static_cast<void*>(inspector),
+        shell->property("inspectorExpanded").toBool() ? 1 : 0,
+        qPrintable(shell->property("selectedObjectId").toString()));
+    auto* labelField = inspector ? qobject_cast<QQuickItem*>(inspector->findChild<QObject*>(QStringLiteral("inspLabel"))) : nullptr;
+    if (!labelField) labelField = visualItemNamed(window->contentItem(), QStringLiteral("inspLabel"));
+    eng::check(labelField && labelField->isVisible(), "inspector label field visible for selected widget");
+    const QString newLabel = QStringLiteral("UI 输送段");
+    if (labelField) {
+        click(window, labelField);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+        QTest::keyClick(window, Qt::Key_Delete);
+        for (const QChar& ch : newLabel) {
+            QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyPress,
+                Qt::Key_unknown, Qt::NoModifier, QString(ch)));
+            QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyRelease,
+                Qt::Key_unknown, Qt::NoModifier, QString(ch)));
+            QCoreApplication::processEvents();
+        }
+        QTest::qWait(80);
+        QTest::keyClick(window, Qt::Key_Return);
+        QTest::qWait(220);
+    }
+    const auto labeled = widgetById(canvas, widgetId);
+    eng::check(labeled.value(QStringLiteral("label")).toString() == newLabel,
+               "real inspector typing edits the selected widget label");
+
     auto* save = visualItemNamed(window->contentItem(), QStringLiteral("topbar-save"));
     eng::check(click(window, save), "actual top-bar save button clicked");
     QTest::qWait(200);
@@ -230,8 +263,31 @@ int main(int argc, char* argv[])
         }
     }
     eng::check(persisted, "independent disk read preserves pointer-edited widget geometry");
+
+    // 两页闭环：Shell 新增画面命令 → 第二页存在 → 切回第一页仍保留原图元与标题。
+    QMetaObject::invokeMethod(shell, "requestCreateScreen");
+    QTest::qWait(600);
+    QObject* twoPageCanvas = canvasOf(shell);
+    const int pageCount = twoPageCanvas ? twoPageCanvas->property("pageModel").toList().size() : 0;
+    eng::check(pageCount == 2, "UI create-screen command adds a second real page");
+    if (twoPageCanvas) QMetaObject::invokeMethod(twoPageCanvas, "applyPageIndex",
+                                                  Q_ARG(QVariant, QVariant(0)));
+    QTest::qWait(500);
+    twoPageCanvas = canvasOf(shell);
+    const auto firstPageWidget = widgetById(twoPageCanvas, widgetId);
+    eng::check(firstPageWidget.value(QStringLiteral("label")).toString() == newLabel
+               && firstPageWidget.value(QStringLiteral("w")).toDouble() == undone.value(QStringLiteral("w")).toDouble(),
+               "switching back to first page keeps widget label and geometry");
+    auto* save2 = visualItemNamed(window->contentItem(), QStringLiteral("topbar-save"));
+    if (save2) click(window, save2);
+    QTest::qWait(250);
+    ProjectDocumentController reopened2;
+    const auto doc2 = reopened2.loadProject(path);
+    const auto pages2 = doc2.value(QStringLiteral("project")).toMap().value(QStringLiteral("pages")).toList();
+    eng::check(pages2.size() == 2, "independent disk read keeps both pages after save");
+
     // This is an isolated Qt pointer journey, not a headed Windows acceptance.
-    // Inspector property editing, two-page persistence and real desktop drag/drop remain separate.
+    // Real desktop drag/drop remains separate.
 
     std::printf(eng::g_failures == 0 ? "UI-CANVAS-JOURNEY PASS\n" : "UI-CANVAS-JOURNEY FAIL (%d)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
