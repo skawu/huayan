@@ -25,6 +25,8 @@ Rectangle {
     property bool projectReady: false
     property bool projectDirty: false
     property bool validationRan: false
+    // 用户主动展开才显示完整磁盘路径；默认仅显示文件名，避免在共享画面投影绝对目录。
+    property bool showFullProjectPath: false
     // 壳层以数组权威提供校验结果（每项含位置/描述）；此处用长度计数，避免把数组误赋给 int。
     property var validationErrors: []
     property var validationWarnings: []
@@ -62,6 +64,7 @@ Rectangle {
     signal openCanvasRequested()
     signal openLibraryRequested()
     signal runValidationRequested()
+    signal saveAsRequested()
 
     color: Qt.darker(panel, 1.06)
 
@@ -172,9 +175,12 @@ Rectangle {
                     Text { text: root.hasProject ? root.projectName : "（未打开工程）"; color: root.ink; font.pixelSize: 18; font.bold: true }
                     Text {
                         Layout.fillWidth: true
-                        // 试用 F-03：工程文件名为内部生成标识，对普通用户无意义；显示业务工程名，
-                        // 保存状态另以「已保存/未保存」表达。文件路径仍由保存流程权威使用。
-                        text: root.hasProject ? ("工程名称：" + root.projectName) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
+                        // 工程文件位置对用户必须可见、可管理：默认只显示文件名（不投影绝对目录），
+                        // 完整路径由下方「查看完整路径」按需展开，「另存为」一步保存到用户自己的 .hy。
+                        text: root.hasProject
+                            ? ("工程文件：" + (root.projectFileName || "尚未保存到文件")
+                               + "  ·  可用「另存为」保存到你的工程文件夹以便管理和备份")
+                            : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
                         color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
                     }
                     RowLayout {
@@ -324,6 +330,52 @@ Rectangle {
                             color: (!root.validationRan || root.validationStale) ? root.muted : root.okColor
                             font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
                             elide: Text.ElideMiddle
+                        }
+                        Text { text: "工程文件"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text {
+                                // 默认只显示文件名；用户主动展开后才展示完整磁盘路径（不投影绝对目录到共享画面）。
+                                text: root.showFullProjectPath
+                                    ? (root.projectFilePath || "尚未保存到文件")
+                                    : (root.projectFileName || "尚未保存到文件")
+                                color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
+                                Layout.fillWidth: true; elide: Text.ElideMiddle
+                            }
+                            Button {
+                                id: pathToggle
+                                text: root.showFullProjectPath ? "隐藏路径" : "查看路径"
+                                implicitHeight: 22
+                                enabled: root.hasProject
+                                onClicked: root.showFullProjectPath = !root.showFullProjectPath
+                                contentItem: Text {
+                                    text: pathToggle.text
+                                    color: root.accent; font.pixelSize: 10
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 3; color: "transparent"
+                                    border.width: 1; border.color: root.border
+                                }
+                            }
+                            Button {
+                                id: saveAsBtn
+                                objectName: "overviewSaveAsButton"
+                                text: "另存为…"
+                                implicitHeight: 22
+                                enabled: root.hasProject
+                                onClicked: root.saveAsRequested()
+                                contentItem: Text {
+                                    text: saveAsBtn.text
+                                    color: root.accent; font.pixelSize: 10; font.bold: true
+                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 3; color: saveAsBtn.hovered ? HyTokens.surfacePanelAlt : "transparent"
+                                    border.width: 1; border.color: root.accent
+                                }
+                            }
                         }
                     }
 

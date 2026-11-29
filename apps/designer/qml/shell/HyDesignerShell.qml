@@ -1009,6 +1009,34 @@ ApplicationWindow {
         }
     }
 
+    // 校验问题文本只使用用户可理解的图元/对象显示名；定位仍绑定稳定 objectId。
+    // 依次查画布实例快照、跨页页面缓存，再查工程对象/点位/画面，均查不到时用通用称谓，
+    // 绝不把 w1 / obj-… 这类内部标识直接暴露给用户。
+    function validationObjectLabel(oid) {
+        const key = String(oid || "")
+        const widgets = root.lastCanvasWidgets || []
+        for (let i = 0; i < widgets.length; ++i) {
+            const w = widgets[i] || {}
+            if (String(w.id || "") === key)
+                return String(w.displayLabel || w.label || w.title || "")
+        }
+        const pages = root._loadedPages || []
+        for (let p = 0; p < pages.length; ++p) {
+            const items = (pages[p] && pages[p].items) || []
+            for (let j = 0; j < items.length; ++j) {
+                const it = items[j] || {}
+                if (String(it.id || "") === key)
+                    return String(it.displayLabel || it.label || it.title || "")
+            }
+        }
+        const kinds = ["industrialObjectType", "industrialObject", "industrialAppDefinition",
+                       "industrialApp", "dataSource", "point", "screen"]
+        for (let k = 0; k < kinds.length; ++k) {
+            const shown = root.objectDisplayName(kinds[k], key)
+            if (shown && shown !== key) return shown
+        }
+        return ""
+    }
     // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定；
     // 同时调用 C++ 真实分级校验（页面/图元结构、点位定义、入口页），合并呈现。
     function runValidation() {
@@ -1021,9 +1049,10 @@ ApplicationWindow {
                 if (!ref) continue
                 const tagExists = root.projectTagNames().indexOf(String(ref)) >= 0
                 if (!tagExists) {
+                    const shown = root.validationObjectLabel(oid) || "未命名图元"
                     errs.push({
                         level: "error",
-                        message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
+                        message: "图元「" + shown + "」绑定的点位 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
                         sourceFb: ref,
                         objectId: oid,
                         targetPageId: "bindings"
@@ -3065,6 +3094,9 @@ ApplicationWindow {
                     onOpenCanvasRequested: root.navigateTo("screen.canvas", { screenId: root.overviewEntryPageId })
                     onOpenLibraryRequested: root.navigateTo("component.library")
                     onRunValidationRequested: root.navigateTo("validation")
+                    // 概览页「另存为」复用已验证的 path-targeted 保存契约：用户显式选位置后，
+                    // 壳级 currentProjectFilePath 切换到该 .hy，后续保存不再回落 AppData。
+                    onSaveAsRequested: root.requestSaveProjectFile()
                     }
             }
 

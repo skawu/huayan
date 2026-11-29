@@ -124,6 +124,20 @@ int main(int argc, char* argv[])
           QStringLiteral("基线：新建工程落 projectOverview（active=%1）")
               .arg(window->property("activePageId").toString()));
 
+    // 反例：概览页必须提供可发现的「另存为」入口与真实工程文件位置。
+    // 修复前概览页只显示业务工程名，工程位置不可见、另存为无法一步到达。
+    {
+        QObject* overview = pageItem(window);
+        QObject* saveAsBtn = overview
+            ? overview->findChild<QObject*>(QStringLiteral("overviewSaveAsButton")) : nullptr;
+        const bool saveAsUsable = saveAsBtn && saveAsBtn->property("enabled").toBool();
+        const QString fileName = overview ? overview->property("projectFileName").toString() : QString();
+        const QString filePath = overview ? overview->property("projectFilePath").toString() : QString();
+        check(saveAsUsable && !fileName.isEmpty() && !filePath.isEmpty(),
+              QStringLiteral("PROBE(overview) 工程位置可见且另存为可达：saveAs=%1 file=%2 path=%3")
+                  .arg(saveAsUsable).arg(fileName).arg(filePath.isEmpty() ? QStringLiteral("(空)") : filePath));
+    }
+
     // 创建后、进画布前：权威会话应已含默认画面（首存前由 loadProject 的会话回退提供）。
     {
         const QString pid = window->property("currentProject").toMap()
@@ -426,6 +440,25 @@ int main(int argc, char* argv[])
     check(listLen(pageItem(window), "validationErrors") >= 1,
           QStringLiteral("PROBE(validation) 读取工程事实：validationErrors=%1（悬空绑定）")
               .arg(listLen(pageItem(window), "validationErrors")));
+    // 反例：悬空绑定文案不得把内部 objectId 直接写给用户看，但定位仍绑定该 id。
+    {
+        const QVariantList vErrs = window->property("validationErrors").toList();
+        bool hidesInternalId = false;
+        bool keepsCanonicalId = false;
+        for (const QVariant& e : vErrs) {
+            const QVariantMap em = e.toMap();
+            if (em.value(QStringLiteral("objectId")).toString() != QStringLiteral("probe-dangling-object"))
+                continue;
+            const QString msg = em.value(QStringLiteral("message")).toString();
+            hidesInternalId = !msg.isEmpty()
+                && !msg.contains(QStringLiteral("probe-dangling-object"))
+                && msg.contains(QStringLiteral("图元"));
+            keepsCanonicalId = true;   // canonical 定位字段仍在
+        }
+        check(hidesInternalId && keepsCanonicalId,
+              QStringLiteral("PROBE(validation) 悬空绑定文案用用户语言、定位仍按 canonical id：hide=%1 keep=%2")
+                  .arg(hidesInternalId).arg(keepsCanonicalId));
+    }
 
     // ── welcome 启动页：最近工程来自控制器 ──
     QMetaObject::invokeMethod(window, "refreshRecentProjects");

@@ -5231,12 +5231,17 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     for (const QVariant &p : pages) {
         const QVariantMap page = p.toMap();
         const QString pageId = page.value(QStringLiteral("id")).toString();
+        // 用户语言：问题文本使用画面显示名，定位仍绑定稳定 pageId。
+        const QString pageTitle = page.value(QStringLiteral("title")).toString().trimmed();
+        const QString pageShown = pageTitle.isEmpty()
+            ? QStringLiteral("未命名画面") : pageTitle;
         if (pageId.isEmpty()) {
             errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_PAGE_ID"),
-                                QStringLiteral("存在没有 id 的画面页：无法建立稳定的页面身份。")));
+                                QStringLiteral("存在没有标识的画面页：无法建立稳定的页面身份。")));
         } else if (pageIds.contains(pageId)) {
             errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_PAGE_ID"),
-                                QStringLiteral("画面页 id 重复：") + pageId, pageId));
+                                QStringLiteral("画面页「%1」的标识重复，无法区分。").arg(pageShown),
+                                pageId));
         } else {
             pageIds.append(pageId);
         }
@@ -5247,13 +5252,15 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         const int ph = page.value(QStringLiteral("height")).toInt();
         if ((hasWidth && pw <= 0) || (hasHeight && ph <= 0)) {
             errors.append(issue(QStringLiteral("error"), QStringLiteral("INVALID_PAGE_SIZE"),
-                                QStringLiteral("画面页尺寸非法：") + pageId, pageId));
+                                QStringLiteral("画面页「%1」的尺寸设置无效。").arg(pageShown),
+                                pageId));
         }
 
         const QVariantList items = page.value(QStringLiteral("items")).toList();
         if (items.isEmpty()) {
             warnings.append(issue(QStringLiteral("warning"), QStringLiteral("EMPTY_PAGE"),
-                                  QStringLiteral("画面页为空：") + pageId, pageId));
+                                  QStringLiteral("画面页「%1」还没有内容。").arg(pageShown),
+                                  pageId));
         }
         QStringList itemIds;
         for (const QVariant &iv : items) {
@@ -5266,10 +5273,12 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                 ? QStringLiteral("未命名图元") : itemLabel;
             if (itemId.isEmpty()) {
                 errors.append(issue(QStringLiteral("error"), QStringLiteral("EMPTY_ITEM_ID"),
-                                    QStringLiteral("画面页内存在没有 id 的图元：") + pageId, pageId));
+                                    QStringLiteral("画面页「%1」中存在缺少标识的图元。").arg(pageShown),
+                                    pageId));
             } else if (itemIds.contains(itemId)) {
                 errors.append(issue(QStringLiteral("error"), QStringLiteral("DUPLICATE_ITEM_ID"),
-                                    QStringLiteral("图元 id 重复：") + itemId, pageId, itemId));
+                                    QStringLiteral("图元「%1」的标识重复，无法区分。").arg(itemShown),
+                                    pageId, itemId));
             } else {
                 itemIds.append(itemId);
             }
@@ -5359,7 +5368,8 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     const QString entryPageId = project.value(QStringLiteral("entryPageId")).toString();
     if (!entryPageId.isEmpty() && !pageIds.contains(entryPageId)) {
         errors.append(issue(QStringLiteral("error"), QStringLiteral("ENTRY_PAGE_MISSING"),
-                            QStringLiteral("入口画面不存在：") + entryPageId));
+                            QStringLiteral("工程指定的默认入口画面已不存在，请在画面列表重新指定入口画面。"),
+                            entryPageId));
     }
 
     if (unboundItems > 0) {

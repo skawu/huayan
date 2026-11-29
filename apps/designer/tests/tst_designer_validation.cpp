@@ -56,6 +56,7 @@ QVariantMap makeDocument(bool dangling, bool duplicateItem, bool outOfBounds,
 
     QVariantMap item;
     item[QStringLiteral("id")] = QStringLiteral("widget-a");
+    item[QStringLiteral("label")] = QStringLiteral("进气压力表");
     item[QStringLiteral("type")] = QStringLiteral("widget");
     item[QStringLiteral("x")] = 10;
     item[QStringLiteral("y")] = 10;
@@ -66,6 +67,7 @@ QVariantMap makeDocument(bool dangling, bool duplicateItem, bool outOfBounds,
     QVariantMap item2;
     item2[QStringLiteral("id")] =
         duplicateItem ? QStringLiteral("widget-a") : QStringLiteral("widget-b");
+    item2[QStringLiteral("label")] = QStringLiteral("轴承温度表");
     item2[QStringLiteral("type")] = QStringLiteral("widget");
     item2[QStringLiteral("x")] = outOfBounds ? -5 : 200;
     item2[QStringLiteral("y")] = 10;
@@ -79,6 +81,7 @@ QVariantMap makeDocument(bool dangling, bool duplicateItem, bool outOfBounds,
 
     QVariantMap page;
     page[QStringLiteral("id")] = QStringLiteral("page-1");
+    page[QStringLiteral("title")] = QStringLiteral("泵站总览");
     page[QStringLiteral("width")] = 1920;
     page[QStringLiteral("height")] = 1080;
     page[QStringLiteral("items")] = items;
@@ -105,6 +108,17 @@ bool hasCode(const QVariantList& issues, const QString& code)
             return true;
     }
     return false;
+}
+
+// 按 code 取问题文案；用于断言「用户语言」——文案不得暴露内部 ID。
+QString messageOf(const QVariantList& issues, const QString& code)
+{
+    for (const QVariant& v : issues) {
+        const QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("code")).toString() == code)
+            return m.value(QStringLiteral("message")).toString();
+    }
+    return QString();
 }
 
 }  // namespace
@@ -144,6 +158,46 @@ int main()
         check(hasCode(errs, QStringLiteral("ITEM_OUT_OF_BOUNDS")), "graded: ITEM_OUT_OF_BOUNDS");
         check(hasCode(errs, QStringLiteral("ENTRY_PAGE_MISSING")), "graded: ENTRY_PAGE_MISSING");
         check(hasCode(warns, QStringLiteral("TAG_WITHOUT_UNIT")), "graded: TAG_WITHOUT_UNIT warning");
+
+        // 反例：校验文案必须使用用户可理解的名称，不得把 w1 / page-1 / missing
+        // 这类内部标识直接拼进用户看到的文字。定位仍由 issue 的 canonical 字段承担。
+        const QString dupMsg = messageOf(errs, QStringLiteral("DUPLICATE_ITEM_ID"));
+        const QString boundsMsg = messageOf(errs, QStringLiteral("ITEM_OUT_OF_BOUNDS"));
+        const QString entryMsg = messageOf(errs, QStringLiteral("ENTRY_PAGE_MISSING"));
+        const QString userMessages[] = {dupMsg, boundsMsg, entryMsg};
+        for (const QString& msg : userMessages) {
+            check(!msg.isEmpty() && !msg.contains(QStringLiteral("widget-a"))
+                      && !msg.contains(QStringLiteral("page-1"))
+                      && !msg.contains(QStringLiteral("missing")),
+                  "user language: no raw internal id in message (" + msg.toStdString() + ")");
+        }
+        check(dupMsg.contains(QStringLiteral("轴承温度表")),
+              "user language: duplicate item shows widget display name");
+        check(boundsMsg.contains(QStringLiteral("轴承温度表")),
+              "user language: out-of-bounds shows widget display name");
+
+        // 定位事实不被文案改动破坏：canonical objectId/pageId 原值仍在 issue 字段里。
+        bool keepsCanonicalLocation = false;
+        for (const QVariant& v : errs) {
+            const QVariantMap m = v.toMap();
+            if (m.value(QStringLiteral("code")).toString() == QStringLiteral("DUPLICATE_ITEM_ID")
+                && m.value(QStringLiteral("objectId")).toString() == QStringLiteral("widget-a")
+                && m.value(QStringLiteral("pageId")).toString() == QStringLiteral("page-1"))
+                keepsCanonicalLocation = true;
+        }
+        check(keepsCanonicalLocation, "user language: canonical ids still used for jump-to-issue");
+    }
+
+    // 4) 悬空点位文案同时给出图元显示名与缺失的点位名称（用户语言）。
+    {
+        const QVariantMap doc = makeDocument(true, false, false, false, false);
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+        const QString msg = messageOf(errs, QStringLiteral("BINDING_SOURCE_NOT_FOUND"));
+        check(msg.contains(QStringLiteral("进气压力表")) && msg.contains(QStringLiteral("ghost.tag")),
+              "user language: dangling binding shows widget name and missing point name");
+        check(!msg.contains(QStringLiteral("widget-a")),
+              "user language: dangling binding hides raw widget id");
     }
 
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");
