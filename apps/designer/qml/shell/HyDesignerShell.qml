@@ -960,7 +960,7 @@ ApplicationWindow {
             out.push({
                 key: "sample-" + i,
                 label: (i < labels.length) ? labels[i] : ("样例 " + (i + 1)),
-                description: "复制随程序提供的只读样例为可编辑用户工程副本；原件不会被改写。",
+                description: "从随程序提供的工程模板铸造独立用户工程；模板原件不会被改写。",
                 source: paths[i]
             })
         }
@@ -3191,6 +3191,10 @@ ApplicationWindow {
                     // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
                     onNewProjectRequested: {
                         root.templateEntryInitialMode = 0
+                        root.activatePage("projectNew")
+                    }
+                    onTemplateProjectRequested: {
+                        root.templateEntryInitialMode = 1
                         root.activatePage("projectNew")
                     }
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy

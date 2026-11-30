@@ -126,14 +126,16 @@ Rectangle {
             spacing: HyTokens.spaceMd
 
             Text {
-                text: "新建工程"
+                text: root.mode === root.modeTemplate ? "从模板创建工程" : "新建工程"
                 color: HyTokens.textPrimary
                 font.pixelSize: HyTokens.fontSizeWorkspaceTitle
                 font.weight: HyTokens.fontWeightTitle
                 font.family: HyTokens.fontFamily
             }
             Text {
-                text: "选择一种方式创建新的用户工程。向导只创建空工程，不创建页面，也不生成演示数据。"
+                text: root.mode === root.modeTemplate
+                      ? "选择随程序提供的工程模板，铸造一个独立可编辑的用户工程。模板原件不改写。"
+                      : "创建带一张可编辑画面的独立用户工程；不生成演示数据。"
                 color: HyTokens.textSecondary
                 font.pixelSize: HyTokens.fontSizeBody
                 font.family: HyTokens.fontFamily
@@ -158,32 +160,6 @@ Rectangle {
                     color: HyTokens.textPrimary
                     font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily
-                }
-            }
-
-            SectionTitle { label: "选择创建方式" }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: HyTokens.spaceMd
-
-                EntryCard {
-                    title: qsTr("空白工程")
-                    summary: qsTr("从零开始：创建带一张可编辑空白画面的新工程，随后在模型/画面/数据中逐步组态。")
-                    chosen: root.mode === root.modeBlank
-                    onCardClicked: root.mode = root.modeBlank
-                }
-                EntryCard {
-                    title: qsTr("从模板创建")
-                    summary: qsTr("以随程序提供的只读样例为起点，复制为可编辑用户工程副本（原件不会被改写）。")
-                    chosen: root.mode === root.modeTemplate
-                    onCardClicked: root.mode = root.modeTemplate
-                }
-                EntryCard {
-                    title: "打开已有工程"
-                    summary: "通过文件选择打开现有 .hy 工程；兼容旧格式的转换与迁移当前不可用。"
-                    chosen: root.mode === root.modeImport
-                    onCardClicked: root.mode = root.modeImport
                 }
             }
 

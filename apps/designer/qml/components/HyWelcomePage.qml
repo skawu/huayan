@@ -19,6 +19,7 @@ Rectangle {
     property var recentProjects: []
 
     signal newProjectRequested()
+    signal templateProjectRequested()
     signal openProjectRequested()
     signal openSampleRequested()
     signal openRecentRequested(string filePath)
@@ -53,8 +54,9 @@ Rectangle {
         Accessible.focusable: entry.enabled
         // Stable Qt-side anchor for real synthetic mouse input (same Button
         // provider UIA invokes); maps a title to a predictable objectName.
-        objectName: "p01Entry-" + ({ "新建工程": "new", "打开工程": "open",
-                                      "打开样例工程": "sample", "预览当前工程": "run" })[entry.title] || title
+        objectName: "p01Entry-" + ({ "新建工程": "new", "从模板创建": "template",
+                                      "打开工程": "open", "打开样例工程": "sample",
+                                      "预览当前工程": "run" })[entry.title] || title
 
         // Both mouse clicks and UIA Invoke use the same actual Button command.
         onClicked: {
@@ -206,19 +208,10 @@ Rectangle {
                     onEntryClicked: root.openProjectRequested()
                 }
                 EntryButton {
-                    title: "打开样例工程"
-                    summary: "从工业示例创建自己的工程"
+                    title: "从模板创建"
+                    summary: "基于随程序提供的模板铸造可编辑工程"
                     glyph: "◇"
-                    onEntryClicked: root.openSampleRequested()
-                }
-                EntryButton {
-                    title: "预览当前工程"
-                    summary: root.projectReady && root.currentProjectName.trim().length > 0
-                             ? "隔离模拟预览，不连接现场设备"
-                             : "请先创建或打开工程"
-                    glyph: "▶"
-                    available: root.projectReady && root.currentProjectName.trim().length > 0
-                    onEntryClicked: root.runProjectRequested()
+                    onEntryClicked: root.templateProjectRequested()
                 }
             }
 
@@ -231,6 +224,7 @@ Rectangle {
                 // 真实最近工程：来自工程控制器 listProjects，点击才打开。
                 Rectangle {
                     Layout.fillWidth: true
+                    Layout.columnSpan: 2
                     Layout.minimumHeight: 190
                     radius: HyTokens.radiusMd
                     color: HyTokens.surfacePanel
@@ -314,61 +308,6 @@ Rectangle {
                     }
                 }
 
-                // 能力边界：真实/模拟清单由壳注入，不写死演示结论。
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: 190
-                    radius: HyTokens.radiusMd
-                    color: HyTokens.surfacePanel
-                    border.width: 1
-                    border.color: HyTokens.borderSubtle
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: HyTokens.spaceMd
-                        spacing: HyTokens.spaceXs
-
-                        PanelTitle { label: "工程与运行说明" }
-                        Text {
-                            text: "目前可以使用"
-                            color: HyTokens.stateGood
-                            font.pixelSize: HyTokens.fontSizeControl
-                            font.family: HyTokens.fontFamily
-                            Layout.fillWidth: true
-                        }
-                        Repeater {
-                            model: (root.publishBoundary && root.publishBoundary.real) ? root.publishBoundary.real : []
-                            delegate: Text {
-                                required property var modelData
-                                text: "· " + modelData
-                                color: HyTokens.textSecondary
-                                font.pixelSize: HyTokens.fontSizeCaption
-                                font.family: HyTokens.fontFamily
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-                        }
-                        Text {
-                            text: "模拟及需验证的功能"
-                            color: HyTokens.stateWarning
-                            font.pixelSize: HyTokens.fontSizeControl
-                            font.family: HyTokens.fontFamily
-                            Layout.fillWidth: true
-                        }
-                        Repeater {
-                            model: (root.publishBoundary && root.publishBoundary.mock) ? root.publishBoundary.mock : []
-                            delegate: Text {
-                                required property var modelData
-                                text: "· " + modelData
-                                color: HyTokens.textSecondary
-                                font.pixelSize: HyTokens.fontSizeCaption
-                                font.family: HyTokens.fontFamily
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                }
             }
         }
     }
