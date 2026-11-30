@@ -942,14 +942,12 @@ ApplicationWindow {
         function onSelectedObjectIdChanged() { root.refreshInspectorWidget() }
         function onInspectorRevisionChanged() { root.refreshInspectorWidget() }
     }
+    property int templateEntryInitialMode: 0
+
     function openBundledSample() {
-        const p = (typeof bundledSampleProjectPath !== "undefined" && bundledSampleProjectPath)
-            ? String(bundledSampleProjectPath) : ""
-        if (p.length === 0) { root.activatePage("projectNew"); return }
-        const userCopy = (typeof sampleHelper !== "undefined") ? sampleHelper.ensureUserCopy(p) : ""
-        const target = (userCopy && userCopy.length > 0) ? userCopy : ""
-        // openProjectAt 已落 projectOverview 工程概览（用户副本隔离不变），不得再强制跳回画布。
-        if (target.length > 0 && root.openProjectAt(target)) return
+        // 用户点“打开样例工程”先看到真实样例清单，再显式选择并创建用户副本；
+        // 不再直接替用户选中唯一固定样例并载入工程。
+        root.templateEntryInitialMode = 1
         root.activatePage("projectNew")
     }
     // #1177 B｜projectNew 新建工程向导的模板源：由 main.cpp 逐级定位的真实只读样例。
@@ -2626,7 +2624,10 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-new"
                 text: "新建"
-                onClicked: root.navigateTo("project.new", {})
+                onClicked: {
+                    root.templateEntryInitialMode = 0
+                    root.navigateTo("project.new", {})
+                }
             }
             HyToolButton {
                 objectName: "topbar-openFile"
@@ -3188,7 +3189,10 @@ ApplicationWindow {
                     // 新建→projectNew 向导；打开/导入→projectImport；样例→projectNew（模板入口）；
                     // 继续开发（最近工程）→projectOverview 驾驶舱；运行→preview 预览仿真。
                     // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
-                    onNewProjectRequested: root.activatePage("projectNew")
+                    onNewProjectRequested: {
+                        root.templateEntryInitialMode = 0
+                        root.activatePage("projectNew")
+                    }
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
@@ -3410,9 +3414,11 @@ ApplicationWindow {
                     currentProjectName: root.currentProject ? (root.currentProject.name || "") : ""
                     projectReady: root.projectReady
                     templates: root.newProjectTemplates
+                    initialMode: root.templateEntryInitialMode
                     onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
                     onCreateFromTemplateRequested: function(key, name) { root.createFromTemplate(key, name) }
                     onImportProjectRequested: root.requestOpenProjectFile()
+                    onBackToEntryRequested: root.navigateTo("project.entry")
                 }
             }
 

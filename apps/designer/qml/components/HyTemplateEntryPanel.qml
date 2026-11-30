@@ -18,10 +18,12 @@ Rectangle {
     property string currentProjectName: ""
     property bool projectReady: false
     property var templates: []
+    property int initialMode: 0
 
     signal createBlankProjectRequested(string name)
     signal createFromTemplateRequested(string key, string name)
     signal importProjectRequested()
+    signal backToEntryRequested()
 
     readonly property int modeBlank: 0
     readonly property int modeTemplate: 1
@@ -30,11 +32,14 @@ Rectangle {
     property string selectedTemplateKey: ""
     property string draftName: "未命名工程"
 
+    onInitialModeChanged: root.mode = root.initialMode
+
     onTemplatesChanged: {
         if (root.templates.length > 0 && root.selectedTemplateKey.length === 0)
             root.selectedTemplateKey = root.templates[0].key
     }
     Component.onCompleted: {
+        root.mode = root.initialMode
         if (root.templates.length > 0 && root.selectedTemplateKey.length === 0)
             root.selectedTemplateKey = root.templates[0].key
     }
@@ -327,6 +332,24 @@ Rectangle {
                         font.pixelSize: HyTokens.fontSizeControl
                         font.weight: HyTokens.fontWeightControl
                         font.family: HyTokens.fontFamily
+                    }
+                }
+
+                Button {
+                    objectName: "templateEntryBackButton"
+                    text: "返回项目入口"
+                    implicitHeight: 36
+                    onClicked: root.backToEntryRequested()
+                    background: Rectangle {
+                        radius: 4
+                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
+                        border.width: 1; border.color: HyTokens.borderSubtle
+                    }
+                    contentItem: Text {
+                        text: parent.text
+                        color: HyTokens.textPrimary
+                        font.pixelSize: HyTokens.fontSizeControl
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                     }
                 }
 

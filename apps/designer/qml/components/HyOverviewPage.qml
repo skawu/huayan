@@ -113,6 +113,17 @@ Rectangle {
                     color: root.lifecycleColor(root.lifecycle.tone)
                     font.pixelSize: 12; font.bold: true
                 }
+                Button {
+                    objectName: "overviewBackToEntryButton"
+                    text: "项目入口"
+                    implicitHeight: 28
+                    onClicked: root.backToWelcomeRequested()
+                    background: Rectangle { radius: 4; color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent" }
+                    contentItem: Text {
+                        text: parent.text; color: root.accent; font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    }
+                }
             }
         }
 
