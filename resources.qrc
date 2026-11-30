@@ -10,6 +10,7 @@
         <file alias="apps/designer/qml/app/HyTemplateMarketPage.qml">apps/designer/qml/app/HyTemplateMarketPage.qml</file>
         <file alias="apps/designer/qml/app/DesignerCatalogs.js">apps/designer/qml/app/DesignerCatalogs.js</file>
         <file alias="apps/designer/qml/app/CanvasGeometry.js">apps/designer/qml/app/CanvasGeometry.js</file>
+        <file alias="apps/designer/qml/app/ProjectLifecycle.js">apps/designer/qml/app/ProjectLifecycle.js</file>
         <file alias="apps/designer/qml/app/DesignerMetadata.js">apps/designer/qml/app/DesignerMetadata.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>

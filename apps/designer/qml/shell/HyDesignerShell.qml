@@ -2816,6 +2816,10 @@ ApplicationWindow {
                 projectName: root.currentProject ? (root.currentProject.name || "") : ""
                 projectReady: root.projectReady
                 projectDirty: root.projectDirty
+                validationRan: root.validationRan
+                validationStale: root.validationStale
+                validationErrors: root.validationErrors
+                validationWarnings: root.validationWarnings
                 projectPages: root.realProjectPages
                 projectTags: root.projectTags
                 dataSources: root.realDataSources
@@ -2842,6 +2846,13 @@ ApplicationWindow {
                                            root.objectDisplayName("dataSource", sourceId))
                 }
                 onOverviewActivated: root.navigateTo("project.overview")
+                onLifecycleActionRequested: function(action) {
+                    if (action === "save") root.saveActivePage()
+                    else if (action === "validation") root.navigateTo("validation")
+                    else if (action === "preview") root.navigateTo("preview")
+                    else if (action === "publish") root.navigateTo("publish")
+                    else root.navigateTo("project.entry")
+                }
                 onScreenCreateRequested: root.requestCreateScreen()
                 onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
                 onPresentationModeActivated: function (mode) {
@@ -3193,6 +3204,14 @@ ApplicationWindow {
                     // 概览页「另存为」复用已验证的 path-targeted 保存契约：用户显式选位置后，
                     // 壳级 currentProjectFilePath 切换到该 .hy，后续保存不再回落 AppData。
                     onSaveAsRequested: root.requestSaveProjectFile()
+                    onLifecycleActionRequested: function(action) {
+                        if (action === "save") root.saveActivePage()
+                        else if (action === "validation") root.navigateTo("validation")
+                        else if (action === "preview") root.navigateTo("preview")
+                        else if (action === "publish") root.navigateTo("publish")
+                        else if (action === "canvas") root.navigateTo("screen.canvas")
+                        else root.navigateTo("project.entry")
+                    }
                     }
             }
 

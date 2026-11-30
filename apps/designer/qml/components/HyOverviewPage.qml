@@ -6,6 +6,7 @@ import QtQuick.Layouts
 // projectOverview 工程总览（真实工程驾驶舱）。恢复已批准 G2/G3：显示"当前真实工程"的身份 / 健康度 /
 // 校验问题 / 下一步，而非固定的 PLC/HMI 演示画布。数据由壳层按当前工程注入。
 import Huayan.DesignSystem 1.0
+import "../app/ProjectLifecycle.js" as Lifecycle
 
 Rectangle {
     id: root
@@ -45,6 +46,18 @@ Rectangle {
 
     readonly property int errorCount: Array.isArray(root.validationErrors) ? root.validationErrors.length : 0
     readonly property int warningCount: Array.isArray(root.validationWarnings) ? root.validationWarnings.length : 0
+
+    // 生命周期从真实工程事实派生：有没有工程、在哪一步、当前唯一主操作是什么。
+    readonly property var lifecycle: Lifecycle.derive({
+        projectName: root.projectName,
+        projectReady: root.projectReady,
+        projectDirty: root.projectDirty,
+        validationRan: root.validationRan,
+        validationStale: root.validationStale,
+        errorCount: root.errorCount,
+        warningCount: root.warningCount
+    })
+    readonly property var lifecycleSteps: Lifecycle.steps()
     // #1177 B｜统一浅色设计系统（冻结 HyTokens），消除驾驶舱深色与应用壳浅色混搭。
     readonly property color panel: HyTokens.surfacePanel
     readonly property color border: HyTokens.borderSubtle
@@ -60,11 +73,19 @@ Rectangle {
     readonly property color stateColor: !hasProject ? muted
         : (projectDirty ? warnColor : (projectReady ? okColor : ink))
 
+    function lifecycleColor(tone) {
+        if (tone === "bad") return root.badColor
+        if (tone === "warn") return root.warnColor
+        if (tone === "ok") return root.okColor
+        return root.muted
+    }
+
     signal backToWelcomeRequested()
     signal openCanvasRequested()
     signal openLibraryRequested()
     signal runValidationRequested()
     signal saveAsRequested()
+    signal lifecycleActionRequested(string action)
 
     color: Qt.darker(panel, 1.06)
 
@@ -158,39 +179,78 @@ Rectangle {
             anchors.topMargin: 16
             anchors.bottomMargin: 16
 
-            // identity card
+            // 工程生命周期卡：先回答有没有工程、处于哪一步、现在唯一该做什么。
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: identityCol.implicitHeight + 28
+                implicitHeight: lifecycleCol.implicitHeight + 28
                 radius: 8
                 color: root.panel
                 border.width: 1
                 border.color: root.border
                 ColumnLayout {
-                    id: identityCol
+                    id: lifecycleCol
                     anchors.fill: parent
                     anchors.margins: 14
-                    spacing: 6
-                    Text { text: "当前工程"; color: root.muted; font.pixelSize: 11 }
-                    Text { text: root.hasProject ? root.projectName : "（未打开工程）"; color: root.ink; font.pixelSize: 18; font.bold: true }
+                    spacing: 8
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text { text: "工程生命周期"; color: root.muted; font.pixelSize: 11 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.lifecycle.stage
+                                color: root.lifecycleColor(root.lifecycle.tone)
+                                font.pixelSize: 18; font.bold: true
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.hasProject
+                                    ? (root.projectName + "  ·  " + (root.projectFileName || "尚未保存到文件"))
+                                    : "当前没有工程"
+                                color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
+                            }
+                        }
+                        Button {
+                            text: root.lifecycle.primaryLabel
+                            enabled: root.hasProject || root.lifecycle.primaryAction === "welcome"
+                            onClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
+                        }
+                    }
+
                     Text {
                         Layout.fillWidth: true
-                        // 工程文件位置对用户必须可见、可管理：默认只显示文件名（不投影绝对目录），
-                        // 完整路径由下方「查看完整路径」按需展开，「另存为」一步保存到用户自己的 .hy。
-                        text: root.hasProject
-                            ? ("工程文件：" + (root.projectFileName || "尚未保存到文件")
-                               + "  ·  可用「另存为」保存到你的工程文件夹以便管理和备份")
-                            : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
-                        color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
+                        text: root.lifecycle.summary
+                        color: root.ink
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
                     }
+
                     RowLayout {
-                        spacing: 8
-                        Rectangle {
-                            radius: 3
-                            color: Qt.rgba(root.stateColor.r, root.stateColor.g, root.stateColor.b, 0.12)
-                            Layout.preferredWidth: stateTxt.implicitWidth + 12
-                            Layout.preferredHeight: stateTxt.implicitHeight + 8
-                            Text { id: stateTxt; anchors.centerIn: parent; text: "● " + root.stateText; color: root.stateColor; font.pixelSize: 11; font.bold: true }
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Repeater {
+                            model: root.lifecycleSteps
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 26
+                                radius: 4
+                                color: index <= root.lifecycle.step
+                                    ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
+                                    : root.surfacePanelAlt
+                                border.width: index === root.lifecycle.step ? 2 : 1
+                                border.color: index === root.lifecycle.step ? root.accent : root.border
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: (index + 1) + "  " + modelData.label
+                                    color: index <= root.lifecycle.step ? root.accent : root.muted
+                                    font.pixelSize: 11; font.bold: index === root.lifecycle.step
+                                }
+                            }
                         }
                     }
                 }

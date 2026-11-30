@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
+import "../app/ProjectLifecycle.js" as Lifecycle
 
 Rectangle {
     id: root
@@ -15,6 +16,10 @@ Rectangle {
     property string projectName: ""
     property bool projectReady: false
     property bool projectDirty: false
+    property bool validationRan: false
+    property bool validationStale: false
+    property var validationErrors: []
+    property var validationWarnings: []
     property var projectPages: []
     property var projectTags: []
     property var dataSources: []
@@ -31,6 +36,17 @@ Rectangle {
     readonly property bool showTags: workspaceId === "data" || workspaceId === "logic"
     readonly property bool showSources: workspaceId === "data"
     property string selectedScreenId: ""
+
+    readonly property var lifecycle: Lifecycle.derive({
+        projectName: root.projectName,
+        projectReady: root.projectReady,
+        projectDirty: root.projectDirty,
+        validationRan: root.validationRan,
+        validationStale: root.validationStale,
+        errorCount: Array.isArray(root.validationErrors) ? root.validationErrors.length : 0,
+        warningCount: Array.isArray(root.validationWarnings) ? root.validationWarnings.length : 0
+    })
+    signal lifecycleActionRequested(string action)
 
     property bool screensExpanded: true
     property bool tagsExpanded: true
@@ -216,14 +232,20 @@ Rectangle {
                 TapHandler { onTapped: root.overviewActivated() }
             }
 
-            // 项目工作区不是工程文件树：这里只回答状态、结构摘要与下一步。
-            // 画面/点位/数据源的真实条目只在各自工作区出现，项目页不再把点位挂在画面下。
-            SectionLabel { label: "工程状态"; visible: root.projectFocus && root.searchQuery.length === 0 }
+            // 项目工作区不是工程文件树，也不是所有入口的平铺清单。
+            // 第一层只回答生命周期：有没有工程、在哪一步、当前唯一主操作。
+            SectionLabel { label: "工程生命周期"; visible: root.projectFocus && root.searchQuery.length === 0 }
             TreeRow {
-                label: "会话状态"
-                meta: !root.projectReady ? "未打开" : (root.projectDirty ? "有未保存修改" : "已就绪")
+                label: root.lifecycle.stage
+                meta: (root.lifecycle.step + 1) + "/4"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.overviewActivated()
+            }
+            TreeRow {
+                label: root.lifecycle.primaryLabel
+                meta: "当前主操作"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
             }
             TreeRow {
                 label: "工程构成"
@@ -232,40 +254,40 @@ Rectangle {
                 onRowClicked: root.overviewActivated()
             }
 
-            SectionLabel { label: "下一步"; visible: root.projectFocus && root.searchQuery.length === 0 }
+            SectionLabel { label: "工作区入口"; visible: root.projectFocus && root.searchQuery.length === 0 }
             TreeRow {
-                label: "继续组态画面"
-                meta: "画布"
+                label: "画面"
+                meta: "组态"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("canvas")
             }
             TreeRow {
-                label: "配置数据与点位"
-                meta: "数据"
+                label: "数据"
+                meta: "点位"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("tags")
             }
             TreeRow {
-                label: "检查绑定与动作"
-                meta: "逻辑"
+                label: "逻辑"
+                meta: "绑定"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("bindings")
             }
             TreeRow {
-                label: "运行校验与问题定位"
-                meta: "校验"
+                label: "校验"
+                meta: "问题"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("validation")
             }
             TreeRow {
-                label: "模拟预览"
-                meta: "隔离数据"
+                label: "模拟"
+                meta: "隔离"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("preview")
             }
             TreeRow {
-                label: "发布交付"
-                meta: "证据"
+                label: "发布"
+                meta: "交付"
                 visible: root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("publish")
             }
