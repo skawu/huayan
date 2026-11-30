@@ -3216,7 +3216,6 @@ ApplicationWindow {
                     currentProjectName: root.currentProject.name || ""
                     projectReady: root.projectReady
                     recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
-                    templates: root.newProjectTemplates
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
                     // welcome 四类入口接线（#2991 走查：原信号未接=死链接）：
