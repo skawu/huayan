@@ -5,7 +5,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QHash>
 #include <QDebug>
 #include <QIcon>
 #include <QQuickWindow>
@@ -63,36 +62,22 @@ public:
     }
 };
 
-// CLI --open-page 外部旧值单点读取兼容：与 DesignerIntents.js LEGACY_PAGE_ALIASES 对齐。
-// 仅把历史原型编号翻译成语义键；产品路由/写入路径只使用语义键。
-static QString normalizeDesignerPageId(const QString &value)
+// CLI --open-page 的外部旧值（P01–P23）只在 DesignerIntents.js 单点归一化。
+// C++ 不复制别名表：需要语义键时调用 Shell 暴露的 normalizePageId 代理，
+// 否则会形成第二份事实源（与 AGENTS.md 路由语义键规则冲突）。
+static QString normalizedPageId(QObject *shell, const QString &value)
 {
-    static const QHash<QString, QString> aliases = {
-        {QStringLiteral("P01"), QStringLiteral("welcome")},
-        {QStringLiteral("P02"), QStringLiteral("projectNew")},
-        {QStringLiteral("P03"), QStringLiteral("projectImport")},
-        {QStringLiteral("P04"), QStringLiteral("projectOverview")},
-        {QStringLiteral("P05"), QStringLiteral("projectStructure")},
-        {QStringLiteral("P06"), QStringLiteral("projectSettings")},
-        {QStringLiteral("P07"), QStringLiteral("modelBrowser")},
-        {QStringLiteral("P08"), QStringLiteral("modelDefinition")},
-        {QStringLiteral("P09"), QStringLiteral("modelInstances")},
-        {QStringLiteral("P10"), QStringLiteral("pageManager")},
-        {QStringLiteral("P11"), QStringLiteral("canvas")},
-        {QStringLiteral("P12"), QStringLiteral("library")},
-        {QStringLiteral("P13"), QStringLiteral("dataSources")},
-        {QStringLiteral("P14"), QStringLiteral("tags")},
-        {QStringLiteral("P15"), QStringLiteral("bindings")},
-        {QStringLiteral("P16"), QStringLiteral("actionEditor")},
-        {QStringLiteral("P17"), QStringLiteral("alarmRules")},
-        {QStringLiteral("P18"), QStringLiteral("historyTrend")},
-        {QStringLiteral("P19"), QStringLiteral("validation")},
-        {QStringLiteral("P20"), QStringLiteral("preview")},
-        {QStringLiteral("P21"), QStringLiteral("diagnostics")},
-        {QStringLiteral("P22"), QStringLiteral("deployTarget")},
-        {QStringLiteral("P23"), QStringLiteral("publish")}
-    };
-    return aliases.value(value, value);
+    QVariant out(value);
+    if (shell) {
+        // QML 函数是动态类型：用 QVariant 往返，避免 QString 返回签名不匹配
+        // 导致 invokeMethod 静默失败、把旧编号原样带到截图断言。
+        if (QMetaObject::invokeMethod(shell, "normalizePageId", Q_RETURN_ARG(QVariant, out),
+                                      Q_ARG(QVariant, QVariant(value)))) {
+            const QString normalized = out.toString();
+            if (!normalized.isEmpty()) return normalized;
+        }
+    }
+    return value;
 }
 
 int main(int argc, char *argv[]) {
@@ -825,8 +810,8 @@ int main(int argc, char *argv[]) {
                     // evidence. Assert the live QML state before the grab:
                     // page identity, authoritative project readiness, selected
                     // Inspector widget, and requested validation validation.
-                    const QString expectedPage = normalizeDesignerPageId(
-                        parser.value(QStringLiteral("open-page")));
+                    const QString expectedPage = normalizedPageId(
+                        rootObject, parser.value(QStringLiteral("open-page")));
                     const QString expectedWidget = parser.value(QStringLiteral("select-widget"));
                     const bool requireProject = parser.isSet(QStringLiteral("open"))
                                              || parser.isSet(QStringLiteral("open-sample"));
@@ -985,9 +970,9 @@ int main(int argc, char *argv[]) {
         }
     }
     if (parser.isSet(QStringLiteral("open-page"))) {
-        const QString pageId = normalizeDesignerPageId(
-            parser.value(QStringLiteral("open-page")));
         if (rootObject) {
+            const QString pageId = normalizedPageId(
+                rootObject, parser.value(QStringLiteral("open-page")));
             // The --open action initially activates canvas to load the canonical
             // engineering document. Routing immediately to projectOverview/validation/publish from
             // another 0-ms timer may destroy canvas before its first onLoaded,

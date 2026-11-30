@@ -2367,6 +2367,10 @@ ApplicationWindow {
         return activatePage(rememberedPage || workspace.pages[0].id)
     }
 
+    // 外部旧值（CLI --open-page / 历史设置）唯一归一化入口的代理：
+    // C++ 截图断言需要同样的语义键，但不复制别名表——统一走 DesignerIntents.js。
+    function normalizePageId(value) { return Intents.normalizePageId(value) }
+
     function activatePage(pageId) {
         // 唯一外部旧值入口：CLI --open-page / 历史设置可能传原型编号；
         // 在此单点归一化为语义键，业务层与写入路径永不接触旧编号。
