@@ -556,6 +556,7 @@ Rectangle {
                 const c = cs[k] || {}
                 if (!c.fromId || !c.toId) continue
                 out.push({ id: c.id, fromId: c.fromId, toId: c.toId,
+                           fromPort: c.fromPort || "out", toPort: c.toPort || "in",
                            medium: c.medium || "water", kind: c.kind || "process" })
             }
         }
@@ -567,13 +568,20 @@ Rectangle {
                 return root.canvasWidgets[i]
         return null
     }
-    function beginConnection(widgetId) {
+    property string connectionSourcePort: "out"
+    function beginConnection(widgetId, portName) {
         root.connectionSourceId = widgetId ? String(widgetId) : ""
-        root.showStatus(root.connectionSourceId ? "已选连接起点，请点击目标图元（Esc 取消）" : "")
+        root.connectionSourcePort = String(portName || "out")
+        root.showStatus(root.connectionSourceId
+            ? "已选" + Geometry.portLabel(root.connectionSourcePort) + "，请点击目标图元或入口端口（Esc 取消）"
+            : "")
     }
-    function finishConnection(targetId) {
+    function finishConnection(targetId, portName) {
         const src = root.connectionSourceId
+        const srcPort = root.connectionSourcePort || "out"
+        const dstPort = String(portName || "in")
         root.connectionSourceId = ""
+        root.connectionSourcePort = "out"
         if (!src || !targetId || src === targetId) return false
         const ctrl = projectDocumentController
         if (!ctrl || !ctrl.hasEditingSession || typeof ctrl.syncEditingPageItems !== "function") {
@@ -588,9 +596,12 @@ Rectangle {
             if (items[i].id !== src) continue
             const cs = root.readList(items[i].connections, "widget.connections").valid
                 ? root.readList(items[i].connections, "widget.connections").value : []
-            const duplicate = cs.some(function (c) { return c && c.toId === targetId })
+            const duplicate = cs.some(function (c) {
+                return c && c.toId === targetId && (c.toPort || "in") === dstPort
+            })
             if (!duplicate) {
-                cs.push({ id: "conn-" + src + "-" + targetId, fromId: src, toId: targetId,
+                cs.push({ id: "conn-" + src + "-" + srcPort + "-" + targetId + "-" + dstPort,
+                          fromId: src, toId: targetId, fromPort: srcPort, toPort: dstPort,
                           medium: "water", kind: "process" })
                 items[i].connections = cs
                 changed = true
@@ -1014,7 +1025,8 @@ Rectangle {
             // 对象投影：从模型实例放到画面的图元引用该实例及其成员，
             // 不再是与工业对象无关的空白卡片（§14.5.2）。
             // 工艺连接：只存在源图元上，目标以稳定 id 引用，避免两端重复事实源。
-            connections: [],
+            // 从工程项/拖放载荷恢复时保留已持久化的连接（含 fromPort/toPort）。
+            connections: (info.connections || []).slice(),
             objectRef: info.objectRef || "",
             objectName: info.objectName || "",
             objectTypeId: info.objectTypeId || "",
@@ -1773,6 +1785,17 @@ Rectangle {
                 // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
                 loadedBindingModels: effBindings.slice(),
                 loadedBoundTps: loadedTps,
+                // 层级/拓扑/对象投影是工程事实，必须从 canonical item 回填画布模型；
+                // 它们已在 knownItemKeys 中，不能靠 unknown 兜底，否则保存重开即丢失。
+                kitId: w.kitId || "",
+                groupId: w.groupId || "",
+                objectRef: w.objectRef || "",
+                objectName: w.objectName || "",
+                objectTypeId: w.objectTypeId || "",
+                memberRefs: readList(w.memberRefs, "memberRefs").valid
+                    ? readList(w.memberRefs, "memberRefs").value : [],
+                connections: readList(w.connections, "connections").valid
+                    ? readList(w.connections, "connections").value : [],
                 unknown: unkn
             }
         })
@@ -2535,19 +2558,41 @@ Rectangle {
                             const a = root.widgetById(c.fromId)
                             const b = root.widgetById(c.toId)
                             if (!a || !b) continue
-                            const x1 = a.x + a.w / 2, y1 = a.y + a.h / 2
-                            const x2 = b.x + b.w / 2, y2 = b.y + b.h / 2
-                            ctx.beginPath()
-                            ctx.moveTo(x1, y1)
-                            ctx.lineTo(x2, y2)
-                            ctx.lineWidth = 3
-                            ctx.strokeStyle = c.medium === "air" ? "#00BCD4"
+                            const p1 = Geometry.portPoint(a, c.fromPort || "out")
+                            const p2 = Geometry.portPoint(b, c.toPort || "in")
+                            const color = c.medium === "air" ? "#00BCD4"
                                 : c.medium === "oil" ? "#FFC107" : "#2196F3"
+                            const bend = Math.max(24, Math.abs(p2.x - p1.x) * 0.45)
+                            ctx.beginPath()
+                            ctx.moveTo(p1.x, p1.y)
+                            ctx.bezierCurveTo(p1.x + bend, p1.y, p2.x - bend, p2.y, p2.x, p2.y)
+                            ctx.lineWidth = 3
+                            ctx.strokeStyle = color
                             ctx.stroke()
                             ctx.beginPath()
-                            ctx.arc(x1, y1, 4, 0, Math.PI * 2)
-                            ctx.fillStyle = ctx.strokeStyle
+                            ctx.arc(p1.x, p1.y, 5, 0, Math.PI * 2)
+                            ctx.arc(p2.x, p2.y, 5, 0, Math.PI * 2)
+                            ctx.fillStyle = color
                             ctx.fill()
+                        }
+                        // 未连接的端口也可见：让“可组态”在画面上被看出来。
+                        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+                            const w = root.canvasWidgets[i]
+                            if (!w) continue
+                            const ports = [
+                                { name: "in", p: Geometry.portPoint(w, "in") },
+                                { name: "out", p: Geometry.portPoint(w, "out") }
+                            ]
+                            for (let k = 0; k < ports.length; ++k) {
+                                const pp = ports[k].p
+                                ctx.beginPath()
+                                ctx.arc(pp.x, pp.y, 4, 0, Math.PI * 2)
+                                ctx.fillStyle = "#FFFFFF"
+                                ctx.fill()
+                                ctx.lineWidth = 1.5
+                                ctx.strokeStyle = "#607D8B"
+                                ctx.stroke()
+                            }
                         }
                     }
                     Connections { target: root; onCanvasWidgetsChanged: connectionCanvas.requestPaint() }
@@ -2642,6 +2687,43 @@ Rectangle {
                                 componentProperties: modelData.componentProperties || {}
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
                                 onBindingBadgeClicked: root.bindingBadgeClicked(String(modelData.id || ""))
+                            }
+
+                            // 端口命中区：点击入口/出口即可开始或完成带端口的工艺连接。
+                            // 可见圆点由底层 connectionCanvas 绘制；这里只承担命中与可发现性。
+                            Rectangle {
+                                z: 35
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12; height: 12; radius: 6
+                                color: "transparent"
+                                border.width: 1; border.color: "#607D8B"
+                                ToolTip.visible: maIn.hovered
+                                ToolTip.text: "入口端口 · 点击可连接或作为目标"
+                                MouseArea {
+                                    id: maIn; anchors.fill: parent; cursorShape: Qt.CrossCursor
+                                    onClicked: {
+                                        if (root.connectionSourceId) root.finishConnection(String(modelData.id || ""), "in")
+                                        else root.beginConnection(String(modelData.id || ""), "in")
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                z: 35
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12; height: 12; radius: 6
+                                color: "transparent"
+                                border.width: 1; border.color: "#2196F3"
+                                ToolTip.visible: maOut.hovered
+                                ToolTip.text: "出口端口 · 点击可作为连接起点"
+                                MouseArea {
+                                    id: maOut; anchors.fill: parent; cursorShape: Qt.CrossCursor
+                                    onClicked: {
+                                        if (root.connectionSourceId) root.finishConnection(String(modelData.id || ""), "out")
+                                        else root.beginConnection(String(modelData.id || ""), "out")
+                                    }
+                                }
                             }
 
                             // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。

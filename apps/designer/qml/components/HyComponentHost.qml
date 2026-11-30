@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 
 import "../../../common/qml/theme" as SharedTokens
@@ -26,6 +27,22 @@ Item {
         const bms = (componentMetadata && componentMetadata.bindingModels)
                   ? componentMetadata.bindingModels : []
         return bms.length
+    }
+
+    // 用户语言绑定摘要：画布不展示内部 id，只显示“属性 ← 点位”，鼠标悬停即可核对。
+    readonly property string bindingSummary: {
+        const bms = (componentMetadata && componentMetadata.bindingModels)
+                  ? componentMetadata.bindingModels : []
+        const lines = []
+        for (let i = 0; i < bms.length && i < 6; ++i) {
+            const bm = bms[i] || {}
+            const property = String(bm.targetProperty || bm.property || "属性")
+            const source = String(bm.sourceRef || bm.source || bm.tag || "未指定点位")
+            const path = String(bm.sourcePath || "")
+            lines.push(property + " ← " + source + (path && path !== "value" ? "." + path : ""))
+        }
+        if (bms.length > 6) lines.push("另有 " + (bms.length - 6) + " 条绑定")
+        return lines.join("\n")
     }
 
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
@@ -152,6 +169,8 @@ Item {
         color: HyTokens.brandPrimary
         border.width: 1
         border.color: HyTokens.surfacePanel
+        ToolTip.visible: badgeMouse.hovered
+        ToolTip.text: host.bindingSummary
         Text {
             anchors.centerIn: parent
             text: String(host.bindingCount)
@@ -160,6 +179,7 @@ Item {
             font.bold: true
         }
         MouseArea {
+            id: badgeMouse
             anchors.fill: parent
             onClicked: host.bindingBadgeClicked()
         }

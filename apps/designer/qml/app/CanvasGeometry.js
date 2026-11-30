@@ -3,6 +3,29 @@
 // 画布纯几何算法：无工程状态、无 UI 依赖。由 HyCanvasPanel 调用，
 // 使"怎么算坐标"与"谁持有 canvasWidgets/撤销栈"分离（MVVM：纯函数不持有状态）。
 
+// 端口是组态连接语义的一部分：in = 入口，out = 出口；管段两端分别映射为 in/out。
+// 不按图元名称猜端口；这里只定义默认几何落点，工程事实仍由 item.connections 持有。
+function portPoint(widget, port) {
+    const w = widget || {}
+    const x = w.x || 0, y = w.y || 0
+    const ww = w.w || 0, hh = w.h || 0
+    const name = String(port || "")
+    if (name === "in" || name === "left") return { x: x, y: y + hh / 2 }
+    if (name === "out" || name === "right") return { x: x + ww, y: y + hh / 2 }
+    if (name === "top") return { x: x + ww / 2, y: y }
+    if (name === "bottom") return { x: x + ww / 2, y: y + hh }
+    return { x: x + ww / 2, y: y + hh / 2 }
+}
+
+function portLabel(port) {
+    const name = String(port || "")
+    if (name === "in" || name === "left") return "入口"
+    if (name === "out" || name === "right") return "出口"
+    if (name === "top") return "上端"
+    if (name === "bottom") return "下端"
+    return "连接点"
+}
+
 function alignPositions(widgets, indexes, mode, pageW, pageH) {
     const out = []
     const multi = indexes.length > 1

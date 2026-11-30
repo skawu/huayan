@@ -49,6 +49,60 @@ Rectangle {
     property var canvasWidgets: []                        // 壳注入：当前工程画布组件快照（lastCanvasWidgets），用于按真实几何回放
     property var liveValues: ({})                        // key(objectId::tag) -> 模拟值字符串
 
+    // 隔离模拟值 → 图元规范属性。只用于预览回放，绝不写工程事实或触碰现场数据。
+    function simulatedNumber(raw, fallback) {
+        const m = /(\d+)/.exec(String(raw || ""))
+        return m ? parseInt(m[1], 10) : fallback
+    }
+
+    function simulatedPropertyValue(modelData, bm) {
+        const objectId = String((modelData && modelData.id) || "")
+        const source = String((bm && (bm.sourceRef || bm.tag || bm.source)) || "")
+        const target = String((bm && (bm.targetProperty || bm.property)) || "")
+        const key = objectId + "::" + source
+        const raw = root.liveValues[key]
+            || root.simulateValue(objectId + "|" + source + "|" + root.tickCount, "")
+        const n = root.simulatedNumber(raw, objectId.length * 7 + source.length)
+        if (target === "isRunning" || target === "hasAlarm" || target === "on" || target === "enabled")
+            return n % 3 === 0
+        if (target === "dischargePressure" || target.indexOf("Pressure") >= 0)
+            return (0.4 + (n % 96) / 100).toFixed(2)
+        if (target === "flowRate" || target.indexOf("Flow") >= 0)
+            return (18 + (n % 82)).toFixed(1)
+        if (target === "level" || target.indexOf("Level") >= 0)
+            return 25 + (n % 70)
+        if (target === "opening" || target.indexOf("Open") >= 0)
+            return n % 101
+        if (target === "temperature" || target.indexOf("Temperature") >= 0)
+            return (20 + (n % 60)).toFixed(1)
+        return raw
+    }
+
+    function simulatedComponentProperties(modelData) {
+        const out = Object.assign({}, (modelData && modelData.componentProperties) || {})
+        const objectId = String((modelData && modelData.id) || "")
+        const bms = []
+        const direct = (modelData && modelData.bindingModels) || []
+        for (let i = 0; i < direct.length; ++i) bms.push(direct[i])
+        const extras = (root.objectBindings && root.objectBindings[objectId]) || []
+        for (let i = 0; i < extras.length; ++i) {
+            const target = String((extras[i] && (extras[i].targetProperty || extras[i].property)) || "")
+            let exists = false
+            for (let k = 0; k < bms.length; ++k)
+                if (String((bms[k] && (bms[k].targetProperty || bms[k].property)) || "") === target) exists = true
+            if (!exists) bms.push(extras[i])
+        }
+        for (let i = 0; i < bms.length; ++i) {
+            const target = String((bms[i] && (bms[i].targetProperty || bms[i].property)) || "")
+            if (target) out[target] = root.simulatedPropertyValue(modelData, bms[i])
+        }
+        if (root.running && bms.length > 0) {
+            out.tagFreshness = "fresh"
+            out.tagConnectivity = "connected"
+        }
+        return out
+    }
+
     // 从真实绑定派生运行行：每个 objectId 的每条 Tag 绑定一行（与 tags 绑定同源）。
     function bindingRows() {
         const out = []
@@ -93,7 +147,8 @@ Rectangle {
             const rows = root.bindingRows()
             const next = {}
             for (let i = 0; i < rows.length; ++i)
-                next[rows[i].key] = root.simulateValue(rows[i].objectId)
+                next[rows[i].key] = root.simulateValue(
+                    rows[i].objectId + "|" + rows[i].tag + "|" + root.tickCount)
             root.liveValues = next
         }
     }
@@ -451,7 +506,9 @@ Rectangle {
                 spacing: HyTokens.spaceSm
 
                 Text {
-                    text: "画面回放（按 canvas 画布真实几何回放 catalog 组件）"
+                    text: root.running
+                        ? "画面回放 · 模拟值驱动（隔离数据，不是现场实时值）"
+                        : "画面回放（按 canvas 画布真实几何回放 catalog 组件）"
                     color: HyTokens.textPrimary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 13
@@ -497,7 +554,11 @@ Rectangle {
                                         name: modelData.label || "",
                                         type: modelData.componentType || ""
                                     })
-                                    componentProperties: modelData.componentProperties || {}
+                                    // 模拟运行时：把 objectBindings 的模拟值映射到规范属性，
+                                    // 让画布上的真实工业图形随模拟点位变化；停止时回到工程默认属性。
+                                    componentProperties: root.running
+                                        ? root.simulatedComponentProperties(modelData)
+                                        : (modelData.componentProperties || {})
                                 }
                             }
                         }

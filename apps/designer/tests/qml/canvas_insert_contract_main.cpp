@@ -5,6 +5,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
+#include <QQmlError>
 #include <QQmlContext>
 #include <QMetaObject>
 #include <QObject>
@@ -61,6 +62,11 @@ int main(int argc, char** argv) {
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    QObject::connect(&engine, &QQmlEngine::warnings,
+        [](const QList<QQmlError> &warnings) {
+            for (const QQmlError &error : warnings)
+                std::fprintf(stderr, "QML-ERROR: %s\n", qPrintable(error.toString()));
+        });
     engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
     if (engine.rootObjects().isEmpty()) {
         check(false, "real production QML shell loaded");
@@ -96,6 +102,16 @@ int main(int argc, char** argv) {
         QVariantMap last = pinned.last().toMap();
         last.insert(QStringLiteral("sourceVersion"), QStringLiteral("2.4.1"));
         last.insert(QStringLiteral("inherit"), false);
+        QVariantMap portedConnection;
+        portedConnection.insert(QStringLiteral("id"), QStringLiteral("conn-port-test"));
+        portedConnection.insert(QStringLiteral("fromId"), QStringLiteral("w-from"));
+        portedConnection.insert(QStringLiteral("toId"), QStringLiteral("w-to"));
+        portedConnection.insert(QStringLiteral("fromPort"), QStringLiteral("out"));
+        portedConnection.insert(QStringLiteral("toPort"), QStringLiteral("in"));
+        QVariantList portedConnections;
+        portedConnections.append(portedConnection);
+        last.insert(QStringLiteral("connections"), portedConnections);
+        last.insert(QStringLiteral("objectRef"), QStringLiteral("obj.port.test"));
         pinned[pinned.size() - 1] = last;
         canvas->setProperty("canvasWidgets", pinned);
         QVariant savedProjection;
@@ -113,6 +129,23 @@ int main(int argc, char** argv) {
             check(saved.contains(QStringLiteral("inherit"))
                     && !saved.value(QStringLiteral("inherit")).toBool(),
                   "canonical projection preserves inherit=false version pin");
+            const QVariantList savedConnections = saved.value(QStringLiteral("connections")).toList();
+            check(savedConnections.size() == 1
+                    && savedConnections.first().toMap().value(QStringLiteral("fromPort")).toString()
+                        == QStringLiteral("out")
+                    && savedConnections.first().toMap().value(QStringLiteral("toPort")).toString()
+                        == QStringLiteral("in"),
+                  "canonical projection preserves port-level process connection");
+
+            QVariant mapped;
+            const bool remapped = QMetaObject::invokeMethod(canvas, "mapItems",
+                Q_RETURN_ARG(QVariant, mapped), Q_ARG(QVariant, QVariant(savedItems)));
+            const QVariantList mappedItems = mapped.toList();
+            check(remapped && !mappedItems.isEmpty()
+                    && mappedItems.last().toMap().value(QStringLiteral("objectRef")).toString()
+                        == QStringLiteral("obj.port.test")
+                    && mappedItems.last().toMap().value(QStringLiteral("connections")).toList().size() == 1,
+                  "reload maps objectRef and port-level connections back into canvas model");
         }
     }
     undo(canvas);
