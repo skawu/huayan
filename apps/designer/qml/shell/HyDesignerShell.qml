@@ -2815,6 +2815,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 projectName: root.currentProject ? (root.currentProject.name || "") : ""
                 projectReady: root.projectReady
+                projectDirty: root.projectDirty
                 projectPages: root.realProjectPages
                 projectTags: root.projectTags
                 dataSources: root.realDataSources

@@ -14,6 +14,7 @@ Rectangle {
 
     property string projectName: ""
     property bool projectReady: false
+    property bool projectDirty: false
     property var projectPages: []
     property var projectTags: []
     property var dataSources: []
@@ -24,8 +25,10 @@ Rectangle {
     property string activePageId: ""
     // 资源树按当前工作区聚焦：只显示与该工作区职责相关的工程资源组，避免跨工作区上下文混乱。
     readonly property bool modelFocus: workspaceId === "model"
-    readonly property bool showScreens: ["project", "screen"].indexOf(workspaceId) >= 0
-    readonly property bool showTags: ["project", "screen", "data", "logic"].indexOf(workspaceId) >= 0
+    // 项目工作区是工程状态与任务入口，不是工程文件树；画面/点位只留在各自工作区。
+    readonly property bool projectFocus: workspaceId === "project"
+    readonly property bool showScreens: workspaceId === "screen"
+    readonly property bool showTags: workspaceId === "data" || workspaceId === "logic"
     readonly property bool showSources: workspaceId === "data"
     property string selectedScreenId: ""
 
@@ -151,6 +154,7 @@ Rectangle {
             // for resources and current-workspace commands.
             TextField {
                 id: resourceSearch
+                visible: !root.projectFocus
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 placeholderText: "搜索工程资源与工具"
@@ -199,7 +203,8 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: root.projectReady ? "画面、点位和数据源" : "新建或打开工程以开始"
+                        text: !root.projectReady ? "新建或打开工程以开始"
+                              : (root.projectDirty ? "有未保存修改 · 先看状态与下一步" : "工程状态 · 下一步")
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
@@ -209,6 +214,60 @@ Rectangle {
                 }
 
                 TapHandler { onTapped: root.overviewActivated() }
+            }
+
+            // 项目工作区不是工程文件树：这里只回答状态、结构摘要与下一步。
+            // 画面/点位/数据源的真实条目只在各自工作区出现，项目页不再把点位挂在画面下。
+            SectionLabel { label: "工程状态"; visible: root.projectFocus && root.searchQuery.length === 0 }
+            TreeRow {
+                label: "会话状态"
+                meta: !root.projectReady ? "未打开" : (root.projectDirty ? "有未保存修改" : "已就绪")
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.overviewActivated()
+            }
+            TreeRow {
+                label: "工程构成"
+                meta: root.projectPages.length + " 画面 · " + root.projectTags.length + " 点位 · " + root.modelObjects.length + " 对象"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.overviewActivated()
+            }
+
+            SectionLabel { label: "下一步"; visible: root.projectFocus && root.searchQuery.length === 0 }
+            TreeRow {
+                label: "继续组态画面"
+                meta: "画布"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.pageActivated("canvas")
+            }
+            TreeRow {
+                label: "配置数据与点位"
+                meta: "数据"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.pageActivated("tags")
+            }
+            TreeRow {
+                label: "检查绑定与动作"
+                meta: "逻辑"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.pageActivated("bindings")
+            }
+            TreeRow {
+                label: "运行校验与问题定位"
+                meta: "校验"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.pageActivated("validation")
+            }
+            TreeRow {
+                label: "模拟预览"
+                meta: "隔离数据"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.pageActivated("preview")
+            }
+            TreeRow {
+                label: "发布交付"
+                meta: "证据"
+                visible: root.projectFocus && root.searchQuery.length === 0
+                onRowClicked: root.pageActivated("publish")
             }
 
             // 模型工作区：唯一资源树直接呈现四类工业业务对象，按稳定 category/id 定位实际编辑器。
@@ -326,7 +385,7 @@ Rectangle {
 
             TreeRow {
                 label: root.projectReady && root.projectName.length > 0 ? root.projectName : "（无工程）"
-                visible: root.searchQuery.trim().length === 0
+                visible: root.searchQuery.trim().length === 0 && !root.projectFocus
                 expandable: true
                 expanded: true
                 onRowClicked: root.overviewActivated()
