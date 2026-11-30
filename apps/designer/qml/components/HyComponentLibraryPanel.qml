@@ -84,9 +84,16 @@ Item {
             id: entry.id || "",
             name: entry.name || entry.id || "未命名套件",
             displayName: entry.name || entry.id || "未命名套件",
+            version: entry.version || "",
             scenario: entry.scenario || "",
             description: entry.description || "",
             componentIds: entry.componentIds || [],
+            componentVersions: entry.componentVersions || [],
+            // Kit 层级语义（§16.4）：随包标签/告警/趋势模板必须随拖放载荷进入画布，
+            // 否则 Kit 在交互层再次退化成平铺组件清单。
+            tagTemplates: entry.tagTemplates || [],
+            alarmRules: entry.alarmRules || [],
+            trendConfigs: entry.trendConfigs || [],
             fromAssetKit: true
         }
     }
@@ -175,8 +182,10 @@ Item {
         }
     }
     function kitPayload(entry) {
-        return { fromAssetKit: true, kitId: entry.id, kitName: entry.displayName,
-                 scenario: entry.scenario, description: entry.description, componentIds: entry.componentIds }
+        const kit = root.normalizeAssetKit(entry)
+        return Object.assign(kit, {
+            fromAssetKit: true, kitId: kit.id, kitName: kit.displayName
+        })
     }
     signal doubleClicked(string widgetType, string displayName, var widgetInfo)
     signal kitDoubleClicked(var kitInfo)

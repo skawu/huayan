@@ -194,6 +194,43 @@ int main(int argc, char** argv) {
             }
             check(identityOk, "kit retains every canonical component identity");
             check(entryPointsOk, "kit retains designer/runtime asset entry points");
+
+            // Kit is a hierarchy unit, not a flat card list: members of one
+            // insertion must share a group id and record their kit origin.
+            // This fails on the old addCanvasKit which called addCanvasWidget
+            // with no kit context, producing disposable isolated widgets.
+            const QString firstGroup = placed.at(original).toMap()
+                .value(QStringLiteral("groupId")).toString();
+            bool grouped = !firstGroup.isEmpty();
+            for (int i = 1; i < 3 && grouped; ++i) {
+                grouped = placed.at(original + i).toMap()
+                    .value(QStringLiteral("groupId")).toString() == firstGroup;
+            }
+            check(grouped, "kit members share one stable groupId after placement");
+        }
+
+        // Canonical kit projection must carry the hierarchy semantics defined
+        // by HY-ARCH-MODEL-DESIGN-001 16.4. The old DesignerKitCatalogItem
+        // dropped version/tagTemplates/alarmRules/trendConfigs entirely.
+        const QVariantList canonicalKits = controller.assetCatalog()
+            .value(QStringLiteral("kits")).toList();
+        check(!canonicalKits.isEmpty(), "canonical catalog exposes kits");
+        if (!canonicalKits.isEmpty()) {
+            const QVariantMap pumpKit = canonicalKits.constFirst().toMap();
+            check(!pumpKit.value(QStringLiteral("version")).toString().isEmpty(),
+                  "kit projection keeps version");
+            check(pumpKit.contains(QStringLiteral("tagTemplates"))
+                  && !pumpKit.value(QStringLiteral("tagTemplates")).toList().isEmpty(),
+                  "kit projection keeps tag templates");
+            check(pumpKit.contains(QStringLiteral("alarmRules"))
+                  && !pumpKit.value(QStringLiteral("alarmRules")).toList().isEmpty(),
+                  "kit projection keeps alarm rules");
+            check(pumpKit.contains(QStringLiteral("trendConfigs"))
+                  && !pumpKit.value(QStringLiteral("trendConfigs")).toList().isEmpty(),
+                  "kit projection keeps trend configs");
+            check(pumpKit.contains(QStringLiteral("componentVersions"))
+                  && !pumpKit.value(QStringLiteral("componentVersions")).toList().isEmpty(),
+                  "kit projection pins component versions");
         }
         undo(canvas);
         check(widgets(canvas).size() == original,

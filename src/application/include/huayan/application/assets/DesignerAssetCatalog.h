@@ -36,13 +36,28 @@ struct DesignerTemplateCatalogItem {
     std::vector<std::string> requiredKits;        // 模板依赖的套件 id 列表（供新建工程启用套件）
 };
 
+// Kit 是层级复用资产：除组件清单外，必须携带版本、组件钉定版本和
+// 标签/告警/趋势模板。Designer 投影不得把这些语义截断成平铺 id 列表
+//（HY-ARCH-MODEL-DESIGN-001 §16.4：Kit 聚合版本化资产引用）。
+struct DesignerKitTagTemplate {
+    std::string id;
+    std::string name;
+    std::string valueType;
+    std::string unit;
+};
+
 struct DesignerKitCatalogItem {
     std::string id;
     std::string name;
+    std::string version;
     std::string industry;
     std::string scenario;
     std::string description;
     std::vector<std::string> componentIds;
+    std::vector<std::string> componentVersions;  // 与 componentIds 一一对应；空串表示未钉定
+    std::vector<DesignerKitTagTemplate> tagTemplates;
+    std::vector<std::string> alarmRules;
+    std::vector<std::string> trendConfigs;
 };
 
 struct DesignerComponentBindingModel {
@@ -90,12 +105,21 @@ struct DesignerAssetCatalogSnapshot {
         DesignerKitCatalogItem item;
         item.id = kit.id.value;
         item.name = kit.name;
+        item.version = kit.version.value;
         item.industry = kit.industry;
         item.scenario = kit.scenario;
         item.description = kit.description;
         for (const auto& component : kit.components) {
             item.componentIds.push_back(component.id.value);
+            item.componentVersions.push_back(component.version.value);
         }
+        for (const auto& tag : kit.tagTemplates) {
+            item.tagTemplates.push_back(DesignerKitTagTemplate{
+                tag.id, tag.name,
+                std::string(domain::assets::toString(tag.dataType)), tag.unit});
+        }
+        item.alarmRules = kit.alarmRules;
+        item.trendConfigs = kit.trendConfigs;
         snapshot.kits.push_back(std::move(item));
     }
 
@@ -240,14 +264,37 @@ struct DesignerAssetCatalogSnapshot {
         DesignerKitCatalogItem kit;
         kit.id = o.value(QStringLiteral("id")).toString().toStdString();
         kit.name = o.value(QStringLiteral("name")).toString().toStdString();
+        kit.version = o.value(QStringLiteral("version")).toString().toStdString();
         kit.industry = o.value(QStringLiteral("industry")).toString().toStdString();
         kit.scenario = o.value(QStringLiteral("scenario")).toString().toStdString();
         kit.description = o.value(QStringLiteral("description")).toString().toStdString();
         for (const auto& c : o.value(QStringLiteral("components")).toArray()) {
-            const QString cid = c.toObject().value(QStringLiteral("id")).toString();
+            const QJsonObject co = c.toObject();
+            const QString cid = co.value(QStringLiteral("id")).toString();
             if (!cid.isEmpty()) {
                 kit.componentIds.push_back(cid.toStdString());
+                kit.componentVersions.push_back(
+                    co.value(QStringLiteral("version")).toString().toStdString());
             }
+        }
+        for (const auto& t : o.value(QStringLiteral("tagTemplates")).toArray()) {
+            const QJsonObject to = t.toObject();
+            const QString tid = to.value(QStringLiteral("id")).toString();
+            if (!tid.isEmpty()) {
+                kit.tagTemplates.push_back(DesignerKitTagTemplate{
+                    tid.toStdString(),
+                    to.value(QStringLiteral("name")).toString().toStdString(),
+                    to.value(QStringLiteral("dataType")).toString().toStdString(),
+                    to.value(QStringLiteral("unit")).toString().toStdString()});
+            }
+        }
+        for (const auto& a : o.value(QStringLiteral("alarmRules")).toArray()) {
+            const QString v = a.toString();
+            if (!v.isEmpty()) kit.alarmRules.push_back(v.toStdString());
+        }
+        for (const auto& t : o.value(QStringLiteral("trendConfigs")).toArray()) {
+            const QString v = t.toString();
+            if (!v.isEmpty()) kit.trendConfigs.push_back(v.toStdString());
         }
         snapshot.kits.push_back(std::move(kit));
     }

@@ -948,6 +948,10 @@ Rectangle {
             // 默认 inherit=true（重载时按当前目录重算继承）；canvas 可冻结为 false 以钉定某版本快照。
             sourceVersion: info.version || "",
             inherit: true,
+            // Kit 层级：套件落位的成员保留 kitId/groupId，使一组对象在画布上
+            // 仍是同一套件的实例，可作为整体选中/移动/复制（HY-ARCH-MODEL-DESIGN-001 §16.4）。
+            kitId: info.kitId || "",
+            groupId: info.groupId || "",
             componentProperties: mergedProps,
             bindingModels: effectiveBindings,
             bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
@@ -1035,18 +1039,45 @@ Rectangle {
             rowY[row] = nextY
             nextY += rowHeights[row] + gap
         }
+        // Kit 是层级复用单元：同一次落位的所有成员共用一个稳定 groupId，
+        // 并记下 kitId/version。这样画布上的一组对象仍是一个套件实例，
+        // 而不是可随意拆散的孤立卡片（HY-ARCH-MODEL-DESIGN-001 §16.4）。
+        const kitId = String(kitInfo.id || kitInfo.kitId || "")
+        const groupId = "kitgrp-" + root.nextUniqueWidgetId()
         root._pushUndo()
         const previousSuppression = root._undoSuppressed
         root._undoSuppressed = true
         try {
             for (let i = 0; i < components.length; ++i) {
-                const info = components[i]
+                const info = Object.assign({}, components[i], {
+                    kitId: kitId, groupId: groupId,
+                    version: (kitInfo.componentVersions && kitInfo.componentVersions[i]) || ""
+                })
                 root.addCanvasWidget(info.displayName,
                     columnX[i % cols], rowY[Math.floor(i / cols)], "", info)
             }
         } finally {
             root._undoSuppressed = previousSuppression
         }
+        // Kit 随包标签模板一次落到工程事实（走 Shell/Controller 权威接口，不在画布造副本）。
+        // 已存在的同名点位跳过；告警/趋势规则保留在 Kit 元数据中，待监控域接口接入后再落位。
+        const shell = root.shellRoot
+        const templates = root.readList(kitInfo ? kitInfo.tagTemplates : undefined, "kit.tagTemplates")
+        if (shell && typeof shell.addProjectTag === "function" && templates.valid) {
+            for (let i = 0; i < templates.value.length; ++i) {
+                const t = templates.value[i] || {}
+                const nm = String(t.id || t.name || "").trim()
+                if (!nm) continue
+                shell.addProjectTag({
+                    name: nm,
+                    dataType: String(t.valueType || t.dataType || "double"),
+                    unit: String(t.unit || ""),
+                    description: String(t.name || "")
+                })
+            }
+        }
+        root.showStatus("已插入套件「" + String(kitInfo.name || kitId) + "」"
+            + components.length + " 个组件" + (templates.valid ? "，并载入点位模板" : ""))
         return true
     }
 
@@ -1326,6 +1357,8 @@ Rectangle {
                 // omitting them here silently resets inherit=false on reopen.
                 sourceVersion: w.sourceVersion || "",
                 inherit: w.inherit !== false,
+                kitId: w.kitId || "",
+                groupId: w.groupId || "",
                 properties: w.componentProperties || {},
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
@@ -1568,7 +1601,8 @@ Rectangle {
             // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
             const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
-                "assetId","componentType","sourceVersion","inherit","bindings"]
+                "assetId","componentType","sourceVersion","inherit","bindings",
+                "kitId","groupId"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），

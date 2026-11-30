@@ -5813,6 +5813,7 @@ QVariantMap ProjectDocumentController::assetCatalog()
             QVariantMap m;
             m["id"]          = fromStd(k.id);
             m["name"]        = fromStd(k.name);
+            m["version"]     = fromStd(k.version);
             m["industry"]    = fromStd(k.industry);
             m["scenario"]    = fromStd(k.scenario);
             m["description"] = fromStd(k.description);
@@ -5821,6 +5822,27 @@ QVariantMap ProjectDocumentController::assetCatalog()
                 comps.append(fromStd(c));
             }
             m["componentIds"] = comps;
+            // Kit 层级语义：组件钉定版本与随包标签/告警/趋势模板必须投影给 Designer，
+            // 否则套件在画布上只剩平铺组件清单（HY-ARCH-MODEL-DESIGN-001 §16.4）。
+            QVariantList componentVersions;
+            for (const auto &v : k.componentVersions) componentVersions.append(fromStd(v));
+            m["componentVersions"] = componentVersions;
+            QVariantList tagTemplates;
+            for (const auto &t : k.tagTemplates) {
+                QVariantMap tm;
+                tm["id"] = fromStd(t.id);
+                tm["name"] = fromStd(t.name);
+                tm["valueType"] = fromStd(t.valueType);
+                tm["unit"] = fromStd(t.unit);
+                tagTemplates.append(tm);
+            }
+            m["tagTemplates"] = tagTemplates;
+            QVariantList alarmRules;
+            for (const auto &a : k.alarmRules) alarmRules.append(fromStd(a));
+            m["alarmRules"] = alarmRules;
+            QVariantList trendConfigs;
+            for (const auto &t : k.trendConfigs) trendConfigs.append(fromStd(t));
+            m["trendConfigs"] = trendConfigs;
             return m;
         };
         auto toComponent = [](const huayan::application::assets::DesignerComponentCatalogItem &c) {
