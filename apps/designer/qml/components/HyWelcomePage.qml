@@ -5,9 +5,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 
-// 首页是工程入口台，不是教程页、样例页或向导中转页。
-// 用户意图顺序：打开/继续工程 → 最近工程 → 从模板铸造新工程 → 新建空白工程。
-// 所有入口在本页闭环；模板不是示例运行，而是独立工程身份的起点。
+// 首页是工程入口台：顶部三选一决定用户意图，下方统一内容区只显示该意图需要的信息。
+// 用户不会在首页看到多个职责混杂的区域；也不需要从首页跳到另一个向导页。
 Rectangle {
     id: root
 
@@ -18,6 +17,7 @@ Rectangle {
     property var recentProjects: []
     property var templates: []
     property string draftName: "未命名工程"
+    property string entryMode: "open"
     property int selectedTemplateIndex: 0
 
     readonly property var templateLabels: {
@@ -70,84 +70,134 @@ Rectangle {
         return "尚未记录访问时间"
     }
 
-    component SectionTitle: Text {
-        required property string label
-        text: label
-        color: HyTokens.textPrimary
-        font.pixelSize: HyTokens.fontSizePanelTitle
-        font.weight: HyTokens.fontWeightTitle
-        font.family: HyTokens.fontFamily
-        Layout.fillWidth: true
+    function modeTitle(mode) {
+        if (mode === "template") return "从模板创建新项目"
+        if (mode === "blank") return "新建空白项目"
+        return "打开项目"
     }
 
-    component PrimaryButton: Button {
-        id: primaryButton
-        required property string title
-        required property string summary
-        required property string glyph
+    function modeSummary(mode) {
+        if (mode === "template") return "从工程模板铸造独立项目"
+        if (mode === "blank") return "从零建立空白工程"
+        return "继续本地工程"
+    }
+
+    function modeGlyph(mode) {
+        if (mode === "template") return "◇"
+        if (mode === "blank") return "＋"
+        return "▤"
+    }
+
+    component ModeSegment: Button {
+        id: segment
+        required property string mode
         property string stableName: ""
-        signal actionClicked()
+        signal modeSelected(string mode)
 
         Layout.fillWidth: true
-        implicitHeight: 88
+        Layout.preferredHeight: 72
         padding: 0
-        leftPadding: HyTokens.spaceMd
-        rightPadding: HyTokens.spaceMd
         hoverEnabled: true
-        objectName: primaryButton.stableName
+        objectName: segment.stableName
+        text: root.modeTitle(segment.mode)
         Accessible.role: Accessible.Button
-        Accessible.name: primaryButton.title
-        Accessible.description: primaryButton.summary
+        Accessible.name: root.modeTitle(segment.mode)
+        Accessible.description: root.modeSummary(segment.mode)
         Accessible.focusable: true
-        onClicked: primaryButton.actionClicked()
+        onClicked: segment.modeSelected(segment.mode)
 
         background: Rectangle {
-            radius: HyTokens.radiusMd
-            color: primaryButton.hovered ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary
-            border.width: 1
-            border.color: HyTokens.brandPrimary
+            color: root.entryMode === segment.mode ? HyTokens.brandPrimaryHover
+                   : segment.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
+            Rectangle {
+                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                height: 3
+                color: root.entryMode === segment.mode ? HyTokens.textOnAccent : "transparent"
+            }
         }
         contentItem: RowLayout {
-            spacing: HyTokens.spaceMd
+            spacing: 10
             Rectangle {
-                Layout.preferredWidth: 38
-                Layout.preferredHeight: 38
+                Layout.preferredWidth: 30
+                Layout.preferredHeight: 30
                 radius: HyTokens.radiusSm
-                color: HyTokens.brandPrimaryHover
+                color: Qt.rgba(1, 1, 1, 0.12)
                 Text {
                     anchors.centerIn: parent
-                    text: primaryButton.glyph
+                    text: root.modeGlyph(segment.mode)
                     color: HyTokens.textOnAccent
-                    font.pixelSize: 18
+                    font.pixelSize: 15
                     font.family: HyTokens.fontFamily
                 }
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 3
+                spacing: 2
                 Text {
-                    text: primaryButton.title
+                    text: root.modeTitle(segment.mode)
                     color: HyTokens.textOnAccent
-                    font.pixelSize: 18
+                    font.pixelSize: 14
                     font.weight: HyTokens.fontWeightTitle
                     font.family: HyTokens.fontFamily
                     Layout.fillWidth: true
+                    elide: Text.ElideRight
                 }
                 Text {
-                    text: primaryButton.summary
+                    text: root.modeSummary(segment.mode)
                     color: HyTokens.brandSoft
-                    font.pixelSize: HyTokens.fontSizeCaption
+                    font.pixelSize: 10
                     font.family: HyTokens.fontFamily
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                 }
             }
-            Text {
-                text: "→"
-                color: HyTokens.textOnAccent
-                font.pixelSize: 22
-                font.family: HyTokens.fontFamily
-            }
+        }
+    }
+
+    component SectionTitle: Text {
+        required property string label
+        text: label
+        color: HyTokens.textPrimary
+        font.pixelSize: 15
+        font.weight: HyTokens.fontWeightTitle
+        font.family: HyTokens.fontFamily
+        Layout.fillWidth: true
+    }
+
+    component SmallButton: Button {
+        id: smallButton
+        required property string label
+        property string stableName: ""
+        property bool emphasized: false
+        signal actionClicked()
+
+        Layout.preferredHeight: 34
+        padding: 0
+        leftPadding: 12
+        rightPadding: 12
+        hoverEnabled: true
+        objectName: smallButton.stableName
+        text: smallButton.label
+        Accessible.role: Accessible.Button
+        Accessible.name: smallButton.label
+        Accessible.focusable: true
+        onClicked: smallButton.actionClicked()
+        background: Rectangle {
+            radius: HyTokens.radiusSm
+            color: smallButton.emphasized
+                   ? (smallButton.hovered ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary)
+                   : (smallButton.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel)
+            border.width: 1
+            border.color: smallButton.emphasized ? HyTokens.brandPrimary : HyTokens.borderSubtle
+        }
+        contentItem: Text {
+            text: smallButton.label
+            color: smallButton.emphasized ? HyTokens.textOnAccent : HyTokens.textPrimary
+            font.pixelSize: HyTokens.fontSizeControl
+            font.bold: true
+            font.family: HyTokens.fontFamily
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
     }
 
@@ -169,7 +219,6 @@ Rectangle {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: HyTokens.spaceMd
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
@@ -181,7 +230,7 @@ Rectangle {
                         font.family: HyTokens.fontFamily
                     }
                     Text {
-                        text: "工程入口台 · 打开、继续或铸造工程"
+                        text: "工程入口台 · 选择意图后在本页完成"
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
@@ -189,17 +238,15 @@ Rectangle {
                 }
                 Rectangle {
                     Layout.preferredHeight: 28
-                    Layout.preferredWidth: stateText.implicitWidth + 20
+                    Layout.preferredWidth: statePillText.implicitWidth + 20
                     radius: 14
                     color: HyTokens.brandSoft
                     border.width: 1
                     border.color: HyTokens.borderSubtle
                     Text {
-                        id: stateText
+                        id: statePillText
                         anchors.centerIn: parent
-                        text: root.currentProjectName.length > 0
-                              ? "当前：" + root.currentProjectName
-                              : "未打开工程"
+                        text: root.currentProjectName.length > 0 ? "当前：" + root.currentProjectName : "未打开工程"
                         color: HyTokens.textPrimary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
@@ -207,19 +254,39 @@ Rectangle {
                 }
             }
 
-            PrimaryButton {
-                title: "打开项目"
-                summary: "选择本机 Huayan 工程文件，直接进入工程生命周期"
-                glyph: "▤"
-                stableName: "p01Entry-open"
-                onActionClicked: root.openProjectRequested()
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 72
+                radius: HyTokens.radiusMd
+                color: HyTokens.brandPrimary
+                border.width: 1
+                border.color: HyTokens.brandPrimary
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 4
+                    spacing: 4
+                    ModeSegment {
+                        mode: "open"
+                        stableName: "p01Mode-open"
+                        onModeSelected: function(mode) { root.entryMode = mode }
+                    }
+                    ModeSegment {
+                        mode: "template"
+                        stableName: "p01Mode-template"
+                        onModeSelected: function(mode) { root.entryMode = mode }
+                    }
+                    ModeSegment {
+                        mode: "blank"
+                        stableName: "p01Mode-blank"
+                        onModeSelected: function(mode) { root.entryMode = mode }
+                    }
+                }
             }
 
             Rectangle {
-                id: recentPanel
+                id: contentPanel
                 Layout.fillWidth: true
-                Layout.minimumHeight: 240
-                implicitHeight: Math.max(240, Math.min(360, welcomeFlick.height - 620))
+                implicitHeight: Math.max(280, Math.min(360, welcomeFlick.height - 560))
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanel
                 border.width: 1
@@ -227,21 +294,36 @@ Rectangle {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: HyTokens.spaceMd
-                    spacing: 10
+                    anchors.margins: 18
+                    spacing: 12
 
                     RowLayout {
                         Layout.fillWidth: true
-                        SectionTitle { label: "最近工程" }
+                        SectionTitle {
+                            label: root.entryMode === "template" ? "选择工程模板"
+                                   : root.entryMode === "blank" ? "新建空白项目" : "最近工程"
+                        }
                         Text {
-                            text: root.recentProjects.length + " 个 · 点击继续"
+                            text: root.entryMode === "template"
+                                  ? "模板铸造独立工程身份，不运行示例"
+                                  : (root.entryMode === "blank" ? "建立一张可编辑画面的独立工程" : "点击继续上次工作")
                             color: HyTokens.textSecondary
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
                         }
+                        Item { Layout.fillWidth: true }
+                        SmallButton {
+                            visible: root.entryMode === "open"
+                            label: "打开其他工程文件"
+                            stableName: "p01Entry-open"
+                            emphasized: true
+                            onActionClicked: root.openProjectRequested()
+                        }
                     }
 
+                    // 打开项目：单一内容区只显示最近工程。
                     GridLayout {
+                        visible: root.entryMode === "open"
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
                         columns: welcomeFlick.width >= 1100 ? 3 : (welcomeFlick.width >= 760 ? 2 : 1)
@@ -249,7 +331,7 @@ Rectangle {
                         columnSpacing: 10
 
                         Repeater {
-                            model: root.recentProjects
+                            model: root.entryMode === "open" ? root.recentProjects : []
                             delegate: Button {
                                 id: recentCard
                                 required property var modelData
@@ -266,7 +348,6 @@ Rectangle {
                                 Accessible.description: root.accessText(modelData.lastAccess)
                                 Accessible.focusable: true
                                 onClicked: root.openRecentRequested(String(modelData.path || ""))
-
                                 background: Rectangle {
                                     radius: HyTokens.radiusSm
                                     color: !recentCard.enabled ? HyTokens.fillReadOnly
@@ -279,8 +360,8 @@ Rectangle {
                                     Rectangle {
                                         Layout.preferredWidth: 3
                                         Layout.fillHeight: true
-                                        color: recentCard.enabled ? HyTokens.brandPrimary : HyTokens.stateCritical
                                         radius: 2
+                                        color: recentCard.enabled ? HyTokens.brandPrimary : HyTokens.stateCritical
                                     }
                                     ColumnLayout {
                                         Layout.fillWidth: true
@@ -302,23 +383,12 @@ Rectangle {
                                             Layout.fillWidth: true
                                             elide: Text.ElideMiddle
                                         }
-                                        RowLayout {
+                                        Text {
+                                            text: root.accessText(modelData.lastAccess)
+                                            color: HyTokens.textDisabled
+                                            font.pixelSize: 10
+                                            font.family: HyTokens.fontFamily
                                             Layout.fillWidth: true
-                                            Text {
-                                                text: root.accessText(modelData.lastAccess)
-                                                color: HyTokens.textDisabled
-                                                font.pixelSize: 10
-                                                font.family: HyTokens.fontFamily
-                                                Layout.fillWidth: true
-                                                elide: Text.ElideRight
-                                            }
-                                            Text {
-                                                visible: modelData.available === false
-                                                text: "文件不可用"
-                                                color: HyTokens.stateCritical
-                                                font.pixelSize: 10
-                                                font.family: HyTokens.fontFamily
-                                            }
                                         }
                                     }
                                     Text {
@@ -331,80 +401,124 @@ Rectangle {
                                 }
                             }
                         }
-
                         Rectangle {
                             visible: root.recentProjects.length === 0
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
                             Layout.columnSpan: welcomeFlick.width >= 1100 ? 3 : (welcomeFlick.width >= 760 ? 2 : 1)
                             Layout.preferredHeight: 120
                             radius: HyTokens.radiusSm
                             color: HyTokens.fillReadOnly
                             border.width: 1
                             border.color: HyTokens.borderSubtle
-                            ColumnLayout {
+                            Text {
                                 anchors.centerIn: parent
-                                spacing: 4
-                                Text {
-                                    text: "尚无最近工程"
-                                    color: HyTokens.textPrimary
-                                    font.pixelSize: HyTokens.fontSizeControl
-                                    font.weight: HyTokens.fontWeightControl
-                                    font.family: HyTokens.fontFamily
-                                }
-                                Text {
-                                    text: "打开项目或铸造新工程后，会显示在这里。"
-                                    color: HyTokens.textSecondary
-                                    font.pixelSize: HyTokens.fontSizeCaption
-                                    font.family: HyTokens.fontFamily
-                                }
+                                text: "尚无最近工程。打开项目后，会显示在这里。"
+                                color: HyTokens.textDisabled
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
                             }
                         }
                     }
-                }
-            }
 
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: createColumn.implicitHeight + 28
-                radius: HyTokens.radiusMd
-                color: HyTokens.surfacePanel
-                border.width: 1
-                border.color: HyTokens.borderSubtle
-
-                ColumnLayout {
-                    id: createColumn
-                    anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 10
-
-                    RowLayout {
+                    // 模板模式：只显示命名、模板列表和创建动作。
+                    ColumnLayout {
+                        visible: root.entryMode === "template"
                         Layout.fillWidth: true
-                        SectionTitle { label: "新建工程" }
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 10
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Text {
+                                text: "新工程名称"
+                                color: HyTokens.textSecondary
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                            }
+                            TextField {
+                                id: templateNameField
+                                objectName: "homeTemplateNameField"
+                                Layout.fillWidth: true
+                                text: root.draftName
+                                placeholderText: "输入工程名称"
+                                selectByMouse: true
+                                onTextChanged: root.draftName = text
+                                background: Rectangle {
+                                    radius: HyTokens.radiusSm
+                                    color: HyTokens.surfacePanel
+                                    border.width: 1
+                                    border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: root.entryMode === "template" ? root.templates : []
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 58
+                                radius: HyTokens.radiusSm
+                                color: templateRowHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.fillReadOnly
+                                border.width: 1
+                                border.color: HyTokens.borderSubtle
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+                                        Text {
+                                            text: String(modelData.label || "工程模板")
+                                            color: HyTokens.textPrimary
+                                            font.pixelSize: HyTokens.fontSizeControl
+                                            font.weight: HyTokens.fontWeightControl
+                                            font.family: HyTokens.fontFamily
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                        }
+                                        Text {
+                                            text: String(modelData.description || "铸造独立可编辑工程")
+                                            color: HyTokens.textSecondary
+                                            font.pixelSize: 10
+                                            font.family: HyTokens.fontFamily
+                                            Layout.fillWidth: true
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                    SmallButton {
+                                        label: "创建"
+                                        stableName: "homeTemplateCreate"
+                                        emphasized: true
+                                        onActionClicked: root.createFromTemplateRequested(modelData.key,
+                                            templateNameField.text.trim() || String(modelData.label || "模板工程"))
+                                    }
+                                }
+                                HoverHandler { id: templateRowHover }
+                            }
+                        }
                         Text {
-                            text: "模板铸造独立工程身份；不是示例运行"
-                            color: HyTokens.textSecondary
+                            visible: root.templates.length === 0
+                            text: "未找到随程序提供的工程模板。"
+                            color: HyTokens.stateWarning
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
                         }
-                        Item { Layout.fillWidth: true }
                     }
 
-                    GridLayout {
+                    // 空白模式：只显示命名和一个直接创建动作。
+                    ColumnLayout {
+                        visible: root.entryMode === "blank"
                         Layout.fillWidth: true
-                        columns: welcomeFlick.width >= 1000 ? 5 : 2
-                        rowSpacing: 8
-                        columnSpacing: 8
-
+                        Layout.alignment: Qt.AlignTop
+                        spacing: 12
                         Text {
-                            text: "工程名称"
+                            text: "新工程名称"
                             color: HyTokens.textSecondary
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
                         }
                         TextField {
-                            id: nameField
-                            objectName: "homeProjectNameField"
+                            id: blankNameField
+                            objectName: "homeBlankNameField"
                             Layout.fillWidth: true
                             text: root.draftName
                             placeholderText: "输入工程名称"
@@ -414,61 +528,14 @@ Rectangle {
                                 radius: HyTokens.radiusSm
                                 color: HyTokens.surfacePanel
                                 border.width: 1
-                                border.color: nameField.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
                             }
                         }
-                        Text {
-                            text: "工程模板"
-                            color: HyTokens.textSecondary
-                            font.pixelSize: HyTokens.fontSizeCaption
-                            font.family: HyTokens.fontFamily
-                        }
-                        ComboBox {
-                            id: templateCombo
-                            objectName: "homeTemplateCombo"
-                            Layout.fillWidth: true
-                            model: root.templateLabels
-                            currentIndex: root.selectedTemplateIndex
-                            enabled: root.templateLabels.length > 0
-                            onActivated: root.selectedTemplateIndex = index
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 8
-                            Button {
-                                objectName: "homeCreateFromTemplate"
-                                text: "从模板新建"
-                                implicitHeight: 36
-                                enabled: root.selectedTemplateKey.length > 0
-                                onClicked: root.createFromTemplateRequested(root.selectedTemplateKey,
-                                                                            nameField.text.trim() || root.selectedTemplate.label || "模板工程")
-                                background: Rectangle {
-                                    radius: HyTokens.radiusSm
-                                    color: parent.hovered ? HyTokens.surfacePanelAlt : HyTokens.brandSoft
-                                    border.width: 1; border.color: HyTokens.borderSubtle
-                                }
-                                contentItem: Text {
-                                    text: parent.text; color: HyTokens.brandPrimary
-                                    font.pixelSize: HyTokens.fontSizeControl; font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                            Button {
-                                objectName: "homeCreateBlank"
-                                text: "新建空白项目"
-                                implicitHeight: 36
-                                onClicked: root.createBlankProjectRequested(nameField.text.trim() || "未命名工程")
-                                background: Rectangle {
-                                    radius: HyTokens.radiusSm
-                                    color: parent.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
-                                    border.width: 1; border.color: HyTokens.borderSubtle
-                                }
-                                contentItem: Text {
-                                    text: parent.text; color: HyTokens.textPrimary
-                                    font.pixelSize: HyTokens.fontSizeControl; font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                }
-                            }
+                        SmallButton {
+                            label: "创建空白项目"
+                            stableName: "homeCreateBlank"
+                            emphasized: true
+                            onActionClicked: root.createBlankProjectRequested(blankNameField.text.trim() || "未命名工程")
                         }
                     }
                 }
