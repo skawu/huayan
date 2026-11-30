@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../app/ProjectLifecycle.js" as Lifecycle
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
@@ -56,6 +57,36 @@ ApplicationWindow {
     // 真正建立工程会话后才保留七工作区。
     readonly property bool welcomeFocus: (activePageId === "welcome" || activePageId === "projectNew")
         && !projectReady
+
+    // 与项目页/上下文树共用同一套纯派生生命周期事实；顶栏命令由此进入受控状态。
+    readonly property var lifecycle: Lifecycle.derive({
+        projectName: root.currentProject ? (root.currentProject.name || "") : "",
+        projectReady: root.projectReady,
+        projectDirty: root.projectDirty,
+        validationRan: root.validationRan,
+        validationStale: root.validationStale,
+        errorCount: root.validationErrors ? root.validationErrors.length : 0,
+        warningCount: root.validationWarnings ? root.validationWarnings.length : 0
+    })
+    readonly property bool lifecycleCanSave: root.projectReady
+    readonly property bool lifecycleCanValidate: root.projectReady && !root.projectDirty
+    readonly property bool lifecycleCanPreview: root.projectReady && !root.projectDirty
+        && root.validationRan && !root.validationStale
+        && root.validationErrors && root.validationErrors.length === 0
+    readonly property bool lifecycleCanPublish: root.lifecycleCanPreview
+
+    function executeLifecycleAction(action) {
+        if (action === "save") return root.saveActivePage()
+        if (action === "validation") {
+            root.runValidation()
+            root.problemsVisible = (root.validationErrors.length > 0 || root.validationWarnings.length > 0)
+            return true
+        }
+        if (action === "preview") return root.navigateTo("preview")
+        if (action === "publish") return root.navigateTo("publish")
+        if (action === "canvas") return root.navigateTo("screen.canvas")
+        return root.navigateTo("project.entry")
+    }
 
     property bool inspectorExpanded: true
     property string activeWorkspaceId: "project"
@@ -2605,35 +2636,44 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-save"
                 text: "保存"
-                // 保存是幂等命令；无修改时点击也无副作用。保持 enabled 以确保真实鼠标可达。
+                visible: !root.welcomeFocus
+                enabled: root.lifecycleCanSave
+                ToolTip.text: enabled ? "保存当前工程" : "未打开工程"
                 onClicked: root.saveActivePage()
             }
             HyToolButton {
                 objectName: "topbar-saveAs"
                 text: "另存为"
-                // F-08 工程文件可管理性：用户显式选择真实 .hy 位置，此后保存即落到该位置。
+                visible: !root.welcomeFocus
+                enabled: root.lifecycleCanSave
+                ToolTip.text: enabled ? "另存为可管理的工程文件" : "未打开工程"
                 onClicked: root.requestSaveProjectFile()
             }
             HyToolButton {
                 objectName: "topbar-validate"
                 text: "校验"
+                visible: !root.welcomeFocus
+                enabled: root.lifecycleCanValidate
+                ToolTip.text: enabled ? "校验当前工程" : "请先保存工程"
                 // 就地运行校验并展开问题面板，不切离画面页：
                 // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
-                onClicked: {
-                    root.runValidation()
-                    root.problemsVisible = (root.validationErrors.length > 0
-                        || root.validationWarnings.length > 0)
-                }
+                onClicked: root.executeLifecycleAction("validation")
             }
             HyToolButton {
                 objectName: "topbar-preview"
                 text: "预览"
-                onClicked: root.navigateTo("preview", {})
+                visible: !root.welcomeFocus
+                enabled: root.lifecycleCanPreview
+                ToolTip.text: enabled ? "进入隔离模拟预览" : "请先校验并通过工程"
+                onClicked: root.executeLifecycleAction("preview")
             }
             HyToolButton {
                 objectName: "topbar-publish"
                 text: "发布准备"
-                onClicked: root.navigateTo("publish", {})
+                visible: !root.welcomeFocus
+                enabled: root.lifecycleCanPublish
+                ToolTip.text: enabled ? "进入发布准备" : "请先校验并通过工程"
+                onClicked: root.executeLifecycleAction("publish")
             }
         }
     }
@@ -2846,13 +2886,7 @@ ApplicationWindow {
                                            root.objectDisplayName("dataSource", sourceId))
                 }
                 onOverviewActivated: root.navigateTo("project.overview")
-                onLifecycleActionRequested: function(action) {
-                    if (action === "save") root.saveActivePage()
-                    else if (action === "validation") root.navigateTo("validation")
-                    else if (action === "preview") root.navigateTo("preview")
-                    else if (action === "publish") root.navigateTo("publish")
-                    else root.navigateTo("project.entry")
-                }
+                onLifecycleActionRequested: function(action) { root.executeLifecycleAction(action) }
                 onScreenCreateRequested: root.requestCreateScreen()
                 onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
                 onPresentationModeActivated: function (mode) {
@@ -2909,10 +2943,11 @@ ApplicationWindow {
             // 避免把交互原型或占位页当成已完成能力。
             Rectangle {
                 objectName: "editorTabBar"
+                visible: !root.welcomeFocus
                 Layout.fillWidth: true
-                implicitHeight: 34
+                implicitHeight: root.welcomeFocus ? 0 : 34
                 color: HyTokens.surfacePanel
-                border.width: 1
+                border.width: root.welcomeFocus ? 0 : 1
                 border.color: HyTokens.borderSubtle
                 clip: true
 
@@ -2998,6 +3033,7 @@ ApplicationWindow {
 
                     HyToolButton {
                         objectName: "toggleContextInspector"
+                        visible: !root.welcomeFocus && root.activePageId !== "projectOverview"
                         text: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
@@ -3204,14 +3240,7 @@ ApplicationWindow {
                     // 概览页「另存为」复用已验证的 path-targeted 保存契约：用户显式选位置后，
                     // 壳级 currentProjectFilePath 切换到该 .hy，后续保存不再回落 AppData。
                     onSaveAsRequested: root.requestSaveProjectFile()
-                    onLifecycleActionRequested: function(action) {
-                        if (action === "save") root.saveActivePage()
-                        else if (action === "validation") root.navigateTo("validation")
-                        else if (action === "preview") root.navigateTo("preview")
-                        else if (action === "publish") root.navigateTo("publish")
-                        else if (action === "canvas") root.navigateTo("screen.canvas")
-                        else root.navigateTo("project.entry")
-                    }
+                    onLifecycleActionRequested: function(action) { root.executeLifecycleAction(action) }
                     }
             }
 

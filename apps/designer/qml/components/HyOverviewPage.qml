@@ -108,62 +108,10 @@ Rectangle {
                 Text { text: "工程总览"; color: root.ink; font.pixelSize: 14; font.bold: true }
                 Text { text: root.hasProject ? ("· " + root.projectName) : "· 未打开工程"; color: root.muted; font.pixelSize: 12 }
                 Item { Layout.fillWidth: true }
-                Button {
-                    text: "进入画面编辑"
-                    implicitHeight: 28
-                    onClicked: root.openCanvasRequested()
-                    contentItem: Text {
-                        text: "进入画面编辑"
-                        color: root.accent
-                        font.pixelSize: 12
-                        font.bold: true
-                    }
-                    background: Rectangle {
-                        radius: 4
-                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                    }
-                }
-                Button {
-                    text: "组件库"
-                    implicitHeight: 28
-                    onClicked: root.openLibraryRequested()
-                    contentItem: Text {
-                        text: "组件库"
-                        color: root.accent
-                        font.pixelSize: 12
-                    }
-                    background: Rectangle {
-                        radius: 4
-                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                    }
-                }
-                Button {
-                    text: "运行校验"
-                    implicitHeight: 28
-                    onClicked: root.runValidationRequested()
-                    contentItem: Text {
-                        text: "运行校验"
-                        color: root.accent
-                        font.pixelSize: 12
-                    }
-                    background: Rectangle {
-                        radius: 4
-                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                    }
-                }
-                Button {
-                    text: "← 欢迎页"
-                    implicitHeight: 28
-                    onClicked: root.backToWelcomeRequested()
-                    contentItem: Text {
-                        text: "← 欢迎页"
-                        color: root.accent
-                        font.pixelSize: 12
-                    }
-                    background: Rectangle {
-                        radius: 4
-                        color: parent.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                    }
+                Text {
+                    text: root.lifecycle.stage
+                    color: root.lifecycleColor(root.lifecycle.tone)
+                    font.pixelSize: 12; font.bold: true
                 }
             }
         }
@@ -440,69 +388,6 @@ Rectangle {
                     }
 
                     Item { Layout.fillHeight: true }
-
-                    Text {
-                        text: "快捷入口"
-                        color: root.muted
-                        font.pixelSize: 11
-                        font.family: HyTokens.fontFamily
-                        Layout.fillWidth: true
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: HyTokens.spaceSm
-
-                        Repeater {
-                            model: [
-                                { label: "画面编辑器", hint: "编辑画面与图元", action: "canvas" },
-                                { label: "组件库", hint: "复用工业构件", action: "library" },
-                                { label: "运行校验", hint: "检查工程问题", action: "validate" },
-                                { label: "回到入口", hint: "新建或打开工程", action: "welcome" }
-                            ]
-                            delegate: Rectangle {
-                                id: shortcut
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: 46
-                                radius: HyTokens.radiusSm
-                                color: shortcutHover.hovered ? HyTokens.selectionBackground : HyTokens.fillReadOnly
-                                border.width: 1
-                                border.color: HyTokens.borderSubtle
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 6
-                                    spacing: 2
-                                    Text {
-                                        text: modelData.label
-                                        color: root.ink
-                                        font.pixelSize: 11
-                                        font.family: HyTokens.fontFamily
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        text: modelData.hint
-                                        color: root.muted
-                                        font.pixelSize: 10
-                                        font.family: HyTokens.fontFamily
-                                        Layout.fillWidth: true
-                                    }
-                                }
-                                HoverHandler { id: shortcutHover }
-                                TapHandler {
-                                    onTapped: {
-                                        switch (modelData.action) {
-                                        case "canvas": root.openCanvasRequested(); break
-                                        case "library": root.openLibraryRequested(); break
-                                        case "validate": root.runValidationRequested(); break
-                                        default: root.backToWelcomeRequested(); break
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
