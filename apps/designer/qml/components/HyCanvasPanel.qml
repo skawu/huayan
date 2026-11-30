@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 import "../../../common/qml/theme" as SharedTokens
+import "../app/CanvasGeometry.js" as Geometry
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
@@ -282,6 +283,8 @@ Rectangle {
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
     // #1177 U2：选中对象身份变化时上报（tags/15 据此绑定到同一 objectId）。
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
+    // 图元绑定徽标被点击：请壳选中该对象并切到绑定检查器。
+    signal bindingBadgeClicked(string widgetId)
 
     // One result-bearing insertion boundary for drag/drop and picker.
     // The public signal is kept for existing integrations, but its void
@@ -541,6 +544,66 @@ Rectangle {
         return idx
     }
 
+    // 工艺连接：用户显式选源→选目标，连接是工程事实（存源 widget.connections），
+    // 经 Controller 页级原子提交（带 revision 校验），不在 QML 造第二事实源。
+    property string connectionSourceId: ""
+    readonly property var allConnections: {
+        const out = []
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const w = root.canvasWidgets[i]
+            const cs = (w && w.connections) ? w.connections : []
+            for (let k = 0; k < cs.length; ++k) {
+                const c = cs[k] || {}
+                if (!c.fromId || !c.toId) continue
+                out.push({ id: c.id, fromId: c.fromId, toId: c.toId,
+                           medium: c.medium || "water", kind: c.kind || "process" })
+            }
+        }
+        return out
+    }
+    function widgetById(widgetId) {
+        for (let i = 0; i < root.canvasWidgets.length; ++i)
+            if (root.canvasWidgets[i] && root.canvasWidgets[i].id === widgetId)
+                return root.canvasWidgets[i]
+        return null
+    }
+    function beginConnection(widgetId) {
+        root.connectionSourceId = widgetId ? String(widgetId) : ""
+        root.showStatus(root.connectionSourceId ? "已选连接起点，请点击目标图元（Esc 取消）" : "")
+    }
+    function finishConnection(targetId) {
+        const src = root.connectionSourceId
+        root.connectionSourceId = ""
+        if (!src || !targetId || src === targetId) return false
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession || typeof ctrl.syncEditingPageItems !== "function") {
+            root.showStatus("当前工程不支持连接编辑")
+            return false
+        }
+        const pageId = root.currentPageId ? String(root.currentPageId) : ""
+        if (!pageId) return false
+        const items = root.buildItemsFromCanvas()
+        let changed = false
+        for (let i = 0; i < items.length; ++i) {
+            if (items[i].id !== src) continue
+            const cs = root.readList(items[i].connections, "widget.connections").valid
+                ? root.readList(items[i].connections, "widget.connections").value : []
+            const duplicate = cs.some(function (c) { return c && c.toId === targetId })
+            if (!duplicate) {
+                cs.push({ id: "conn-" + src + "-" + targetId, fromId: src, toId: targetId,
+                          medium: "water", kind: "process" })
+                items[i].connections = cs
+                changed = true
+            }
+            break
+        }
+        if (!changed) return false
+        const ok = ctrl.syncEditingPageItems(pageId, items, ctrl.editingRevision)
+        if (!ok) { root.showStatus("连接写入失败：" + (ctrl.lastError || "修订冲突")); return false }
+        root.showStatus("已连接两个图元；可保存重开核对拓扑")
+        return true
+    }
+
     // 组合：把当前选中的成员标为同一组（稳定 groupId，Kit 落位已用同一契约）。
     // 组合是工程事实（写进 item 并序列化），不是纯 UI 选择集。
     function groupSelection() {
@@ -603,32 +666,11 @@ Rectangle {
         if (idx.length === 0) return false
         root._pushUndo()
         const next = root.canvasWidgets.slice()
-        const multi = idx.length > 1
-        const pageW = root.currentPageWidth || 1920
-        const pageH = root.currentPageHeight || 1080
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-        for (let k = 0; k < idx.length; ++k) {
-            const w = next[idx[k]]
-            minX = Math.min(minX, w.x || 0)
-            maxX = Math.max(maxX, (w.x || 0) + (w.w || 0))
-            minY = Math.min(minY, w.y || 0)
-            maxY = Math.max(maxY, (w.y || 0) + (w.h || 0))
-        }
-        for (let k = 0; k < idx.length; ++k) {
-            const i = idx[k]
-            const w = next[i]
-            const cw = w.w || 0, ch = w.h || 0
-            let nx = w.x || 0, ny = w.y || 0
-            if (mode === "left") nx = multi ? minX : 0
-            else if (mode === "right") nx = multi ? (maxX - cw) : (pageW - cw)
-            else if (mode === "hcenter") nx = multi ? Math.round((minX + maxX) / 2 - cw / 2) : Math.round((pageW - cw) / 2)
-            else if (mode === "top") ny = multi ? minY : 0
-            else if (mode === "bottom") ny = multi ? (maxY - ch) : (pageH - ch)
-            else if (mode === "vcenter") ny = multi ? Math.round((minY + maxY) / 2 - ch / 2) : Math.round((pageH - ch) / 2)
-            const o = Object.assign({}, w)
-            o.x = Math.round(nx)
-            o.y = Math.round(ny)
-            next[i] = o
+        const positions = Geometry.alignPositions(next, idx, mode,
+            root.currentPageWidth || 1920, root.currentPageHeight || 1080)
+        for (let k = 0; k < positions.length; ++k) {
+            const p = positions[k]
+            next[p.index] = Object.assign({}, next[p.index], { x: p.x, y: p.y })
         }
         root.canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true
@@ -641,26 +683,11 @@ Rectangle {
         if (idx.length < 3) return false
         root._pushUndo()
         const next = root.canvasWidgets.slice()
-        const key = (axis === "h") ? "x" : "y"
-        const sizeKey = (axis === "h") ? "w" : "h"
-        const sorted = idx.slice().sort(function (a, b) {
-            return (next[a][key] || 0) - (next[b][key] || 0)
-        })
-        const first = next[sorted[0]]
-        const last = next[sorted[sorted.length - 1]]
-        const spanStart = (first[key] || 0) + (first[sizeKey] || 0)
-        const spanEnd = last[key] || 0
-        let innerSize = 0
-        for (let k = 1; k < sorted.length - 1; ++k)
-            innerSize += (next[sorted[k]][sizeKey] || 0)
-        const gap = (spanEnd - spanStart - innerSize) / (sorted.length - 1)
-        let cursor = spanStart + gap
-        for (let k = 1; k < sorted.length - 1; ++k) {
-            const i = sorted[k]
-            const o = Object.assign({}, next[i])
-            o[key] = Math.round(cursor)
-            next[i] = o
-            cursor += (next[i][sizeKey] || 0) + gap
+        const patches = Geometry.distributePositions(next, idx, axis)
+        for (let k = 0; k < patches.length; ++k) {
+            const p = patches[k]
+            next[p.index] = Object.assign({}, next[p.index])
+            next[p.index][p.key] = p.value
         }
         root.canvasWidgets = next
         if (root.shellRoot) root.shellRoot.projectDirty = true
@@ -671,6 +698,12 @@ Rectangle {
     Keys.onPressed: function (event) {
         const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        if (event.key === Qt.Key_Escape && root.connectionSourceId.length > 0) {
+            root.connectionSourceId = ""
+            root.showStatus("已取消连接")
+            event.accepted = true
+            return
+        }
         if (ctrl && event.key === Qt.Key_Z) {
             if (shift) root.redo(); else root.undo()
             event.accepted = true
@@ -873,39 +906,9 @@ Rectangle {
     property int draggingWidgetIndex: -1
     property var alignGuides: []
     function computeAlignSnap(idx, x, y, w, h) {
-        const pw = root.currentPageWidth || 0, ph = root.currentPageHeight || 0
-        const vTargets = [pw / 2], hTargets = [ph / 2]
-        for (let i = 0; i < root.canvasWidgets.length; ++i) {
-            if (i === idx) continue
-            const o = root.canvasWidgets[i]
-            const ow = o.w || 0, oh = o.h || 0
-            vTargets.push(o.x, o.x + ow / 2, o.x + ow)
-            hTargets.push(o.y, o.y + oh / 2, o.y + oh)
-        }
-        const dv = [x, x + w / 2, x + w], dh = [y, y + h / 2, y + h]
-        let bestV = null, bestVd = root.alignThreshold
-        for (const a of dv) for (const t of vTargets) { const d = Math.abs(a - t); if (d <= bestVd) { bestVd = d; bestV = t } }
-        let bestH = null, bestHd = root.alignThreshold
-        for (const a of dh) for (const t of hTargets) { const d = Math.abs(a - t); if (d <= bestHd) { bestHd = d; bestH = t } }
-        let gx = x, gy = y
-        const guides = []
-        if (bestV !== null) {
-            let anchor = dv[0]
-            for (const a of dv) if (Math.abs(a - bestV) < Math.abs(anchor - bestV)) anchor = a
-            gx = x + (bestV - anchor)
-            guides.push({ orient: "v", pos: bestV })
-        } else {
-            gx = Math.round(gx / root.canvasGridSize) * root.canvasGridSize
-        }
-        if (bestH !== null) {
-            let anchor = dh[0]
-            for (const a of dh) if (Math.abs(a - bestH) < Math.abs(anchor - bestH)) anchor = a
-            gy = y + (bestH - anchor)
-            guides.push({ orient: "h", pos: bestH })
-        } else {
-            gy = Math.round(gy / root.canvasGridSize) * root.canvasGridSize
-        }
-        return { x: gx, y: gy, guides: guides }
+        return Geometry.snapPosition(root.canvasWidgets, idx, x, y, w, h,
+            root.alignThreshold, root.canvasGridSize,
+            root.currentPageWidth || 0, root.currentPageHeight || 0)
     }
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
@@ -1010,6 +1013,8 @@ Rectangle {
             groupId: info.groupId || "",
             // 对象投影：从模型实例放到画面的图元引用该实例及其成员，
             // 不再是与工业对象无关的空白卡片（§14.5.2）。
+            // 工艺连接：只存在源图元上，目标以稳定 id 引用，避免两端重复事实源。
+            connections: [],
             objectRef: info.objectRef || "",
             objectName: info.objectName || "",
             objectTypeId: info.objectTypeId || "",
@@ -1421,6 +1426,7 @@ Rectangle {
                 inherit: w.inherit !== false,
                 kitId: w.kitId || "",
                 groupId: w.groupId || "",
+                connections: w.connections || [],
                 objectRef: w.objectRef || "",
                 objectName: w.objectName || "",
                 objectTypeId: w.objectTypeId || "",
@@ -1668,7 +1674,7 @@ Rectangle {
             const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
                 "assetId","componentType","sourceVersion","inherit","bindings",
-                "kitId","groupId","objectRef","objectName","objectTypeId","memberRefs"]
+                "kitId","groupId","objectRef","objectName","objectTypeId","memberRefs","connections"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），
@@ -2232,6 +2238,12 @@ Rectangle {
             onDeleteSelectedRequested: root.removeSelectedWidgets()
             onGroupRequested: root.groupSelection()
             onUngroupRequested: root.ungroupSelection()
+            onConnectRequested: {
+                const sel = root.selectedWidgetIds.length === 1 ? root.selectedWidgetIds[0]
+                    : (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex]
+                       ? String(root.canvasWidgets[root.selectedWidgetIndex].id || "") : "")
+                root.beginConnection(sel)
+            }
         }
 
 
@@ -2508,6 +2520,39 @@ Rectangle {
                 // （禁止伪装为用户工程）。该场景保留为明确标记的参考资产（DesignerOverviewReplica 组件），
                 // 仅可在独立的「参考资产」视图中显式呈现，不在此作为 canvas 内容渲染。
 
+                // 工艺连接线：绘制在工程事实 allConnections 上，位于图元层之下。
+                Canvas {
+                    id: connectionCanvas
+                    anchors.fill: parent
+                    z: 2
+                    antialiasing: true
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        const cs = root.allConnections
+                        for (let i = 0; i < cs.length; ++i) {
+                            const c = cs[i]
+                            const a = root.widgetById(c.fromId)
+                            const b = root.widgetById(c.toId)
+                            if (!a || !b) continue
+                            const x1 = a.x + a.w / 2, y1 = a.y + a.h / 2
+                            const x2 = b.x + b.w / 2, y2 = b.y + b.h / 2
+                            ctx.beginPath()
+                            ctx.moveTo(x1, y1)
+                            ctx.lineTo(x2, y2)
+                            ctx.lineWidth = 3
+                            ctx.strokeStyle = c.medium === "air" ? "#00BCD4"
+                                : c.medium === "oil" ? "#FFC107" : "#2196F3"
+                            ctx.stroke()
+                            ctx.beginPath()
+                            ctx.arc(x1, y1, 4, 0, Math.PI * 2)
+                            ctx.fillStyle = ctx.strokeStyle
+                            ctx.fill()
+                        }
+                    }
+                    Connections { target: root; onCanvasWidgetsChanged: connectionCanvas.requestPaint() }
+                }
+
                 Item {
                     id: canvasItemsLayer
                     anchors.fill: parent
@@ -2596,6 +2641,7 @@ Rectangle {
                                 // 不再用空值覆盖，否则预览组件标题会被抹成空白。
                                 componentProperties: modelData.componentProperties || {}
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
+                                onBindingBadgeClicked: root.bindingBadgeClicked(String(modelData.id || ""))
                             }
 
                             // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。
@@ -2979,6 +3025,11 @@ Rectangle {
                                             return w && w.groupId === pressed.groupId
                                         }).map(function (w) { return { id: w.id, x: w.x || 0, y: w.y || 0 } })
                                         if (groupMoveBase.length > 0) root._pushUndo()
+                                    }
+                                    // 连接模式：先点起点（beginConnection），再点目标生成工程连接。
+                                    if (root.connectionSourceId.length > 0) {
+                                        root.finishConnection(String(modelData.id || ""))
+                                        return
                                     }
                                     if (mouse.modifiers & Qt.ShiftModifier) {
                                         // Shift+点选：直接加入/移出多选集合（无需先开多选模式）

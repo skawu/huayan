@@ -59,6 +59,8 @@ Rectangle {
     // 层级组合：把当前多选成员标为同一组，或拆散已选组（Kit 落位生组也可用）。
     signal groupRequested()
     signal ungroupRequested()
+    // 工艺连接：把当前选中图元作为连接起点。
+    signal connectRequested()
 
     Layout.fillWidth: true
     radius: tokens.radiusMd
@@ -223,6 +225,11 @@ Rectangle {
             text: "拆散组合"
             enabled: root.selectionCount >= 1
             onTriggered: root.ungroupRequested()
+        }
+        MenuItem {
+            text: "连接图元（选起点后点目标）"
+            enabled: root.selectionCount === 1
+            onTriggered: root.connectRequested()
         }
         MenuItem {
             text: "全选"

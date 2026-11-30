@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QTranslator>
 #include <QDebug>
 #include <QIcon>
 #include <QQuickWindow>
@@ -100,6 +101,29 @@ int main(int argc, char *argv[]) {
         QSurfaceFormat::setDefaultFormat(fmt);
     }
     QGuiApplication app(argc, argv);
+
+    // i18n 样板：HUAYAN_LANG 显式指定时装载应用自带的 .qm（不猜测系统语言）。
+    // 只有工程改动过的文案进入 huayan_designer_zh.qm；缺省中文为源语言，无需翻译。
+    {
+        const QByteArray requested = qgetenv("HUAYAN_LANG");
+        if (!requested.isEmpty()) {
+            const QString locale = QString::fromLatin1(requested.constData());
+            const QDir exeDir(QCoreApplication::applicationDirPath());
+            const QString qm = exeDir.filePath(QStringLiteral("translations/huayan_designer_%1.qm")).arg(locale);
+            if (QFile::exists(qm)) {
+                auto *translator = new QTranslator(&app);
+                if (translator->load(qm)) {
+                    app.installTranslator(translator);
+                    qInfo() << "Designer translator loaded:" << qm;
+                } else {
+                    qWarning() << "Designer translator failed to load:" << qm;
+                    delete translator;
+                }
+            } else {
+                qWarning() << "Designer translator file missing:" << qm;
+            }
+        }
+    }
 
     // Portable Windows deployment must validate against schemas shipped NEXT TO
     // HuayanDesigner.exe, not only the absolute build-machine CMAKE_SOURCE_DIR.

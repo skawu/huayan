@@ -163,14 +163,14 @@ Rectangle {
                 spacing: HyTokens.spaceMd
 
                 EntryCard {
-                    title: "空白工程"
-                    summary: "从零开始：创建带一张可编辑空白画面的新工程，随后在模型/画面/数据中逐步组态。"
+                    title: qsTr("空白工程")
+                    summary: qsTr("从零开始：创建带一张可编辑空白画面的新工程，随后在模型/画面/数据中逐步组态。")
                     chosen: root.mode === root.modeBlank
                     onCardClicked: root.mode = root.modeBlank
                 }
                 EntryCard {
-                    title: "从模板创建"
-                    summary: "以随程序提供的只读样例为起点，复制为可编辑用户工程副本（原件不会被改写）。"
+                    title: qsTr("从模板创建")
+                    summary: qsTr("以随程序提供的只读样例为起点，复制为可编辑用户工程副本（原件不会被改写）。")
                     chosen: root.mode === root.modeTemplate
                     onCardClicked: root.mode = root.modeTemplate
                 }

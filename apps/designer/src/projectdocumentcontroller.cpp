@@ -4896,6 +4896,14 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     const QVariantList pages = project.value(QStringLiteral("pages")).toList();
     const QVariantList tags = project.value(QStringLiteral("tags")).toList();
     const QVariantList validationSources = project.value(QStringLiteral("dataSources")).toList();
+    // 工艺连接校验：先收集全工程稳定图元 id，允许定位被删目标的悬空连接。
+    QSet<QString> allItemIds;
+    for (const QVariant &pv : pages) {
+        for (const QVariant &iv : pv.toMap().value(QStringLiteral("items")).toList()) {
+            const QString iid = iv.toMap().value(QStringLiteral("id")).toString();
+            if (!iid.isEmpty()) allItemIds.insert(iid);
+        }
+    }
 
     QJsonObject definitions;
     QJsonObject objects;
@@ -5360,6 +5368,18 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                                         QStringLiteral("图元「%1」的绑定引用了不存在的点位：%2")
                                             .arg(itemShown, src),
                                         pageId, itemId, src));
+                }
+            }
+            // 工艺连接：目标图元必须仍存在于工程中，否则连接悬空（Runtime 无拓扑）。
+            for (const QVariant &cv : item.value(QStringLiteral("connections")).toList()) {
+                const QVariantMap conn = cv.toMap();
+                const QString toId = conn.value(QStringLiteral("toId")).toString();
+                if (!toId.isEmpty() && !allItemIds.contains(toId)) {
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("CONNECTION_TARGET_MISSING"),
+                        QStringLiteral("图元「%1」的一条工艺连接指向已不存在的图元，请删除或重连。")
+                            .arg(itemShown),
+                        pageId, itemId, toId));
                 }
             }
         }

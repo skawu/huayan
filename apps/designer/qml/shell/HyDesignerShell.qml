@@ -761,6 +761,15 @@ ApplicationWindow {
             else if (field === "w") c.resizeWidget(i, Number(value), c.selectedWidget.h)
             else if (field === "h") c.resizeWidget(i, c.selectedWidget.w, Number(value))
             else if (field === "color") c.setWidgetColor(i, value)
+            else if (field === "__appearance") c.updateWidgetProperties(i, {
+                type: String(value.type || ""),
+                assetId: String(value.assetId || ""),
+                componentType: String(value.type || ""),
+                sourceVersion: String(value.version || ""),
+                designerEntryUri: String(value.designerEntryUri || ""),
+                runtimeEntryUri: String(value.runtimeEntryUri || ""),
+                fromAssetCatalog: true
+            })
             else {
                 const localPatch = ({})
                 localPatch[field] = value
@@ -777,7 +786,15 @@ ApplicationWindow {
         else if (field === "w") patch.width = Number(value)
         else if (field === "h") patch.height = Number(value)
         else if (field === "color") patch.color = String(value)
-        else {
+        else if (field === "__appearance") {
+            patch.type = String(value.type || "")
+            patch.assetId = String(value.assetId || "")
+            patch.componentType = String(value.type || "")
+            patch.sourceVersion = String(value.version || "")
+            patch.designerEntryUri = String(value.designerEntryUri || "")
+            patch.runtimeEntryUri = String(value.runtimeEntryUri || "")
+            patch.fromAssetCatalog = true
+        } else {
             // 组件自身属性（标题/单位/实时值/数据质量等）落在 canonical item.properties。
             const props = ({})
             const cur = w.componentProperties || ({})
@@ -790,6 +807,37 @@ ApplicationWindow {
             root.inspectorRevision += 1
         }
     }
+    // 对象投影外观：从权威资产目录列出可选工业图元，用户显式选择，
+    // 不按对象名隐式猜测。选择结果写进工程项顶层字段（不是 properties 子对象）。
+    function objectAppearanceOptions() {
+        if (!projectDocumentController || !projectDocumentController.assetCatalog) return []
+        const comps = root.asNativeArray(projectDocumentController.assetCatalog().components || [])
+        const out = []
+        for (let i = 0; i < comps.length; ++i) {
+            const c = comps[i] || {}
+            const t = String(c.type || "")
+            if (t.length === 0) continue
+            out.push({
+                type: t,
+                label: String(c.name || c.id || t),
+                assetId: String(c.id || ""),
+                version: String(c.version || ""),
+                designerEntryUri: String(c.designerEntryUri || ""),
+                runtimeEntryUri: String(c.runtimeEntryUri || "")
+            })
+        }
+        return out
+    }
+
+    // 把对象投影图元切换到用户选中的权威资产外观，保留 objectRef/memberRefs 与工程身份。
+    function applyObjectAppearance(asset) {
+        if (!asset || !asset.type) return false
+        const c = root.inspectorCanvas()
+        const w = c ? c.selectedWidget : null
+        if (!w || !w.objectRef) return false
+        return root.applyInspectorEdit("__appearance", asset)
+    }
+
     // 组件属性编辑 schema：来自 C++ catalog（中文名/类型/默认值/单位），驱动检查器动态生成控件。
     function componentPropertySchema(type) {
         if (!projectDocumentController || !type
@@ -3377,6 +3425,19 @@ ApplicationWindow {
                         root.selectedObjectBindableProperties = bindableProperties || []
                         root.selectedObjectLabel = label || ""
                     }
+                    // 绑定徽标：按稳定 id 选中图元并切到绑定检查器，让"看到绑定标记"能直接定位。
+                    onBindingBadgeClicked: function(widgetId) {
+                        if (!widgetId) return
+                        const idx = pageHost.item && typeof pageHost.item.findWidgetIndexById === "function"
+                            ? pageHost.item.findWidgetIndexById(widgetId) : -1
+                        if (idx >= 0 && pageHost.item) {
+                            pageHost.item.selectedWidgetIndex = idx
+                            pageHost.item.applyWidgetSelection()
+                        }
+                        root.selectedObjectId = widgetId
+                        root.activeInspectorTab = "binding"
+                        root.showStatus("已定位到该图元的绑定；可在右侧检查器修改或解除。")
+                    }
                     // 画布 Ctrl+S：作为「保存当前页」命令的键位入口（与顶栏保存同一实现）。
                     onSaveRequested: root.saveActivePage()
                 }
@@ -3791,6 +3852,67 @@ ApplicationWindow {
                                 Layout.fillWidth: true
                                 visible: root.activeInspectorTab === "properties"
                                 spacing: HyTokens.spaceSm
+
+                                // 对象投影：工业对象实例在画面上的图元，显示其身份与成员，
+                                // 并允许用户显式选择图元外观（不隐式按名字猜）。
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    visible: !!(inspectorContainer.w && inspectorContainer.w.objectRef)
+                                    spacing: HyTokens.spaceSm
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "工业对象投影"
+                                        color: HyTokens.textPrimary
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        font.weight: Font.Medium
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "对象：" + String((inspectorContainer.w && inspectorContainer.w.objectName)
+                                                        || (inspectorContainer.w && inspectorContainer.w.objectRef) || "")
+                                        color: HyTokens.textSecondary
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "类型：" + String((inspectorContainer.w && inspectorContainer.w.objectTypeId) || "")
+                                        color: HyTokens.textSecondary
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                        elide: Text.ElideRight
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "成员：" + (((inspectorContainer.w && inspectorContainer.w.memberRefs) || []).join("、") || "无")
+                                        color: HyTokens.textSecondary
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                        wrapMode: Text.Wrap
+                                    }
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "图元外观"
+                                        color: HyTokens.textSecondary
+                                        font.pixelSize: HyTokens.fontSizeCaption
+                                    }
+                                    ComboBox {
+                                        objectName: "inspectorObjectAppearance"
+                                        Layout.fillWidth: true
+                                        model: root.objectAppearanceOptions()
+                                        textRole: "label"
+                                        currentIndex: (function () {
+                                            const w = inspectorContainer.w
+                                            if (!w) return -1
+                                            const opts = root.objectAppearanceOptions()
+                                            for (let i = 0; i < opts.length; ++i)
+                                                if (opts[i].type === w.type) return i
+                                            return -1
+                                        })()
+                                        onActivated: {
+                                            const opts = root.objectAppearanceOptions()
+                                            if (index >= 0 && index < opts.length) root.applyObjectAppearance(opts[index])
+                                        }
+                                    }
+                                }
 
                                 Text { text: "标题"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
                                 TextField {

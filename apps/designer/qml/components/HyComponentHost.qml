@@ -19,6 +19,15 @@ Item {
     // 使画布资产组件显示真实标签值，而非设计态静态预览。
     property bool livePreview: false
 
+    // 绑定可见化：用户点击图元上的绑定徽标，跳到绑定检查器查看/修改来源。
+    signal bindingBadgeClicked()
+
+    readonly property int bindingCount: {
+        const bms = (componentMetadata && componentMetadata.bindingModels)
+                  ? componentMetadata.bindingModels : []
+        return bms.length
+    }
+
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
                                          ? String(componentMetadata.runtimeEntry)
                                          : ""
@@ -127,6 +136,33 @@ Item {
         asynchronous: false
 
         onLoaded: host.syncLoadedItem()
+    }
+
+    // 绑定徽标：只在该图元确有绑定时出现。显示数量而非内部 id，
+    // 点击把用户带到绑定检查器（错误可理解且能定位）。
+    Rectangle {
+        z: 4
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 4
+        width: 20
+        height: 20
+        radius: 10
+        visible: host.bindingCount > 0
+        color: HyTokens.brandPrimary
+        border.width: 1
+        border.color: HyTokens.surfacePanel
+        Text {
+            anchors.centerIn: parent
+            text: String(host.bindingCount)
+            color: HyTokens.textOnAccent
+            font.pixelSize: 10
+            font.bold: true
+        }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: host.bindingBadgeClicked()
+        }
     }
 
     // 组件未加载时的诚实错误态：浅底深字，明确告知用户预览不可用与组件类型，
