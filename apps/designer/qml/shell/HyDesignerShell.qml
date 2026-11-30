@@ -2624,10 +2624,7 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-new"
                 text: "新建"
-                onClicked: {
-                    root.templateEntryInitialMode = 0
-                    root.navigateTo("project.new", {})
-                }
+                onClicked: root.requestNewProject("未命名工程")
             }
             HyToolButton {
                 objectName: "topbar-openFile"
@@ -3183,6 +3180,7 @@ ApplicationWindow {
                     currentProjectName: root.currentProject.name || ""
                     projectReady: root.projectReady
                     recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
+                    templates: root.newProjectTemplates
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
                     // welcome 四类入口接线（#2991 走查：原信号未接=死链接）：
@@ -3197,6 +3195,8 @@ ApplicationWindow {
                         root.templateEntryInitialMode = 1
                         root.activatePage("projectNew")
                     }
+                    onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
+                    onCreateFromTemplateRequested: function(key, name) { root.createFromTemplate(key, name) }
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
