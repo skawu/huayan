@@ -384,16 +384,50 @@ ApplicationWindow {
         root.currentProjectFilePath = ""
         root.refreshProjectMetadata(null)
         root.projectReady = false
+        root.projectDirty = false
         root._canvasLoadedProjectId = ""
         root.objectBindings = ({})
         root.projectTags = []
         root._loadedPages = []
         root._loadedPagesProjectId = ""
+        root.realProjectPages = []
+        root.realDataSources = []
+        root.modelObjects = []
+        root.overviewPageCount = 0
+        root.overviewElementCount = 0
+        root.overviewEntryPageId = ""
+        root.overviewEntryPageTitle = ""
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
+        root.resetValidationState()
+        root.openTabs = ["welcome"]
+        root.objectTabs = []
+        root.activeWorkspaceId = "project"
         root.refreshRecentProjects()
     }
+
+    function closeCurrentProject() {
+        if (projectDocumentController && projectDocumentController.hasEditingSession)
+            projectDocumentController.endEditing()
+        root.ensureCurrentProject()
+        root.activatePage("welcome")
+        root.showStatus("已关闭当前工程，返回项目入口")
+    }
+
+    function requestCloseCurrentProject() {
+        if (!root.projectReady || !root.currentProject || !root.currentProject.projectId) {
+            root.activatePage("welcome")
+            return true
+        }
+        if (root.projectDirty) {
+            root.openConfirm = { active: true, action: "close", filePath: "", label: "", needConfirm: true }
+            return false
+        }
+        root.closeCurrentProject()
+        return true
+    }
+
     Component.onCompleted: root.ensureCurrentProject()
     // 窄屏/高 DPI 下第四层会挤占编辑器：首次获得有效宽度时决定默认折叠状态，
     // 之后用户可通过顶栏「显示/隐藏检查器」自行控制，结构保持四层。
@@ -1817,6 +1851,8 @@ ApplicationWindow {
             root.createAndOpenNewProject(root._pendingNewName)
         } else if (act === "template") {
             root._doCreateFromTemplate(root._pendingTemplateKey, root._pendingTemplateName)
+        } else if (act === "close") {
+            root.closeCurrentProject()
         } else if (act === "exit") {
             root.rememberWorkContext()
             root._exitRequested = true
@@ -3200,6 +3236,8 @@ ApplicationWindow {
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openBundledSample()
                     onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
+                    onReturnCurrentProjectRequested: root.navigateTo("project.overview")
+                    onCloseCurrentProjectRequested: root.requestCloseCurrentProject()
                     // welcome preview is an engineering action, not a shortcut to
                     // an unrelated mock page when no canonical project exists.
                     onRunProjectRequested: {
@@ -4226,7 +4264,9 @@ ApplicationWindow {
                         ? "当前工程有未保存的修改。是否在新建工程前保存？"
                         : (root.openConfirm.action === "template"
                             ? "当前工程有未保存的修改。是否在从模板创建新工程前保存？"
-                            : "当前工程有未保存的修改。是否在退出前保存？"))
+                            : (root.openConfirm.action === "close"
+                                ? "当前工程有未保存的修改。是否在关闭工程前保存？"
+                                : "当前工程有未保存的修改。是否在退出前保存？")))
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeBody

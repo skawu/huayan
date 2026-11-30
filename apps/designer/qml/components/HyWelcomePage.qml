@@ -42,6 +42,8 @@ Rectangle {
     signal runProjectRequested()
     signal createBlankProjectRequested(string name)
     signal createFromTemplateRequested(string key, string name)
+    signal returnCurrentProjectRequested()
+    signal closeCurrentProjectRequested()
 
     color: HyTokens.surfaceCanvas
 
@@ -251,6 +253,19 @@ Rectangle {
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
                     }
+                }
+                SmallButton {
+                    visible: root.projectReady && root.currentProjectName.length > 0
+                    label: "返回当前工程"
+                    stableName: "homeReturnCurrentProject"
+                    emphasized: true
+                    onActionClicked: root.returnCurrentProjectRequested()
+                }
+                SmallButton {
+                    visible: root.projectReady && root.currentProjectName.length > 0
+                    label: "关闭当前工程"
+                    stableName: "homeCloseCurrentProject"
+                    onActionClicked: root.closeCurrentProjectRequested()
                 }
             }
 
