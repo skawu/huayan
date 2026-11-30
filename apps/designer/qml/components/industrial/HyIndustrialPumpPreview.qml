@@ -51,58 +51,90 @@ Item {
         border.color: root.faulted ? HyTokens.stateCritical
                       : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.borderSubtle
 
-        Column {
+        Row {
             anchors.fill: parent
-            anchors.margins: root.compact ? 8 : 12
-            spacing: root.compact ? 2 : 4
+            anchors.margins: root.compact ? 6 : 10
+            spacing: root.compact ? 6 : 10
 
-            Row {
-                width: parent.width
-                spacing: 6
-                Rectangle {
-                    width: root.compact ? 6 : 8
-                    height: root.compact ? 6 : 8
-                    radius: width / 2
-                    color: root.statusColor
-                    anchors.verticalCenter: parent.verticalCenter
+            // 权威图形：与 Runtime 共用的 HyPump（P&ID 泵体 + 进出口管道 + 状态着色 + 旋转叶轮）。
+            // 该组件按 1:1 设计，必须放进正方形区，否则圆角背景与角标会被横向拉伸。
+            Item {
+                id: pumpGraphicBox
+                width: Math.max(48, Math.min(parent.width * 0.44, parent.height))
+                height: width
+                anchors.verticalCenter: parent.verticalCenter
+                clip: true
+                // HyPump 按 120×120 设计并自带四角读数：用原生尺寸居中再等比缩放，
+                // 既不被拉伸成椭圆，也不会裁掉角标。
+                Loader {
+                    id: pumpGraphic
+                    width: 120
+                    height: 120
+                    anchors.centerIn: parent
+                    scale: pumpGraphicBox.width / 120
+                    transformOrigin: Item.Center
+                    source: "qrc:/apps/common/qml/components/equipment/HyPump.qml"
+                }
+            }
+            Binding { target: pumpGraphic.item; property: "dischargePressure"; value: Number(root.dischargePressure) || 0; when: pumpGraphic.status === Loader.Ready }
+            Binding { target: pumpGraphic.item; property: "flowRate"; value: Number(root.flowRate) || 0; when: pumpGraphic.status === Loader.Ready }
+            Binding { target: pumpGraphic.item; property: "isRunning"; value: root.isRunning && !root.neverObserved; when: pumpGraphic.status === Loader.Ready }
+            Binding { target: pumpGraphic.item; property: "hasAlarm"; value: root.faulted; when: pumpGraphic.status === Loader.Ready }
+            Binding { target: pumpGraphic.item; property: "currentState"; value: root.neverObserved ? 1 : root.currentState; when: pumpGraphic.status === Loader.Ready }
+
+            Column {
+                width: parent.width - pumpGraphicBox.width - parent.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: root.compact ? 2 : 3
+
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Rectangle {
+                        width: root.compact ? 6 : 8
+                        height: width
+                        radius: width / 2
+                        color: root.statusColor
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: root.title
+                        color: HyTokens.textPrimary
+                        font.pixelSize: root.compact ? 11 : 13
+                        font.bold: true
+                        elide: Text.ElideRight
+                        width: parent.width - 14
+                    }
                 }
                 Text {
-                    text: root.title
+                    text: "压力 " + root.shownPressure + " MPa"
                     color: HyTokens.textPrimary
-                    font.pixelSize: root.compact ? 11 : 13
-                    font.bold: true
-                    elide: Text.ElideRight
-                    width: parent.width - 14
+                    font.pixelSize: root.compact ? 10 : 12
                 }
-            }
-
-            Text {
-                text: "压力 " + root.shownPressure + " MPa"
-                color: HyTokens.textPrimary
-                font.pixelSize: root.compact ? 11 : 12
-            }
-            Text {
-                text: "流量 " + root.shownFlow + " m³/h"
-                color: HyTokens.textPrimary
-                font.pixelSize: root.compact ? 11 : 12
-            }
-            Text {
-                text: root.neverObserved ? "未接入 · 无数据"
-                      : (root.currentState === 1 ? "离线" : (root.isRunning ? "运行" : "停止"))
-                        + (root.faulted ? " · 故障"
-                           : root.currentState === 3 ? " · 预警" : "")
-                color: root.neverObserved ? HyTokens.textDisabled
-                       : root.faulted ? HyTokens.stateCritical
-                       : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.textSecondary
-                font.pixelSize: root.compact ? 10 : 11
-            }
-
-            Text {
-                visible: !root.compact
-                text: root.neverObserved ? "设计期草稿 · 未接入采集"
-                      : (root.hasPressure || root.hasFlow ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
-                color: HyTokens.textSecondary
-                font.pixelSize: 10
+                Text {
+                    text: "流量 " + root.shownFlow + " m³/h"
+                    color: HyTokens.textPrimary
+                    font.pixelSize: root.compact ? 10 : 12
+                }
+                Text {
+                    text: root.neverObserved ? "未接入 · 无数据"
+                          : (root.currentState === 1 ? "离线" : (root.isRunning ? "运行" : "停止"))
+                            + (root.faulted ? " · 故障"
+                               : root.currentState === 3 ? " · 预警" : "")
+                    color: root.neverObserved ? HyTokens.textDisabled
+                           : root.faulted ? HyTokens.stateCritical
+                           : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.textSecondary
+                    font.pixelSize: root.compact ? 9 : 11
+                }
+                Text {
+                    visible: !root.compact
+                    text: root.neverObserved ? "设计期草稿 · 未接入采集"
+                          : (root.hasPressure || root.hasFlow ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
+                    color: HyTokens.textSecondary
+                    font.pixelSize: 9
+                    elide: Text.ElideRight
+                    width: parent.width
+                }
             }
         }
     }

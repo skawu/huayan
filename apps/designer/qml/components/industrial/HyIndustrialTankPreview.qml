@@ -37,63 +37,70 @@ Item {
             Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
         }
 
-        Column {
+        Row {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 6
+            anchors.margins: 10
+            spacing: 10
 
-            Row {
-                width: parent.width
-                spacing: 6
-                Rectangle {
-                    width: 8; height: 8; radius: 4
-                    color: root.statusColor
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                    text: root.title
-                    color: HyTokens.textPrimary
-                    font.pixelSize: 13
-                    font.bold: true
-                    elide: Text.ElideRight
-                    width: parent.width - 14
+            // 权威图形：与 Runtime 共用的 HyTank（圆柱罐体 + 动画液位 + 进出料管道 + 液位/容量标注）。
+            // 按竖向比例放入窄区，避免横向拉伸；level 0~100 与资产 level 同词。
+            Item {
+                id: tankGraphicBox
+                width: Math.max(48, Math.min(parent.width * 0.4, 90))
+                height: parent.height
+                clip: true
+                // HyTank 按 80×120 竖向设计：用原生尺寸居中再等比缩放，避免横向拉伸。
+                Loader {
+                    id: tankGraphic
+                    width: 80
+                    height: 120
+                    anchors.centerIn: parent
+                    scale: Math.min(tankGraphicBox.width / 80, tankGraphicBox.height / 120)
+                    transformOrigin: Item.Center
+                    source: "qrc:/apps/common/qml/components/equipment/HyTank.qml"
                 }
             }
+            Binding { target: tankGraphic.item; property: "level"; value: root.levelPct; when: tankGraphic.status === Loader.Ready }
+            Binding { target: tankGraphic.item; property: "temperature"; value: Number(root.temperature) || 0; when: tankGraphic.status === Loader.Ready }
+            Binding { target: tankGraphic.item; property: "capacity"; value: Number(root.capacity) || 1000; when: tankGraphic.status === Loader.Ready }
+            Binding { target: tankGraphic.item; property: "hasAlarm"; value: root.hasAlarm; when: tankGraphic.status === Loader.Ready }
+            Binding { target: tankGraphic.item; property: "currentState"; value: root.hasAlarm ? 2 : 0; when: tankGraphic.status === Loader.Ready }
 
-            Item {
-                width: parent.width
-                height: Math.max(54, parent.height - 72)
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 6
-                    color: HyTokens.surfacePanelAlt
-                    border.width: 1
-                    border.color: HyTokens.borderSubtle
-                    clip: true
+            Column {
+                width: parent.width - tankGraphicBox.width - parent.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Row {
+                    width: parent.width
+                    spacing: 6
                     Rectangle {
-                        anchors.bottom: parent.bottom
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        height: Math.max(0, parent.height * root.levelPct / 100)
+                        width: 8; height: 8; radius: 4
                         color: root.statusColor
-                        opacity: 0.5
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Text {
+                        text: root.title
+                        color: HyTokens.textPrimary
+                        font.pixelSize: 13
+                        font.bold: true
+                        elide: Text.ElideRight
+                        width: parent.width - 14
                     }
                 }
                 Text {
-                    anchors.centerIn: parent
-                    text: (root.hasLevel ? root.level : "示例 62") + " %"
-                    color: root.hasLevel ? HyTokens.textPrimary : HyTokens.textDisabled
-                    font.pixelSize: 14
-                    font.bold: true
+                    text: "液位 " + (root.hasLevel ? root.level : "示例 62") + "%"
+                    color: HyTokens.textPrimary
+                    font.pixelSize: 12
                 }
-            }
-
-            Text {
-                text: (root.temperature !== undefined && root.temperature !== null && String(root.temperature) !== "")
-                    ? ("温度 " + root.temperature + " ℃")
-                    : "未连接实时数据（设计态示例）"
-                color: HyTokens.textSecondary
-                font.pixelSize: 10
+                Text {
+                    text: (root.temperature !== undefined && root.temperature !== null && String(root.temperature) !== "")
+                        ? ("温度 " + root.temperature + " ℃")
+                        : "未连接实时数据（设计态示例）"
+                    color: HyTokens.textSecondary
+                    font.pixelSize: 10
+                    elide: Text.ElideRight
+                    width: parent.width
+                }
             }
         }
     }

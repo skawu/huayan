@@ -34,48 +34,61 @@ Item {
             Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
         }
 
-        Column {
+        Row {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 6
-            Row {
-                width: parent.width
-                spacing: 6
-                Rectangle { width: 8; height: 8; radius: 4; color: root.statusColor; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
-            }
-            // 阀体示意：菱形 + 开度条
+            anchors.margins: 10
+            spacing: 10
+
+            // 权威图形：与 Runtime 共用的 HyValve（阀体 + 闸板开度 + 手轮 + 流向箭头）。
+            // 按竖向比例放入窄区，避免横向拉伸；opening 0~100 与资产 openPercent 同词。
             Item {
-                width: parent.width
-                height: Math.max(48, parent.height - 70)
-                Rectangle {
+                id: valveGraphicBox
+                width: Math.max(48, Math.min(parent.width * 0.4, 80))
+                height: parent.height
+                clip: true
+                // HyValve 按 60×100 竖向设计：用原生尺寸居中再等比缩放，避免横向拉伸。
+                Loader {
+                    id: valveGraphic
+                    width: 60
+                    height: 100
                     anchors.centerIn: parent
-                    width: Math.min(parent.width, parent.height) * 0.7
-                    height: width
-                    rotation: 45
-                    radius: 6
-                    color: "transparent"
-                    border.width: 2
-                    border.color: root.statusColor
+                    scale: Math.min(valveGraphicBox.width / 60, valveGraphicBox.height / 100)
+                    transformOrigin: Item.Center
+                    source: "qrc:/apps/common/qml/components/equipment/HyValve.qml"
+                }
+            }
+            Binding { target: valveGraphic.item; property: "opening"; value: root.openPct; when: valveGraphic.status === Loader.Ready }
+            Binding { target: valveGraphic.item; property: "hasAlarm"; value: root.hasAlarm; when: valveGraphic.status === Loader.Ready }
+            Binding { target: valveGraphic.item; property: "currentState"; value: root.hasAlarm ? 2 : 0; when: valveGraphic.status === Loader.Ready }
+
+            Column {
+                width: parent.width - valveGraphicBox.width - parent.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Rectangle { width: 8; height: 8; radius: 4; color: root.statusColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
-                    anchors.centerIn: parent
-                    text: (root.hasOpen ? root.openPercent : "示例 50") + "%"
-                    color: root.hasOpen ? HyTokens.textPrimary : HyTokens.textDisabled
-                    font.pixelSize: 13
-                    font.bold: true
+                    text: "开度 " + (root.hasOpen ? root.openPercent : "示例 50") + "%"
+                    color: HyTokens.textPrimary
+                    font.pixelSize: 12
                 }
-            }
-            Text {
-                text: (root.openPct > 0 ? "开启" : "关闭") + (root.hasAlarm ? " · 故障" : "")
-                color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
-                font.pixelSize: 11
-            }
-            Text {
-                visible: !root.hasOpen
-                text: "未连接实时数据（设计态示例）"
-                color: HyTokens.textSecondary
-                font.pixelSize: 10
+                Text {
+                    text: (root.openPct > 0 ? "开启" : "关闭") + (root.hasAlarm ? " · 故障" : "")
+                    color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
+                    font.pixelSize: 11
+                }
+                Text {
+                    visible: !root.hasOpen
+                    text: "未连接实时数据（设计态示例）"
+                    color: HyTokens.textSecondary
+                    font.pixelSize: 9
+                    elide: Text.ElideRight
+                    width: parent.width
+                }
             }
         }
     }
