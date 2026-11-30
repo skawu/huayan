@@ -153,6 +153,9 @@ int main(int argc, char** argv) {
     const QVariantList assets = controller.assetCatalog()
         .value(QStringLiteral("components")).toList();
     check(assets.size() >= 3, "canonical catalog exposes at least three assets");
+    check(!assets.isEmpty()
+          && !assets.constFirst().toMap().value(QStringLiteral("version")).toString().isEmpty(),
+          "canonical asset projection keeps component version for pinning");
     if (assets.size() >= 3) {
         QVariantList ids;
         for (int i = 0; i < 3; ++i)
@@ -207,6 +210,7 @@ int main(int argc, char** argv) {
                     .value(QStringLiteral("groupId")).toString() == firstGroup;
             }
             check(grouped, "kit members share one stable groupId after placement");
+
         }
 
         // Canonical kit projection must carry the hierarchy semantics defined
@@ -236,6 +240,57 @@ int main(int argc, char** argv) {
         check(widgets(canvas).size() == original,
               "whole industrial kit reverses with one undo");
     }
+    // An object instance placed on the canvas must be a projection carrying
+    // objectRef/memberRefs, not a blank card copied from a static catalog.
+    const QVariantMap objectProjection{
+        {QStringLiteral("type"), QStringLiteral("IndustrialPump")},
+        {QStringLiteral("displayName"), QStringLiteral("P-101")},
+        {QStringLiteral("objectRef"), QStringLiteral("obj.pump.101")},
+        {QStringLiteral("objectName"), QStringLiteral("1# 排水泵")},
+        {QStringLiteral("memberRefs"), QVariantList{QStringLiteral("pressure"), QStringLiteral("running")}}};
+    check(insert(canvas, objectProjection, 380, 200, invoked) && invoked,
+          "object projection inserts into canvas");
+    const QVariantList objectWidgets = widgets(canvas);
+    check(!objectWidgets.isEmpty()
+          && objectWidgets.last().toMap().value(QStringLiteral("objectRef")).toString()
+              == QStringLiteral("obj.pump.101")
+          && objectWidgets.last().toMap().value(QStringLiteral("memberRefs")).toList().size() == 2,
+          "canvas widget retains objectRef and memberRefs from model instance");
+    undo(canvas);
+
+    // Group / ungroup are engineering facts: groupSelection writes one stable
+    // groupId to all selected widgets; ungroupSelection clears it without
+    // touching geometry. These fail on the old implementation (no such methods).
+    check(insert(canvas, chosen, 140, 160, invoked) && invoked,
+          "group fixture: first widget inserted");
+    const QVariantMap secondChosen{{QStringLiteral("type"), QStringLiteral("Text")},
+        {QStringLiteral("displayName"), QStringLiteral("Second Text")}};
+    check(insert(canvas, secondChosen, 260, 160, invoked) && invoked,
+          "group fixture: second widget inserted");
+    const QVariantList beforeGroup = widgets(canvas);
+    const QVariantList groupIds{
+        beforeGroup.at(beforeGroup.size() - 2).toMap().value(QStringLiteral("id")),
+        beforeGroup.last().toMap().value(QStringLiteral("id"))};
+    canvas->setProperty("selectedWidgetIds", groupIds);
+    canvas->setProperty("multiSelect", true);
+    QMetaObject::invokeMethod(canvas, "groupSelection");
+    const QVariantList groupedNow = widgets(canvas);
+    const QString groupValue = groupedNow.at(groupedNow.size() - 2).toMap()
+        .value(QStringLiteral("groupId")).toString();
+    check(!groupValue.isEmpty()
+          && groupedNow.last().toMap().value(QStringLiteral("groupId")).toString() == groupValue,
+          "groupSelection assigns one stable groupId to selection");
+    QMetaObject::invokeMethod(canvas, "ungroupSelection");
+    const QVariantList ungroupedNow = widgets(canvas);
+    check(ungroupedNow.at(ungroupedNow.size() - 2).toMap()
+              .value(QStringLiteral("groupId")).toString().isEmpty()
+          && ungroupedNow.last().toMap().value(QStringLiteral("groupId")).toString().isEmpty(),
+          "ungroupSelection clears groupId from selection");
+    for (int guard = 0; guard < 6 && widgets(canvas).size() > original; ++guard)
+        undo(canvas);  // group/ungroup also push undo snapshots
+    check(widgets(canvas).size() == original,
+          "group fixture undone before closed-project checks");
+
     // A closed project must reject mutation even when a caller provides a valid asset.
     canvas->setProperty("hasProject", false);
     check(!insert(canvas, chosen, 80, 100, invoked) && invoked,

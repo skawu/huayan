@@ -541,6 +541,62 @@ Rectangle {
         return idx
     }
 
+    // 组合：把当前选中的成员标为同一组（稳定 groupId，Kit 落位已用同一契约）。
+    // 组合是工程事实（写进 item 并序列化），不是纯 UI 选择集。
+    function groupSelection() {
+        const idx = root._selectedIndexes()
+        if (idx.length < 2) return false
+        root._pushUndo()
+        const next = root.canvasWidgets.slice()
+        const groupId = "group-" + root.nextUniqueWidgetId() + "-" + Date.now()
+        for (let k = 0; k < idx.length; ++k) {
+            const w = next[idx[k]]
+            next[idx[k]] = Object.assign({}, w, { groupId: groupId })
+        }
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.showStatus("已组合 " + idx.length + " 个图元")
+        return true
+    }
+
+    // 拆分：移除所选成员的组标记；不影响其几何、属性或绑定。
+    function ungroupSelection() {
+        const idx = root._selectedIndexes()
+        if (idx.length === 0) return false
+        const next = root.canvasWidgets.slice()
+        let changed = 0
+        for (let k = 0; k < idx.length; ++k) {
+            const w = next[idx[k]]
+            if (w && w.groupId) {
+                const copy = Object.assign({}, w)
+                delete copy.groupId
+                next[idx[k]] = copy
+                ++changed
+            }
+        }
+        if (changed === 0) return false
+        root._pushUndo()
+        canvasWidgets = next
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.showStatus("已拆散 " + changed + " 个图元的组合")
+        return true
+    }
+
+    // 点选某成员时联动选中同组其他成员（整体选中），让组合在交互上真正是一个单元。
+    function selectGroupOf(widgetId) {
+        const src = root.canvasWidgets.find(function (w) { return w && w.id === widgetId })
+        if (!src || !src.groupId) return false
+        const ids = root.canvasWidgets.filter(function (w) {
+            return w && w.groupId === src.groupId
+        }).map(function (w) { return w.id })
+        if (ids.length < 2) return false
+        root.selectedWidgetIds = ids
+        root.multiSelect = true
+        root.selectedWidgetIndex = -1
+        root.applyWidgetSelection()
+        return true
+    }
+
     // 对齐：多选时对齐到选区边界，单选时对齐到页面。
     function alignSelected(mode) {
         const idx = root._selectedIndexes()
@@ -952,6 +1008,12 @@ Rectangle {
             // 仍是同一套件的实例，可作为整体选中/移动/复制（HY-ARCH-MODEL-DESIGN-001 §16.4）。
             kitId: info.kitId || "",
             groupId: info.groupId || "",
+            // 对象投影：从模型实例放到画面的图元引用该实例及其成员，
+            // 不再是与工业对象无关的空白卡片（§14.5.2）。
+            objectRef: info.objectRef || "",
+            objectName: info.objectName || "",
+            objectTypeId: info.objectTypeId || "",
+            memberRefs: info.memberRefs || [],
             componentProperties: mergedProps,
             bindingModels: effectiveBindings,
             bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
@@ -1043,7 +1105,7 @@ Rectangle {
         // 并记下 kitId/version。这样画布上的一组对象仍是一个套件实例，
         // 而不是可随意拆散的孤立卡片（HY-ARCH-MODEL-DESIGN-001 §16.4）。
         const kitId = String(kitInfo.id || kitInfo.kitId || "")
-        const groupId = "kitgrp-" + root.nextUniqueWidgetId()
+        const groupId = "kitgrp-" + root.nextUniqueWidgetId() + "-" + Date.now()
         root._pushUndo()
         const previousSuppression = root._undoSuppressed
         root._undoSuppressed = true
@@ -1359,6 +1421,10 @@ Rectangle {
                 inherit: w.inherit !== false,
                 kitId: w.kitId || "",
                 groupId: w.groupId || "",
+                objectRef: w.objectRef || "",
+                objectName: w.objectName || "",
+                objectTypeId: w.objectTypeId || "",
+                memberRefs: w.memberRefs || [],
                 properties: w.componentProperties || {},
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
@@ -1602,7 +1668,7 @@ Rectangle {
             const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
                 "assetId","componentType","sourceVersion","inherit","bindings",
-                "kitId","groupId"]
+                "kitId","groupId","objectRef","objectName","objectTypeId","memberRefs"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），
@@ -2164,6 +2230,8 @@ Rectangle {
             onSelectAllRequested: root.selectAllWidgets()
             onClearSelectionRequested: root.clearWidgetSelection()
             onDeleteSelectedRequested: root.removeSelectedWidgets()
+            onGroupRequested: root.groupSelection()
+            onUngroupRequested: root.ungroupSelection()
         }
 
 
@@ -2880,10 +2948,38 @@ Rectangle {
                                 drag.target: root.multiSelect ? null : widgetCard
                                 property real startX: 0
                                 property real startY: 0
+                                property real groupPressMouseX: 0
+                                property real groupPressMouseY: 0
+                                property var groupMoveBase: []
+                                function moveGroupBy(dx, dy) {
+                                    const next = root.canvasWidgets.slice()
+                                    for (let i = 0; i < groupMoveBase.length; ++i) {
+                                        const b = groupMoveBase[i]
+                                        const idx = root.findWidgetIndexById(b.id)
+                                        if (idx < 0) continue
+                                        const w = next[idx]
+                                        next[idx] = Object.assign({}, w, {
+                                            x: Math.round(b.x + dx), y: Math.round(b.y + dy)
+                                        })
+                                    }
+                                    root.canvasWidgets = next
+                                }
                                 onPressed: function (mouse) {
                                     startX = widgetCard.x
                                     startY = widgetCard.y
                                     root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
+                                    // 整体移动：选中组合成员后按住拖动，按同一 delta 移动全组，
+                                    // 保持套件/组合拓扑不被拖散（HY-ARCH-MODEL-DESIGN-001 §16.4）。
+                                    groupMoveBase = []
+                                    const pressed = root.canvasWidgets.find(function (w) { return w && w.id === modelData.id })
+                                    if (pressed && pressed.groupId && root.selectedWidgetIds.length > 1) {
+                                        groupPressMouseX = mouse.x
+                                        groupPressMouseY = mouse.y
+                                        groupMoveBase = root.canvasWidgets.filter(function (w) {
+                                            return w && w.groupId === pressed.groupId
+                                        }).map(function (w) { return { id: w.id, x: w.x || 0, y: w.y || 0 } })
+                                        if (groupMoveBase.length > 0) root._pushUndo()
+                                    }
                                     if (mouse.modifiers & Qt.ShiftModifier) {
                                         // Shift+点选：直接加入/移出多选集合（无需先开多选模式）
                                         root.multiSelect = true
@@ -2894,11 +2990,18 @@ Rectangle {
                                     }
                                     if (root.multiSelect) {
                                         root.toggleWidgetSelected(modelData.id)
+                                    } else if (root.selectGroupOf(modelData.id)) {
+                                        // 点击组合成员即整体选中同组；不把组拖散。
+                                        root.draggingWidgetIndex = -1
                                     } else {
                                         root.selectedWidgetIndex = index
                                         root.applyWidgetSelection()
                                         root.draggingWidgetIndex = index
                                     }
+                                }
+                                onPositionChanged: function (mouse) {
+                                    if (groupMoveBase.length === 0) return
+                                    moveGroupBy(mouse.x - groupPressMouseX, mouse.y - groupPressMouseY)
                                 }
                                 onReleased: {
                                     // 多选模式下的点选仅切换选择集，不得移动图元（原缺陷）。
@@ -2906,12 +3009,15 @@ Rectangle {
                                         root.updateWidgetPos(index, widgetCard.x, widgetCard.y)
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
+                                    if (groupMoveBase.length > 0 && root.shellRoot) root.shellRoot.projectDirty = true
+                                    groupMoveBase = []
                                 }
                                 onCanceled: {
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
                                     widgetCard.x = startX
                                     widgetCard.y = startY
+                                    groupMoveBase = []
                                 }
                             }
                         }

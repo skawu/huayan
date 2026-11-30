@@ -56,6 +56,9 @@ Rectangle {
     signal selectAllRequested()
     signal clearSelectionRequested()
     signal deleteSelectedRequested()
+    // 层级组合：把当前多选成员标为同一组，或拆散已选组（Kit 落位生组也可用）。
+    signal groupRequested()
+    signal ungroupRequested()
 
     Layout.fillWidth: true
     radius: tokens.radiusMd
@@ -210,6 +213,16 @@ Rectangle {
             text: "置底"
             enabled: root.selectedItemNodeLabel.length > 0
             onTriggered: root.sendToBackRequested()
+        }
+        MenuItem {
+            text: "组合所选"
+            enabled: root.multiSelect && root.selectionCount >= 2
+            onTriggered: root.groupRequested()
+        }
+        MenuItem {
+            text: "拆散组合"
+            enabled: root.selectionCount >= 1
+            onTriggered: root.ungroupRequested()
         }
         MenuItem {
             text: "全选"

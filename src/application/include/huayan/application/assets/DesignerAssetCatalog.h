@@ -67,6 +67,7 @@ struct DesignerComponentBindingModel {
 
 struct DesignerComponentCatalogItem {
     std::string id;
+    std::string version;  // 组件定义版本：落位 sourceVersion 钉定与变更影响的权威来源
     std::string type;
     std::string name;
     std::string category;
@@ -126,6 +127,7 @@ struct DesignerAssetCatalogSnapshot {
     for (const auto& component : registry.components()) {
         snapshot.components.push_back(DesignerComponentCatalogItem{
             .id = component.id.value,
+            .version = component.version.value,
             .type = component.type,
             .name = component.name,
             .category = component.category,
@@ -244,6 +246,7 @@ struct DesignerAssetCatalogSnapshot {
 
         snapshot.components.push_back(DesignerComponentCatalogItem{
             .id = o.value(QStringLiteral("id")).toString().toStdString(),
+            .version = o.value(QStringLiteral("version")).toString().toStdString(),
             .type = o.value(QStringLiteral("type")).toString().toStdString(),
             .name = o.value(QStringLiteral("name")).toString().toStdString(),
             .category = o.value(QStringLiteral("category")).toString().toStdString(),

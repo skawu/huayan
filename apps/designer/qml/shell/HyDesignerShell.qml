@@ -523,6 +523,49 @@ ApplicationWindow {
         } while (used[oid])
         return oid
     }
+    // 从模型对象实例出发放置图元：图元是工业对象在画面上的投影，携带
+    // objectRef 与其对象成员引用，而不是从静态资产目录复制的空白卡片
+    //（HY-ARCH-MODEL-DESIGN-001 §14.5.2 组件实例）。
+    function placeObjectOnCanvas(objectId) {
+        if (!projectDocumentController || !root.projectReady || !objectId) return false
+        const objs = projectDocumentController.editingObjectInstances
+            ? projectDocumentController.editingObjectInstances() : []
+        let found = null
+        for (let i = 0; i < objs.length; ++i) {
+            if (objs[i] && objs[i].id === objectId) { found = objs[i]; break }
+        }
+        if (!found) {
+            root.showStatus("对象实例不存在：" + objectId)
+            return false
+        }
+        // 成员定义在对象类型上，实例只持有 typeRef（id+version）；按 typeRef
+        // 解析类型再取 members，避免按对象名猜成员（§14.5.2）。
+        const tr = found.typeRef || {}
+        const types = projectDocumentController.editingObjectTypes
+            ? projectDocumentController.editingObjectTypes() : []
+        let resolvedType = null
+        for (let i = 0; i < types.length; ++i) {
+            const t = types[i]
+            if (t && t.id === tr.id && t.version === tr.version) { resolvedType = t; break }
+        }
+        const members = ((resolvedType && resolvedType.members) || []).map(function (m) {
+            return m && (m.id || m.name) ? String(m.id || m.name) : ""
+        }).filter(function (n) { return n.length > 0 })
+        const typeId = String(tr.id || found.typeId || "")
+        // 对象类型不等于图元类型：不把 typeId 当 QML 组件名猜。用通用对象投影
+        // 图元 + componentType=typeId，图元外观由用户后续选择，语义不冒充。
+        const info = {
+            type: "IndustrialObject",
+            objectRef: String(found.id),
+            objectName: String(found.name || found.id),
+            objectTypeId: typeId,
+            memberRefs: members,
+            componentType: typeId
+        }
+        root.insertSharedWidget(info.type, info.objectName, info)
+        return true
+    }
+
     function insertSharedWidget(type, label, widgetInfo) {
         if (!projectDocumentController || !root.projectReady) return ""
         const oid = root.nextSharedObjectId()

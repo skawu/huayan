@@ -5848,6 +5848,7 @@ QVariantMap ProjectDocumentController::assetCatalog()
         auto toComponent = [](const huayan::application::assets::DesignerComponentCatalogItem &c) {
             QVariantMap m;
             m["id"]               = fromStd(c.id);
+            m["version"]          = fromStd(c.version);
             m["type"]             = fromStd(c.type);
             m["name"]             = fromStd(c.name);
             m["category"]         = fromStd(c.category);

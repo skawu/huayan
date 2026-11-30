@@ -659,6 +659,15 @@ Rectangle {
                 Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
                 // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
+                Button {
+                    visible: !root.screenMode
+                    text: "放到画面"
+                    font.family: HyTokens.fontFamily
+                    enabled: !!root.selectedObjectId
+                    ToolTip.visible: hovered
+                    ToolTip.text: "把选中的工业对象实例作为图元放到当前画面，携带对象成员引用"
+                    onClicked: { if (root.shellRoot) root.shellRoot.placeObjectOnCanvas(root.selectedObjectId) }
+                }
                 Button { text: "打开画面画布"; font.family: HyTokens.fontFamily; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
             }
         }
