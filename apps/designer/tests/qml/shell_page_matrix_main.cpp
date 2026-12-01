@@ -12,6 +12,7 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QSGRendererInterface>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -143,6 +144,43 @@ bool invokeVoid0(QObject* item, const char* name)
     return item != nullptr && QMetaObject::invokeMethod(item, name);
 }
 
+struct UnitRect {
+    bool visible = false;
+    qreal x = -1;
+    qreal y = -1;
+    qreal width = -1;
+    qreal height = -1;
+};
+
+UnitRect shellUnitRect(QObject* window, const char* objectName)
+{
+    UnitRect r;
+    QObject* obj = window ? window->findChild<QObject*>(QString::fromLatin1(objectName)) : nullptr;
+    auto* item = qobject_cast<QQuickItem*>(obj);
+    if (item == nullptr)
+        return r;
+    r.visible = item->isVisible();
+    r.x = item->x();
+    r.y = item->y();
+    r.width = item->width();
+    r.height = item->height();
+    return r;
+}
+
+bool sameUnitRect(const UnitRect& a, const UnitRect& b)
+{
+    return a.visible == b.visible
+        && qAbs(a.x - b.x) < 0.5 && qAbs(a.y - b.y) < 0.5
+        && qAbs(a.width - b.width) < 0.5 && qAbs(a.height - b.height) < 0.5;
+}
+
+QString describeUnitRect(const char* name, const UnitRect& r)
+{
+    return QStringLiteral("%1(visible=%2 x=%3 y=%4 w=%5 h=%6)")
+        .arg(QString::fromLatin1(name)).arg(r.visible)
+        .arg(r.x).arg(r.y).arg(r.width).arg(r.height);
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -230,6 +268,20 @@ int main(int argc, char* argv[])
         check(shell.value(QStringLiteral("mainStage")).toMap().value(QStringLiteral("mode")).toString()
                   == QStringLiteral("entry"),
               "startup main stage is entry mode");
+
+        // 状态对照基线：入口态记录全局外壳几何，工程创建后必须逐像素一致。
+        const UnitRect entryNav = shellUnitRect(window, "workspaceNavUnit");
+        const UnitRect entryContext = shellUnitRect(window, "contextPanelUnit");
+        const UnitRect entryHeader = shellUnitRect(window, "appHeaderUnit");
+        const UnitRect entryStatus = shellUnitRect(window, "statusBarUnit");
+        check(entryNav.visible && entryNav.width > 0 && entryContext.visible && entryContext.width > 0,
+              QStringLiteral("entry left frame has real geometry: %1 %2")
+                  .arg(describeUnitRect("workspaceNavUnit", entryNav),
+                       describeUnitRect("contextPanelUnit", entryContext)));
+        window->setProperty("__entryNavRect", QVariant::fromValue(entryNav));
+        window->setProperty("__entryContextRect", QVariant::fromValue(entryContext));
+        window->setProperty("__entryHeaderRect", QVariant::fromValue(entryHeader));
+        window->setProperty("__entryStatusRect", QVariant::fromValue(entryStatus));
     }
 
     // 首页三模式切换只能改变内容，不能改变内容区尺寸和位置。
@@ -464,6 +516,27 @@ int main(int argc, char* argv[])
         check(!shell.value(QStringLiteral("appHeader")).toMap()
                   .value(QStringLiteral("entryCommands")).toMap().value(QStringLiteral("visible")).toBool(),
               "shell unit contract never duplicates entry commands in header");
+
+        const UnitRect entryNav = window->property("__entryNavRect").value<UnitRect>();
+        const UnitRect entryContext = window->property("__entryContextRect").value<UnitRect>();
+        const UnitRect entryHeader = window->property("__entryHeaderRect").value<UnitRect>();
+        const UnitRect entryStatus = window->property("__entryStatusRect").value<UnitRect>();
+        const UnitRect projectNav = shellUnitRect(window, "workspaceNavUnit");
+        const UnitRect projectContext = shellUnitRect(window, "contextPanelUnit");
+        const UnitRect projectHeader = shellUnitRect(window, "appHeaderUnit");
+        const UnitRect projectStatus = shellUnitRect(window, "statusBarUnit");
+        check(sameUnitRect(entryNav, projectNav),
+              QStringLiteral("stable left activity frame across entry/project: %1 -> %2")
+                  .arg(describeUnitRect("entry", entryNav), describeUnitRect("project", projectNav)));
+        check(sameUnitRect(entryContext, projectContext),
+              QStringLiteral("stable left context frame across entry/project: %1 -> %2")
+                  .arg(describeUnitRect("entry", entryContext), describeUnitRect("project", projectContext)));
+        check(sameUnitRect(entryHeader, projectHeader),
+              QStringLiteral("stable header frame across entry/project: %1 -> %2")
+                  .arg(describeUnitRect("entry", entryHeader), describeUnitRect("project", projectHeader)));
+        check(sameUnitRect(entryStatus, projectStatus),
+              QStringLiteral("stable status frame across entry/project: %1 -> %2")
+                  .arg(describeUnitRect("entry", entryStatus), describeUnitRect("project", projectStatus)));
     }
 
     // 模板中心：搜索后必须把选中模板和详情标题同步到唯一匹配项，禁止仍创建不可见模板。
