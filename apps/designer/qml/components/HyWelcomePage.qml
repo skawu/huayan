@@ -10,6 +10,7 @@ import Huayan.DesignSystem 1.0
 Rectangle {
     id: root
 
+    property var workbench: ({})
     property string currentProjectName: ""
     property bool projectReady: false
     property bool prototypeMode: false
@@ -216,21 +217,21 @@ Rectangle {
                     Text {
                         id: statePillText
                         anchors.centerIn: parent
-                        text: root.projectReady && root.currentProjectName.length > 0
-                              ? "当前：" + root.currentProjectName : "未打开工程"
+                        text: root.workbench.identity && root.workbench.identity.hasProject
+                              ? "当前：" + root.workbench.identity.name : "未打开工程"
                         color: HyTokens.textPrimary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
                     }
                 }
                 SecondaryButton {
-                    visible: root.projectReady && root.currentProjectName.length > 0
+                    visible: root.workbench.commands && root.workbench.commands.canReturnCurrentProject
                     label: "返回当前工程"
                     stableName: "homeReturnCurrentProject"
                     onActionClicked: root.returnCurrentProjectRequested()
                 }
                 SecondaryButton {
-                    visible: root.projectReady && root.currentProjectName.length > 0
+                    visible: root.workbench.commands && root.workbench.commands.canCloseCurrentProject
                     label: "关闭当前工程"
                     stableName: "homeCloseCurrentProject"
                     onActionClicked: root.closeCurrentProjectRequested()

@@ -6,13 +6,14 @@ import QtQuick.Layouts
 // projectOverview 工程总览（真实工程驾驶舱）。恢复已批准 G2/G3：显示"当前真实工程"的身份 / 健康度 /
 // 校验问题 / 下一步，而非固定的 PLC/HMI 演示画布。数据由壳层按当前工程注入。
 import Huayan.DesignSystem 1.0
-import "../app/ProjectLifecycle.js" as Lifecycle
 
 Rectangle {
     id: root
     anchors.fill: parent
     clip: true
 
+    // 唯一工作台 ViewModel（由 HyDesignerShell 注入）；本页不再自行派生生命周期或命令。
+    property var workbench: ({})
     // 真实工程上下文（由 HyDesignerShell 注入）
     property string projectName: ""
     property string projectFilePath: ""
@@ -47,17 +48,10 @@ Rectangle {
     readonly property int errorCount: Array.isArray(root.validationErrors) ? root.validationErrors.length : 0
     readonly property int warningCount: Array.isArray(root.validationWarnings) ? root.validationWarnings.length : 0
 
-    // 生命周期从真实工程事实派生：有没有工程、在哪一步、当前唯一主操作是什么。
-    readonly property var lifecycle: Lifecycle.derive({
-        projectName: root.projectName,
-        projectReady: root.projectReady,
-        projectDirty: root.projectDirty,
-        validationRan: root.validationRan,
-        validationStale: root.validationStale,
-        errorCount: root.errorCount,
-        warningCount: root.warningCount
-    })
-    readonly property var lifecycleSteps: Lifecycle.steps()
+    // 生命周期、命令、状态文案全部来自统一工作台 ViewModel。
+    readonly property var lifecycle: (root.workbench && root.workbench.lifecycle)
+        ? root.workbench.lifecycle : ({ stage: "未打开工程", summary: "", primaryLabel: "", primaryAction: "welcome", tone: "muted", step: 0 })
+    readonly property var lifecycleSteps: (root.workbench && root.workbench.steps) ? root.workbench.steps : []
     // #1177 B｜统一浅色设计系统（冻结 HyTokens），消除驾驶舱深色与应用壳浅色混搭。
     readonly property color panel: HyTokens.surfacePanel
     readonly property color border: HyTokens.borderSubtle
@@ -179,7 +173,9 @@ Rectangle {
                             objectName: "overviewLifecyclePrimary"
                             Layout.preferredWidth: 170
                             Layout.preferredHeight: 42
-                            enabled: root.hasProject || root.lifecycle.primaryAction === "welcome"
+                            enabled: (root.workbench && root.workbench.commands.canPrimary !== undefined)
+                                ? root.workbench.commands.canPrimary
+                                : (root.hasProject || root.lifecycle.primaryAction === "welcome")
                             text: root.lifecycle.primaryLabel
                             onClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
                             background: Rectangle {
@@ -296,14 +292,8 @@ Rectangle {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
                         color: root.ink; font.pixelSize: 12
-                        text: {
-                            if (!root.hasProject) return "尚未打开工程。请先在欢迎页新建 / 打开工程。"
-                            if (!root.validationRan) return "尚未校验。建议先『运行校验』确认绑定与点位引用无误，再进入运行预览。"
-                            if (root.validationStale) return "工程自上次校验后已修改，原结果已过期，请重新『运行校验』后再发布运行。"
-                            if (root.errorCount > 0) return "存在 " + root.errorCount + " 项阻断校验错误，请先修复（数据 / 绑定）再发布运行。"
-                            if (root.warningCount > 0) return "校验通过（含 " + root.warningCount + " 项警告）。可进入画面编辑完善画面，或运行时预览。"
-                            return "校验通过。可进入画面编辑完善画面，或运行时预览。"
-                        }
+                        text: root.lifecycle.summary ||
+                              "当前没有可用的下一步说明，请重新运行校验。"
                     }
                 }
             }

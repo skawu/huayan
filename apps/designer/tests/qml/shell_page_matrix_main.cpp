@@ -186,6 +186,29 @@ int main(int argc, char* argv[])
                   .arg(m0.value(QStringLiteral("projectId")).toString()));
     }
 
+    // 统一工作台模型：无工程时只放工程入口，不允许命令/预览/发布进入可执行态。
+    {
+        const QVariantMap model = window->property("workbench").toMap();
+        const QVariantMap identity = model.value(QStringLiteral("identity")).toMap();
+        const QVariantMap commands = model.value(QStringLiteral("commands")).toMap();
+        const QVariantMap view = model.value(QStringLiteral("view")).toMap();
+        check(!identity.value(QStringLiteral("hasProject")).toBool(),
+              "workbench startup identity has no project");
+        check(commands.value(QStringLiteral("canOpen")).toBool()
+              && commands.value(QStringLiteral("canCreateBlank")).toBool()
+              && commands.value(QStringLiteral("canCreateFromTemplate")).toBool(),
+              "workbench startup exposes only entry commands");
+        check(!commands.value(QStringLiteral("canSave")).toBool()
+              && !commands.value(QStringLiteral("canValidate")).toBool()
+              && !commands.value(QStringLiteral("canPreview")).toBool()
+              && !commands.value(QStringLiteral("canPublish")).toBool(),
+              "workbench startup blocks project lifecycle commands");
+        check(view.value(QStringLiteral("welcomeFocus")).toBool()
+              && !view.value(QStringLiteral("showEditorTabs")).toBool()
+              && !view.value(QStringLiteral("showInspectorToggle")).toBool(),
+              "workbench startup view shows entry chrome only");
+    }
+
     // ── 1–3. 23 页逐页路由 + 归属 + 页面组件类型 ────────────────────────
     for (const PageExpectation& page : kPages) {
         const QString pageId = QString::fromLatin1(page.pageId);
@@ -376,6 +399,19 @@ int main(int argc, char* argv[])
     emitSignal1s(currentPageItem(window), "createBlankProjectRequested", QStringLiteral("未命名工程"));
     QTest::qWait(60);
     expectPage(QStringLiteral("projectNew"), "createBlankProjectRequested", currentPageItem(window), QStringLiteral("projectOverview"));
+    {
+        const QVariantMap model = window->property("workbench").toMap();
+        const QVariantMap lifecycle = model.value(QStringLiteral("lifecycle")).toMap();
+        const QVariantMap commands = model.value(QStringLiteral("commands")).toMap();
+        check(model.value(QStringLiteral("identity")).toMap().value(QStringLiteral("hasProject")).toBool(),
+              "workbench active project identity after blank create");
+        check(lifecycle.value(QStringLiteral("id")).toString() == QStringLiteral("ready-unvalidated"),
+              "workbench lifecycle after blank create is saved/unvalidated");
+        check(commands.value(QStringLiteral("canValidate")).toBool()
+              && !commands.value(QStringLiteral("canPreview")).toBool()
+              && !commands.value(QStringLiteral("canPublish")).toBool(),
+              "workbench gates validate/preview/publish after blank create");
+    }
 
     // 模板中心：搜索后必须把选中模板和详情标题同步到唯一匹配项，禁止仍创建不可见模板。
     invokeBool(window, "activatePage", QVariant(QStringLiteral("projectNew")));

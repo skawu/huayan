@@ -7,12 +7,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
-import "../app/ProjectLifecycle.js" as Lifecycle
 
 Rectangle {
     id: root
     color: HyTokens.surfacePanel
 
+    property var workbench: ({})
     property string projectName: ""
     property bool projectReady: false
     property bool projectDirty: false
@@ -37,15 +37,8 @@ Rectangle {
     readonly property bool showSources: workspaceId === "data"
     property string selectedScreenId: ""
 
-    readonly property var lifecycle: Lifecycle.derive({
-        projectName: root.projectName,
-        projectReady: root.projectReady,
-        projectDirty: root.projectDirty,
-        validationRan: root.validationRan,
-        validationStale: root.validationStale,
-        errorCount: Array.isArray(root.validationErrors) ? root.validationErrors.length : 0,
-        warningCount: Array.isArray(root.validationWarnings) ? root.validationWarnings.length : 0
-    })
+    readonly property var lifecycle: (root.workbench && root.workbench.lifecycle)
+        ? root.workbench.lifecycle : ({ stage: "未打开工程", summary: "", primaryLabel: "", primaryAction: "welcome", tone: "muted", step: 0 })
     signal lifecycleActionRequested(string action)
 
     property bool screensExpanded: true

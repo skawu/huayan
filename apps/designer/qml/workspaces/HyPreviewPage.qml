@@ -14,21 +14,23 @@ Rectangle {
     id: root
     color: HyTokens.surfacePanel
 
+    // 唯一工作台 ViewModel（由 HyDesignerShell 注入）；预览资格与阻断原因不再本地判断。
+    property var workbench: ({})
+
     // 修订投影即当前工程本身（未发布工作草稿），而非历史基线——使「运行当前工程」字面成立，
     // 杜绝占位假修订；模拟投影仍严格隔离、不连接现场设备（见底部边界声明 + 顶栏 PROTOTYPE MOCK 标记）。
     // 投影可用性由真实条件决定：必须已绑定至少一条点位（objectBindings 非空）方可运行隔离模拟，
     // 否则标记为 rejected（不可用于预览）——串联 tags/bindings 绑定 → preview 仿真的真实链路。
     property var currentProject: ({})                    // 壳注入：当前工程身份
+    readonly property var previewModel: (root.workbench && root.workbench.preview)
+        ? root.workbench.preview
+        : ({ eligible: false, reason: "工作台模型未就绪", revisionState: "rejected",
+             revisionNote: "工作台模型未就绪", pageCount: 0, elementCount: 0, bindingCount: 0 })
     property var revisions: ((currentProject && currentProject.projectId)
-        ? (function () {
-              const hasBinds = !!(objectBindings && Object.keys(objectBindings).length > 0)
-              return [{ id: currentProject.projectId,
-                        label: (currentProject.name || "未命名工程") + " · 工作草稿",
-                        state: hasBinds ? "validated" : "rejected",
-                        note: hasBinds
-                            ? "当前工程未发布草稿（隔离模拟投影，不连接现场设备）"
-                            : "当前工程尚未绑定任何点位：在 tags/bindings 绑定 Tag 后方可运行隔离模拟预览" }]
-          })()
+        ? [{ id: currentProject.projectId,
+             label: (currentProject.name || "未命名工程") + " · 工作草稿",
+             state: root.previewModel.revisionState,
+             note: root.previewModel.revisionNote }]
         : [])
     property string selectedRevision: (revisions.length ? revisions[0].id : "")
     property bool running: false

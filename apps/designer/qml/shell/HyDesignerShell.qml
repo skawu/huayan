@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../app/ProjectLifecycle.js" as Lifecycle
+import "../app/DesignerWorkbench.js" as Workbench
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
@@ -53,27 +53,35 @@ ApplicationWindow {
         const idx = canvas.currentPageIndex
         root.activeScreenId = (idx >= 0 && idx < pages.length) ? String(pages[idx].id || "") : ""
     }
-    // 入口任务（启动选择 / 新建向导）不是半成品工程编辑器：全宽展示，不显示空资源树/检查器。
-    // 真正建立工程会话后才保留七工作区。
-    readonly property bool welcomeFocus: (activePageId === "welcome" || activePageId === "projectNew")
-        && !projectReady
-
-    // 与项目页/上下文树共用同一套纯派生生命周期事实；顶栏命令由此进入受控状态。
-    readonly property var lifecycle: Lifecycle.derive({
-        projectName: root.currentProject ? (root.currentProject.name || "") : "",
+    // 唯一工作台 ViewModel：所有区域的状态、命令、视图规则和预览资格都从这里读取。
+    // 真实事实仍由 Shell/Controller 持有；这里只做纯派生，不创建第二份工程事实。
+    readonly property var workbench: Workbench.derive({
+        project: root.currentProject || {},
         projectReady: root.projectReady,
         projectDirty: root.projectDirty,
+        projectFilePath: root.currentProjectFilePath,
+        projectFileName: String(root.currentProjectFilePath || "").replace(/\\/g, "/").split("/").pop(),
+        validationErrors: root.validationErrors || [],
+        validationWarnings: root.validationWarnings || [],
         validationRan: root.validationRan,
         validationStale: root.validationStale,
-        errorCount: root.validationErrors ? root.validationErrors.length : 0,
-        warningCount: root.validationWarnings ? root.validationWarnings.length : 0
+        validationTime: root.validationTime,
+        pageCount: root.overviewPageCount,
+        elementCount: root.overviewElementCount,
+        tagCount: root.overviewTagCount,
+        objectBindings: root.objectBindings || {},
+        welcomeFocus: (root.activePageId === "welcome" || root.activePageId === "projectNew") && !root.projectReady,
+        editorHasInspector: root.canvasActive || root.activePageId === "modelBrowser"
+            || root.activePageId === "modelDefinition" || root.activePageId === "modelInstances"
     })
-    readonly property bool lifecycleCanSave: root.projectReady
-    readonly property bool lifecycleCanValidate: root.projectReady && !root.projectDirty
-    readonly property bool lifecycleCanPreview: root.projectReady && !root.projectDirty
-        && root.validationRan && !root.validationStale
-        && root.validationErrors && root.validationErrors.length === 0
-    readonly property bool lifecycleCanPublish: root.lifecycleCanPreview
+
+    // 兼容既有页面/测试读取路径；值全部来自唯一模型。
+    readonly property bool welcomeFocus: root.workbench.view.welcomeFocus
+    readonly property var lifecycle: root.workbench.lifecycle
+    readonly property bool lifecycleCanSave: root.workbench.commands.canSave
+    readonly property bool lifecycleCanValidate: root.workbench.commands.canValidate
+    readonly property bool lifecycleCanPreview: root.workbench.commands.canPreview
+    readonly property bool lifecycleCanPublish: root.workbench.commands.canPublish
 
     function executeLifecycleAction(action) {
         if (action === "save") return root.saveActivePage()
@@ -82,9 +90,10 @@ ApplicationWindow {
             root.problemsVisible = (root.validationErrors.length > 0 || root.validationWarnings.length > 0)
             return true
         }
-        if (action === "preview") return root.navigateTo("preview")
-        if (action === "publish") return root.navigateTo("publish")
+        if (action === "preview" && root.workbench.commands.canPreview) return root.navigateTo("preview")
+        if (action === "publish" && root.workbench.commands.canPublish) return root.navigateTo("publish")
         if (action === "canvas") return root.navigateTo("screen.canvas")
+        if (action === "bindings") return root.navigateTo("bindings")
         return root.navigateTo("project.entry")
     }
 
@@ -2670,7 +2679,7 @@ ApplicationWindow {
                 objectName: "topbar-save"
                 text: "保存"
                 visible: !root.welcomeFocus
-                enabled: root.lifecycleCanSave
+                enabled: root.workbench.commands.canSave
                 ToolTip.text: enabled ? "保存当前工程" : "未打开工程"
                 onClicked: root.saveActivePage()
             }
@@ -2678,7 +2687,7 @@ ApplicationWindow {
                 objectName: "topbar-saveAs"
                 text: "另存为"
                 visible: !root.welcomeFocus
-                enabled: root.lifecycleCanSave
+                enabled: root.workbench.commands.canSaveAs
                 ToolTip.text: enabled ? "另存为可管理的工程文件" : "未打开工程"
                 onClicked: root.requestSaveProjectFile()
             }
@@ -2686,7 +2695,7 @@ ApplicationWindow {
                 objectName: "topbar-validate"
                 text: "校验"
                 visible: !root.welcomeFocus
-                enabled: root.lifecycleCanValidate
+                enabled: root.workbench.commands.canValidate
                 ToolTip.text: enabled ? "校验当前工程" : "请先保存工程"
                 // 就地运行校验并展开问题面板，不切离画面页：
                 // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
@@ -2696,16 +2705,16 @@ ApplicationWindow {
                 objectName: "topbar-preview"
                 text: "预览"
                 visible: !root.welcomeFocus
-                enabled: root.lifecycleCanPreview
-                ToolTip.text: enabled ? "进入隔离模拟预览" : "请先校验并通过工程"
+                enabled: root.workbench.commands.canPreview
+                ToolTip.text: enabled ? "进入隔离模拟预览" : ("不可预览：" + root.workbench.preview.reason)
                 onClicked: root.executeLifecycleAction("preview")
             }
             HyToolButton {
                 objectName: "topbar-publish"
                 text: "发布准备"
                 visible: !root.welcomeFocus
-                enabled: root.lifecycleCanPublish
-                ToolTip.text: enabled ? "进入发布准备" : "请先校验并通过工程"
+                enabled: root.workbench.commands.canPublish
+                ToolTip.text: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
                 onClicked: root.executeLifecycleAction("publish")
             }
         }
@@ -2744,7 +2753,7 @@ ApplicationWindow {
                 // 「工程会话已加载」，导致所有失败与成功反馈对用户都不可见。
                 text: root.statusMessage.length > 0
                       ? root.statusMessage
-                      : ((root.currentProject && root.currentProject.name) ? (root.currentProject.name + " · 工程会话已加载") : "未打开工程 · 等待选择")
+                      : root.workbench.view.statusText
                 color: root.statusMessage.length > 0 ? HyTokens.textSecondary : HyTokens.textDisabled
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -2883,7 +2892,8 @@ ApplicationWindow {
             // #1177 B｜三层导航第二层：上下文资源树（随 currentProject 变化），
             // 取代此前固定的 welcome–publish 页面功能菜单；工作区页面导航仍完整保留在树下半部。
             DesignerComponents.HyContextTree {
-                // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
+            workbench: root.workbench
+            // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
                 // Layout.fillWidth/fillHeight 在这里不会生效（曾导致资源树宽度塌缩为空白）。
                 anchors.fill: parent
                 projectName: root.currentProject ? (root.currentProject.name || "") : ""
@@ -3066,7 +3076,7 @@ ApplicationWindow {
 
                     HyToolButton {
                         objectName: "toggleContextInspector"
-                        visible: !root.welcomeFocus && root.activePageId !== "projectOverview"
+                        visible: root.workbench.view.showInspectorToggle
                         text: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
@@ -3212,6 +3222,7 @@ ApplicationWindow {
                 id: welcomePageComponent
                 DesignerComponents.HyWelcomePage {
                     anchors.fill: parent
+                    workbench: root.workbench
                     currentProjectName: root.currentProject.name || ""
                     projectReady: root.projectReady
                     recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
@@ -3247,6 +3258,7 @@ ApplicationWindow {
                 id: overviewPageComponent
                 DesignerComponents.HyOverviewPage {
                     anchors.fill: parent
+                    workbench: root.workbench
                     // 真实工程上下文（projectOverview 驾驶舱不再使用固定 PLC/HMI 演示）
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
                     projectFilePath: root.currentProjectFilePath
@@ -3575,6 +3587,7 @@ ApplicationWindow {
                 id: previewSimulationPageComponent
                 Workspaces.HyPreviewPage {
                     anchors.fill: parent
+                    workbench: root.workbench
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
                     simulateValue: root.simulateValue
