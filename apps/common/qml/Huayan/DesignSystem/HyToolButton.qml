@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem
 
@@ -25,6 +26,7 @@ Item {
 
     property string text: ""
     property url iconSource: ""
+    property string tooltipText: ""
     property bool checkable: false
     property bool checked: false
     signal clicked()
@@ -144,5 +146,10 @@ Item {
         hoverEnabled: true
         enabled: root.enabled
         onClicked: root._activate()
+    }
+    ToolTip {
+        visible: root.tooltipText.length > 0 && ma.containsMouse
+        text: root.tooltipText
+        delay: 400
     }
 }

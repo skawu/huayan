@@ -2567,6 +2567,21 @@ ApplicationWindow {
         })
     }
 
+    // 全局快捷键与菜单/工具栏使用同一命令入口，不新增第二套动作实现。
+    Shortcut {
+        sequence: StandardKey.Save
+        enabled: root.workbench.commands.canSave
+        onActivated: root.saveActivePage()
+    }
+    Shortcut {
+        sequence: StandardKey.New
+        onActivated: root.requestNewProject("未命名工程")
+    }
+    Shortcut {
+        sequence: StandardKey.Open
+        onActivated: root.requestOpenProjectFile()
+    }
+
     header: Rectangle {
         objectName: "appHeaderUnit"
         implicitHeight: 56
@@ -2617,6 +2632,72 @@ ApplicationWindow {
                 }
             }
 
+            // 桌面软件式菜单：按工程 / 编辑 / 校验 / 运行 / 发布组织，命令仍来自 workbench.
+            RowLayout {
+                spacing: HyTokens.spaceXs
+                Repeater {
+                    model: [
+                        { label: "工程", items: [
+                            { text: "新建工程 (Ctrl+N)", action: "new", enabled: true },
+                            { text: "打开工程 (Ctrl+O)", action: "open", enabled: true },
+                            { text: "保存 (Ctrl+S)", action: "save", enabled: false },
+                            { text: "另存为", action: "saveAs", enabled: false }
+                        ] },
+                        { label: "编辑", items: [
+                            { text: "页面管理 (画面列表)", action: "pageManager", enabled: false },
+                            { text: "模型定义", action: "model", enabled: false },
+                            { text: "点位与绑定", action: "bindings", enabled: false }
+                        ] },
+                        { label: "校验", items: [
+                            { text: "运行校验", action: "validation", enabled: false }
+                        ] },
+                        { label: "运行", items: [
+                            { text: "隔离模拟预览", action: "preview", enabled: false }
+                        ] },
+                        { label: "发布", items: [
+                            { text: "发布准备", action: "publish", enabled: false }
+                        ] }
+                    ]
+                    delegate: Button {
+                        required property var modelData
+                        flat: true
+                        text: modelData.label
+                        Layout.preferredHeight: HyTokens.controlHeightSm
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                        onClicked: menuPopup.popup()
+                        Menu {
+                            id: menuPopup
+                            Repeater {
+                                model: modelData.items
+                                delegate: MenuItem {
+                                    required property var modelData
+                                    text: modelData.text
+                                    enabled: modelData.action === "new" || modelData.action === "open"
+                                             || (modelData.action === "pageManager" || modelData.action === "model" || modelData.action === "bindings")
+                                                && root.workbench.identity.hasProject
+                                             || (modelData.action === "save" && root.workbench.commands.canSave)
+                                             || (modelData.action === "saveAs" && root.workbench.commands.canSaveAs)
+                                             || (modelData.action === "validation" && root.workbench.commands.canValidate)
+                                             || (modelData.action === "preview" && root.workbench.commands.canPreview)
+                                             || (modelData.action === "publish" && root.workbench.commands.canPublish)
+                                    onTriggered: {
+                                        if (modelData.action === "new") root.requestNewProject("未命名工程")
+                                        else if (modelData.action === "open") root.requestOpenProjectFile()
+                                        else if (modelData.action === "save") root.saveActivePage()
+                                        else if (modelData.action === "saveAs") root.requestSaveProjectFile()
+                                        else if (modelData.action === "pageManager") root.navigateTo("pageManager")
+                                        else if (modelData.action === "model") root.navigateTo("modelDefinition")
+                                        else if (modelData.action === "bindings") root.navigateTo("bindings")
+                                        else root.executeLifecycleAction(modelData.action)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Item { Layout.fillWidth: true }
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
@@ -2657,22 +2738,24 @@ ApplicationWindow {
                 objectName: "topbar-new"
                 text: "新建"
                 visible: root.workbench.shell.appHeader.entryCommands.visible
-                ToolTip.text: "创建新的空白工程"
+                tooltipText: "创建新的空白工程 (Ctrl+N)"
                 onClicked: root.requestNewProject("未命名工程")
             }
             HyToolButton {
                 objectName: "topbar-openFile"
                 text: "打开"
                 visible: root.workbench.shell.appHeader.entryCommands.visible
-                ToolTip.text: "打开已有工程文件"
+                tooltipText: "打开已有工程文件 (Ctrl+O)"
                 onClicked: root.requestOpenProjectFile()
             }
+            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightSm; color: HyTokens.borderSubtle }
+
             HyToolButton {
                 objectName: "topbar-save"
                 text: "保存"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSave
-                ToolTip.text: enabled ? "保存当前工程" : "未打开工程"
+                tooltipText: enabled ? "保存当前工程 (Ctrl+S)" : "未打开工程，无法保存"
                 onClicked: root.saveActivePage()
             }
             HyToolButton {
@@ -2680,15 +2763,17 @@ ApplicationWindow {
                 text: "另存为"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSaveAs
-                ToolTip.text: enabled ? "另存为可管理的工程文件" : "未打开工程"
+                tooltipText: enabled ? "另存为可管理的工程文件 (Ctrl+Shift+S)" : "未打开工程，无法另存为"
                 onClicked: root.requestSaveProjectFile()
             }
+            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightSm; color: HyTokens.borderSubtle }
+
             HyToolButton {
                 objectName: "topbar-validate"
                 text: "校验"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canValidate
-                ToolTip.text: enabled ? "校验当前工程" : "请先保存工程"
+                tooltipText: enabled ? "校验当前工程 (F7)" : "请先保存无未保存修改的工程"
                 // 就地运行校验并展开问题面板，不切离画面页：
                 // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
                 onClicked: root.executeLifecycleAction("validation")
@@ -2698,7 +2783,7 @@ ApplicationWindow {
                 text: "预览"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPreview
-                ToolTip.text: enabled ? "进入隔离模拟预览" : ("不可预览：" + root.workbench.preview.reason)
+                tooltipText: enabled ? "进入隔离模拟预览 (F5)" : ("不可预览：" + root.workbench.preview.reason)
                 onClicked: root.executeLifecycleAction("preview")
             }
             HyToolButton {
@@ -2706,7 +2791,7 @@ ApplicationWindow {
                 text: "发布准备"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPublish
-                ToolTip.text: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
+                tooltipText: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
                 onClicked: root.executeLifecycleAction("publish")
             }
         }
