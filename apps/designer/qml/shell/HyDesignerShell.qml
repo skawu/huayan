@@ -2604,6 +2604,13 @@ ApplicationWindow {
                 color: HyTokens.surfacePanelAlt
                 border.width: HyTokens.borderWidthDefault
                 border.color: HyTokens.borderSubtle
+                // 工程位置是环境事实：悬停显示真实 .hy 路径，让用户立即看到工程落在哪里。
+                ToolTip {
+                    visible: identityHover.hovered && root.currentProjectFilePath.length > 0
+                    text: "工程文件：" + root.currentProjectFilePath
+                    delay: 400
+                }
+                HoverHandler { id: identityHover }
 
                 RowLayout {
                     anchors.fill: parent
@@ -2816,6 +2823,18 @@ ApplicationWindow {
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
                 font.weight: HyTokens.fontWeightControl
+            }
+
+            Text {
+                // 工程文件位置是环境事实，放在状态栏而非重复工程身份；完整路径见顶栏工程身份 ToolTip。
+                visible: root.workbench.identity.hasProject
+                text: root.workbench.identity.projectFileName
+                color: HyTokens.textSecondary
+                font.family: HyTokens.fontCodeFamily
+                font.pixelSize: HyTokens.fontSizeCaption
+                elide: Text.ElideMiddle
+                ToolTip { visible: fileHover.hovered && root.currentProjectFilePath.length > 0; text: root.currentProjectFilePath }
+                HoverHandler { id: fileHover }
             }
 
             Text {
