@@ -8,6 +8,9 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 
+// 资源树右键菜单项：{ text, action, enabled }；action 由调用方在 onContextAction 中处理。
+// 统一定义在此，避免每个 delegate 内联 Menu 造成菜单行为漂移。
+
 Rectangle {
     id: root
     color: HyTokens.surfacePanel
@@ -87,7 +90,9 @@ Rectangle {
         property bool selected: false
         property bool expandable: false
         property bool expanded: false
+        property var contextItems: []
         signal rowClicked()
+        signal contextAction(string action)
 
         width: parent ? parent.width : 0
         implicitHeight: 28
@@ -134,6 +139,24 @@ Rectangle {
 
         HoverHandler { id: rowHover }
         TapHandler { onTapped: treeRow.rowClicked() }
+        TapHandler {
+            acceptedButtons: Qt.RightButton
+            onTapped: {
+                if (treeRow.contextItems.length > 0) treeMenu.popup()
+            }
+        }
+        Menu {
+            id: treeMenu
+            Repeater {
+                model: treeRow.contextItems
+                delegate: MenuItem {
+                    required property var modelData
+                    text: modelData.text || ""
+                    enabled: modelData.enabled !== false
+                    onTriggered: treeRow.contextAction(modelData.action || "")
+                }
+            }
+        }
     }
 
     component SectionLabel: Text {
@@ -421,6 +444,8 @@ Rectangle {
                             required property var modelData
                             label: modelData.label || modelData.id
                             indent: 14
+                            contextItems: [{ text: "在模型工作区定位", action: "locate" }]
+                            onContextAction: root.modelObjectActivated(categoryGroup.modelData.category, modelData.id)
                             onRowClicked: root.modelObjectActivated(categoryGroup.modelData.category, modelData.id)
                         }
                     }
@@ -525,6 +550,16 @@ Rectangle {
                     meta: ""
                     indent: 30
                     selected: root.selectedScreenId === (modelData.id || "")
+                    contextItems: [
+                        { text: "在画布中打开", action: "open" },
+                        { text: "页面管理", action: "manage" },
+                        { text: "删除画面", action: "delete", enabled: root.projectPages.length > 1 }
+                    ]
+                    onContextAction: function (action) {
+                        if (action === "open") root.screenResourceActivated(modelData.id || "")
+                        else if (action === "manage") root.pageActivated("pageManager")
+                        else if (action === "delete") root.screenDeleteRequested(modelData.id || "")
+                    }
                     // selectedScreenId 由 Shell 绑定为真实当前画布页签，不在此写本地副本，
                     // 避免资源树选中态与画布实际画面分叉后删除按钮指向错误对象。
                     onRowClicked: root.screenResourceActivated(modelData.id || "")
@@ -556,6 +591,8 @@ Rectangle {
                     label: modelData.name || "点位"
                     meta: modelData.unit ? modelData.unit : ""
                     indent: 30
+                    contextItems: [{ text: "在数据工作区定位", action: "locate" }]
+                    onContextAction: root.tagResourceActivated(modelData.name || "")
                     onRowClicked: root.tagResourceActivated(modelData.name || "")
                 }
             }
@@ -585,6 +622,8 @@ Rectangle {
                     label: modelData.name || modelData.id || "数据源"
                     meta: "源"
                     indent: 30
+                    contextItems: [{ text: "在数据工作区定位", action: "locate" }]
+                    onContextAction: root.dataSourceActivated(String(modelData.id || ""))
                     onRowClicked: root.dataSourceActivated(String(modelData.id || ""))
                 }
             }
