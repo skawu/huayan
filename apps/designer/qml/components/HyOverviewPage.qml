@@ -34,6 +34,7 @@ Rectangle {
     property var validationWarnings: []
     property var projectPages: []
     property var projectTags: []
+    property var dataSources: []
     property int pageCount: -1
     property int elementCount: -1
     // 任务 B/C：壳层把验证时效与工程统计聚合为单一 var 事实投影；本页只读派生，
@@ -81,7 +82,7 @@ Rectangle {
     signal saveAsRequested()
     signal lifecycleActionRequested(string action)
 
-    color: Qt.darker(panel, 1.06)
+    color: HyTokens.surfaceCanvas
 
     ColumnLayout {
         anchors.fill: parent
@@ -130,16 +131,16 @@ Rectangle {
             // 工程生命周期卡：先回答有没有工程、处于哪一步、现在唯一该做什么。
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: lifecycleCol.implicitHeight + 28
-                radius: 8
+                implicitHeight: lifecycleCol.implicitHeight + HyTokens.spaceXl * 2
+                radius: HyTokens.radiusMd
                 color: root.panel
-                border.width: 1
+                border.width: HyTokens.borderWidthDefault
                 border.color: root.border
                 ColumnLayout {
                     id: lifecycleCol
                     anchors.fill: parent
-                    anchors.margins: 14
-                    spacing: 8
+                    anchors.margins: HyTokens.spaceLg
+                    spacing: HyTokens.spaceSm
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -147,12 +148,12 @@ Rectangle {
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 2
-                            Text { text: "工程生命周期"; color: root.muted; font.pixelSize: 11 }
+                            Text { text: "工程生命周期"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption }
                             Text {
                                 Layout.fillWidth: true
                                 text: root.lifecycle.stage
                                 color: root.lifecycleColor(root.lifecycle.tone)
-                                font.pixelSize: 18; font.bold: true
+                                font.pixelSize: HyTokens.fontSizeWorkspaceTitle; font.bold: true
                                 elide: Text.ElideRight
                             }
                             Text {
@@ -160,31 +161,31 @@ Rectangle {
                                 text: root.hasProject
                                     ? (root.projectName + "  ·  " + (root.projectFileName || "尚未保存到文件"))
                                     : "当前没有工程"
-                                color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
+                                color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; elide: Text.ElideMiddle
                             }
                         }
                         Button {
                             id: lifecyclePrimaryButton
                             objectName: "overviewLifecyclePrimary"
-                            Layout.preferredWidth: 170
-                            Layout.preferredHeight: 42
+                            Layout.preferredWidth: 200
+                            Layout.preferredHeight: HyTokens.controlHeightLg
                             enabled: (root.workbench && root.workbench.commands.canPrimary !== undefined)
                                 ? root.workbench.commands.canPrimary
                                 : (root.hasProject || root.lifecycle.primaryAction === "welcome")
                             text: root.lifecycle.primaryLabel
                             onClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
                             background: Rectangle {
-                                radius: 6
+                                radius: HyTokens.radiusSm
                                 color: lifecyclePrimaryButton.enabled
                                        ? (lifecyclePrimaryButton.hovered ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary)
                                        : HyTokens.fillDisabled
-                                border.width: 1
+                                border.width: HyTokens.borderWidthDefault
                                 border.color: lifecyclePrimaryButton.enabled ? HyTokens.brandPrimary : HyTokens.borderSubtle
                             }
                             contentItem: Text {
-                                text: "当前主操作 · " + lifecyclePrimaryButton.text
+                                text: lifecyclePrimaryButton.text
                                 color: lifecyclePrimaryButton.enabled ? HyTokens.textOnAccent : HyTokens.textDisabled
-                                font.pixelSize: 12
+                                font.pixelSize: HyTokens.fontSizeControl
                                 font.bold: true
                                 font.family: HyTokens.fontFamily
                                 horizontalAlignment: Text.AlignHCenter
@@ -198,29 +199,30 @@ Rectangle {
                         Layout.fillWidth: true
                         text: root.lifecycle.summary
                         color: root.ink
-                        font.pixelSize: 12
+                        font.pixelSize: HyTokens.fontSizeBody
                         wrapMode: Text.WordWrap
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 6
+                        spacing: HyTokens.spaceSm
                         Repeater {
                             model: root.lifecycleSteps
                             delegate: Rectangle {
                                 Layout.fillWidth: true
-                                implicitHeight: 26
-                                radius: 4
+                                implicitHeight: HyTokens.controlHeightSm
+                                radius: HyTokens.radiusXs
                                 color: index <= root.lifecycle.step
                                     ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
-                                    : root.surfacePanelAlt
-                                border.width: index === root.lifecycle.step ? 2 : 1
+                                    : HyTokens.surfacePanelAlt
+                                border.width: index === root.lifecycle.step ? HyTokens.borderWidthStrong : HyTokens.borderWidthDefault
                                 border.color: index === root.lifecycle.step ? root.accent : root.border
                                 Text {
                                     anchors.centerIn: parent
                                     text: (index + 1) + "  " + modelData.label
                                     color: index <= root.lifecycle.step ? root.accent : root.muted
-                                    font.pixelSize: 11; font.bold: index === root.lifecycle.step
+                                    font.pixelSize: HyTokens.fontSizeCaption; font.bold: index === root.lifecycle.step
+                                    font.family: HyTokens.fontFamily
                                 }
                             }
                         }
@@ -229,15 +231,18 @@ Rectangle {
             }
 
             // metrics
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: 12
+                columns: 3
+                rowSpacing: HyTokens.spaceMd
+                columnSpacing: HyTokens.spaceMd
                 Repeater {
                     model: [
                         { label: "画面页", value: root.pageCount >= 0 ? String(root.pageCount) : "—", hint: "工程画面总数" },
                         { label: "图元", value: root.elementCount >= 0 ? String(root.elementCount) : "—", hint: "全工程图元总数" },
                         { label: "点位", value: root.tagCount >= 0 ? String(root.tagCount) : "—", hint: "工程点位定义" },
                         { label: "默认画面", value: root.entryPageTitle || "—", hint: "工程启动时首先打开的画面" },
+                        { label: "数据源", value: String(root.dataSources.length), hint: "外部连接定义数量" },
                         // 校验结论只呈现一次：未校验/过期/错误+警告合并为一张卡，避免重复"未校验"卡。
                         { label: "校验状态",
                           value: !root.validationRan ? "未校验"
@@ -252,18 +257,26 @@ Rectangle {
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: 78
-                        radius: 8
+                        implicitHeight: 88
+                        radius: HyTokens.radiusMd
                         color: root.panel
-                        border.width: 1
+                        border.width: HyTokens.borderWidthDefault
                         border.color: root.border
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 2
-                            Text { text: modelData.value; color: modelData.bad ? root.badColor : (modelData.warn ? root.warnColor : root.ink); font.pixelSize: 20; font.bold: true }
-                            Text { text: modelData.label; color: root.ink; font.pixelSize: 12 }
-                            Text { text: modelData.hint; color: root.muted; font.pixelSize: 10 }
+                            anchors.margins: HyTokens.spaceMd
+                            spacing: HyTokens.spaceXs / 2
+                            Text {
+                                text: modelData.value
+                                color: modelData.bad ? root.badColor : (modelData.warn ? root.warnColor : root.ink)
+                                font.pixelSize: HyTokens.fontSizeWorkspaceTitle
+                                font.weight: HyTokens.fontWeightTitle
+                                font.family: HyTokens.fontFamily
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Text { text: modelData.label; color: root.ink; font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily }
+                            Text { text: modelData.hint; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
                         }
                     }
                 }
@@ -302,90 +315,90 @@ Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             columns: 2
-                        rowSpacing: 6
-                        columnSpacing: 16
+                            rowSpacing: HyTokens.spaceSm
+                            columnSpacing: HyTokens.spaceLg
 
-                        Text { text: "工程名称"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        Text {
-                            text: root.hasProject ? (root.projectName || "未命名工程") : "（未打开工程）"
-                            color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
-                            elide: Text.ElideMiddle; Layout.fillWidth: true
-                        }
-                        Text { text: "默认画面"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        Text {
-                            text: root.entryPageTitle || "未设置"
-                            color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
-                            Layout.fillWidth: true; elide: Text.ElideMiddle
-                        }
-                        Text { text: "会话状态"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        Text { text: root.stateText; color: root.stateColor; font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true }
-                        Text { text: "未保存修改"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        Text {
-                            text: root.projectDirty ? "是 · 请先保存工程" : "否"
-                            color: root.projectDirty ? root.warnColor : root.ink
-                            font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
-                        }
-                        Text { text: "最近保存"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        Text {
-                            text: root.savedAt || "未记录"
-                            color: root.savedAt ? root.ink : root.muted
-                            font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
-                            elide: Text.ElideMiddle
-                        }
-                        Text { text: "最近校验"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        Text {
-                            text: !root.validationRan ? "未校验"
-                                : (root.validationStale ? ("已过期 · " + root.validationTime) : root.validationTime)
-                            color: (!root.validationRan || root.validationStale) ? root.muted : root.okColor
-                            font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
-                            elide: Text.ElideMiddle
-                        }
-                        Text { text: "工程文件"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
+                            Text { text: "工程名称"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
                             Text {
-                                // 默认只显示文件名；用户主动展开后才展示完整磁盘路径（不投影绝对目录到共享画面）。
-                                text: root.showFullProjectPath
-                                    ? (root.projectFilePath || "尚未保存到文件")
-                                    : (root.projectFileName || "尚未保存到文件")
-                                color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
+                                text: root.hasProject ? (root.projectName || "未命名工程") : "（未打开工程）"
+                                color: root.ink; font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily
+                                elide: Text.ElideMiddle; Layout.fillWidth: true
+                            }
+                            Text { text: "默认画面"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
+                            Text {
+                                text: root.entryPageTitle || "未设置"
+                                color: root.ink; font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily
                                 Layout.fillWidth: true; elide: Text.ElideMiddle
                             }
-                            Button {
-                                id: pathToggle
-                                text: root.showFullProjectPath ? "隐藏路径" : "查看路径"
-                                implicitHeight: 22
-                                enabled: root.hasProject
-                                onClicked: root.showFullProjectPath = !root.showFullProjectPath
-                                contentItem: Text {
-                                    text: pathToggle.text
-                                    color: root.accent; font.pixelSize: 10
-                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                            Text { text: "会话状态"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
+                            Text { text: root.stateText; color: root.stateColor; font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily; Layout.fillWidth: true }
+                            Text { text: "未保存修改"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
+                            Text {
+                                text: root.projectDirty ? "是 · 请先保存工程" : "否"
+                                color: root.projectDirty ? root.warnColor : root.ink
+                                font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                            }
+                            Text { text: "最近保存"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
+                            Text {
+                                text: root.savedAt || "未记录"
+                                color: root.savedAt ? root.ink : root.muted
+                                font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                                elide: Text.ElideMiddle
+                            }
+                            Text { text: "最近校验"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
+                            Text {
+                                text: !root.validationRan ? "未校验"
+                                    : (root.validationStale ? ("已过期 · " + root.validationTime) : root.validationTime)
+                                color: (!root.validationRan || root.validationStale) ? root.muted : root.okColor
+                                font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                                elide: Text.ElideMiddle
+                            }
+                            Text { text: "工程文件"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: HyTokens.spaceSm
+                                Text {
+                                    // 默认只显示文件名；用户主动展开后才展示完整磁盘路径（不投影绝对目录到共享画面）。
+                                    text: root.showFullProjectPath
+                                        ? (root.projectFilePath || "尚未保存到文件")
+                                        : (root.projectFileName || "尚未保存到文件")
+                                    color: root.ink; font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily
+                                    Layout.fillWidth: true; elide: Text.ElideMiddle
                                 }
-                                background: Rectangle {
-                                    radius: 3; color: "transparent"
-                                    border.width: 1; border.color: root.border
+                                Button {
+                                    id: pathToggle
+                                    text: root.showFullProjectPath ? "隐藏路径" : "查看路径"
+                                    implicitHeight: HyTokens.controlHeightXs
+                                    enabled: root.hasProject
+                                    onClicked: root.showFullProjectPath = !root.showFullProjectPath
+                                    contentItem: Text {
+                                        text: pathToggle.text
+                                        color: root.accent; font.pixelSize: HyTokens.fontSizeCaption
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: HyTokens.radiusXs; color: "transparent"
+                                        border.width: HyTokens.borderWidthDefault; border.color: root.border
+                                    }
+                                }
+                                Button {
+                                    id: saveAsBtn
+                                    objectName: "overviewSaveAsButton"
+                                    text: "另存为…"
+                                    implicitHeight: HyTokens.controlHeightXs
+                                    enabled: root.hasProject
+                                    onClicked: root.saveAsRequested()
+                                    contentItem: Text {
+                                        text: saveAsBtn.text
+                                        color: root.accent; font.pixelSize: HyTokens.fontSizeCaption; font.bold: true
+                                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                                    }
+                                    background: Rectangle {
+                                        radius: HyTokens.radiusXs; color: saveAsBtn.hovered ? HyTokens.surfacePanelAlt : "transparent"
+                                        border.width: HyTokens.borderWidthDefault; border.color: root.accent
+                                    }
                                 }
                             }
-                            Button {
-                                id: saveAsBtn
-                                objectName: "overviewSaveAsButton"
-                                text: "另存为…"
-                                implicitHeight: 22
-                                enabled: root.hasProject
-                                onClicked: root.saveAsRequested()
-                                contentItem: Text {
-                                    text: saveAsBtn.text
-                                    color: root.accent; font.pixelSize: 10; font.bold: true
-                                    horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                                }
-                                background: Rectangle {
-                                    radius: 3; color: saveAsBtn.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                                    border.width: 1; border.color: root.accent
-                                }
-                            }
-                        }
                         }
 
                         // 工程结构：来自同一份真实工程投影，不是第二份事实源。

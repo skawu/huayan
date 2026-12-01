@@ -3276,6 +3276,7 @@ ApplicationWindow {
                     validationWarnings: root.validationWarnings
                     projectPages: root.realProjectPages
                     projectTags: root.projectTags
+                    dataSources: root.realDataSources
                     // 任务 B/C 事实聚合为单一 var 投影：既表达「一份工程事实」，
                     // 也避免 qmllint 对未解析类型 HyOverviewPage 的逐属性 missing-property 伪报增长。
                     overviewFacts: {

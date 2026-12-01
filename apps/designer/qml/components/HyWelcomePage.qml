@@ -130,8 +130,17 @@ Rectangle {
         readonly property bool selectedMode: root.entryMode === segment.mode
 
         background: Rectangle {
-            color: segment.selectedMode ? HyTokens.brandPrimary
+            color: segment.selectedMode ? HyTokens.selectionBackground
                    : segment.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
+            border.width: segment.selectedMode ? 1 : 0
+            border.color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.borderSubtle
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: segment.selectedMode ? 2 : 1
+                color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.borderSubtle
+            }
             Rectangle {
                 anchors.right: parent.right
                 anchors.top: parent.top
@@ -144,22 +153,22 @@ Rectangle {
         contentItem: RowLayout {
             anchors.leftMargin: HyTokens.spaceMd
             anchors.rightMargin: HyTokens.spaceMd
-            spacing: 8
+            spacing: HyTokens.spaceSm
             Text {
                 Layout.preferredWidth: 20
                 text: root.modeGlyph(segment.mode)
-                color: segment.selectedMode ? HyTokens.textOnAccent : HyTokens.textSecondary
-                font.pixelSize: 16
+                color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.textSecondary
+                font.pixelSize: HyTokens.fontSizeBody
                 font.family: HyTokens.fontFamily
                 horizontalAlignment: Text.AlignHCenter
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: HyTokens.spaceXs / 2
                 Text {
                     text: root.modeTitle(segment.mode)
-                    color: segment.selectedMode ? HyTokens.textOnAccent : HyTokens.textPrimary
-                    font.pixelSize: 13
+                    color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.textPrimary
+                    font.pixelSize: HyTokens.fontSizeBody
                     font.weight: segment.selectedMode ? HyTokens.fontWeightTitle : HyTokens.fontWeightControl
                     font.family: HyTokens.fontFamily
                     Layout.fillWidth: true
@@ -168,9 +177,8 @@ Rectangle {
                 Text {
                     visible: welcomeFlick.width >= 1000
                     text: root.modeSummary(segment.mode)
-                    color: segment.selectedMode ? HyTokens.textOnAccent : HyTokens.textSecondary
-                    opacity: 0.78
-                    font.pixelSize: 10
+                    color: segment.selectedMode ? HyTokens.textSecondary : HyTokens.textDisabled
+                    font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily
                     Layout.fillWidth: true
                     elide: Text.ElideRight
@@ -183,7 +191,7 @@ Rectangle {
         required property string label
         text: label
         color: HyTokens.textPrimary
-        font.pixelSize: 15
+        font.pixelSize: HyTokens.fontSizePanelTitle
         font.weight: HyTokens.fontWeightTitle
         font.family: HyTokens.fontFamily
         Layout.fillWidth: true
@@ -196,10 +204,10 @@ Rectangle {
         property bool emphasized: false
         signal actionClicked()
 
-        Layout.preferredHeight: 34
+        Layout.preferredHeight: HyTokens.controlHeightMd
         padding: 0
-        leftPadding: 12
-        rightPadding: 12
+        leftPadding: HyTokens.controlPaddingX
+        rightPadding: HyTokens.controlPaddingX
         hoverEnabled: true
         objectName: smallButton.stableName
         text: smallButton.label
@@ -238,10 +246,12 @@ Rectangle {
         ColumnLayout {
             id: mainColumn
             // Human 决策：顶部对齐、4/8 栅格、工程 IDE 布局，不居中、不随内容移动。
+            // 高度由窗口决定而非模式决定；三模式切换只替换内容，不移动或缩放容器。
             width: Math.max(360, Math.min(welcomeFlick.width - 64, 1320))
             x: Math.max(32, (welcomeFlick.width - width) / 2)
-            y: 24
-            spacing: 16
+            y: HyTokens.spaceXl
+            height: Math.max(420, welcomeFlick.height - HyTokens.spaceXl * 2)
+            spacing: HyTokens.spaceLg
 
             RowLayout {
                 Layout.fillWidth: true
@@ -298,9 +308,8 @@ Rectangle {
                 id: contentPanel
                 objectName: "homeContentPanel"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 352
+                Layout.fillHeight: true
                 Layout.minimumHeight: 352
-                Layout.maximumHeight: 352
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanel
                 border.width: 1
@@ -308,8 +317,8 @@ Rectangle {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 12
+                    anchors.margins: HyTokens.spaceLg
+                    spacing: HyTokens.spaceMd
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -403,7 +412,7 @@ Rectangle {
                                                     Text {
                                                         text: String(modelData.name || root.fileName(modelData.path) || "未命名工程")
                                                         color: HyTokens.textPrimary
-                                                        font.pixelSize: 13
+                                                        font.pixelSize: HyTokens.fontSizeBody
                                                         font.weight: HyTokens.fontWeightControl
                                                         font.family: HyTokens.fontFamily
                                                         Layout.fillWidth: true
@@ -412,7 +421,7 @@ Rectangle {
                                                     Text {
                                                         text: root.projectSummary(modelData)
                                                         color: HyTokens.textSecondary
-                                                        font.pixelSize: 11
+                                                        font.pixelSize: HyTokens.fontSizeCaption
                                                         font.family: HyTokens.fontFamily
                                                         Layout.fillWidth: true
                                                         elide: Text.ElideRight
@@ -421,7 +430,7 @@ Rectangle {
                                                         visible: recentRow.pathExpanded
                                                         text: root.compactPath(modelData.path)
                                                         color: HyTokens.textDisabled
-                                                        font.pixelSize: 10
+                                                        font.pixelSize: HyTokens.fontSizeCaption
                                                         font.family: HyTokens.fontCodeFamily
                                                         Layout.fillWidth: true
                                                         elide: Text.ElideMiddle
@@ -431,7 +440,7 @@ Rectangle {
                                                     visible: openRecentButton.enabled
                                                     text: "打开"
                                                     color: HyTokens.brandPrimary
-                                                    font.pixelSize: 12
+                                                    font.pixelSize: HyTokens.fontSizeControl
                                                     font.weight: HyTokens.fontWeightControl
                                                     font.family: HyTokens.fontFamily
                                                 }
@@ -458,7 +467,7 @@ Rectangle {
                                             contentItem: Text {
                                                 text: parent.text
                                                 color: HyTokens.textSecondary
-                                                font.pixelSize: 10
+                                                font.pixelSize: HyTokens.fontSizeCaption
                                                 font.family: HyTokens.fontFamily
                                                 horizontalAlignment: Text.AlignHCenter
                                                 verticalAlignment: Text.AlignVCenter
@@ -545,7 +554,7 @@ Rectangle {
                                         Text {
                                             text: String(modelData.description || "铸造独立可编辑工程")
                                             color: HyTokens.textSecondary
-                                            font.pixelSize: 10
+                                            font.pixelSize: HyTokens.fontSizeCaption
                                             font.family: HyTokens.fontFamily
                                             Layout.fillWidth: true
                                             elide: Text.ElideRight
@@ -613,7 +622,7 @@ Rectangle {
                             Layout.fillWidth: true
                             text: "创建后直接进入项目驾驶舱；工程文件保存在本地。"
                             color: HyTokens.textDisabled
-                            font.pixelSize: 10
+                            font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
                         }
                     }
