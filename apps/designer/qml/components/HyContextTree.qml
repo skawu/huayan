@@ -264,7 +264,11 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: root.projectDirty ? "有未保存修改 · 先看状态与下一步" : "工程状态 · 下一步"
+                        text: root.projectDirty
+                              ? "有未保存修改 · 工作区命令需先保存"
+                              : (root.workspaceLabel.length > 0
+                                 ? "当前：" + root.workspaceLabel + " · 工作区可用"
+                                 : "工程就绪 · 工作区可用")
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily

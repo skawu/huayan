@@ -2958,7 +2958,10 @@ ApplicationWindow {
                         }
 
                         ToolTip.visible: activityHover.hovered
-                        ToolTip.text: modelData.label
+                        ToolTip.text: modelData.id === "project" ? "项目驾驶舱（工程入口）"
+                                      : (root.workbench.shell.workspaceNav.interactive
+                                         ? modelData.label
+                                         : modelData.label + " · 未打开工程，暂不可用")
                         ToolTip.delay: 500
                     }
                 }
