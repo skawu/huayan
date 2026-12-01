@@ -544,7 +544,17 @@ ApplicationWindow {
     // 禁止把工程 A 的页面缓存写入工程 B。
     property string _loadedPagesProjectId: ""
     property string statusMessage: ""
-    function showStatus(msg) { root.statusMessage = (msg ? msg : "") }
+    // 操作反馈是瞬时事件，不能长期覆盖统一工作台状态；5 秒后自动回到稳态。
+    Timer {
+        id: statusFeedbackTimer
+        interval: 5000
+        onTriggered: root.statusMessage = ""
+    }
+    function showStatus(msg) {
+        root.statusMessage = (msg ? msg : "")
+        if (root.statusMessage.length > 0) statusFeedbackTimer.restart()
+        else statusFeedbackTimer.stop()
+    }
     // projectSettings 只读信息的唯一刷新入口：从 Controller 的投影读取 canonical metadata，
     // 不在 QML 侧维护第二份工程事实。author 不在 canonical metadata 中，projectSettings 明确显示未记录。
     function refreshProjectMetadata(doc) {
@@ -2589,7 +2599,7 @@ ApplicationWindow {
                         id: projectIdentityText
                         Layout.fillWidth: true
                         text: (root.currentProject && root.currentProject.name)
-                              ? (root.currentProject.name + (root.projectDirty ? " · 未保存" : ""))
+                              ? root.currentProject.name
                               : "未打开工程"
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
@@ -3244,6 +3254,8 @@ ApplicationWindow {
                     validationRan: root.validationRan
                     validationErrors: root.validationErrors
                     validationWarnings: root.validationWarnings
+                    projectPages: root.realProjectPages
+                    projectTags: root.projectTags
                     // 任务 B/C 事实聚合为单一 var 投影：既表达「一份工程事实」，
                     // 也避免 qmllint 对未解析类型 HyOverviewPage 的逐属性 missing-property 伪报增长。
                     overviewFacts: {
@@ -3682,25 +3694,8 @@ ApplicationWindow {
 
                         Text {
                             Layout.fillWidth: true
-                            visible: !root.validationRan
-                            text: "尚未运行校验。点击顶栏「校验」检查当前工程的绑定与点位引用。"
-                            color: HyTokens.textSecondary
-                            font.family: HyTokens.fontFamily
-                            font.pixelSize: HyTokens.fontSizeBody
-                            wrapMode: Text.WordWrap
-                        }
-                        Text {
-                            Layout.fillWidth: true
-                            visible: root.validationRan && root.asNativeArray(root.validationErrors).length === 0
-                            text: {
-                                if (root.validationStale) return "校验结果已过期：工程自上次校验后已修改，请重新校验。"
-                                const infos = root.asNativeArray(root.validationInfos)
-                                const hasWarnings = root.asNativeArray(root.validationWarnings).length > 0
-                                const summary = infos.length > 0
-                                    ? String(infos[0].message || "未发现阻断问题。")
-                                    : "未发现阻断问题。"
-                                return (hasWarnings ? "校验完成（存在警告）：" : "校验通过：") + summary
-                            }
+                            visible: !root.validationRan || root.asNativeArray(root.validationErrors).length === 0
+                            text: root.workbench.lifecycle.summary || "当前工程暂无可展示的校验说明。"
                             color: root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
                                 ? HyTokens.stateWarning : HyTokens.stateGood
                             font.family: HyTokens.fontFamily
@@ -4259,8 +4254,8 @@ ApplicationWindow {
                     objectName: "openConfirmSave"
                     text: "保存"
                     font.family: HyTokens.fontFamily
-                    background: Rectangle { color: "#2563EB"; radius: 6 }
-                    contentItem: Text { text: "保存"; color: "#ffffff"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    background: Rectangle { color: HyTokens.brandPrimary; radius: HyTokens.radiusSm }
+                    contentItem: Text { text: "保存"; color: HyTokens.textOnAccent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
                     onClicked: root.confirmOpenSave()
                 }
                 Button {

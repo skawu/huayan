@@ -385,7 +385,7 @@ Rectangle {
                         spacing: 6
                         Text { Layout.fillWidth: true; text: modelData.tag; color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                         Text { text: String(modelData.count); color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                        Text { text: modelData.status; color: modelData.status === "悬空" ? "#e0533d" : (modelData.status === "已绑定" ? "#5fd39b" : HyTokens.textSecondary); font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                        Text { text: modelData.status; color: modelData.status === "悬空" ? HyTokens.stateCritical : (modelData.status === "已绑定" ? HyTokens.stateGood : HyTokens.textSecondary); font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeCaption }
                     }
                 }
             }

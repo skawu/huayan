@@ -225,26 +225,23 @@ Rectangle {
                 TapHandler { onTapped: root.overviewActivated() }
             }
 
-            // 项目工作区不是工程文件树，也不是所有入口的平铺清单。
-            // 第一层只回答生命周期：有没有工程、在哪一步、当前唯一主操作。
-            SectionLabel { label: "工程生命周期"; visible: root.projectFocus && root.searchQuery.length === 0 }
+            // 项目驾驶舱打开时，生命周期由主区独占表达；资源树只保留导航职责。
+            // 离开驾驶舱后，树才提供精简状态入口，避免同屏重复同一事实。
+            SectionLabel {
+                label: "工程生命周期"
+                visible: root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
+            }
             TreeRow {
                 label: root.lifecycle.stage
                 meta: (root.lifecycle.step + 1) + "/4"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
                 onRowClicked: root.overviewActivated()
             }
             TreeRow {
                 label: root.lifecycle.primaryLabel
                 meta: "当前主操作"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
                 onRowClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
-            }
-            TreeRow {
-                label: "工程构成"
-                meta: root.projectPages.length + " 画面 · " + root.projectTags.length + " 点位 · " + root.modelObjects.length + " 对象"
-                visible: root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.overviewActivated()
             }
 
             SectionLabel { label: "工作区入口"; visible: root.projectFocus && root.searchQuery.length === 0 }
