@@ -9,7 +9,7 @@
 - **结论**：无隔离测试会话。按任务约束（不得未经允许抢焦点/覆盖 Human 桌面），**可见 GUI（D0/D1 真实 Qt 交互）由本 Agent 标 `NOT VERIFIED`，绝不冒充 PASS**；仅完成无头/安装/代码可完成事项，D0 候选交付 Human 独立隔离评审。
 
 ## 安装验证（D0 候选）
-- `build.cmd dev --scope designer`：构建 + 安装成功，`install-smoke` OK，安装 1540 文件；安装报告 `build/reports/install-report.json`。
+- `build.cmd dev --scope designer`：构建 + 安装成功，`install-smoke` OK，安装 1540 文件；安装报告 `tmp/reports/install-report.json`。
 - **已构建的本地 DEBUG 程序**：`build/win-msvc-debug-designer/bin/HuayanDesigner.exe`（执行者报告约 5.5 MB，2026-11-05 构建）。该路径是本机输出位置，**不代表独立可分发的安装包或已通过真实可见启动**；当前不是经 D0 操作验收的候选制品。
 - 注：当前为 DEBUG 预设；正式 D0/D1 安装候选如需 Release，需另跑 Release 预设（本任务未做，避免越界）。
 

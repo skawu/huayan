@@ -9,11 +9,11 @@
 # 报告的 JSON 结构与旧 report.py 等价（键名、类型、语义一一对应），但落盘
 # 布局做了一处有意的调整：旧体系把可发布制品散在 build/packages/，又把 sbom
 # 与 checksums 混进 build/reports/，导致「哪些文件是要发出去的」没有单一位置。
-# 新布局按用途二分——build/artifacts/ 是可发布制品，build/reports/ 是过程报告：
+# 新布局按用途二分——build/artifacts/ 是可发布制品，tmp/reports/ 是过程报告：
 #
-#   build/reports/latest.json           （旧：同路径）
-#   build/reports/install-report.json   （旧：同路径）
-#   build/reports/release-report.json   （旧：同路径）
+#   tmp/reports/latest.json           （旧：build/reports/ 同路径）
+#   tmp/reports/install-report.json   （旧：build/reports/ 同路径）
+#   tmp/reports/release-report.json   （旧：build/reports/ 同路径）
 #   build/artifacts/<包文件>            （旧：build/packages/*）
 #   build/artifacts/sbom.json           （旧：build/reports/sbom.json）
 #   build/artifacts/SHA256SUMS.txt      （旧：build/reports/checksums.sha256）
@@ -90,7 +90,7 @@ function(huayan_gather_repository _root _o_commit _o_branch _o_dirty)
     endif()
 endfunction()
 
-# ── 主报告（替代 report.write_report → build/reports/latest.json）───────────
+# ── 主报告（替代 report.write_report → tmp/reports/latest.json）─────────────
 function(huayan_write_report _out_path)
     get_filename_component(_dir "${_out_path}" DIRECTORY)
     file(MAKE_DIRECTORY "${_dir}")
@@ -98,7 +98,7 @@ function(huayan_write_report _out_path)
     # 可选参数 ARGV1/ARGV2/ARGV3：result / failedStage / failureMessage。
     # 缺省即成功路径（保持既有调用语义：huayan_write_report(<path>)）。
     # 失败路径同样必须落盘——构建使用指南要求不可修复的环境/任务必须能附上
-    # build/reports/latest.json；CMake Script Mode 下 FATAL_ERROR 会立即终止脚本，
+    # tmp/reports/latest.json；CMake Script Mode 下 FATAL_ERROR 会立即终止脚本，
     # 因此阶段失败时必须先写报告再失败（见 huayan_stage_fail）。
     set(_result "${ARGV1}")
     if(_result STREQUAL "")
@@ -163,11 +163,11 @@ function(huayan_write_report _out_path)
     message(NOTICE "  报告已写入： ${_out_path}")
 endfunction()
 
-# 失败路径报告（写同一路径 build/reports/latest.json）。
+# 失败路径报告（写同一路径 tmp/reports/latest.json）。
 #
 # CMake Script Mode 下 message(FATAL_ERROR) 会立即终止脚本，末尾的 report 阶段永远不会
 # 执行；若不在这里落盘，失败运行就没有任何机器事实，违反构建使用指南"无法修复环境/任务
-# 时必须能附 build/reports/latest.json"的要求。阶段失败统一由 huayan_stage_fail 调用本函数。
+# 时必须能附 tmp/reports/latest.json"的要求。阶段失败统一由 huayan_stage_fail 调用本函数。
 function(huayan_write_failure_report _stage _message)
     huayan_write_report("${HUAYAN_REPORT_DIR}/latest.json" "failure" "${_stage}" "${_message}")
 endfunction()

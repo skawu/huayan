@@ -290,7 +290,7 @@ if(DEFINED HUAYAN_VERIFY_MODE)
         huayan_boundary_scan("${HUAYAN_ROOT}" _ok)
 
         if(NOT DEFINED HUAYAN_BOUNDARY_REPORT)
-            set(HUAYAN_BOUNDARY_REPORT "${HUAYAN_ROOT}/build/reports/boundary-report.json")
+            set(HUAYAN_BOUNDARY_REPORT "${HUAYAN_ROOT}/tmp/reports/boundary-report.json")
         endif()
         huayan_write_boundary_report("${HUAYAN_BOUNDARY_REPORT}" "${HUAYAN_SCOPE}")
         message(NOTICE "  边界报告：${HUAYAN_BOUNDARY_REPORT}")
