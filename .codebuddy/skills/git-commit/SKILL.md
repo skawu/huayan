@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: "Prepare Huayan git commits with safe branch and PR boundaries. This Skill may craft commit messages and inspect staged changes, but must not commit on main, push directly to main, force-push, bypass PR review, or treat commit preparation as permission to publish changes."
+description: "Prepare Huayan git commits with safe branch and PR boundaries, and audit remote branch lifecycle. This Skill may craft commit messages, inspect staged changes, and classify remote branches by PR state, but must never delete remote refs, commit on main, push directly to main, force-push, bypass PR review, or treat commit preparation as permission to publish changes."
 ---
 
 # git-commit
@@ -9,9 +9,9 @@ description: "Prepare Huayan git commits with safe branch and PR boundaries. Thi
 
 Inconsistent commit messages and unverified staged changes cause CI failures, lost traceability, and merge debt.
 
-This Skill enforces Huayan commit conventions, staged-change checks, branch safety, message format, and PR readiness. It is a commit-preparation and local-branch hygiene Skill, not permission to write directly to `main`.
+This Skill enforces Huayan commit conventions, staged-change checks, branch safety, message format, PR readiness, and remote branch lifecycle audit. It is a commit-preparation and branch-hygiene Skill, not permission to write directly to `main` or delete remote refs.
 
-Coding Agents must never push directly to `main`.
+Coding Agents must never push directly to `main` and must never delete remote branches without explicit Owner authorization.
 
 ## When to use
 
@@ -20,8 +20,11 @@ Coding Agents must never push directly to `main`.
 - After `git add` and before `git commit`.
 - When preparing a PR from one or more commits.
 - When reviewing whether staged changes are safe to commit.
+- When auditing remote branch growth or classifying branches by PR state.
 
 Do not use this Skill on `main` except to inspect status and stop.
+
+Remote branch deletion is outside this Skill's authority: it may only classify and present candidates. Actual deletion requires a separate, explicit Owner instruction naming the exact branches.
 
 ## Inputs
 
@@ -177,10 +180,61 @@ Stop and write back the blocker when:
 - **Expected Result**: Commit is blocked or warned until registration is handled.
 - **Evidence**: Diff comparison showing the missing registration.
 
+## Remote branch lifecycle audit
+
+Remote branches are a shared resource. Growth without classification hides abandoned work and makes branch names unreliable as context. This section classifies branches by observable PR state and produces candidates only; it never mutates remote refs.
+
+### Read-only diagnostic
+
+```bash
+git fetch origin --prune
+git branch -r --format="%(refname:short)" | grep -v '^origin/HEAD$'
+gh pr list --repo skawu/huayan --state all --limit 300 \
+  --json number,state,headRefName,mergedAt
+```
+
+Join each remote branch (strip `origin/`) to its most recent PR by `headRefName`. On Windows PowerShell, fetch the PR JSON with `gh` and join with `ConvertFrom-Json`; do not rely on `jq` expressions containing shell-evaluated conditionals.
+
+### Classification
+
+| Class | Condition | Action |
+|---|---|---|
+| `protected` | `main`, `develop`, `release/*`, `stable/*` | Never a deletion candidate. |
+| `active` | latest PR `OPEN` | Keep. Branch carries in-flight work. |
+| `merged` | latest PR `MERGED` | Deletion candidate: work is already in the integration branch. |
+| `closed-unmerged` | latest PR `CLOSED`, no `mergedAt` | Deletion candidate only after Owner confirms the work was intentionally abandoned or superseded. |
+| `no-pr` | no PR found for the branch name | Not a candidate by itself: may be unpushed work, a draft, or a legacy branch. Requires Owner review before any action. |
+| `placeholder` | `origin`, `origin/HEAD`, `noop` | Ignore; not a work branch. |
+
+### Candidate presentation
+
+Present candidates as a table with: branch, PR number/state, last commit date (`git log -1 --format=%cs origin/<branch>`), and classification reason. Group by class. State explicitly that nothing was deleted.
+
+### Deletion rules
+
+Deletion requires all of the following:
+
+1. An explicit Owner instruction naming the exact branch or an exact classification group approved for deletion.
+2. Confirmation that no `OPEN` PR uses the branch as `headRefName`.
+3. A recoverable reference preserved before deletion, e.g. `git update-ref refs/backup/<date>/<branch> <sha>`.
+4. Use of the standard remote-delete command only after the above: `git push origin --delete <branch>`.
+
+Never infer deletion authority from a classification result. Never batch-delete `no-pr` or `closed-unmerged` branches without per-branch confirmation. Never prune remote refs with `git remote prune` as a substitute for the above review.
+
+### Validation after any authorized deletion
+
+```bash
+git fetch origin --prune
+git branch -r --format="%(refname:short)" | grep -v '^origin/HEAD$'
+gh pr list --repo skawu/huayan --state open --json headRefName
+```
+
+Confirm the deleted branch is absent from remote-tracking branches and that no open PR references it.
+
 ## 3O alignment
 
 - `coding` produces changes only inside approved scope.
-- `branch-lifecycle` determines whether branch state is safe.
+- `branch-lifecycle` determines whether branch state is safe, including remote lifecycle audit.
 - `local-validation` supplies validation evidence.
 - `pr` handles PR creation and review flow.
-- Owner Gate is required for protected branches, force-push, release branches, or any shared-history rewrite.
+- Owner Gate is required for protected branches, remote branch deletion, force-push, release branches, or any shared-history rewrite.
