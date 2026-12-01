@@ -103,12 +103,6 @@ Rectangle {
         return "继续本地工程"
     }
 
-    function modeGlyph(mode) {
-        if (mode === "template") return "◇"
-        if (mode === "blank") return "＋"
-        return "▤"
-    }
-
     component ModeSegment: Button {
         id: segment
         required property string mode
@@ -116,7 +110,7 @@ Rectangle {
         signal modeSelected(string mode)
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 56
+        Layout.preferredHeight: 40
         padding: 0
         hoverEnabled: true
         objectName: segment.stableName
@@ -150,39 +144,20 @@ Rectangle {
                 visible: segment.mode !== "blank"
             }
         }
-        contentItem: RowLayout {
-            anchors.leftMargin: HyTokens.spaceMd
-            anchors.rightMargin: HyTokens.spaceMd
-            spacing: HyTokens.spaceSm
+        contentItem: Item {
             Text {
-                Layout.preferredWidth: 20
-                text: root.modeGlyph(segment.mode)
-                color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.textSecondary
-                font.pixelSize: HyTokens.fontSizeBody
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: HyTokens.spaceMd
+                anchors.rightMargin: HyTokens.spaceMd
+                text: root.modeTitle(segment.mode)
+                color: segment.selectedMode ? HyTokens.selectionText : HyTokens.textPrimary
+                font.pixelSize: HyTokens.fontSizeControl
+                font.weight: segment.selectedMode ? HyTokens.fontWeightTitle : HyTokens.fontWeightNormal
                 font.family: HyTokens.fontFamily
                 horizontalAlignment: Text.AlignHCenter
-            }
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: HyTokens.spaceXs / 2
-                Text {
-                    text: root.modeTitle(segment.mode)
-                    color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.textPrimary
-                    font.pixelSize: HyTokens.fontSizeBody
-                    font.weight: segment.selectedMode ? HyTokens.fontWeightTitle : HyTokens.fontWeightControl
-                    font.family: HyTokens.fontFamily
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                }
-                Text {
-                    visible: welcomeFlick.width >= 1000
-                    text: root.modeSummary(segment.mode)
-                    color: segment.selectedMode ? HyTokens.textSecondary : HyTokens.textDisabled
-                    font.pixelSize: HyTokens.fontSizeCaption
-                    font.family: HyTokens.fontFamily
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                }
+                elide: Text.ElideRight
             }
         }
     }
@@ -275,10 +250,10 @@ Rectangle {
             Rectangle {
                 objectName: "homeModeSwitch"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 56
-                Layout.minimumHeight: 56
-                Layout.maximumHeight: 56
-                radius: HyTokens.radiusSm
+                Layout.preferredHeight: 40
+                Layout.minimumHeight: 40
+                Layout.maximumHeight: 40
+                radius: HyTokens.radiusXs
                 color: HyTokens.surfacePanel
                 border.width: 1
                 border.color: HyTokens.borderSubtle
@@ -322,6 +297,15 @@ Rectangle {
 
                     RowLayout {
                         Layout.fillWidth: true
+                        spacing: HyTokens.spaceSm
+                        SmallButton {
+                            visible: root.entryMode === "open"
+                            label: root.workbench.identity && root.workbench.identity.hasProject
+                                   ? "打开其他工程文件" : "打开工程文件"
+                            stableName: "p01Entry-open"
+                            emphasized: true
+                            onActionClicked: root.openProjectRequested()
+                        }
                         SectionTitle {
                             label: root.entryMode === "template" ? "选择工程模板"
                                    : root.entryMode === "blank" ? "新建空白项目" : "最近工程"
@@ -335,14 +319,6 @@ Rectangle {
                             font.family: HyTokens.fontFamily
                         }
                         Item { Layout.fillWidth: true }
-                        SmallButton {
-                            visible: root.entryMode === "open"
-                            label: root.workbench.identity && root.workbench.identity.hasProject
-                                   ? "打开其他工程文件" : "打开工程文件"
-                            stableName: "p01Entry-open"
-                            emphasized: true
-                            onActionClicked: root.openProjectRequested()
-                        }
                     }
 
                     // 打开项目：单列任务行。语义是“恢复工程会话”，不是创建，不使用无事实支撑的缩略图。
@@ -377,13 +353,20 @@ Rectangle {
                                         required property var modelData
                                         property bool pathExpanded: false
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 64
-                                        Layout.minimumHeight: 64
-                                        Layout.maximumHeight: 64
-                                        radius: HyTokens.radiusSm
+                                        Layout.preferredHeight: 48
+                                        Layout.minimumHeight: 48
+                                        Layout.maximumHeight: 48
+                                        radius: 0
                                         color: modelData.available === false ? HyTokens.fillReadOnly : HyTokens.surfacePanel
-                                        border.width: 1
-                                        border.color: modelData.available === false ? HyTokens.stateCritical : HyTokens.borderSubtle
+                                        border.width: 0
+                                        border.color: HyTokens.borderSubtle
+                                        Rectangle {
+                                            anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.bottom: parent.bottom
+                                            height: 1
+                                            color: modelData.available === false ? HyTokens.stateCritical : HyTokens.borderSubtle
+                                        }
 
                                         Button {
                                             id: openRecentButton
