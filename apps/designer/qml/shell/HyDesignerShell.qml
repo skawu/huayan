@@ -2773,7 +2773,7 @@ ApplicationWindow {
                 text: "校验"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canValidate
-                tooltipText: enabled ? "校验当前工程 (F7)" : "请先保存无未保存修改的工程"
+                tooltipText: enabled ? "校验当前工程 (F7)" : "未打开工程，无法校验"
                 // 就地运行校验并展开问题面板，不切离画面页：
                 // 切页会重建画布，丢失尚未落盘的 Inspector 编辑。
                 onClicked: root.executeLifecycleAction("validation")

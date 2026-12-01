@@ -246,16 +246,6 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
-                                color: root.mutedInkColor
-                                font.pixelSize: 9
-                                font.family: root.bodyFontFamily
-                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
                                 text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
@@ -312,16 +302,6 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
-                                color: root.mutedInkColor
-                                font.pixelSize: 9
-                                font.family: root.bodyFontFamily
-                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
                                 text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
@@ -374,16 +354,6 @@ Rectangle {
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
                                 wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
-                                color: root.mutedInkColor
-                                font.pixelSize: 9
-                                font.family: root.bodyFontFamily
-                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
-                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
 

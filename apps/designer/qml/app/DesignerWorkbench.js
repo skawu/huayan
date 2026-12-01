@@ -290,7 +290,8 @@ function derive(facts) {
         canOpenRecent: true,
         canSave: identity.hasProject && identity.ready,
         canSaveAs: identity.hasProject && identity.ready,
-        canValidate: identity.hasProject && identity.ready && !state.dirty,
+        // 校验是只读分析，就地执行不切页，保留未落盘的检查器编辑；脏状态不阻断校验。
+        canValidate: identity.hasProject && identity.ready,
         canPreview: previewEligible,
         canPublish: publishEligible,
         canReturnCurrentProject: identity.hasProject && identity.ready,
