@@ -2595,7 +2595,7 @@ Rectangle {
                             }
                         }
                     }
-                    Connections { target: root; onCanvasWidgetsChanged: connectionCanvas.requestPaint() }
+                    Connections { target: root; function onCanvasWidgetsChanged() { connectionCanvas.requestPaint() } }
                 }
 
                 Item {
@@ -2698,10 +2698,10 @@ Rectangle {
                                 width: 12; height: 12; radius: 6
                                 color: "transparent"
                                 border.width: 1; border.color: "#607D8B"
-                                ToolTip.visible: maIn.hovered
+                                ToolTip.visible: !!maIn.hovered
                                 ToolTip.text: "入口端口 · 点击可连接或作为目标"
                                 MouseArea {
-                                    id: maIn; anchors.fill: parent; cursorShape: Qt.CrossCursor
+                                    id: maIn; anchors.fill: parent; cursorShape: Qt.CrossCursor; hoverEnabled: true
                                     onClicked: {
                                         if (root.connectionSourceId) root.finishConnection(String(modelData.id || ""), "in")
                                         else root.beginConnection(String(modelData.id || ""), "in")
@@ -2715,10 +2715,10 @@ Rectangle {
                                 width: 12; height: 12; radius: 6
                                 color: "transparent"
                                 border.width: 1; border.color: "#2196F3"
-                                ToolTip.visible: maOut.hovered
+                                ToolTip.visible: !!maOut.hovered
                                 ToolTip.text: "出口端口 · 点击可作为连接起点"
                                 MouseArea {
-                                    id: maOut; anchors.fill: parent; cursorShape: Qt.CrossCursor
+                                    id: maOut; anchors.fill: parent; cursorShape: Qt.CrossCursor; hoverEnabled: true
                                     onClicked: {
                                         if (root.connectionSourceId) root.finishConnection(String(modelData.id || ""), "out")
                                         else root.beginConnection(String(modelData.id || ""), "out")

@@ -169,7 +169,7 @@ Item {
         color: HyTokens.brandPrimary
         border.width: 1
         border.color: HyTokens.surfacePanel
-        ToolTip.visible: badgeMouse.hovered
+        ToolTip.visible: !!badgeMouse.hovered
         ToolTip.text: host.bindingSummary
         Text {
             anchors.centerIn: parent
@@ -181,6 +181,7 @@ Item {
         MouseArea {
             id: badgeMouse
             anchors.fill: parent
+            hoverEnabled: true
             onClicked: host.bindingBadgeClicked()
         }
     }
