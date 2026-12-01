@@ -211,9 +211,14 @@ build-realtime/
 .pytest_cache/
 services/user-service/server
 
-# ── AI/大模型编辑器本地数据（IDE 专属，不跟踪） ──
-.codebuddy/
+# ── AI/大模型编辑器数据 ──
+# 项目级 CodeBuddy 资源（rules/memory/skills/hooks/scripts/settings）纳入版本管理。
 /.workbuddy/
+.codebuddy/memery/
+.codebuddy/mcp.json
+.codebuddy/runtime/
+.codebuddy/**/__pycache__/
+.codebuddy/**/*.pyc
 
 # ── 本机会话临时产物（构建日志/截图/API 调试输出） ──
 bld_*.txt
