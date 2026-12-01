@@ -461,10 +461,12 @@ Item {
                 width: ListView.view.width
                 height: 68
                 implicitHeight: 68
-                radius: 6
-                color: root.panelAltColor
+                radius: 4
+                color: assetCardArea.containsMouse ? root.panelSoftColor : root.panelAltColor
                 border.width: 1
-                border.color: modelData.fromAssetCatalog ? root.accentColor : root.borderColor
+                // 资产条目默认使用中性边框；蓝框只表达真实的选中/放置准备态，
+                // 避免整个工具箱每个条目都套蓝框造成视觉噪音。
+                border.color: dragHandler.active ? root.accentColor : root.borderColor
 
                 Drag.dragType: Drag.Automatic
                 Drag.active: dragHandler.active
@@ -583,6 +585,7 @@ Item {
                 }
 
                 MouseArea {
+                    id: assetCardArea
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.OpenHandCursor
