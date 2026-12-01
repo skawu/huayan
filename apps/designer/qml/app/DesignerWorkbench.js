@@ -138,6 +138,82 @@ function lifecycle(facts) {
     }
 }
 
+// 界面单元契约：把「哪些单元全局不变、哪些随工程/工作区/选择变化」写成可测试事实。
+// 这是 Shell 布局的唯一可见性依据；页面不再根据 activePageId 自行拼装工作台外壳。
+function shellUnits(facts, identity, objects, view) {
+    const activePageId = String(facts.activePageId || "welcome")
+    const entryPages = ["welcome", "projectNew", "project.entry"]
+    const simulationPages = ["canvas", "preview", "tags", "dataSources", "bindings"]
+    const entryFocus = entryPages.indexOf(activePageId) >= 0
+    const projectFocus = identity.hasProject && identity.ready
+    const workspaceFocus = projectFocus && !entryFocus
+    const hasInspectorDomain = workspaceFocus && !!facts.editorHasInspector
+    const hasSelection = !!facts.inspectorHasSelection
+    const hasIssues = objects.errorCount > 0 || objects.warningCount > 0
+
+    return {
+        role: "shell-unit-contract",
+        entryFocus: entryFocus,
+        workspaceFocus: workspaceFocus,
+        appHeader: {
+            role: "global",
+            visible: true,
+            // 首页三模式已经承载工程入口；顶栏不再重复显示新建/打开。
+            entryCommands: { role: "entry", visible: false },
+            projectCommands: { role: "project", visible: workspaceFocus },
+            modeBoundary: {
+                role: "design-runtime-boundary",
+                visible: workspaceFocus && simulationPages.indexOf(activePageId) >= 0
+            }
+        },
+        workspaceNav: {
+            role: "global-project",
+            visible: workspaceFocus,
+            changesWith: "activeWorkspaceId",
+            workspaceCount: facts.workspaceCount >= 0 ? facts.workspaceCount : 7
+        },
+        contextPanel: {
+            role: "workspace",
+            visible: workspaceFocus,
+            changesWith: "activeWorkspaceId"
+        },
+        editorTabs: {
+            role: "project-session",
+            visible: workspaceFocus,
+            changesWith: "openTabs"
+        },
+        mainStage: {
+            role: "business",
+            visible: true,
+            mode: entryFocus ? "entry" : (projectFocus ? "workspace" : "entry"),
+            activePageId: activePageId,
+            changesWith: "activePageId"
+        },
+        diagnostics: {
+            role: "engineering-facts",
+            visible: workspaceFocus,
+            expanded: workspaceFocus && !!facts.problemsVisible,
+            hasIssues: hasIssues,
+            changesWith: "validationResults"
+        },
+        inspectorToggle: {
+            role: "selection",
+            visible: hasInspectorDomain
+        },
+        inspector: {
+            role: "selection",
+            visible: hasInspectorDomain && !!facts.inspectorExpanded && hasSelection,
+            changesWith: "selectedObject"
+        },
+        statusBar: {
+            role: "global",
+            visible: true,
+            showWorkspace: workspaceFocus,
+            showViewport: !entryFocus
+        }
+    }
+}
+
 function derive(facts) {
     const f = facts || {}
     const project = f.project || {}
@@ -220,6 +296,7 @@ function derive(facts) {
         canPrimary: primaryEnabled
     }
 
+    const shell = shellUnits(f, identity, objects, f)
     const welcomeFocus = !!f.welcomeFocus
     const view = {
         welcomeFocus: welcomeFocus,
@@ -262,6 +339,7 @@ function derive(facts) {
         steps: steps(),
         commands: commands,
         view: view,
+        shell: shell,
         preview: preview,
         publish: publish
     }

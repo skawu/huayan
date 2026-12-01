@@ -70,9 +70,16 @@ ApplicationWindow {
         elementCount: root.overviewElementCount,
         tagCount: root.overviewTagCount,
         objectBindings: root.objectBindings || {},
-        welcomeFocus: (root.activePageId === "welcome" || root.activePageId === "projectNew") && !root.projectReady,
+        activePageId: root.activePageId,
+        workspaceCount: root.workspaceCount,
+        problemsVisible: root.problemsVisible,
+        inspectorExpanded: root.inspectorExpanded,
         editorHasInspector: root.canvasActive || root.activePageId === "modelBrowser"
-            || root.activePageId === "modelDefinition" || root.activePageId === "modelInstances"
+            || root.activePageId === "modelDefinition" || root.activePageId === "modelInstances",
+        inspectorHasSelection: root.canvasActive
+            ? String(root.selectedObjectId || "").length > 0
+            : ((root.contextSelection && root.contextSelection.fields) ? root.contextSelection.fields.length > 0 : false),
+        welcomeFocus: (root.activePageId === "welcome" || root.activePageId === "projectNew") && !root.projectReady
     })
 
     // 兼容既有页面/测试读取路径；值全部来自唯一模型。
@@ -2561,6 +2568,7 @@ ApplicationWindow {
     }
 
     header: Rectangle {
+        objectName: "appHeaderUnit"
         implicitHeight: 56
         color: HyTokens.surfacePanel
         border.color: HyTokens.borderSubtle
@@ -2615,8 +2623,7 @@ ApplicationWindow {
             // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（canvas）预览态。
             Rectangle {
                 // 只在真正展示/预览工程数据的页面出现，避免启动、设置、发布等页的无关状态噪音。
-                visible: ["canvas", "preview", "tags", "dataSources", "bindings"]
-                    .indexOf(root.activePageId) >= 0
+                visible: root.workbench.shell.appHeader.modeBoundary.visible
                 Layout.leftMargin: HyTokens.spaceMd
                 radius: 12
                 Layout.preferredHeight: 22
@@ -2645,26 +2652,25 @@ ApplicationWindow {
                 }
             }
 
-            // 顶栏命令使用始终实例化的独立按钮与稳定 objectName，使真实鼠标可命中，
-            // 不依赖 Repeater delegate 在 offscreen 下的实例化时机。
+            // 顶栏是全局命令单元；每个按钮的可见性来自 shell 单元契约，不再按页面临时判断。
             HyToolButton {
                 objectName: "topbar-new"
                 text: "新建"
-                visible: root.activePageId !== "welcome" && root.activePageId !== "projectNew"
+                visible: root.workbench.shell.appHeader.entryCommands.visible
                 ToolTip.text: "创建新的空白工程"
                 onClicked: root.requestNewProject("未命名工程")
             }
             HyToolButton {
                 objectName: "topbar-openFile"
                 text: "打开"
-                visible: root.activePageId !== "welcome" && root.activePageId !== "projectNew"
+                visible: root.workbench.shell.appHeader.entryCommands.visible
                 ToolTip.text: "打开已有工程文件"
                 onClicked: root.requestOpenProjectFile()
             }
             HyToolButton {
                 objectName: "topbar-save"
                 text: "保存"
-                visible: !root.welcomeFocus
+                visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSave
                 ToolTip.text: enabled ? "保存当前工程" : "未打开工程"
                 onClicked: root.saveActivePage()
@@ -2672,7 +2678,7 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-saveAs"
                 text: "另存为"
-                visible: !root.welcomeFocus
+                visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSaveAs
                 ToolTip.text: enabled ? "另存为可管理的工程文件" : "未打开工程"
                 onClicked: root.requestSaveProjectFile()
@@ -2680,7 +2686,7 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-validate"
                 text: "校验"
-                visible: !root.welcomeFocus
+                visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canValidate
                 ToolTip.text: enabled ? "校验当前工程" : "请先保存工程"
                 // 就地运行校验并展开问题面板，不切离画面页：
@@ -2690,7 +2696,7 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-preview"
                 text: "预览"
-                visible: !root.welcomeFocus
+                visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPreview
                 ToolTip.text: enabled ? "进入隔离模拟预览" : ("不可预览：" + root.workbench.preview.reason)
                 onClicked: root.executeLifecycleAction("preview")
@@ -2698,7 +2704,7 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-publish"
                 text: "发布准备"
-                visible: !root.welcomeFocus
+                visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPublish
                 ToolTip.text: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
                 onClicked: root.executeLifecycleAction("publish")
@@ -2707,6 +2713,7 @@ ApplicationWindow {
     }
 
     footer: Rectangle {
+        objectName: "statusBarUnit"
         implicitHeight: 28
         color: HyTokens.surfacePanel
         border.color: HyTokens.borderSubtle
@@ -2727,6 +2734,7 @@ ApplicationWindow {
             }
 
             Text {
+                visible: root.workbench.shell.statusBar.showWorkspace
                 text: root.activeWorkspace.label
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
@@ -2748,6 +2756,7 @@ ApplicationWindow {
             }
 
             Text {
+                visible: root.workbench.shell.statusBar.showViewport
                 text: root.width + " × " + root.height
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontCodeFamily
@@ -2761,7 +2770,8 @@ ApplicationWindow {
         spacing: 0
 
         Rectangle {
-            visible: !root.welcomeFocus
+            objectName: "workspaceNavUnit"
+            visible: root.workbench.shell.workspaceNav.visible
             Layout.preferredWidth: root.activityBarWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
@@ -2868,7 +2878,8 @@ ApplicationWindow {
         }
 
         Rectangle {
-            visible: !root.welcomeFocus
+            objectName: "contextPanelUnit"
+            visible: root.workbench.shell.contextPanel.visible
             Layout.preferredWidth: root.contextTreeWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
@@ -2972,11 +2983,11 @@ ApplicationWindow {
             // 避免把交互原型或占位页当成已完成能力。
             Rectangle {
                 objectName: "editorTabBar"
-                visible: !root.welcomeFocus
+                visible: root.workbench.shell.editorTabs.visible
                 Layout.fillWidth: true
-                implicitHeight: root.welcomeFocus ? 0 : 34
+                implicitHeight: root.workbench.shell.editorTabs.visible ? 34 : 0
                 color: HyTokens.surfacePanel
-                border.width: root.welcomeFocus ? 0 : 1
+                border.width: root.workbench.shell.editorTabs.visible ? 1 : 0
                 border.color: HyTokens.borderSubtle
                 clip: true
 
@@ -3062,7 +3073,7 @@ ApplicationWindow {
 
                     HyToolButton {
                         objectName: "toggleContextInspector"
-                        visible: root.workbench.view.showInspectorToggle
+                        visible: root.workbench.shell.inspectorToggle.visible
                         text: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
@@ -3635,8 +3646,10 @@ ApplicationWindow {
             }
 
             Rectangle {
+                objectName: "diagnosticsPanelUnit"
+                visible: root.workbench.shell.diagnostics.visible
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.problemsVisible ? root.problemsHeight : 32
+                Layout.preferredHeight: root.workbench.shell.diagnostics.expanded ? root.problemsHeight : 32
                 color: HyTokens.surfacePanel
                 border.color: HyTokens.borderSubtle
                 border.width: HyTokens.borderWidthDefault
@@ -3671,7 +3684,7 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
 
                         HyToolButton {
-                            text: root.problemsVisible ? "收起" : "展开"
+                            text: root.workbench.shell.diagnostics.expanded ? "收起" : "展开"
                             onClicked: root.problemsVisible = !root.problemsVisible
                         }
                     }
@@ -3680,7 +3693,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 1
                         color: HyTokens.borderSubtle
-                        visible: root.problemsVisible
+                        visible: root.workbench.shell.diagnostics.expanded
                     }
 
                     // 显示 runValidation 的真实结果；未运行校验时给出诚实的空状态，
@@ -3689,7 +3702,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.margins: HyTokens.spaceMd
-                        visible: root.problemsVisible
+                        visible: root.workbench.shell.diagnostics.expanded
                         spacing: HyTokens.spaceSm
 
                         Text {
@@ -3735,11 +3748,8 @@ ApplicationWindow {
             // 第四层上下文检查器在所有工作区常驻（用户可折叠）：画布显示图元属性/绑定/状态，
             // 其它工作区显示当前资源对象的工程事实。交互结构不再随页面变化。
             objectName: "globalInspector"
-            // 无实际对象事实可展示时收起，不以空态占位填充第四层（Owner 2026-11-25 复核）。
-            visible: root.inspectorExpanded
-                && (root.canvasActive
-                    ? String(root.selectedObjectId || "").length > 0
-                    : ((root.contextSelection.fields || []).length > 0))
+            // 检查器是否出现由 shell 单元契约决定；本层不再根据页面本地拼接可见性。
+            visible: root.workbench.shell.inspector.visible
             Layout.preferredWidth: visible ? root.inspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel

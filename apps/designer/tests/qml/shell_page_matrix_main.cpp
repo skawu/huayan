@@ -207,6 +207,23 @@ int main(int argc, char* argv[])
               && !view.value(QStringLiteral("showEditorTabs")).toBool()
               && !view.value(QStringLiteral("showInspectorToggle")).toBool(),
               "workbench startup view shows entry chrome only");
+
+        const QVariantMap shell = model.value(QStringLiteral("shell")).toMap();
+        check(shell.value(QStringLiteral("role")).toString() == QStringLiteral("shell-unit-contract"),
+              "workbench exposes shell unit contract");
+        const QVariantMap header = shell.value(QStringLiteral("appHeader")).toMap();
+        check(!header.value(QStringLiteral("entryCommands")).toMap().value(QStringLiteral("visible")).toBool()
+              && !header.value(QStringLiteral("projectCommands")).toMap().value(QStringLiteral("visible")).toBool(),
+              "startup header has no duplicate entry/project commands");
+        check(!shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("visible")).toBool()
+              && !shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("visible")).toBool()
+              && !shell.value(QStringLiteral("editorTabs")).toMap().value(QStringLiteral("visible")).toBool()
+              && !shell.value(QStringLiteral("diagnostics")).toMap().value(QStringLiteral("visible")).toBool()
+              && !shell.value(QStringLiteral("inspector")).toMap().value(QStringLiteral("visible")).toBool(),
+              "startup hides every project-scoped shell unit");
+        check(shell.value(QStringLiteral("mainStage")).toMap().value(QStringLiteral("mode")).toString()
+                  == QStringLiteral("entry"),
+              "startup main stage is entry mode");
     }
 
     // 首页三模式切换只能改变内容，不能改变内容区尺寸和位置。
@@ -430,6 +447,17 @@ int main(int argc, char* argv[])
               && !commands.value(QStringLiteral("canPreview")).toBool()
               && !commands.value(QStringLiteral("canPublish")).toBool(),
               "workbench gates validate/preview/publish after blank create");
+
+        const QVariantMap shell = model.value(QStringLiteral("shell")).toMap();
+        check(shell.value(QStringLiteral("workspaceFocus")).toBool()
+              && shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("visible")).toBool()
+              && shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("visible")).toBool()
+              && shell.value(QStringLiteral("editorTabs")).toMap().value(QStringLiteral("visible")).toBool()
+              && shell.value(QStringLiteral("diagnostics")).toMap().value(QStringLiteral("visible")).toBool(),
+              "shell unit contract opens project workspace after blank create");
+        check(!shell.value(QStringLiteral("appHeader")).toMap()
+                  .value(QStringLiteral("entryCommands")).toMap().value(QStringLiteral("visible")).toBool(),
+              "shell unit contract never duplicates entry commands in header");
     }
 
     // 模板中心：搜索后必须把选中模板和详情标题同步到唯一匹配项，禁止仍创建不可见模板。
