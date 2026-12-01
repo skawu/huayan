@@ -1,5 +1,6 @@
 #include <QCoreApplication>
 #include <QCommandLineOption>
+#include <QDateTime>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
@@ -154,7 +155,9 @@ int main(int argc, char *argv[]) {
         QFile file(startupLogPath);
         if (file.open(QIODevice::Append | QIODevice::Text)) {
             QTextStream stream(&file);
-            stream << message << Qt::endl;
+            // 冷启动取证需要可证时钟点：designer startup → designer window shown。
+            stream << QDateTime::currentDateTime().toString(
+                          QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")) << " " << message << Qt::endl;
         }
     };
     QFile::remove(startupLogPath);

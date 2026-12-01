@@ -2591,15 +2591,16 @@ ApplicationWindow {
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: HyTokens.spaceLg
-            anchors.rightMargin: HyTokens.spaceLg
-            spacing: HyTokens.spaceMd
+            anchors.leftMargin: root.width < 1500 ? HyTokens.spaceSm : HyTokens.spaceLg
+            anchors.rightMargin: root.width < 1500 ? HyTokens.spaceSm : HyTokens.spaceLg
+            spacing: root.width < 1500 ? HyTokens.spaceXs : HyTokens.spaceMd
 
             // 工程身份是页面内唯一产品状态标识；产品品牌由系统标题栏表达，不在应用页头重复。
             Rectangle {
                 objectName: "shellProjectIdentity"
                 Layout.preferredHeight: 32
-                implicitWidth: projectIdentityText.implicitWidth + 34
+                Layout.maximumWidth: 220
+                implicitWidth: Math.min(220, projectIdentityText.implicitWidth + 34)
                 radius: HyTokens.radiusSm
                 color: HyTokens.surfacePanelAlt
                 border.width: HyTokens.borderWidthDefault
@@ -2668,6 +2669,8 @@ ApplicationWindow {
                     delegate: Button {
                         required property var modelData
                         flat: true
+                        // 窄屏只保留工程与校验菜单；编辑/运行/发布的命令在右侧工具栏均有对应按钮。
+                        visible: root.width >= 1500 || modelData.label === "工程" || modelData.label === "校验"
                         text: modelData.label
                         Layout.preferredHeight: HyTokens.controlHeightSm
                         font.pixelSize: HyTokens.fontSizeCaption
@@ -2732,12 +2735,21 @@ ApplicationWindow {
                     anchors.centerIn: parent
                     // 诚实说明数据来源：模拟预览开启=演示数据；关闭≠已接入真实数据源，
                     // 仅表示离线只读，绝不冒充“真实模式/REAL 现场接入”（#1177 U4 边界）。
-                    text: root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源"
+                    // 窄屏用短标签，完整边界说明放 ToolTip，避免挤掉右侧工程命令。
+                    text: root.width < 1500
+                          ? (root.simulationPreviewEnabled ? "模拟预览" : "离线只读")
+                          : (root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源")
                     color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
                     font.weight: Font.Bold
                 }
+                ToolTip {
+                    visible: modeHover.hovered
+                    text: root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源"
+                    delay: 400
+                }
+                HoverHandler { id: modeHover }
             }
 
             // 顶栏是全局命令单元；每个按钮的可见性来自 shell 单元契约，不再按页面临时判断。
@@ -2767,7 +2779,7 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-saveAs"
-                text: "另存为"
+                text: root.width < 1500 ? "另存" : "另存为"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSaveAs
                 tooltipText: enabled ? "另存为可管理的工程文件 (Ctrl+Shift+S)" : "未打开工程，无法另存为"
@@ -2795,7 +2807,7 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-publish"
-                text: "发布准备"
+                text: root.width < 1500 ? "发布" : "发布准备"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPublish
                 tooltipText: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
@@ -2828,7 +2840,7 @@ ApplicationWindow {
             Text {
                 // 工程文件位置是环境事实，放在状态栏而非重复工程身份；完整路径见顶栏工程身份 ToolTip。
                 visible: root.workbench.identity.hasProject
-                text: root.workbench.identity.projectFileName
+                text: String(root.workbench.identity.projectFileName || "")
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontCodeFamily
                 font.pixelSize: HyTokens.fontSizeCaption
