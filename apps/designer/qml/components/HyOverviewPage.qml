@@ -175,9 +175,31 @@ Rectangle {
                             }
                         }
                         Button {
-                            text: root.lifecycle.primaryLabel
+                            id: lifecyclePrimaryButton
+                            objectName: "overviewLifecyclePrimary"
+                            Layout.preferredWidth: 170
+                            Layout.preferredHeight: 42
                             enabled: root.hasProject || root.lifecycle.primaryAction === "welcome"
+                            text: root.lifecycle.primaryLabel
                             onClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
+                            background: Rectangle {
+                                radius: 6
+                                color: lifecyclePrimaryButton.enabled
+                                       ? (lifecyclePrimaryButton.hovered ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary)
+                                       : HyTokens.fillDisabled
+                                border.width: 1
+                                border.color: lifecyclePrimaryButton.enabled ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                            }
+                            contentItem: Text {
+                                text: "当前主操作 · " + lifecyclePrimaryButton.text
+                                color: lifecyclePrimaryButton.enabled ? HyTokens.textOnAccent : HyTokens.textDisabled
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.family: HyTokens.fontFamily
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
                         }
                     }
 

@@ -19,7 +19,7 @@ function derive(facts) {
             id: "no-project",
             step: 0,
             stage: "未打开工程",
-            summary: "当前没有工程。先新建、打开或选择样例，再进入工程生命周期。",
+            summary: "当前没有工程。先新建、打开或从模板创建，再进入工程生命周期。",
             primaryLabel: "新建或打开工程",
             primaryAction: "welcome",
             tone: "muted"

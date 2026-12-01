@@ -1,7 +1,7 @@
 ﻿pragma ComponentBehavior: Bound
 
-// 模板中心：浏览随程序提供的工程模板，选择一个模板铸造独立可编辑工程身份。
-// 这里不是 Qt Creator 式“样例运行”，也不是新建向导的重复入口。
+// 模板中心：只从工程模板铸造独立可编辑工程身份。
+// 模板不是运行示例；空白工程与打开工程属于首页/全局命令，不在这里重复。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -14,28 +14,19 @@ Rectangle {
     property string currentProjectName: ""
     property bool projectReady: false
     property var templates: []
-    property int initialMode: 1
     property string draftName: "未命名工程"
     property string searchQuery: ""
-
-    property int mode: 1
     property string selectedTemplateKey: ""
+    property string selectedTemplateLabel: ""
+    property string selectedTemplateDescription: ""
+    property string selectedTemplateSource: ""
 
+    // 仅保留测试兼容信号，不再作为可见入口。
     signal createBlankProjectRequested(string name)
     signal createFromTemplateRequested(string key, string name)
     signal importProjectRequested()
     signal backToEntryRequested()
 
-    readonly property int modeBlank: 0
-    readonly property int modeTemplate: 1
-    readonly property int modeImport: 2
-
-    readonly property var selectedTemplate: {
-        const items = root.templates || []
-        for (let i = 0; i < items.length; ++i)
-            if (items[i] && items[i].key === root.selectedTemplateKey) return items[i]
-        return items.length > 0 ? items[0] : ({})
-    }
     readonly property int matchingTemplateCount: {
         const query = root.searchQuery.trim()
         const items = root.templates || []
@@ -45,24 +36,79 @@ Rectangle {
             if (String((items[i] || {}).label || "").indexOf(query) >= 0) ++count
         return count
     }
+    readonly property bool selectedTemplateMatchesSearch: {
+        const query = root.searchQuery.trim()
+        if (query.length === 0) return true
+        return root.selectedTemplateLabel.indexOf(query) >= 0
+    }
+    readonly property bool canCreate: root.matchingTemplateCount > 0
+        && root.selectedTemplateMatchesSearch
+        && root.draftName.trim().length > 0
 
-    onInitialModeChanged: {
-        root.mode = root.initialMode === root.modeBlank ? root.modeBlank
-                    : root.initialMode === root.modeImport ? root.modeImport
-                    : root.modeTemplate
+    function firstMatchingTemplateKey() {
+        const query = root.searchQuery.trim()
+        const items = root.templates || []
+        for (let i = 0; i < items.length; ++i) {
+            const item = items[i] || {}
+            if (query.length === 0 || String(item.label || "").indexOf(query) >= 0)
+                return String(item.key || "")
+        }
+        return ""
     }
 
-    onTemplatesChanged: {
-        if (root.templates.length > 0 && root.selectedTemplateKey.length === 0)
-            root.selectedTemplateKey = root.templates[0].key
+    function templateFor(key) {
+        const items = root.templates || []
+        for (let i = 0; i < items.length; ++i)
+            if (items[i] && items[i].key === key) return items[i]
+        return null
     }
 
-    Component.onCompleted: {
-        root.mode = root.initialMode === root.modeBlank ? root.modeBlank
-                    : root.initialMode === root.modeImport ? root.modeImport
-                    : root.modeTemplate
-        if (root.templates.length > 0 && root.selectedTemplateKey.length === 0)
-            root.selectedTemplateKey = root.templates[0].key
+    function templateLabel(key) {
+        const item = root.templateFor(key)
+        return item ? String(item.label || "") : ""
+    }
+
+    function templateDescription(key) {
+        const item = root.templateFor(key)
+        return item ? String(item.description || "") : "从模板铸造独立可编辑工程"
+    }
+
+    function templateSource(key) {
+        const item = root.templateFor(key)
+        return item ? String(item.source || "") : ""
+    }
+
+    function syncSelectedTemplate() {
+        const item = root.templateFor(root.selectedTemplateKey)
+        root.selectedTemplateLabel = item ? String(item.label || "") : ""
+        root.selectedTemplateDescription = item ? String(item.description || "") : ""
+        root.selectedTemplateSource = item ? String(item.source || "") : ""
+    }
+
+    function selectTemplate(key) {
+        root.selectedTemplateKey = String(key || "")
+        root.syncSelectedTemplate()
+    }
+
+    function applySearchSelection() {
+        const query = root.searchQuery.trim()
+        const items = root.templates || []
+        let firstKey = ""
+        for (let i = 0; i < items.length; ++i) {
+            const item = items[i] || {}
+            if (query.length === 0 || String(item.label || "").indexOf(query) >= 0) {
+                firstKey = String(item.key || "")
+                break
+            }
+        }
+        if (firstKey.length === 0) {
+            root.selectTemplate("")
+            return
+        }
+        const current = root.templateFor(root.selectedTemplateKey)
+        const currentMatches = current && String(current.label || "").indexOf(query) >= 0
+        if (!currentMatches) root.selectTemplate(firstKey)
+        else root.syncSelectedTemplate()
     }
 
     function sourceName(raw) {
@@ -70,6 +116,12 @@ Rectangle {
         const parts = text.split("/").filter(function (p) { return p.length > 0 })
         return parts.length > 0 ? parts[parts.length - 1] : "随程序提供"
     }
+
+    onTemplatesChanged: root.applySearchSelection()
+    onSelectedTemplateKeyChanged: root.syncSelectedTemplate()
+    onSearchQueryChanged: root.applySearchSelection()
+
+    Component.onCompleted: root.applySearchSelection()
 
     component HeaderText: Text {
         color: HyTokens.textPrimary
@@ -139,14 +191,12 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 3
                     HeaderText {
-                        text: root.mode === root.modeTemplate ? "工程模板中心" : "新建工程"
+                        text: "工程模板中心"
                         font.pixelSize: 22
                         font.weight: HyTokens.fontWeightTitle
                     }
                     MutedText {
-                        text: root.mode === root.modeTemplate
-                              ? "选择模板铸造独立可编辑工程；模板原件只读，不会改写。"
-                              : "创建带一张可编辑画面的独立用户工程。"
+                        text: "选择模板铸造独立可编辑工程；模板原件只读，不会改写。"
                         font.pixelSize: HyTokens.fontSizeCaption
                         wrapMode: Text.WordWrap
                     }
@@ -175,9 +225,7 @@ Rectangle {
                 }
             }
 
-            // 模板中心：左清单 + 右详情，避免首页与这里重复。
             RowLayout {
-                visible: root.mode === root.modeTemplate
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 spacing: 14
@@ -204,7 +252,7 @@ Rectangle {
                                 font.weight: HyTokens.fontWeightTitle
                             }
                             MutedText {
-                                text: root.templates.length + " 个"
+                                text: root.matchingTemplateCount + " / " + root.templates.length
                                 font.pixelSize: HyTokens.fontSizeCaption
                                 horizontalAlignment: Text.AlignRight
                             }
@@ -228,7 +276,7 @@ Rectangle {
                         Repeater {
                             id: templateList
                             model: root.templates
-                            delegate: Rectangle {
+                            delegate: Button {
                                 id: card
                                 required property var modelData
                                 readonly property bool selected: root.selectedTemplateKey === modelData.key
@@ -238,14 +286,24 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 78
                                 visible: card.matches
-                                radius: HyTokens.radiusSm
-                                color: card.selected ? HyTokens.selectionBackground : HyTokens.fillReadOnly
-                                border.width: card.selected ? 2 : 1
-                                border.color: card.selected ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                                padding: 0
+                                hoverEnabled: true
                                 objectName: "templateCard-" + String(modelData.key || "")
+                                text: String(modelData.label || "工程模板")
+                                Accessible.role: Accessible.Button
+                                Accessible.name: String(modelData.label || "工程模板")
+                                Accessible.description: String(modelData.description || "从模板铸造独立工程")
+                                Accessible.focusable: true
+                                onClicked: root.selectTemplate(modelData.key)
 
-                                RowLayout {
-                                    anchors.fill: parent
+                                background: Rectangle {
+                                    radius: HyTokens.radiusSm
+                                    color: card.selected ? HyTokens.selectionBackground
+                                          : (card.hovered ? HyTokens.surfacePanelAlt : HyTokens.fillReadOnly)
+                                    border.width: card.selected ? 2 : 1
+                                    border.color: card.selected ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                                }
+                                contentItem: RowLayout {
                                     anchors.margins: 10
                                     spacing: 10
                                     Rectangle {
@@ -283,8 +341,6 @@ Rectangle {
                                         }
                                     }
                                 }
-                                HoverHandler { id: cardHover }
-                                TapHandler { onTapped: root.selectedTemplateKey = modelData.key }
                             }
                         }
 
@@ -327,12 +383,13 @@ Rectangle {
                                 Layout.fillWidth: true
                                 spacing: 3
                                 HeaderText {
-                                    text: String(root.selectedTemplate.label || "工程模板")
+                                    objectName: "templateDetailTitle"
+                                    text: String(root.selectedTemplateLabel || "请先选择工程模板")
                                     font.pixelSize: 18
                                     font.weight: HyTokens.fontWeightTitle
                                 }
                                 MutedText {
-                                    text: String(root.selectedTemplate.description || "从模板铸造独立可编辑工程")
+                                    text: String(root.selectedTemplateDescription || "从模板铸造独立可编辑工程")
                                     font.pixelSize: HyTokens.fontSizeCaption
                                     wrapMode: Text.WordWrap
                                 }
@@ -427,7 +484,7 @@ Rectangle {
                             rowSpacing: 6
                             columnSpacing: 10
                             MutedText { text: "来源"; font.pixelSize: 10 }
-                            HeaderText { text: "随程序提供 · " + root.sourceName(root.selectedTemplate.source); font.pixelSize: 11 }
+                            HeaderText { text: "随程序提供 · " + root.sourceName(root.selectedTemplateSource); font.pixelSize: 11 }
                             MutedText { text: "创建方式"; font.pixelSize: 10 }
                             HeaderText { text: "克隆内容并铸造新工程身份"; font.pixelSize: 11 }
                             MutedText { text: "原件保护"; font.pixelSize: 10 }
@@ -464,10 +521,10 @@ Rectangle {
                                 objectName: "templateCreateButton"
                                 Layout.preferredWidth: 160
                                 Layout.preferredHeight: 36
-                                enabled: root.templates.length > 0 && detailNameField.text.trim().length > 0
+                                enabled: root.canCreate
                                 text: "用此模板创建工程"
                                 onClicked: root.createFromTemplateRequested(
-                                    String(root.selectedTemplate.key || ""),
+                                    String(root.selectedTemplateKey || ""),
                                     detailNameField.text.trim())
                                 background: Rectangle {
                                     radius: HyTokens.radiusSm
@@ -485,73 +542,6 @@ Rectangle {
                                     verticalAlignment: Text.AlignVCenter
                                 }
                             }
-                        }
-                    }
-                }
-            }
-
-            // 兼容旧入口：空白/导入仍可打开本页，但不再与模板中心混排。
-            Rectangle {
-                visible: root.mode !== root.modeTemplate
-                Layout.fillWidth: true
-                implicitHeight: fallbackColumn.implicitHeight + 28
-                radius: HyTokens.radiusMd
-                color: HyTokens.surfacePanel
-                border.width: 1
-                border.color: HyTokens.borderSubtle
-
-                ColumnLayout {
-                    id: fallbackColumn
-                    anchors.fill: parent
-                    anchors.margins: 18
-                    spacing: 10
-                    HeaderText {
-                        text: root.mode === root.modeBlank ? "空白工程设置" : "导入工程"
-                        font.pixelSize: 15
-                        font.weight: HyTokens.fontWeightTitle
-                    }
-                    TextField {
-                        id: fallbackNameField
-                        visible: root.mode === root.modeBlank
-                        Layout.fillWidth: true
-                        text: root.draftName
-                        placeholderText: "工程名称"
-                        onTextChanged: root.draftName = text
-                        background: Rectangle {
-                            radius: HyTokens.radiusSm
-                            color: HyTokens.surfacePanel
-                            border.width: 1
-                            border.color: fallbackNameField.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
-                        }
-                    }
-                    MutedText {
-                        visible: root.mode === root.modeImport
-                        text: "选择 .hy 工程文件后将经标准文件对话框显式打开；旧格式转换与迁移当前不可用。"
-                        wrapMode: Text.WordWrap
-                    }
-                    Button {
-                        objectName: "fallbackCreateButton"
-                        Layout.preferredWidth: 170
-                        Layout.preferredHeight: 36
-                        enabled: root.mode === root.modeImport || fallbackNameField.text.trim().length > 0
-                        text: root.mode === root.modeBlank ? "创建空白工程" : "选择工程文件"
-                        onClicked: {
-                            if (root.mode === root.modeBlank)
-                                root.createBlankProjectRequested(fallbackNameField.text.trim())
-                            else
-                                root.importProjectRequested()
-                        }
-                        background: Rectangle {
-                            radius: HyTokens.radiusSm
-                            color: parent.enabled ? HyTokens.brandPrimary : HyTokens.fillDisabled
-                        }
-                        contentItem: Text {
-                            text: parent.text
-                            color: parent.enabled ? HyTokens.textOnAccent : HyTokens.textDisabled
-                            font.pixelSize: HyTokens.fontSizeControl
-                            font.bold: true
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }

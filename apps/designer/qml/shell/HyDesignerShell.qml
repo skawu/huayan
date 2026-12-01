@@ -969,31 +969,30 @@ ApplicationWindow {
                      ref: (b && b.sourceRef) ? String(b.sourceRef) : "" }
         })
     }
-    // welcome「样例」安全打开随程序安装的参考泵工程：首次把只读安装样例复制为用户副本，
-    // 后续打开与保存只作用于副本，安装样例 SHA 不变（不要求 Human 手动复制模板）。
     Connections {
         target: root
         function onSelectedObjectIdChanged() { root.refreshInspectorWidget() }
         function onInspectorRevisionChanged() { root.refreshInspectorWidget() }
     }
-    property int templateEntryInitialMode: 0
 
-    function openBundledSample() {
-        // 用户点“打开样例工程”先看到真实样例清单，再显式选择并创建用户副本；
-        // 不再直接替用户选中唯一固定样例并载入工程。
-        root.templateEntryInitialMode = 1
+    // 模板中心入口；从模板创建独立工程，不是打开运行示例。
+    function openTemplateCenter() {
         root.activatePage("projectNew")
     }
-    // #1177 B｜projectNew 新建工程向导的模板源：由 main.cpp 逐级定位的真实只读样例。
-    // 不凭空造模板；没有随程序安装的样例时列表为空，向导显示明确不可用状态。
+    // CLI 与兼容信号保留的历史函数名，语义已改为进入工程模板中心。
+    function openBundledSample() {
+        root.openTemplateCenter()
+    }
+    // projectNew 的模板源：由 main.cpp 逐级定位的真实只读工程模板。
+    // 不凭空造模板；没有随程序安装的模板时列表为空，模板中心显示明确不可用状态。
     readonly property var newProjectTemplates: (function () {
         const paths = (typeof bundledTemplatePaths !== "undefined") ? bundledTemplatePaths : []
         const labels = (typeof bundledTemplateLabels !== "undefined") ? bundledTemplateLabels : []
         const out = []
         for (let i = 0; i < paths.length; ++i) {
             out.push({
-                key: "sample-" + i,
-                label: (i < labels.length) ? labels[i] : ("样例 " + (i + 1)),
+                key: "template-" + i,
+                label: (i < labels.length) ? labels[i] : ("工程模板 " + (i + 1)),
                 description: "从随程序提供的工程模板铸造独立用户工程；模板原件不会被改写。",
                 source: paths[i]
             })
@@ -1024,13 +1023,13 @@ ApplicationWindow {
         for (let i = 0; i < tpls.length; ++i)
             if (tpls[i].key === key) src = tpls[i].source
         if (!src || String(src).length === 0) {
-            root.showStatus("模板不可用：未找到随程序提供的样例工程"); return false
+            root.showStatus("模板不可用：未找到随程序提供的工程模板"); return false
         }
         if (!projectDocumentController
                 || typeof projectDocumentController.createProjectFromTemplate !== "function") {
             root.showStatus("模板创建不可用：当前版本不支持铸造独立工程实例"); return false
         }
-        // 真实模板实例化：C++ 权威铸造新身份 + 新可写路径 + 克隆 content，源样例不变。
+        // 真实模板实例化：C++ 权威铸造新身份 + 新可写路径 + 克隆 content，模板原件不变。
         // 连续两次必然得到不同工程身份与文件，绝不复用固定用户副本。
         const proposed = (name && String(name).trim() && String(name).trim() !== "未命名工程")
             ? String(name).trim() : ""
@@ -1754,7 +1753,7 @@ ApplicationWindow {
             root.refreshRecentProjects()
             root.refreshProjectStructure()   // #1177 包 C：新建工程同步（未保存时为真实空结构）
             // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 projectOverview 项目驾驶舱。
-            // 「显式选择样例/模板后进入画布 canvas」的路径保留在各入口 onBuild*Requested 中。
+            // 「显式选择模板后进入画布 canvas」的路径保留在各入口 onBuild*Requested 中。
             root.activatePage("projectOverview")
         } else {
             root.showStatus("新建工程失败：未获得工程身份")
@@ -3218,22 +3217,15 @@ ApplicationWindow {
                     recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
-                    // welcome 四类入口接线（#2991 走查：原信号未接=死链接）：
-                    // 新建→projectNew 向导；打开/导入→projectImport；样例→projectNew（模板入口）；
-                    // 继续开发（最近工程）→projectOverview 驾驶舱；运行→preview 预览仿真。
-                    // #1177 闭环：四类入口均须用户显式确认，禁止自动选取/创建工程。
-                    onNewProjectRequested: {
-                        root.templateEntryInitialMode = 0
-                        root.activatePage("projectNew")
-                    }
-                    onTemplateProjectRequested: {
-                        root.templateEntryInitialMode = 1
-                        root.activatePage("projectNew")
-                    }
+                    // 可见入口：打开项目、从模板创建、新建空白、返回/关闭当前工程。
+                    // newProjectRequested/openSampleRequested/runProjectRequested 仅保留测试兼容，
+                    // 不再作为首页可见入口；模板创建统一进入工程模板中心。
+                    onNewProjectRequested: root.activatePage("projectNew")
+                    onTemplateProjectRequested: root.activatePage("projectNew")
                     onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
                     onCreateFromTemplateRequested: function(key, name) { root.createFromTemplate(key, name) }
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
-                    onOpenSampleRequested: root.openBundledSample()
+                    onOpenSampleRequested: root.openTemplateCenter()
                     onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
                     onReturnCurrentProjectRequested: root.navigateTo("project.overview")
                     onCloseCurrentProjectRequested: root.requestCloseCurrentProject()
@@ -3455,7 +3447,6 @@ ApplicationWindow {
                     currentProjectName: root.currentProject ? (root.currentProject.name || "") : ""
                     projectReady: root.projectReady
                     templates: root.newProjectTemplates
-                    initialMode: root.templateEntryInitialMode
                     onCreateBlankProjectRequested: function(name) { root.requestNewProject(name) }
                     onCreateFromTemplateRequested: function(key, name) { root.createFromTemplate(key, name) }
                     onImportProjectRequested: root.requestOpenProjectFile()

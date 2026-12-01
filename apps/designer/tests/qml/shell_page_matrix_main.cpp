@@ -377,6 +377,37 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     expectPage(QStringLiteral("projectNew"), "createBlankProjectRequested", currentPageItem(window), QStringLiteral("projectOverview"));
 
+    // 模板中心：搜索后必须把选中模板和详情标题同步到唯一匹配项，禁止仍创建不可见模板。
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("projectNew")));
+    QTest::qWait(80);
+    QObject *templatePage = currentPageItem(window);
+    if (templatePage != nullptr) {
+        QVariantList testTemplates;
+        const QStringList keys { QStringLiteral("template-0"), QStringLiteral("template-1"), QStringLiteral("template-2") };
+        const QStringList labels { QStringLiteral("pump template"), QStringLiteral("tank template"), QStringLiteral("dual template") };
+        for (int i = 0; i < keys.size(); ++i) {
+            QVariantMap item;
+            item.insert(QStringLiteral("key"), keys.at(i));
+            item.insert(QStringLiteral("label"), labels.at(i));
+            item.insert(QStringLiteral("description"), QStringLiteral("铸造独立可编辑工程"));
+            item.insert(QStringLiteral("source"), QStringLiteral("/templates/test.hy"));
+            testTemplates.append(item);
+        }
+        templatePage->setProperty("templates", testTemplates);
+        QTest::qWait(80);
+        templatePage->setProperty("searchQuery", QStringLiteral("tank"));
+        QTest::qWait(80);
+        const QString selectedKey = templatePage->property("selectedTemplateKey").toString();
+        QObject *detailTitle = templatePage->findChild<QObject *>(QStringLiteral("templateDetailTitle"));
+        const QString detailText = detailTitle ? detailTitle->property("text").toString() : QString();
+        check(selectedKey == QStringLiteral("template-1"),
+              QStringLiteral("template search selects matching template: key=%1").arg(selectedKey));
+        check(detailText.contains(QStringLiteral("tank")),
+              QStringLiteral("template detail follows searched selection: text=%1").arg(detailText));
+    } else {
+        check(false, "template center page is available");
+    }
+
     // library 组件库双击 → 画面编辑器 canvas，并真实放置组件到画布本地模型
     invokeBool(window, "activatePage", QVariant(QStringLiteral("library")));
     QTest::qWait(60);
