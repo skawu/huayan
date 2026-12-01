@@ -3226,6 +3226,7 @@ ApplicationWindow {
                     currentProjectName: root.currentProject.name || ""
                     projectReady: root.projectReady
                     recentProjects: root.captureReviewMode ? [] : root.realRecentProjects
+                    templates: root.newProjectTemplates
                     prototypeMode: true
                     publishBoundary: root.publishBoundary
                     // 可见入口：打开项目、从模板创建、新建空白、返回/关闭当前工程。
