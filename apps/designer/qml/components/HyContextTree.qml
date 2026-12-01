@@ -189,9 +189,58 @@ Rectangle {
                 }
             }
 
-            // 工程上下文：随 currentProject 变化，不再显示固定演示工程。
+            // 入口态：上下文面板是工程资源导航，不是第二个工程入口。
+            // 未打开工程时给出显式空态与将出现的资源类别，不伪造资源、不重复主区三模式。
             Rectangle {
                 Layout.fillWidth: true
+                visible: root.entryContext && root.searchQuery.length === 0
+                implicitHeight: 76
+                radius: HyTokens.radiusXs
+                color: HyTokens.surfacePanelAlt
+                border.width: 1
+                border.color: HyTokens.borderSubtle
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    anchors.topMargin: 8
+                    anchors.bottomMargin: 8
+                    spacing: 2
+                    Text {
+                        text: "工程资源"
+                        color: HyTokens.textPrimary
+                        font.pixelSize: HyTokens.fontSizeBody
+                        font.weight: HyTokens.fontWeightTitle
+                        font.family: HyTokens.fontFamily
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "打开或创建工程后，在这里浏览模型、画面、点位与数据源"
+                        color: HyTokens.textSecondary
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                        wrapMode: Text.Wrap
+                        Layout.fillWidth: true
+                    }
+                }
+            }
+            SectionLabel {
+                label: "未打开工程"
+                visible: root.entryContext && root.searchQuery.length === 0
+            }
+            Text {
+                visible: root.entryContext && root.searchQuery.length === 0
+                text: "　模型 · 画面 · 点位 · 数据源 · 逻辑"
+                color: HyTokens.textDisabled
+                font.pixelSize: HyTokens.fontSizeCaption
+                font.family: HyTokens.fontFamily
+                Layout.fillWidth: true
+            }
+
+            // 工程上下文：随 currentProject 变化，只在工程态显示；入口态由上方资源空态承接。
+            Rectangle {
+                Layout.fillWidth: true
+                visible: !root.entryContext && root.searchQuery.length === 0
                 implicitHeight: 52
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanelAlt
@@ -206,9 +255,7 @@ Rectangle {
                     spacing: 2
 
                     Text {
-                        // 工程身份已在 Shell 顶栏表达一次；入口态上下文不重复同一个状态。
-                        text: root.entryContext ? "工程入口"
-                              : (root.projectReady && root.projectName.length > 0 ? root.projectName : "工程上下文")
+                        text: root.projectReady && root.projectName.length > 0 ? root.projectName : "工程上下文"
                         color: HyTokens.textPrimary
                         font.pixelSize: HyTokens.fontSizeBody
                         font.weight: HyTokens.fontWeightTitle
@@ -217,8 +264,7 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: root.entryContext ? "选择打开、模板或空白创建"
-                              : (root.projectDirty ? "有未保存修改 · 先看状态与下一步" : "工程状态 · 下一步")
+                        text: root.projectDirty ? "有未保存修改 · 先看状态与下一步" : "工程状态 · 下一步"
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
@@ -228,39 +274,6 @@ Rectangle {
                 }
 
                 TapHandler { onTapped: root.overviewActivated() }
-            }
-
-            // 入口态：左侧常驻上下文只提供三类正规入口，不重复顶栏工程状态。
-            SectionLabel {
-                label: "入口任务"
-                visible: root.entryContext && root.searchQuery.length === 0
-            }
-            TreeRow {
-                label: "打开项目"
-                meta: "本地文件"
-                visible: root.entryContext && root.searchQuery.length === 0
-                onRowClicked: {
-                    root.pageActivated("welcome")
-                    root.entryModeRequested("open")
-                }
-            }
-            TreeRow {
-                label: "从模板创建"
-                meta: "独立工程"
-                visible: root.entryContext && root.searchQuery.length === 0
-                onRowClicked: {
-                    root.pageActivated("welcome")
-                    root.entryModeRequested("template")
-                }
-            }
-            TreeRow {
-                label: "新建空白项目"
-                meta: "从零开始"
-                visible: root.entryContext && root.searchQuery.length === 0
-                onRowClicked: {
-                    root.pageActivated("welcome")
-                    root.entryModeRequested("blank")
-                }
             }
 
             // 项目驾驶舱打开时，生命周期由主区独占表达；资源树只保留导航职责。
@@ -282,7 +295,7 @@ Rectangle {
                 onRowClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
             }
 
-            SectionLabel { label: "工作区入口"; visible: root.projectFocus && root.searchQuery.length === 0 }
+            SectionLabel { label: "工作区入口"; visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0 }
             TreeRow {
                 label: "画面"
                 meta: "组态"
@@ -592,12 +605,12 @@ Rectangle {
             // 展开仅作为当前工作区的快捷跳转镜像，不是独立功能。
             SectionLabel {
                 label: root.workspaceLabel + "页面（页签快捷方式）"
-                visible: root.searchQuery.trim().length === 0
+                visible: !root.entryContext && root.searchQuery.trim().length === 0
             }
 
             TreeRow {
                 label: root.toolsExpanded ? "收起快捷方式" : "展开快捷方式"
-                visible: root.searchQuery.trim().length === 0
+                visible: !root.entryContext && root.searchQuery.trim().length === 0
                 expandable: true
                 expanded: root.toolsExpanded
                 onRowClicked: root.toolsExpanded = !root.toolsExpanded
