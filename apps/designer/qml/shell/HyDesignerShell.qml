@@ -2822,7 +2822,8 @@ ApplicationWindow {
                                 ShapePath {
                                     strokeColor: root.activeWorkspaceId === activityButton.parent.modelData.id
                                                  ? HyTokens.brandPrimary
-                                                 : HyTokens.textSecondary
+                                                 : (root.workbench.shell.workspaceNav.interactive
+                                                    ? HyTokens.textSecondary : HyTokens.textDisabled)
                                     strokeWidth: 1.8
                                     fillColor: "transparent"
                                     capStyle: ShapePath.RoundCap
@@ -2853,7 +2854,9 @@ ApplicationWindow {
                                 anchors.bottomMargin: 5
                                 text: activityButton.parent.modelData.label
                                 color: root.activeWorkspaceId === activityButton.parent.modelData.id
-                                       ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                       ? HyTokens.brandPrimary
+                                       : (root.workbench.shell.workspaceNav.interactive
+                                          ? HyTokens.textSecondary : HyTokens.textDisabled)
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: HyTokens.fontSizeCaption
                                 font.weight: root.activeWorkspaceId === activityButton.parent.modelData.id
@@ -2861,6 +2864,8 @@ ApplicationWindow {
                             }
 
                             TapHandler {
+                                enabled: root.workbench.shell.workspaceNav.interactive
+                                         || activityButton.parent.modelData.id === "project"
                                 onTapped: root.activateWorkspace(activityButton.parent.modelData.id)
                             }
 
@@ -2927,6 +2932,10 @@ ApplicationWindow {
                 }
                 onOverviewActivated: root.navigateTo("project.overview")
                 onLifecycleActionRequested: function(action) { root.executeLifecycleAction(action) }
+                onEntryModeRequested: function(mode) {
+                    const welcome = pageHost ? pageHost.item : null
+                    if (welcome && welcome.hasOwnProperty("entryMode")) welcome.entryMode = mode
+                }
                 onScreenCreateRequested: root.requestCreateScreen()
                 onScreenDeleteRequested: function(pageId) { root.requestDeleteScreen(pageId) }
                 onPresentationModeActivated: function (mode) {

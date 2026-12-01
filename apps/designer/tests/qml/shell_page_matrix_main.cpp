@@ -215,12 +215,18 @@ int main(int argc, char* argv[])
         check(!header.value(QStringLiteral("entryCommands")).toMap().value(QStringLiteral("visible")).toBool()
               && !header.value(QStringLiteral("projectCommands")).toMap().value(QStringLiteral("visible")).toBool(),
               "startup header has no duplicate entry/project commands");
-        check(!shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("visible")).toBool()
-              && !shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("visible")).toBool()
-              && !shell.value(QStringLiteral("editorTabs")).toMap().value(QStringLiteral("visible")).toBool()
+        check(shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("visible")).toBool()
+              && shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("visible")).toBool(),
+              "startup keeps the global left frame visible");
+        check(!shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("interactive")).toBool(),
+              "startup left navigation is visible but not interactive before a project");
+        check(shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("mode")).toString()
+                  == QStringLiteral("entry"),
+              "startup context panel is in entry mode");
+        check(!shell.value(QStringLiteral("editorTabs")).toMap().value(QStringLiteral("visible")).toBool()
               && !shell.value(QStringLiteral("diagnostics")).toMap().value(QStringLiteral("visible")).toBool()
               && !shell.value(QStringLiteral("inspector")).toMap().value(QStringLiteral("visible")).toBool(),
-              "startup hides every project-scoped shell unit");
+              "startup hides project-scoped secondary units");
         check(shell.value(QStringLiteral("mainStage")).toMap().value(QStringLiteral("mode")).toString()
                   == QStringLiteral("entry"),
               "startup main stage is entry mode");

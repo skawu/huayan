@@ -167,14 +167,18 @@ function shellUnits(facts, identity, objects, view) {
             }
         },
         workspaceNav: {
-            role: "global-project",
-            visible: workspaceFocus,
+            // 左侧两层边界是全局稳定骨架：入口态和工程态都保留同样宽度。
+            role: "global-navigation",
+            visible: true,
+            interactive: workspaceFocus,
             changesWith: "activeWorkspaceId",
             workspaceCount: facts.workspaceCount >= 0 ? facts.workspaceCount : 7
         },
         contextPanel: {
-            role: "workspace",
-            visible: workspaceFocus,
+            // 上下文面板常驻；只切换内容，不切换外壳边界。
+            role: "global-context",
+            visible: true,
+            mode: entryFocus ? "entry" : (projectFocus ? "workspace" : "entry"),
             changesWith: "activeWorkspaceId"
         },
         editorTabs: {

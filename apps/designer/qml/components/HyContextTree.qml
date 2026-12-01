@@ -39,7 +39,10 @@ Rectangle {
 
     readonly property var lifecycle: (root.workbench && root.workbench.lifecycle)
         ? root.workbench.lifecycle : ({ stage: "未打开工程", summary: "", primaryLabel: "", primaryAction: "welcome", tone: "muted", step: 0 })
+    readonly property bool entryContext: (root.workbench && root.workbench.shell && root.workbench.shell.contextPanel)
+        ? root.workbench.shell.contextPanel.mode === "entry" : false
     signal lifecycleActionRequested(string action)
+    signal entryModeRequested(string mode)
 
     property bool screensExpanded: true
     property bool tagsExpanded: true
@@ -163,7 +166,7 @@ Rectangle {
             // for resources and current-workspace commands.
             TextField {
                 id: resourceSearch
-                visible: !root.projectFocus
+                visible: !root.projectFocus && !root.entryContext
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 placeholderText: "搜索工程资源与工具"
@@ -203,7 +206,9 @@ Rectangle {
                     spacing: 2
 
                     Text {
-                        text: root.projectReady && root.projectName.length > 0 ? root.projectName : "未打开工程"
+                        // 工程身份已在 Shell 顶栏表达一次；入口态上下文不重复同一个状态。
+                        text: root.entryContext ? "工程入口"
+                              : (root.projectReady && root.projectName.length > 0 ? root.projectName : "工程上下文")
                         color: HyTokens.textPrimary
                         font.pixelSize: HyTokens.fontSizeBody
                         font.weight: HyTokens.fontWeightTitle
@@ -212,7 +217,7 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Text {
-                        text: !root.projectReady ? "新建或打开工程以开始"
+                        text: root.entryContext ? "选择打开、模板或空白创建"
                               : (root.projectDirty ? "有未保存修改 · 先看状态与下一步" : "工程状态 · 下一步")
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
@@ -225,22 +230,55 @@ Rectangle {
                 TapHandler { onTapped: root.overviewActivated() }
             }
 
+            // 入口态：左侧常驻上下文只提供三类正规入口，不重复顶栏工程状态。
+            SectionLabel {
+                label: "入口任务"
+                visible: root.entryContext && root.searchQuery.length === 0
+            }
+            TreeRow {
+                label: "打开项目"
+                meta: "本地文件"
+                visible: root.entryContext && root.searchQuery.length === 0
+                onRowClicked: {
+                    root.pageActivated("welcome")
+                    root.entryModeRequested("open")
+                }
+            }
+            TreeRow {
+                label: "从模板创建"
+                meta: "独立工程"
+                visible: root.entryContext && root.searchQuery.length === 0
+                onRowClicked: {
+                    root.pageActivated("welcome")
+                    root.entryModeRequested("template")
+                }
+            }
+            TreeRow {
+                label: "新建空白项目"
+                meta: "从零开始"
+                visible: root.entryContext && root.searchQuery.length === 0
+                onRowClicked: {
+                    root.pageActivated("welcome")
+                    root.entryModeRequested("blank")
+                }
+            }
+
             // 项目驾驶舱打开时，生命周期由主区独占表达；资源树只保留导航职责。
             // 离开驾驶舱后，树才提供精简状态入口，避免同屏重复同一事实。
             SectionLabel {
                 label: "工程生命周期"
-                visible: root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
             }
             TreeRow {
                 label: root.lifecycle.stage
                 meta: (root.lifecycle.step + 1) + "/4"
-                visible: root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
                 onRowClicked: root.overviewActivated()
             }
             TreeRow {
                 label: root.lifecycle.primaryLabel
                 meta: "当前主操作"
-                visible: root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.activePageId !== "projectOverview" && root.searchQuery.length === 0
                 onRowClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
             }
 
@@ -248,43 +286,43 @@ Rectangle {
             TreeRow {
                 label: "画面"
                 meta: "组态"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("canvas")
             }
             TreeRow {
                 label: "数据"
                 meta: "点位"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("tags")
             }
             TreeRow {
                 label: "逻辑"
                 meta: "绑定"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("bindings")
             }
             TreeRow {
                 label: "校验"
                 meta: "问题"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("validation")
             }
             TreeRow {
                 label: "模拟"
                 meta: "隔离"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("preview")
             }
             TreeRow {
                 label: "发布"
                 meta: "交付"
-                visible: root.projectFocus && root.searchQuery.length === 0
+                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
                 onRowClicked: root.pageActivated("publish")
             }
 
             // 模型工作区：唯一资源树直接呈现四类工业业务对象，按稳定 category/id 定位实际编辑器。
             // 分类行本体可点（进入对应编辑器管理），行内 ＋ 提供一步可达的新建动作（F-11 可发现性）。
-            SectionLabel { label: "工业业务对象"; visible: root.modelFocus && root.searchQuery.length === 0 }
+            SectionLabel { label: "工业业务对象"; visible: !root.entryContext && root.modelFocus && root.searchQuery.length === 0 }
             Repeater {
                 model: root.modelFocus ? [
                     { category: "industrialObjectType", label: "对象类型" },
@@ -373,31 +411,31 @@ Rectangle {
             }
 
             // 画面工作区：表现资产的浏览/定义/图元实例在同一个 library 页按业务模式承载。
-            SectionLabel { label: "表现资产"; visible: workspaceId === "screen" && root.searchQuery.length === 0 }
+            SectionLabel { label: "表现资产"; visible: !root.entryContext && workspaceId === "screen" && root.searchQuery.length === 0 }
             TreeRow {
                 label: "浏览资产"
                 indent: 14
-                visible: workspaceId === "screen" && root.searchQuery.length === 0
+                visible: !root.entryContext && workspaceId === "screen" && root.searchQuery.length === 0
                 onRowClicked: root.presentationModeActivated("browse")
             }
             TreeRow {
                 label: "表现类型定义"
                 indent: 14
-                visible: workspaceId === "screen" && root.searchQuery.length === 0
+                visible: !root.entryContext && workspaceId === "screen" && root.searchQuery.length === 0
                 onRowClicked: root.presentationModeActivated("presentationDefinition")
             }
             TreeRow {
                 label: "图元实例与升级"
                 indent: 14
-                visible: workspaceId === "screen" && root.searchQuery.length === 0
+                visible: !root.entryContext && workspaceId === "screen" && root.searchQuery.length === 0
                 onRowClicked: root.presentationModeActivated("presentationInstances")
             }
 
-            SectionLabel { label: "工程资源"; visible: root.searchQuery.length === 0 && (root.showScreens || root.showTags || root.showSources) }
+            SectionLabel { label: "工程资源"; visible: !root.entryContext && root.searchQuery.length === 0 && (root.showScreens || root.showTags || root.showSources) }
 
             TreeRow {
                 label: root.projectReady && root.projectName.length > 0 ? root.projectName : "（无工程）"
-                visible: root.searchQuery.trim().length === 0 && !root.projectFocus
+                visible: !root.entryContext && root.searchQuery.trim().length === 0 && !root.projectFocus
                 expandable: true
                 expanded: true
                 onRowClicked: root.overviewActivated()
@@ -408,7 +446,7 @@ Rectangle {
                 implicitHeight: 28
                 radius: HyTokens.radiusSm
                 color: screenHeaderHover.hovered ? HyTokens.surfacePanelAlt : "transparent"
-                visible: root.searchQuery.trim().length === 0 && root.showScreens
+                visible: !root.entryContext && root.searchQuery.trim().length === 0 && root.showScreens
 
                 MouseArea {
                     id: screenHeaderArea
@@ -486,7 +524,7 @@ Rectangle {
 
             TreeRow {
                 label: "点位 / Tag"
-                visible: root.searchQuery.trim().length === 0 && root.showTags
+                visible: !root.entryContext && root.searchQuery.trim().length === 0 && root.showTags
                 meta: root.projectTags.length + " 点"
                 indent: 14
                 expandable: true
@@ -515,7 +553,7 @@ Rectangle {
 
             TreeRow {
                 label: "数据源"
-                visible: root.searchQuery.trim().length === 0 && root.showSources
+                visible: !root.entryContext && root.searchQuery.trim().length === 0 && root.showSources
                 meta: root.dataSources.length + " 源"
                 indent: 14
                 expandable: true
