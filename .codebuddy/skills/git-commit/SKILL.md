@@ -1,6 +1,6 @@
 ---
 name: git-commit
-description: "Prepare Huayan git commits with safe branch and PR boundaries, and audit remote branch lifecycle. This Skill may craft commit messages, inspect staged changes, and classify remote branches by PR state, but must never delete remote refs, commit on main, push directly to main, force-push, bypass PR review, or treat commit preparation as permission to publish changes."
+description: "Enforce Huayan branch lifecycle at creation, commit and PR closure: one Issue, one task branch, one PR, immediate retirement. This Skill may craft commit messages, inspect staged changes and classify remote branches, but must never delete remote refs, commit on main, push directly to main, force-push, bypass PR review, or treat commit preparation as permission to publish changes."
 ---
 
 # git-commit
@@ -9,16 +9,18 @@ description: "Prepare Huayan git commits with safe branch and PR boundaries, and
 
 Inconsistent commit messages and unverified staged changes cause CI failures, lost traceability, and merge debt.
 
-This Skill enforces Huayan commit conventions, staged-change checks, branch safety, message format, PR readiness, and remote branch lifecycle audit. It is a commit-preparation and branch-hygiene Skill, not permission to write directly to `main` or delete remote refs.
+This Skill enforces Huayan branch lifecycle: one Issue, one task branch, one PR, immediate retirement after merge or close. It covers branch creation, commit conventions, staged-change checks, message format, PR readiness, and remote branch audit. It is a branch-hygiene Skill, not permission to write directly to `main` or delete remote refs.
 
-Coding Agents must never push directly to `main` and must never delete remote branches without explicit Owner authorization.
+Coding Agents must never push directly to `main`, create a task branch without a linked Issue, leave a branch without a PR, or delete remote branches without explicit Owner authorization.
 
 ## When to use
 
 - Before any commit on an authorized Huayan task branch.
 - Before pushing a task branch to remote.
 - After `git add` and before `git commit`.
-- When preparing a PR from one or more commits.
+- Before creating a new task branch.
+- Before pushing a task branch for the first time (a PR or draft PR must follow).
+- When preparing, merging or closing a PR.
 - When reviewing whether staged changes are safe to commit.
 - When auditing remote branch growth or classifying branches by PR state.
 
@@ -123,6 +125,8 @@ If the current branch is `main`, stop before committing and write back the block
 - QML and CMake registration checks are complete where applicable.
 - Commit message references the linked Issue.
 - PR path is used for integration into `main`.
+- Branch creation satisfied the one-Issue/one-PR contract.
+- PR closure has a recorded disposition; closed-unmerged branches are not silent.
 
 ## GitHub write-back
 
@@ -151,6 +155,8 @@ Stop and write back the blocker when:
 - Current branch is `main`.
 - Current branch is release, stable, protected, or long-lived.
 - Branch is not linked to a GitHub Issue / PR.
+- Branch was pushed with no PR or draft PR planned.
+- A PR is being closed without a recorded disposition for its source branch.
 - Staged changes exceed the Issue / PR scope.
 - Staged changes include secrets or local config.
 - Commit would require force-push or history rewrite.
@@ -179,6 +185,28 @@ Stop and write back the blocker when:
 - **Steps**: Cross-reference staged QML files against `resources.qrc` or `qmldir`.
 - **Expected Result**: Commit is blocked or warned until registration is handled.
 - **Evidence**: Diff comparison showing the missing registration.
+
+## Branch creation contract
+
+Branch accumulation is prevented at creation, not cleaned up later. Every remote work branch must satisfy all of the following before it is pushed:
+
+1. **One Issue, one branch.** A linked GitHub Issue or explicit Human task must exist. The branch name follows `^(feat|fix|docs|test|build|chore|refactor|design|governance)/[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$` (type / Issue number / slug) or an equivalent task identifier approved by the Owner. Advisory-only branches with no Issue are not created by Coding Agents.
+2. **One branch, one PR.** Before the first push, the Agent must know which PR the branch will open. A pushed branch with no PR after one working session is a contract violation and must be reported, not ignored.
+3. **No scratch branches on remote.** Local experiments stay local (`tmp/` for artifacts, local branches for commits) until they become a real Issue/PR. Never use remote branches as a scratchpad.
+4. **Reuse before create.** Check whether an existing branch with the same Issue already has an OPEN PR. If yes, continue on that branch instead of creating a duplicate.
+
+If any condition is unmet, stop before pushing and report the blocker.
+
+## PR closure contract
+
+A branch's lifetime ends with its PR. `delete_branch_on_merge` is enabled on skawu/huayan and removes merged heads automatically, but it does not cover closed-unmerged PRs or branches that never got a PR. The Agent must close that gap:
+
+1. **On merge**: rely on automatic deletion, then verify with `git fetch origin --prune` that the remote-tracking branch is gone.
+2. **On close without merge**: before or immediately after closing the PR, record the disposition in the PR or Issue: `abandoned`, `superseded by #<n>`, or `work moved to <branch>`. Then present the source branch for deletion under the deletion rules below.
+3. **Never leave `closed-unmerged` silent.** A closed PR with no disposition note and a surviving branch is a lifecycle defect.
+4. **No-PR branches**: at each audit or when touching a related Issue, list them and ask the Owner for per-branch disposition; do not infer permission to delete.
+
+This contract is preventive: it stops new accumulation at the two points where branches are born and retired. The audit section below is the detection backstop, not the primary control.
 
 ## Remote branch lifecycle audit
 
