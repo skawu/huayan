@@ -2557,42 +2557,9 @@ ApplicationWindow {
             anchors.rightMargin: HyTokens.spaceLg
             spacing: HyTokens.spaceMd
 
-            Image {
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-                source: "qrc:/apps/designer/qml/shell/logo.png"
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                mipmap: true
-            }
-
-            ColumnLayout {
-                spacing: 0
-
-                Text {
-                    text: "Huayan Designer"
-                    color: HyTokens.textPrimary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: HyTokens.fontSizePanelTitle
-                    font.weight: HyTokens.fontWeightTitle
-                }
-
-                Text {
-                    text: "模型驱动工业应用工程 IDE"
-                    color: HyTokens.textSecondary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: HyTokens.fontSizeCaption
-                }
-            }
-
+            // 工程身份是页面内唯一产品状态标识；产品品牌由系统标题栏表达，不在应用页头重复。
             Rectangle {
-                Layout.leftMargin: HyTokens.spaceMd
-                Layout.preferredWidth: 1
-                Layout.preferredHeight: 28
-                color: HyTokens.borderSubtle
-            }
-
-            Rectangle {
+                objectName: "shellProjectIdentity"
                 Layout.preferredHeight: 32
                 implicitWidth: projectIdentityText.implicitWidth + 34
                 radius: HyTokens.radiusSm
