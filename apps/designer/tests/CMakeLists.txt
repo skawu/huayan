@@ -163,7 +163,8 @@ foreach(_t ProjectSession:project_session_main
           MemberMqttSourceFlow:member_mqtt_source_flow_main
           ContinuousJourney:continuous_journey_main
           BlankNonPumpJourney:blank_non_pump_journey_main
-          UiCanvasJourney:ui_canvas_journey_main)
+          UiCanvasJourney:ui_canvas_journey_main
+          ModelDiscoverability:model_discoverability_main)
     string(REPLACE ":" ";" _pair "${_t}")
     list(GET _pair 0 _suffix)
     list(GET _pair 1 _src)
