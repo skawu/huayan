@@ -2668,11 +2668,15 @@ ApplicationWindow {
             HyToolButton {
                 objectName: "topbar-new"
                 text: "新建"
+                visible: root.activePageId !== "welcome" && root.activePageId !== "projectNew"
+                ToolTip.text: "创建新的空白工程"
                 onClicked: root.requestNewProject("未命名工程")
             }
             HyToolButton {
                 objectName: "topbar-openFile"
                 text: "打开"
+                visible: root.activePageId !== "welcome" && root.activePageId !== "projectNew"
+                ToolTip.text: "打开已有工程文件"
                 onClicked: root.requestOpenProjectFile()
             }
             HyToolButton {

@@ -98,7 +98,7 @@ Rectangle {
         signal modeSelected(string mode)
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 72
+        Layout.preferredHeight: 62
         padding: 0
         hoverEnabled: true
         objectName: segment.stableName
@@ -114,28 +114,23 @@ Rectangle {
                    : segment.hovered ? Qt.rgba(1, 1, 1, 0.08) : "transparent"
             Rectangle {
                 anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                height: 3
+                height: 2
                 color: root.entryMode === segment.mode ? HyTokens.textOnAccent : "transparent"
             }
         }
         contentItem: RowLayout {
-            spacing: 10
-            Rectangle {
-                Layout.preferredWidth: 30
-                Layout.preferredHeight: 30
-                radius: HyTokens.radiusSm
-                color: Qt.rgba(1, 1, 1, 0.12)
-                Text {
-                    anchors.centerIn: parent
-                    text: root.modeGlyph(segment.mode)
-                    color: HyTokens.textOnAccent
-                    font.pixelSize: 15
-                    font.family: HyTokens.fontFamily
-                }
+            spacing: 8
+            Text {
+                Layout.preferredWidth: 24
+                text: root.modeGlyph(segment.mode)
+                color: HyTokens.textOnAccent
+                font.pixelSize: 18
+                font.family: HyTokens.fontFamily
+                horizontalAlignment: Text.AlignHCenter
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 2
+                spacing: 1
                 Text {
                     text: root.modeTitle(segment.mode)
                     color: HyTokens.textOnAccent
@@ -146,6 +141,7 @@ Rectangle {
                     elide: Text.ElideRight
                 }
                 Text {
+                    visible: welcomeFlick.width >= 1000
                     text: root.modeSummary(segment.mode)
                     color: HyTokens.brandSoft
                     font.pixelSize: 10
@@ -215,30 +211,14 @@ Rectangle {
 
         ColumnLayout {
             id: mainColumn
-            width: Math.max(360, Math.min(welcomeFlick.width - 64, 1400))
+            width: Math.max(360, Math.min(welcomeFlick.width - 64, 1320))
             x: Math.max(32, (welcomeFlick.width - width) / 2)
-            y: 28
-            spacing: 16
+            y: Math.max(20, (welcomeFlick.height - mainColumn.implicitHeight) / 2)
+            spacing: 12
 
             RowLayout {
                 Layout.fillWidth: true
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text {
-                        text: "Huayan Designer"
-                        color: HyTokens.brandPrimary
-                        font.pixelSize: 24
-                        font.weight: HyTokens.fontWeightTitle
-                        font.family: HyTokens.fontFamily
-                    }
-                    Text {
-                        text: "工程入口台 · 选择意图后在本页完成"
-                        color: HyTokens.textSecondary
-                        font.pixelSize: HyTokens.fontSizeCaption
-                        font.family: HyTokens.fontFamily
-                    }
-                }
+                Item { Layout.fillWidth: true }
                 Rectangle {
                     Layout.preferredHeight: 28
                     Layout.preferredWidth: statePillText.implicitWidth + 20
@@ -273,7 +253,7 @@ Rectangle {
 
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: 72
+                implicitHeight: 62
                 radius: HyTokens.radiusMd
                 color: HyTokens.brandPrimary
                 border.width: 1
@@ -303,7 +283,9 @@ Rectangle {
             Rectangle {
                 id: contentPanel
                 Layout.fillWidth: true
-                implicitHeight: Math.max(280, Math.min(360, welcomeFlick.height - 560))
+                implicitHeight: root.entryMode === "blank" ? 176
+                                : (root.entryMode === "template" ? Math.max(240, Math.min(320, welcomeFlick.height - 540))
+                                   : Math.max(280, Math.min(360, welcomeFlick.height - 540)))
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanel
                 border.width: 1
@@ -526,33 +508,45 @@ Rectangle {
                         visible: root.entryMode === "blank"
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignTop
-                        spacing: 12
-                        Text {
-                            text: "新工程名称"
-                            color: HyTokens.textSecondary
-                            font.pixelSize: HyTokens.fontSizeCaption
-                            font.family: HyTokens.fontFamily
-                        }
-                        TextField {
-                            id: blankNameField
-                            objectName: "homeBlankNameField"
+                        spacing: 10
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: root.draftName
-                            placeholderText: "输入工程名称"
-                            selectByMouse: true
-                            onTextChanged: root.draftName = text
-                            background: Rectangle {
-                                radius: HyTokens.radiusSm
-                                color: HyTokens.surfacePanel
-                                border.width: 1
-                                border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                            spacing: 10
+                            Text {
+                                text: "新工程名称"
+                                color: HyTokens.textSecondary
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                            }
+                            TextField {
+                                id: blankNameField
+                                objectName: "homeBlankNameField"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 36
+                                text: root.draftName
+                                placeholderText: "输入工程名称"
+                                selectByMouse: true
+                                onTextChanged: root.draftName = text
+                                background: Rectangle {
+                                    radius: HyTokens.radiusSm
+                                    color: HyTokens.surfacePanel
+                                    border.width: 1
+                                    border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                }
+                            }
+                            SmallButton {
+                                label: "创建空白项目"
+                                stableName: "homeCreateBlank"
+                                emphasized: true
+                                onActionClicked: root.createBlankProjectRequested(blankNameField.text.trim() || "未命名工程")
                             }
                         }
-                        SmallButton {
-                            label: "创建空白项目"
-                            stableName: "homeCreateBlank"
-                            emphasized: true
-                            onActionClicked: root.createBlankProjectRequested(blankNameField.text.trim() || "未命名工程")
+                        Text {
+                            Layout.fillWidth: true
+                            text: "创建后直接进入项目驾驶舱；模板原件不会被修改。"
+                            color: HyTokens.textDisabled
+                            font.pixelSize: 10
+                            font.family: HyTokens.fontFamily
                         }
                     }
                 }
