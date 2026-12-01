@@ -3033,6 +3033,7 @@ ApplicationWindow {
                 workspaceId: root.activeWorkspaceId
                 activePageId: root.activePageId
                 selectedScreenId: root.activeScreenId
+                selectedObjectId: root.selectedObjectId
                 onPageActivated: function(pageId) { root.activatePage(pageId) }
                 onScreenResourceActivated: function(screenId) {
                     root.activateObjectTab("screen", screenId, "pageManager",

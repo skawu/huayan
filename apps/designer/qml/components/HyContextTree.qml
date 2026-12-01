@@ -39,6 +39,8 @@ Rectangle {
     readonly property bool showTags: workspaceId === "data" || workspaceId === "logic"
     readonly property bool showSources: workspaceId === "data"
     property string selectedScreenId: ""
+    // 模型对象选中态来自 Shell 的全局 selectedObjectId，与画布/检查器共享同一事实。
+    property string selectedObjectId: ""
 
     readonly property var lifecycle: (root.workbench && root.workbench.lifecycle)
         ? root.workbench.lifecycle : ({ stage: "未打开工程", summary: "", primaryLabel: "", primaryAction: "welcome", tone: "muted", step: 0 })
@@ -51,6 +53,8 @@ Rectangle {
     property bool tagsExpanded: true
     property bool sourcesExpanded: true
     property bool toolsExpanded: false
+    // 模型四类分组的展开态是纯 UI 状态，不改变工程事实；默认全展开保持现有可发现性。
+    property var modelCategoriesExpanded: []
     property string searchQuery: ""
 
     // Search the existing read-only project projections; never cache or
@@ -373,9 +377,16 @@ Rectangle {
                 delegate: Column {
                     id: categoryGroup
                     required property var modelData
+                    readonly property string categoryId: String(modelData.category || "")
+                    readonly property bool expanded: root.searchQuery.trim().length > 0
+                                                      || root.modelCategoriesExpanded.indexOf(categoryGroup.categoryId) >= 0
                     readonly property int count: root.modelObjects.filter(function (o) {
-                        return o.category === categoryGroup.modelData.category }).length
+                        return o.category === categoryGroup.categoryId }).length
                     width: parent ? parent.width : 0
+                    Component.onCompleted: {
+                        if (root.modelCategoriesExpanded.indexOf(categoryGroup.categoryId) < 0)
+                            root.modelCategoriesExpanded = root.modelCategoriesExpanded.concat([categoryGroup.categoryId])
+                    }
 
                     Rectangle {
                         id: categoryHeader
@@ -399,12 +410,29 @@ Rectangle {
                             spacing: 6
                             z: 1
 
-                            Text {
-                                text: "▾"
-                                color: HyTokens.textSecondary
-                                font.pixelSize: 10
-                                font.family: HyTokens.fontFamily
+                            Item {
                                 Layout.preferredWidth: 10
+                                Layout.preferredHeight: 16
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: categoryGroup.expanded ? "▾" : "▸"
+                                    color: HyTokens.textSecondary
+                                    font.pixelSize: 10
+                                    font.family: HyTokens.fontFamily
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    z: 2
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        if (root.searchQuery.trim().length > 0) return
+                                        const list = root.modelCategoriesExpanded
+                                        const idx = list.indexOf(categoryGroup.categoryId)
+                                        root.modelCategoriesExpanded = idx >= 0
+                                            ? list.filter(function (c) { return c !== categoryGroup.categoryId })
+                                            : list.concat([categoryGroup.categoryId])
+                                    }
+                                }
                             }
                             Text {
                                 text: categoryGroup.modelData.label
@@ -430,7 +458,7 @@ Rectangle {
                         }
                     }
                     Text {
-                        visible: root.searchQuery.trim().length === 0 && categoryGroup.count === 0
+                        visible: categoryGroup.expanded && categoryGroup.count === 0 && root.searchQuery.trim().length === 0
                         text: "　暂无" + categoryGroup.modelData.label + "——点击 ＋ 新建"
                         color: HyTokens.textDisabled
                         font.pixelSize: HyTokens.fontSizeCaption
@@ -438,15 +466,19 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Repeater {
-                        model: root.modelObjects.filter(function (o) {
-                            return o.category === categoryGroup.modelData.category })
+                        model: categoryGroup.expanded
+                               ? root.filtered(root.modelObjects.filter(function (o) {
+                                     return o.category === categoryGroup.categoryId }), "label", "id")
+                               : []
                         delegate: TreeRow {
                             required property var modelData
                             label: modelData.label || modelData.id
                             indent: 14
+                            // 与画布/检查器共享同一选中事实，不在此写本地副本。
+                            selected: root.selectedObjectId === String(modelData.id || "")
                             contextItems: [{ text: "在模型工作区定位", action: "locate" }]
-                            onContextAction: root.modelObjectActivated(categoryGroup.modelData.category, modelData.id)
-                            onRowClicked: root.modelObjectActivated(categoryGroup.modelData.category, modelData.id)
+                            onContextAction: root.modelObjectActivated(categoryGroup.categoryId, modelData.id)
+                            onRowClicked: root.modelObjectActivated(categoryGroup.categoryId, modelData.id)
                         }
                     }
                 }

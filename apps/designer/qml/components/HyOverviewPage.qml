@@ -209,6 +209,8 @@ Rectangle {
                         Repeater {
                             model: root.lifecycleSteps
                             delegate: Rectangle {
+                                required property int index
+                                required property var modelData
                                 Layout.fillWidth: true
                                 implicitHeight: HyTokens.controlHeightSm
                                 radius: HyTokens.radiusXs
