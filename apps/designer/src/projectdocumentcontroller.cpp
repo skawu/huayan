@@ -4777,8 +4777,12 @@ QVariantList ProjectDocumentController::listProjects()
             QVariantMap m;
             m["projectId"]   = fromStd(p.id.value);
             m["name"]        = fromStd(p.name);
+            m["description"] = fromStd(p.description);
+            m["industry"]    = fromStd(p.industry);
+            m["scenario"]    = fromStd(p.scenario);
             m["status"]      = fromStd(std::string(toString(p.status)));
             m["createdAt"]   = static_cast<qlonglong>(p.createdAt);
+            m["updatedAt"]   = static_cast<qlonglong>(p.updatedAt);
             result.append(m);
         }
         setLastError(QString());

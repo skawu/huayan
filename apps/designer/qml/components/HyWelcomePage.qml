@@ -73,15 +73,21 @@ Rectangle {
         return "尚未记录访问时间"
     }
 
-    // 摘要只从真实工程身份投影派生，不补造行业、规模或未检验状态。
+    // 摘要只消费真实工程元数据：描述 > 行业/场景 > 生命周期状态。
+    // 不从工程名猜测行业或规模，不伪造缩略图。
     function projectSummary(item) {
-        const name = String((item && item.name) || "")
-        const tag = String((item && item.tag) || "")
-        if (name.indexOf("模板") >= 0) return "模板铸造工程 · 独立可编辑"
-        if (name.indexOf("泵站") >= 0) return "泵站监控工程 · 本地可继续"
-        if (name.indexOf("储罐") >= 0 || name.indexOf("液位") >= 0) return "储罐液位工程 · 本地可继续"
-        if (name.indexOf("风机") >= 0) return "风机群组工程 · 本地可继续"
-        if (tag.length > 0 && tag !== "工程") return tag + " · 本地可继续"
+        const data = item || {}
+        const description = String(data.description || "").trim()
+        if (description.length > 0) return description
+        const industry = String(data.industry || "").trim()
+        const scenario = String(data.scenario || "").trim()
+        if (industry.length > 0 && scenario.length > 0) return industry + " · " + scenario
+        if (industry.length > 0) return industry + " · 本地工程"
+        if (scenario.length > 0) return scenario + " · 本地工程"
+        const status = String(data.status || "").toLowerCase()
+        if (status === "active") return "活动工程 · 本地可继续"
+        if (status === "frozen") return "冻结工程 · 本地可继续"
+        if (status === "draft") return "草稿工程 · 本地可继续"
         return "本地工程 · 可继续编辑"
     }
 
@@ -322,123 +328,161 @@ Rectangle {
                         Item { Layout.fillWidth: true }
                         SmallButton {
                             visible: root.entryMode === "open"
-                            label: "打开其他工程文件"
+                            label: root.workbench.identity && root.workbench.identity.hasProject
+                                   ? "打开其他工程文件" : "打开工程文件"
                             stableName: "p01Entry-open"
                             emphasized: true
                             onActionClicked: root.openProjectRequested()
                         }
                     }
 
-                    // 打开项目：单一内容区只显示最近工程。
-                    GridLayout {
+                    // 打开项目：单列任务行。语义是“恢复工程会话”，不是创建，不使用无事实支撑的缩略图。
+                    Flickable {
+                        id: recentList
                         visible: root.entryMode === "open"
                         Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignTop
-                        columns: welcomeFlick.width >= 1100 ? 3 : (welcomeFlick.width >= 760 ? 2 : 1)
-                        rowSpacing: 10
-                        columnSpacing: 10
+                        Layout.fillHeight: true
+                        clip: true
+                        boundsBehavior: Flickable.StopAtBounds
+                        contentWidth: width
+                        contentHeight: Math.max(height, recentListContent.implicitHeight)
+                        ScrollBar.vertical: ScrollBar {}
 
-                        Repeater {
-                            model: root.entryMode === "open" ? root.recentProjects : []
-                            delegate: Rectangle {
-                                id: recentCard
-                                required property var modelData
-                                property bool pathExpanded: false
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 76
-                                radius: HyTokens.radiusSm
-                                color: modelData.available === false ? HyTokens.fillReadOnly : HyTokens.surfacePanel
-                                border.width: 1
-                                border.color: modelData.available === false ? HyTokens.stateCritical : HyTokens.borderSubtle
+                        Item {
+                            id: recentListContent
+                            width: recentList.width
+                            implicitHeight: recentColumn.implicitHeight + 8
 
-                                Button {
-                                    id: openRecentButton
-                                    anchors.fill: parent
-                                    padding: 0
-                                    leftPadding: 16
-                                    rightPadding: 64
-                                    topPadding: 8
-                                    bottomPadding: 8
-                                    hoverEnabled: true
-                                    enabled: modelData.available !== false
-                                    objectName: "homeRecentProject"
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: String(modelData.name || root.fileName(modelData.path) || "工程")
-                                    Accessible.description: root.projectSummary(modelData)
-                                    Accessible.focusable: true
-                                    onClicked: root.openRecentRequested(String(modelData.path || ""))
-                                    background: Rectangle { color: "transparent" }
-                                    contentItem: ColumnLayout {
-                                        spacing: 4
-                                        Text {
-                                            text: String(modelData.name || root.fileName(modelData.path) || "未命名工程")
-                                            color: HyTokens.textPrimary
-                                            font.pixelSize: 13
-                                            font.weight: HyTokens.fontWeightControl
-                                            font.family: HyTokens.fontFamily
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
+                            ColumnLayout {
+                                id: recentColumn
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.topMargin: 4
+                                spacing: 8
+
+                                Repeater {
+                                    model: root.entryMode === "open" ? root.recentProjects : []
+                                    delegate: Rectangle {
+                                        id: recentRow
+                                        required property var modelData
+                                        property bool pathExpanded: false
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 64
+                                        Layout.minimumHeight: 64
+                                        Layout.maximumHeight: 64
+                                        radius: HyTokens.radiusSm
+                                        color: modelData.available === false ? HyTokens.fillReadOnly : HyTokens.surfacePanel
+                                        border.width: 1
+                                        border.color: modelData.available === false ? HyTokens.stateCritical : HyTokens.borderSubtle
+
+                                        Button {
+                                            id: openRecentButton
+                                            anchors.left: parent.left
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            anchors.right: pathToggle.left
+                                            anchors.margins: 0
+                                            padding: 0
+                                            leftPadding: 16
+                                            rightPadding: 12
+                                            hoverEnabled: true
+                                            enabled: modelData.available !== false
+                                            objectName: "homeRecentProject"
+                                            Accessible.role: Accessible.Button
+                                            Accessible.name: String(modelData.name || root.fileName(modelData.path) || "工程")
+                                            Accessible.description: root.projectSummary(modelData)
+                                            Accessible.focusable: true
+                                            onClicked: root.openRecentRequested(String(modelData.path || ""))
+                                            background: Rectangle { color: "transparent" }
+                                            contentItem: RowLayout {
+                                                spacing: 12
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Text {
+                                                        text: String(modelData.name || root.fileName(modelData.path) || "未命名工程")
+                                                        color: HyTokens.textPrimary
+                                                        font.pixelSize: 13
+                                                        font.weight: HyTokens.fontWeightControl
+                                                        font.family: HyTokens.fontFamily
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Text {
+                                                        text: root.projectSummary(modelData)
+                                                        color: HyTokens.textSecondary
+                                                        font.pixelSize: 11
+                                                        font.family: HyTokens.fontFamily
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Text {
+                                                        visible: recentRow.pathExpanded
+                                                        text: root.compactPath(modelData.path)
+                                                        color: HyTokens.textDisabled
+                                                        font.pixelSize: 10
+                                                        font.family: HyTokens.fontCodeFamily
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideMiddle
+                                                    }
+                                                }
+                                                Text {
+                                                    visible: openRecentButton.enabled
+                                                    text: "打开"
+                                                    color: HyTokens.brandPrimary
+                                                    font.pixelSize: 12
+                                                    font.weight: HyTokens.fontWeightControl
+                                                    font.family: HyTokens.fontFamily
+                                                }
+                                            }
                                         }
-                                        Text {
-                                            text: root.projectSummary(modelData)
-                                            color: HyTokens.textSecondary
-                                            font.pixelSize: 11
-                                            font.family: HyTokens.fontFamily
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideRight
-                                        }
-                                        Text {
-                                            visible: recentCard.pathExpanded
-                                            text: root.compactPath(modelData.path)
-                                            color: HyTokens.textDisabled
-                                            font.pixelSize: 10
-                                            font.family: HyTokens.fontCodeFamily
-                                            Layout.fillWidth: true
-                                            elide: Text.ElideMiddle
+
+                                        Button {
+                                            id: pathToggle
+                                            anchors.right: parent.right
+                                            anchors.top: parent.top
+                                            anchors.bottom: parent.bottom
+                                            width: 64
+                                            padding: 0
+                                            objectName: "homeRecentPathToggle"
+                                            text: recentRow.pathExpanded ? "收起" : "路径"
+                                            enabled: modelData.available !== false
+                                            Accessible.role: Accessible.Button
+                                            Accessible.name: text
+                                            Accessible.focusable: true
+                                            onClicked: recentRow.pathExpanded = !recentRow.pathExpanded
+                                            background: Rectangle {
+                                                color: pathToggle.hovered ? HyTokens.surfacePanelAlt : "transparent"
+                                            }
+                                            contentItem: Text {
+                                                text: parent.text
+                                                color: HyTokens.textSecondary
+                                                font.pixelSize: 10
+                                                font.family: HyTokens.fontFamily
+                                                horizontalAlignment: Text.AlignHCenter
+                                                verticalAlignment: Text.AlignVCenter
+                                            }
                                         }
                                     }
                                 }
 
-                                Button {
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    anchors.margins: 8
-                                    width: 44
-                                    height: 20
-                                    objectName: "homeRecentPathToggle"
-                                    text: recentCard.pathExpanded ? "收起" : "路径"
-                                    enabled: modelData.available !== false
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: text
-                                    Accessible.focusable: true
-                                    onClicked: recentCard.pathExpanded = !recentCard.pathExpanded
-                                    background: Rectangle { color: "transparent" }
-                                    contentItem: Text {
-                                        text: parent.text
-                                        color: HyTokens.textSecondary
-                                        font.pixelSize: 10
+                                Rectangle {
+                                    visible: root.recentProjects.length === 0
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 120
+                                    radius: HyTokens.radiusSm
+                                    color: HyTokens.fillReadOnly
+                                    border.width: 1
+                                    border.color: HyTokens.borderSubtle
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "尚无最近工程。打开工程文件后，会显示在这里。"
+                                        color: HyTokens.textDisabled
+                                        font.pixelSize: HyTokens.fontSizeCaption
                                         font.family: HyTokens.fontFamily
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
                                     }
                                 }
-                            }
-                        }
-                        Rectangle {
-                            visible: root.recentProjects.length === 0
-                            Layout.fillWidth: true
-                            Layout.columnSpan: welcomeFlick.width >= 1100 ? 3 : (welcomeFlick.width >= 760 ? 2 : 1)
-                            Layout.preferredHeight: 120
-                            radius: HyTokens.radiusSm
-                            color: HyTokens.fillReadOnly
-                            border.width: 1
-                            border.color: HyTokens.borderSubtle
-                            Text {
-                                anchors.centerIn: parent
-                                text: "尚无最近工程。打开项目后，会显示在这里。"
-                                color: HyTokens.textDisabled
-                                font.pixelSize: HyTokens.fontSizeCaption
-                                font.family: HyTokens.fontFamily
                             }
                         }
                     }

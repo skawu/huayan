@@ -2088,8 +2088,9 @@ ApplicationWindow {
             if (typeof rec === "number") return { t: rec, name: "", path: "" }
             return { t: Number(rec.t || 0), name: String(rec.name || ""), path: String(rec.path || "") }
         }
-        const probe = function (pid, rec, fallbackName, fallbackTag) {
+        const probe = function (pid, rec, fallbackMeta) {
             if (seen[pid]) return
+            const meta = fallbackMeta || {}
             // F-08：优先访问记录中的真实用户路径；缺失/失效时回退控制器权威 AppData 路径。
             let path = ctrl.projectFilePath(pid)
             if (rec.path && rec.path.length > 0
@@ -2099,9 +2100,13 @@ ApplicationWindow {
             if (!available) return            // 失效工程不再以「文件不可用」形式刷屏
             seen[pid] = true
             items.push({
-                name: String(rec.name || fallbackName || "工程"),
+                projectId: pid,
+                name: String(rec.name || meta.name || "工程"),
+                description: String(meta.description || ""),
+                industry: String(meta.industry || ""),
+                scenario: String(meta.scenario || ""),
+                status: String(meta.status || ""),
                 path: path,
-                tag: fallbackTag,
                 lastAccess: rec.t,
                 available: true
             })
@@ -2109,14 +2114,14 @@ ApplicationWindow {
         ;(list || []).forEach(function (p) {
             const pid = String(p.projectId || "")
             if (pid.length === 0) return
-            probe(pid, recordOf(access[pid]), p.name, p.status || "工程")
+            probe(pid, recordOf(access[pid]), p)
         })
         // 补全：访问记录中有、但仓库投影未返回的工程（如新建工程保存后仓库尚未收录）；
         // 路径与存在性均来自控制器权威计算与真实文件检查。
         Object.keys(access).forEach(function (pid) {
             const rec = recordOf(access[pid])
             if (rec.t <= 0) return
-            probe(pid, rec, "", "工程")
+            probe(pid, rec, { name: "", description: "", industry: "", scenario: "", status: "" })
         })
         // 只保留真实访问过的工程；顺序即最近使用顺序，数量收敛保证首屏可读。
         root.realRecentProjects = items
