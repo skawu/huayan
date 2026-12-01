@@ -7,6 +7,8 @@
 ## 协作与执行
 
 - [工作优先级](feedback_operating_priorities.md) — 效率/Token/质量/规范/约束优先，不做展示性复盘。
+- [失败任务处置规则](../../rules/failed-task-disposition.md) — failed 必须判定不再执行/前置完成后再执行/修复后重跑，禁止悬空。
+- [耗时来源约束](../../rules/codebuddy-resource-authority.md) — 总耗时只认 IDE 可见计时，禁止 Agent 自造起止或输出耗时分析段。
 - [本地 Owner 自主连续推进](feedback_local_cloud_owner_split.md) — 既定目标内自主推进；仅具体阻塞提一次请求；NOT VERIFIED 不外包为授权请求。
 - [优先推进功能开发](feedback_prefer_feature_dev.md) — 不为非必要测试拖慢功能交付；测试与契约对齐后可以调整。
 - [命令 shell 可能切换](feedback_shell_ambiguity.md) — 写健壮命令，不把环境语法差异误判为执行失败。
