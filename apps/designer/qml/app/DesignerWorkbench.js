@@ -229,7 +229,7 @@ function derive(facts) {
         showContextTree: identity.hasProject,
         showLifecycle: identity.hasProject,
         showProblems: identity.hasProject && (objects.errorCount > 0 || objects.warningCount > 0),
-        statusText: !identity.hasProject ? "未打开工程 · 准备就绪"
+        statusText: !identity.hasProject ? "等待工程入口操作"
             : (state.dirty ? "等待保存 · 有未保存修改"
                : (!state.validationRan ? "等待校验 · 工程基本就绪"
                   : (state.validationStale ? "校验已过期 · 请重新校验"

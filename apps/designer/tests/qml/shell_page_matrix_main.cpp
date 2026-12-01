@@ -209,6 +209,25 @@ int main(int argc, char* argv[])
               "workbench startup view shows entry chrome only");
     }
 
+    // 首页三模式切换只能改变内容，不能改变内容区尺寸和位置。
+    {
+        QObject* welcome = pageHost ? pageHost->property("item").value<QObject*>() : nullptr;
+        QObject* panel = welcome ? welcome->findChild<QObject*>(QStringLiteral("homeContentPanel")) : nullptr;
+        if (panel == nullptr) {
+            check(false, "home content panel exists");
+        } else {
+            const qreal base = panel->property("height").toReal();
+            const QStringList modes { QStringLiteral("open"), QStringLiteral("template"),
+                                      QStringLiteral("blank"), QStringLiteral("open") };
+            for (const QString& mode : modes) {
+                welcome->setProperty("entryMode", mode);
+                QTest::qWait(30);
+                check(qAbs(panel->property("height").toReal() - base) < 0.5,
+                      QStringLiteral("home content panel stays fixed in mode %1").arg(mode));
+            }
+        }
+    }
+
     // ── 1–3. 23 页逐页路由 + 归属 + 页面组件类型 ────────────────────────
     for (const PageExpectation& page : kPages) {
         const QString pageId = QString::fromLatin1(page.pageId);

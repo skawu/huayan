@@ -213,29 +213,14 @@ Rectangle {
             id: mainColumn
             width: Math.max(360, Math.min(welcomeFlick.width - 64, 1320))
             x: Math.max(32, (welcomeFlick.width - width) / 2)
-            y: Math.max(20, (welcomeFlick.height - mainColumn.implicitHeight) / 2)
+            // 固定锚点：模式切换只换内容，不移动/缩放整个入口台。
+            y: Math.max(20, (welcomeFlick.height - 500) / 2)
             spacing: 12
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 34
                 Item { Layout.fillWidth: true }
-                Rectangle {
-                    Layout.preferredHeight: 28
-                    Layout.preferredWidth: statePillText.implicitWidth + 20
-                    radius: 14
-                    color: HyTokens.brandSoft
-                    border.width: 1
-                    border.color: HyTokens.borderSubtle
-                    Text {
-                        id: statePillText
-                        anchors.centerIn: parent
-                        text: root.workbench.identity && root.workbench.identity.hasProject
-                              ? "当前：" + root.workbench.identity.name : "未打开工程"
-                        color: HyTokens.textPrimary
-                        font.pixelSize: HyTokens.fontSizeCaption
-                        font.family: HyTokens.fontFamily
-                    }
-                }
                 SmallButton {
                     visible: root.workbench.commands && root.workbench.commands.canReturnCurrentProject
                     label: "返回当前工程"
@@ -282,10 +267,11 @@ Rectangle {
 
             Rectangle {
                 id: contentPanel
+                objectName: "homeContentPanel"
                 Layout.fillWidth: true
-                implicitHeight: root.entryMode === "blank" ? 176
-                                : (root.entryMode === "template" ? Math.max(240, Math.min(320, welcomeFlick.height - 540))
-                                   : Math.max(280, Math.min(360, welcomeFlick.height - 540)))
+                Layout.preferredHeight: 344
+                Layout.minimumHeight: 344
+                Layout.maximumHeight: 344
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanel
                 border.width: 1
@@ -543,7 +529,7 @@ Rectangle {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: "创建后直接进入项目驾驶舱；模板原件不会被修改。"
+                            text: "创建后直接进入项目驾驶舱；工程文件保存在本地。"
                             color: HyTokens.textDisabled
                             font.pixelSize: 10
                             font.family: HyTokens.fontFamily
