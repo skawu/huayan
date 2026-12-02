@@ -53,6 +53,33 @@ QString snapshotVariant(const QVariant& value)
         QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
 }
 
+QString invokeObjectTabKey(QObject* root, const QString& kind,
+                           const QString& objectId, const QString& pageId)
+{
+    QVariant result;
+    const bool ok = QMetaObject::invokeMethod(
+        root, "objectTabKey", Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, QVariant{kind}), Q_ARG(QVariant, QVariant{objectId}),
+        Q_ARG(QVariant, QVariant{pageId}));
+    return ok ? result.toString() : QString{};
+}
+
+bool invokeActivateObjectTab(QObject* root, const QString& kind,
+                             const QString& objectId, const QString& pageId,
+                             const QString& title)
+{
+    return QMetaObject::invokeMethod(
+        root, "activateObjectTab",
+        Q_ARG(QVariant, QVariant{kind}), Q_ARG(QVariant, QVariant{objectId}),
+        Q_ARG(QVariant, QVariant{pageId}), Q_ARG(QVariant, QVariant{title}));
+}
+
+bool invokeCloseObjectTab(QObject* root, const QString& key)
+{
+    return QMetaObject::invokeMethod(
+        root, "closeObjectTab", Q_ARG(QVariant, QVariant{key}));
+}
+
 }  // namespace
 
 int main(int argc, char* argv[])
@@ -239,6 +266,43 @@ int main(int argc, char* argv[])
                      "activatePage(\"P99\") must not mutate any routing state")) {
             return 1;
         }
+    }
+
+    // ---- 对象编辑会话：同名异类消歧、唯一活动身份、关闭后继 ----
+    {
+        const QString kindObject = QStringLiteral("industrialObject");
+        const QString kindApp = QStringLiteral("industrialApp");
+        const QString sameId = QStringLiteral("session-dual-identity");
+        const QString page = QStringLiteral("modelInstances");
+
+        const QString keyObject = invokeObjectTabKey(root, kindObject, sameId, page);
+        const QString keyApp = invokeObjectTabKey(root, kindApp, sameId, page);
+        if (!require(keyObject != keyApp,
+                     "same ID across kinds must produce distinct object tab keys")) return 1;
+
+        if (!require(invokeActivateObjectTab(root, kindObject, sameId, page,
+                                             QStringLiteral("对象实例")),
+                     "activate first object tab")) return 1;
+        if (!require(invokeActivateObjectTab(root, kindApp, sameId, page,
+                                             QStringLiteral("应用实例")),
+                     "activate second object tab")) return 1;
+
+        const QVariantList tabs = root->property("objectTabs").toList();
+        if (!require(tabs.size() == 2,
+                     "same ID across kinds must open two distinct object tabs")) return 1;
+
+        const QString activeKey = root->property("activeObjectTabKey").toString();
+        if (!require(activeKey == keyApp,
+                     "exactly one active object tab identity must be exposed")) return 1;
+
+        if (!require(invokeCloseObjectTab(root, keyApp),
+                     "close active object tab")) return 1;
+        if (!require(root->property("activeObjectTabKey").toString() == keyObject,
+                     "closing active tab must activate the unique successor")) return 1;
+        if (!require(invokeCloseObjectTab(root, keyObject),
+                     "close remaining object tab")) return 1;
+        if (!require(root->property("activeObjectTabKey").toString().isEmpty(),
+                     "closing last object tab must clear active session")) return 1;
     }
 
     return 0;

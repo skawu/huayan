@@ -80,6 +80,12 @@ function resolve(intent, context) {
             widgetId: ctx.widgetId ? String(ctx.widgetId) : "",
             inspectorTab: ctx.inspectorTab ? String(ctx.inspectorTab) : "properties"
         }
+    case "data.connection.locate":
+        return {
+            pageId: PAGES.dataSources,
+            kind: "connection",
+            objectId: ctx.objectId ? String(ctx.objectId) : ""
+        }
     case "data.sources":
         return { pageId: PAGES.dataSources }
     case "data.points":

@@ -229,6 +229,12 @@ ApplicationWindow {
         if (target.widgetId) root.selectedObjectId = String(target.widgetId)
         if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
         if (target.libraryMode) root.libraryMode = String(target.libraryMode)
+        // 对象级领域意图统一走类型化会话转移，不让导航裸切页面而丢失对象身份。
+        if (target.objectId) {
+            const kind = String(target.kind || "")
+            return root.activateObjectTab(kind, target.objectId, target.pageId,
+                                          String(target.title || target.objectId))
+        }
         return root.activatePage(target.pageId)
     }
     function selectPendingCanvasPage() {
@@ -2292,14 +2298,37 @@ ApplicationWindow {
     // I2：对象级页签与集合页签分开。身份=工程+资源种类+对象ID+页面页签，
     // 同对象只开一个页签；openTabs 继续承载原页面路由，兼容既有导航测试。
     property var objectTabs: []
+    // 唯一活动编辑会话身份：对象页签或集合页二选一，不再用 resourceId+pageId 猜测。
+    property string activeObjectTabKey: ""
     function objectTabKey(kind, objectId, pageId) {
         const pid = (root.currentProject && root.currentProject.projectId)
             ? String(root.currentProject.projectId) : ""
         return pid + "|" + String(kind || "") + "|" + String(objectId || "") + "|" + String(pageId || "")
     }
     function closeObjectTab(key) {
-        root.objectTabs = root.objectTabs.filter(function (t) { return t.key !== key })
-        if (root.objectTabs.length === 0) root.clearTypedSelection()
+        const tabs = root.objectTabs.slice()
+        let idx = -1
+        for (let i = 0; i < tabs.length; ++i) {
+            if (tabs[i].key === key) { idx = i; break }
+        }
+        if (idx < 0) return false
+        const closingActive = (root.activeObjectTabKey === key)
+        tabs.splice(idx, 1)
+        root.objectTabs = tabs
+        if (!closingActive) return true
+        // 关闭当前会话必须留下唯一后继：优先原位置之后的页签，否则回退到前一个；
+        // 全部关闭则回到集合页，不留下幽灵选择。
+        const successor = tabs[idx] || tabs[idx - 1] || null
+        if (successor) {
+            root.activeObjectTabKey = successor.key
+            root.activatePage(successor.pageId)
+            root.setTypedSelection(successor.kind, successor.objectId, "")
+            root.restoreObjectSelectionInPage(successor.kind, successor.objectId, successor.pageId)
+        } else {
+            root.activeObjectTabKey = ""
+            root.clearTypedSelection()
+        }
+        return true
     }
     // 页签激活后把选择真正恢复到页面内部，而不是只留下壳变量。
     // 各页面的选择属性均来自现有正式组件，不新增第二事实源。
@@ -2339,6 +2368,7 @@ ApplicationWindow {
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
                         pageId: String(pageId || ""), title: label })
         root.objectTabs = tabs
+        root.activeObjectTabKey = key
         // 先切页再写类型化选择：activatePage 会改工作区，写在前会把旧工作区记入身份。
         const ok = root.activatePage(pageId)
         root.setTypedSelection(kind, objectId, "")
@@ -2544,6 +2574,20 @@ ApplicationWindow {
             activeWorkspaceId = workspaceId
         activePageId = pageId
 
+        // 集合页路由取代对象编辑会话；对象页签激活在 activateObjectTab 之后恢复 key，
+        // 这里只清掉不再对应当前页面的旧会话，避免两个活动身份并存。
+        if (root.activeObjectTabKey.length > 0) {
+            let stillActive = false
+            for (let i = 0; i < root.objectTabs.length; ++i) {
+                const tab = root.objectTabs[i]
+                if (tab.key === root.activeObjectTabKey && tab.pageId === pageId) {
+                    stillActive = true
+                    break
+                }
+            }
+            if (!stillActive) root.activeObjectTabKey = ""
+        }
+
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
 
@@ -2569,7 +2613,7 @@ ApplicationWindow {
     // 稳定连接定位：模型页传入对象/连接 ID，Shell 切到数据工作区并让正式编辑器选中/打开。
     function locateConnectionInData(connectionId, objectId) {
         if (objectId) root.selectedObjectId = String(objectId)
-        root.activatePage("dataSources")
+        root.navigateTo("data.connection.locate", { objectId: connectionId })
         Qt.callLater(function () {
             const page = pageHost.item
             if (page && typeof page.focusConnection === "function")
@@ -3214,7 +3258,7 @@ ApplicationWindow {
                         delegate: Rectangle {
                             id: objectTab
                             required property var modelData
-                            readonly property bool isActiveTab: root.typedSelection.resourceId === modelData.objectId
+                            readonly property bool isActiveTab: root.activeObjectTabKey === modelData.key
                                     && root.activePageId === modelData.pageId
                             Layout.preferredHeight: 26
                             Layout.alignment: Qt.AlignVCenter
