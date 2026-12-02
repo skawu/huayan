@@ -84,7 +84,8 @@ function resolve(intent, context) {
         return {
             pageId: PAGES.dataSources,
             kind: "connection",
-            objectId: ctx.objectId ? String(ctx.objectId) : ""
+            objectId: ctx.objectId ? String(ctx.objectId) : "",
+            parentId: ctx.parentId ? String(ctx.parentId) : ""
         }
     case "data.sources":
         return { pageId: PAGES.dataSources }

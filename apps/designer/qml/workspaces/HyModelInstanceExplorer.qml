@@ -26,6 +26,9 @@ Rectangle {
     // 业务模式：industrial=模型工作区（对象/应用实例）；screen=画面工作区（画布图元实例/升级）。
     property string domain: "industrial"
     readonly property bool screenMode: domain === "screen"
+    // 专业工作面：对象实例与应用角色分开呈现，创建草稿与已选对象编辑互斥。
+    property string modelSection: "objects"
+    property bool creationExpanded: false
 
     property var applications: []
     property var applicationDefinitions: []
@@ -684,9 +687,33 @@ Rectangle {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 32
+            visible: !root.screenMode
+            spacing: 2
+
+            Repeater {
+                model: [
+                    { key: "objects", label: "对象实例与参数" },
+                    { key: "applications", label: "应用与角色" }
+                ]
+                delegate: Button {
+                    required property var modelData
+                    Layout.preferredHeight: 26
+                    checkable: true
+                    checked: root.modelSection === modelData.key
+                    text: modelData.label
+                    objectName: "modelSection-" + modelData.key
+                    onClicked: root.modelSection = modelData.key
+                }
+            }
+            Item { Layout.fillWidth: true }
+        }
+
         Rectangle {
             id: industrialCard
-            visible: !root.screenMode
+            visible: !root.screenMode && root.modelSection === "objects"
             Layout.fillWidth: true
             Layout.preferredHeight: industrialCol.implicitHeight + 18
             color: root.panelColor
@@ -696,16 +723,26 @@ Rectangle {
                 id: industrialCol
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
                 spacing: 6
-                Text {
-                    text: "工程工业对象 · " + root.industrialObjects.length + " 个实例（草稿）"
-                    color: root.inkColor; font.bold: true; font.pixelSize: 14
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: "工程工业对象 · " + root.industrialObjects.length + " 个实例（草稿）"
+                        color: root.inkColor; font.bold: true; font.pixelSize: 14
+                    }
+                    Button {
+                        text: root.creationExpanded ? "返回实例列表" : "新建实例"
+                        onClicked: root.creationExpanded = !root.creationExpanded
+                    }
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "这里创建具体工业对象，与下方「画布图元实例」不同。对象拥有类型版本和受控参数，但尚未建立数据连接和表现关联，不代表已投运。"
+                    visible: root.creationExpanded
+                    text: "选择类型并填写独立参数后建立对象实例；尚未建立数据连接和表现关联，不代表已投运。"
                     color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
                 RowLayout {
+                    visible: root.creationExpanded
                     Layout.fillWidth: true
                     ComboBox {
                         Layout.preferredWidth: 240
@@ -731,6 +768,7 @@ Rectangle {
                     }
                 }
                 Repeater {
+                    visible: root.creationExpanded
                     model: root.configurableMembers()
                     delegate: RowLayout {
                         required property var modelData
@@ -760,7 +798,7 @@ Rectangle {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: root.industrialObjectTypes.length === 0
+                    visible: root.creationExpanded && root.industrialObjectTypes.length === 0
                     Text {
                         Layout.fillWidth: true
                         text: "当前工程尚无工业对象类型：建立对象类型草稿后才能创建具体对象实例。"
@@ -782,7 +820,7 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true
-                    visible: root.industrialObjects.length > 0
+                    visible: !root.creationExpanded && root.industrialObjects.length > 0
                     text: root.industrialObjects.map(function (o) {
                         return o.name + " · 类型版本 " + (o.typeRef ? o.typeRef.version : "?")
                             + " · 草稿"
@@ -791,7 +829,7 @@ Rectangle {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: root.industrialObjects.length > 0
+                    visible: !root.creationExpanded && root.industrialObjects.length > 0
                     Text { text: "编辑实例参数"; color: root.inkColor; font.pixelSize: 11 }
                     ComboBox {
                         Layout.preferredWidth: 170
@@ -807,7 +845,7 @@ Rectangle {
                     }
                 }
                 Repeater {
-                    visible: !!root.selectedObject()
+                    visible: !root.creationExpanded && !!root.selectedObject()
                     model: root.configurableMembersFor(root.selectedObject())
                     delegate: RowLayout {
                         required property var modelData
@@ -845,7 +883,7 @@ Rectangle {
 
         Rectangle {
             id: appCard
-            visible: !root.screenMode
+            visible: !root.screenMode && root.modelSection === "applications"
             Layout.fillWidth: true
             // 按实际内容伸展（成员连接行可能有多条），不再用固定上限裁切操作按钮。
             Layout.preferredHeight: appCol.implicitHeight + 18

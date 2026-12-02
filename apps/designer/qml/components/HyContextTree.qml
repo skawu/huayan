@@ -28,6 +28,12 @@ Rectangle {
     property var dataSources: []
     property var modelObjects: []
     property var workspacePages: []
+    // 左栏三视图：只切换呈现，不建立第二份工程/资产事实源。
+    property string viewMode: "resources"
+    property var activeEditorSession: ({})
+    property var typedSelection: ({})
+    property var insertableAssets: []
+    signal assetActivated(string assetId)
     property string workspaceLabel: ""
     property string workspaceId: ""
     property string activePageId: ""
@@ -178,8 +184,42 @@ Rectangle {
         Layout.bottomMargin: 2
     }
 
+    RowLayout {
+        id: viewSwitcher
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: root.entryContext ? 0 : 34
+        visible: !root.entryContext
+        spacing: 2
+        anchors.leftMargin: 4
+        anchors.rightMargin: 4
+
+        Repeater {
+            model: [
+                { key: "resources", label: "资源" },
+                { key: "outline", label: "大纲" },
+                { key: "assets", label: "资产" }
+            ]
+            delegate: HyToolButton {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredHeight: 26
+                checkable: true
+                checked: root.viewMode === modelData.key
+                text: modelData.label
+                objectName: "contextView-" + modelData.key
+                onClicked: root.viewMode = modelData.key
+            }
+        }
+    }
+
     Flickable {
-        anchors.fill: parent
+        visible: root.viewMode === "resources"
+        anchors.top: viewSwitcher.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         contentHeight: treeColumn.implicitHeight + 16
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -679,31 +719,135 @@ Rectangle {
                 color: HyTokens.borderSubtle
             }
 
-            // 这些页面与顶部编辑器页签同源，默认收起以避免与页签形成重复入口；
-            // 展开仅作为当前工作区的快捷跳转镜像，不是独立功能。
-            SectionLabel {
-                label: root.workspaceLabel + "页面（页签快捷方式）"
-                visible: !root.entryContext && root.searchQuery.trim().length === 0
+        }
+    }
+
+    // 当前编辑对象大纲：只消费 Shell 的活动会话与 Controller 只读投影。
+    Flickable {
+        id: outlineView
+        visible: root.viewMode === "outline" && !root.entryContext
+        anchors.top: viewSwitcher.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        contentHeight: outlineColumn.implicitHeight + 16
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        ColumnLayout {
+            id: outlineColumn
+            width: parent.width - 8
+            x: 4
+            y: 8
+            spacing: 1
+
+            SectionLabel { label: "当前编辑会话" }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 62
+                radius: HyTokens.radiusXs
+                color: HyTokens.surfacePanelAlt
+                border.width: 1
+                border.color: HyTokens.borderSubtle
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    anchors.topMargin: 8
+                    anchors.bottomMargin: 8
+                    spacing: 2
+                    Text {
+                        text: root.activeEditorSession.title || "未选择编辑对象"
+                        color: HyTokens.textPrimary
+                        font.pixelSize: HyTokens.fontSizeControl
+                        font.family: HyTokens.fontFamily
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: (root.activeEditorSession.kind || "") + " · "
+                              + (root.activeEditorSession.pageId || "")
+                        color: HyTokens.textSecondary
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
+                }
             }
 
-            TreeRow {
-                label: root.toolsExpanded ? "收起快捷方式" : "展开快捷方式"
-                visible: !root.entryContext && root.searchQuery.trim().length === 0
-                expandable: true
-                expanded: root.toolsExpanded
-                onRowClicked: root.toolsExpanded = !root.toolsExpanded
-            }
+            SectionLabel { label: "同类对象" }
 
             Repeater {
-                model: root.toolsExpanded ? root.filtered(root.workspacePages, "title", "") : []
+                model: {
+                    const kind = root.activeEditorSession.kind || ""
+                    if (!kind) return []
+                    const rows = []
+                    const data = root.modelObjects || []
+                    for (let i = 0; i < data.length; ++i) {
+                        if (data[i].category === kind) rows.push(data[i])
+                    }
+                    return root.filtered(rows, "label", "id")
+                }
                 delegate: TreeRow {
                     required property var modelData
-                    label: modelData.title
-                    indent: 1
-                    meta: ""
-                    selected: modelData.id === root.activePageId
-                    onRowClicked: root.pageActivated(modelData.id)
+                    label: modelData.label || modelData.id
+                    meta: modelData.id
+                    selected: modelData.id === root.typedSelection.resourceId
+                    onRowClicked: root.modelObjectActivated(modelData.category, modelData.id)
                 }
+            }
+            Text {
+                visible: (root.modelObjects || []).length === 0
+                text: "　工程暂无同类对象"
+                color: HyTokens.textDisabled
+                font.pixelSize: HyTokens.fontSizeCaption
+                font.family: HyTokens.fontFamily
+                Layout.fillWidth: true
+            }
+        }
+    }
+
+    // 可插入资产：Controller 资产目录的真实只读投影，点击复用现有库入口。
+    Flickable {
+        id: assetView
+        visible: root.viewMode === "assets" && !root.entryContext
+        anchors.top: viewSwitcher.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        contentHeight: assetColumn.implicitHeight + 16
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+
+        ColumnLayout {
+            id: assetColumn
+            width: parent.width - 8
+            x: 4
+            y: 8
+            spacing: 1
+
+            SectionLabel { label: "可插入资产" }
+
+            Repeater {
+                model: root.filtered(root.insertableAssets || [], "label", "id")
+                delegate: TreeRow {
+                    required property var modelData
+                    label: modelData.label || modelData.id
+                    meta: "资产"
+                    onRowClicked: root.assetActivated(String(modelData.id || ""))
+                }
+            }
+            Text {
+                visible: (root.insertableAssets || []).length === 0
+                text: "　当前工程无可插入资产"
+                color: HyTokens.textDisabled
+                font.pixelSize: HyTokens.fontSizeCaption
+                font.family: HyTokens.fontFamily
+                Layout.fillWidth: true
             }
         }
     }

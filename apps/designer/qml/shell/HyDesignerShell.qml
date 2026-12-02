@@ -233,7 +233,8 @@ ApplicationWindow {
         if (target.objectId) {
             const kind = String(target.kind || "")
             return root.activateObjectTab(kind, target.objectId, target.pageId,
-                                          String(target.title || target.objectId))
+                                          String(target.title || target.objectId),
+                                          String(target.parentId || ""))
         }
         return root.activatePage(target.pageId)
     }
@@ -2295,15 +2296,75 @@ ApplicationWindow {
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "welcome" })
     property var openTabs: ["welcome"]
-    // I2：对象级页签与集合页签分开。身份=工程+资源种类+对象ID+页面页签，
-    // 同对象只开一个页签；openTabs 继续承载原页面路由，兼容既有导航测试。
+    // 页签身份统一来自工程事实：同一 pageId 下若有对象会话，只显示对象会话，不再并列两套页签。
     property var objectTabs: []
-    // 唯一活动编辑会话身份：对象页签或集合页二选一，不再用 resourceId+pageId 猜测。
-    property string activeObjectTabKey: ""
-    function objectTabKey(kind, objectId, pageId) {
+    // 唯一活动编辑会话身份：集合页 "page|<pageId>" 或对象页签 key。
+    property string activeSessionKey: "page|welcome"
+    readonly property var editorSessions: {
+        const sessions = []
+        const objects = root.objectTabs || []
+        const pages = root.openTabs || []
+        for (let i = 0; i < pages.length; ++i) {
+            const pageId = String(pages[i])
+            let objectCount = 0
+            for (let j = 0; j < objects.length; ++j) {
+                if (String(objects[j].pageId || "") === pageId) {
+                    sessions.push({
+                        key: String(objects[j].key || ""), type: "object", pageId: pageId,
+                        kind: String(objects[j].kind || ""), objectId: String(objects[j].objectId || ""),
+                        parentId: String(objects[j].parentId || ""), title: String(objects[j].title || "")
+                    })
+                    ++objectCount
+                }
+            }
+            if (objectCount === 0)
+                sessions.push({ key: "page|" + pageId, type: "page", pageId: pageId,
+                                title: root.editorTabTitle(pageId) })
+        }
+        return sessions
+    }
+    // 工作台不变量：同一 pageId 不得同时出现集合页签与对象页签。
+    readonly property int duplicateEditorSessionCount: {
+        const sessions = root.editorSessions || []
+        let count = 0
+        for (let i = 0; i < sessions.length; ++i) {
+            if (sessions[i].type !== "page") continue
+            for (let j = 0; j < sessions.length; ++j) {
+                if (sessions[j].type === "object" && sessions[j].pageId === sessions[i].pageId) {
+                    ++count
+                    break
+                }
+            }
+        }
+        return count
+    }
+    function objectTabKey(kind, objectId, pageId, parentId) {
         const pid = (root.currentProject && root.currentProject.projectId)
             ? String(root.currentProject.projectId) : ""
-        return pid + "|" + String(kind || "") + "|" + String(objectId || "") + "|" + String(pageId || "")
+        return pid + "|" + String(kind || "") + "|" + String(objectId || "")
+            + "|" + String(parentId || "") + "|" + String(pageId || "")
+    }
+    function sessionByKey(key) {
+        const sessions = root.editorSessions || []
+        for (let i = 0; i < sessions.length; ++i) {
+            if (sessions[i].key === key) return sessions[i]
+        }
+        return null
+    }
+    readonly property var activeEditorSession: root.sessionByKey(root.activeSessionKey) || ({})
+    // 可插入资产：从 Controller 只读目录实时派生，不缓存第二份资产事实。
+    readonly property var insertableAssets: {
+        const ctrl = projectDocumentController
+        if (!ctrl || !root.projectReady || typeof ctrl.assetCatalog !== "function") return []
+        const catalog = ctrl.assetCatalog()
+        const components = (catalog && catalog.components) ? catalog.components : []
+        const result = []
+        for (let i = 0; i < components.length; ++i) {
+            const c = components[i] || {}
+            const id = String(c.id || "")
+            if (id.length > 0) result.push({ id: id, label: String(c.name || c.label || id) })
+        }
+        return result
     }
     function closeObjectTab(key) {
         const tabs = root.objectTabs.slice()
@@ -2312,37 +2373,55 @@ ApplicationWindow {
             if (tabs[i].key === key) { idx = i; break }
         }
         if (idx < 0) return false
-        const closingActive = (root.activeObjectTabKey === key)
+        const closingActive = (root.activeSessionKey === key)
+        const pageId = String(tabs[idx].pageId || "")
         tabs.splice(idx, 1)
         root.objectTabs = tabs
         if (!closingActive) return true
-        // 关闭当前会话必须留下唯一后继：优先原位置之后的页签，否则回退到前一个；
-        // 全部关闭则回到集合页，不留下幽灵选择。
-        const successor = tabs[idx] || tabs[idx - 1] || null
+        // 关闭当前会话必须留下唯一后继：同页下一对象 → 相邻对象 → 回集合页。
+        let successor = null
+        for (let i = idx; i < tabs.length; ++i) {
+            if (String(tabs[i].pageId || "") === pageId) { successor = tabs[i]; break }
+        }
+        if (!successor && idx > 0) successor = tabs[idx - 1]
         if (successor) {
-            root.activeObjectTabKey = successor.key
-            root.activatePage(successor.pageId)
-            root.setTypedSelection(successor.kind, successor.objectId, "")
-            root.restoreObjectSelectionInPage(successor.kind, successor.objectId, successor.pageId)
+            root.activeSessionKey = successor.key
+            root.activatePageWithSession(successor.pageId, "object")
+            root.setTypedSelection(successor.kind, successor.objectId, successor.parentId)
+            root.restoreObjectSelectionInPage(successor.kind, successor.objectId, successor.pageId,
+                                              successor.key, successor.parentId)
         } else {
-            root.activeObjectTabKey = ""
+            root.activeSessionKey = "page|" + pageId
             root.clearTypedSelection()
+            root.clearPageObjectSelection(pageId)
         }
         return true
     }
-    // 页签激活后把选择真正恢复到页面内部，而不是只留下壳变量。
-    // 各页面的选择属性均来自现有正式组件，不新增第二事实源。
-    function restoreObjectSelectionInPage(kind, objectId, pageId) {
+    // 回到集合页时清掉页面内部残留的对象选择，不让幽灵选中态延续。
+    function clearPageObjectSelection(pageId) {
+        Qt.callLater(function () {
+            const item = pageHost.item
+            if (!item || root.activePageId !== pageId || root.activeSessionKey !== "page|" + pageId) return
+            if ("selectedObjectId" in item) item.selectedObjectId = ""
+            if ("selectedApplicationId" in item) item.selectedApplicationId = ""
+            if ("selectedId" in item) item.selectedId = ""
+        })
+    }
+    // 页签激活后把选择恢复到页面内部；异步回调必须校验会话身份，不得覆盖后来的导航。
+    function restoreObjectSelectionInPage(kind, objectId, pageId, expectedKey, parentId) {
         Qt.callLater(function () {
             const item = pageHost.item
             if (!item || root.activePageId !== pageId) return
+            if (expectedKey && root.activeSessionKey !== expectedKey) return
             const id = String(objectId || "")
+            const parent = String(parentId || "")
             if (kind === "industrialObjectType" || kind === "industrialAppDefinition") {
                 if (typeof item.selectType === "function") item.selectType(id)
                 else if ("selectedId" in item) item.selectedId = id
-            } else if (kind === "industrialObject" || kind === "industrialApp") {
+            } else if (kind === "industrialObject") {
                 if ("selectedObjectId" in item) item.selectedObjectId = id
-                if (kind === "industrialApp" && "selectedApplicationId" in item) item.selectedApplicationId = id
+            } else if (kind === "industrialApp") {
+                if ("selectedApplicationId" in item) item.selectedApplicationId = id
             } else if (kind === "screen" || kind === "page") {
                 if ("selectedId" in item) item.selectedId = id
                 root.activeScreenId = id
@@ -2350,12 +2429,14 @@ ApplicationWindow {
                 if (kind === "dataSource" && "selectedId" in item) item.selectedId = id
                 if (kind === "point" && "selectedObjectId" in item) item.selectedObjectId = id
                 if (kind === "connection" && typeof item.focusConnection === "function")
-                    item.focusConnection(id, root.selectedObjectId)
+                    item.focusConnection(id, parent || root.selectedObjectId)
             }
         })
     }
-    function activateObjectTab(kind, objectId, pageId, title) {
-        const key = root.objectTabKey(kind, objectId, pageId)
+    function activateObjectTab(kind, objectId, pageId, title, parentId) {
+        const normalizedPage = Intents.normalizePageId(pageId)
+        if (!pageById(normalizedPage)) return false
+        const key = root.objectTabKey(kind, objectId, normalizedPage, parentId)
         const tabs = root.objectTabs.slice()
         const label = String(title || objectId || "对象")
         let found = -1
@@ -2366,14 +2447,19 @@ ApplicationWindow {
             tabs[found] = Object.assign({}, tabs[found], { title: label })
         else
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
-                        pageId: String(pageId || ""), title: label })
+                        parentId: String(parentId || ""), pageId: normalizedPage, title: label })
         root.objectTabs = tabs
-        root.activeObjectTabKey = key
+        root.activeSessionKey = key
         // 先切页再写类型化选择：activatePage 会改工作区，写在前会把旧工作区记入身份。
-        const ok = root.activatePage(pageId)
-        root.setTypedSelection(kind, objectId, "")
-        root.restoreObjectSelectionInPage(kind, objectId, pageId)
-        return ok
+        const ok = root.activatePageWithSession(normalizedPage, "object")
+        if (!ok) {
+            root.activeSessionKey = "page|" + root.activePageId
+            root.objectTabs = tabs.filter(function (t) { return t.key !== key })
+            return false
+        }
+        root.setTypedSelection(kind, objectId, parentId)
+        root.restoreObjectSelectionInPage(kind, objectId, normalizedPage, key, parentId)
+        return true
     }
     function objectDisplayName(kind, objectId) {
         const ctrl = projectDocumentController
@@ -2554,13 +2640,15 @@ ApplicationWindow {
     // C++ 截图断言需要同样的语义键，但不复制别名表——统一走 DesignerIntents.js。
     function normalizePageId(value) { return Intents.normalizePageId(value) }
 
-    function activatePage(pageId) {
+    function activatePage(pageId) { return root.activatePageWithSession(pageId, "") }
+    function activatePageWithSession(pageId, sessionReason) {
         // 唯一外部旧值入口：CLI --open-page / 历史设置可能传原型编号；
         // 在此单点归一化为语义键，业务层与写入路径永不接触旧编号。
         pageId = Intents.normalizePageId(pageId)
         const page = pageById(pageId)
         if (!page)
             return false
+        const asObject = String(sessionReason || "") === "object"
 
         const workspaceId = workspaceIdForPage(pageId)
         const nextLastPages = Object.assign({}, lastPageByWorkspace)
@@ -2574,19 +2662,8 @@ ApplicationWindow {
             activeWorkspaceId = workspaceId
         activePageId = pageId
 
-        // 集合页路由取代对象编辑会话；对象页签激活在 activateObjectTab 之后恢复 key，
-        // 这里只清掉不再对应当前页面的旧会话，避免两个活动身份并存。
-        if (root.activeObjectTabKey.length > 0) {
-            let stillActive = false
-            for (let i = 0; i < root.objectTabs.length; ++i) {
-                const tab = root.objectTabs[i]
-                if (tab.key === root.activeObjectTabKey && tab.pageId === pageId) {
-                    stillActive = true
-                    break
-                }
-            }
-            if (!stillActive) root.activeObjectTabKey = ""
-        }
+        // 集合页路由始终是唯一活动会话；同页导航也不得保留旧对象活动态。
+        if (!asObject) root.activeSessionKey = "page|" + pageId
 
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
@@ -2612,13 +2689,7 @@ ApplicationWindow {
 
     // 稳定连接定位：模型页传入对象/连接 ID，Shell 切到数据工作区并让正式编辑器选中/打开。
     function locateConnectionInData(connectionId, objectId) {
-        if (objectId) root.selectedObjectId = String(objectId)
-        root.navigateTo("data.connection.locate", { objectId: connectionId })
-        Qt.callLater(function () {
-            const page = pageHost.item
-            if (page && typeof page.focusConnection === "function")
-                page.focusConnection(String(connectionId || ""), root.selectedObjectId)
-        })
+        root.navigateTo("data.connection.locate", { objectId: connectionId, parentId: objectId })
     }
 
     // 全局快捷键与菜单/工具栏使用同一命令入口，不新增第二套动作实现。
@@ -2650,8 +2721,10 @@ ApplicationWindow {
         sequence: "Ctrl+W"
         enabled: root.objectTabs.length > 0
         onActivated: {
-            const tabs = root.objectTabs || []
-            if (tabs.length > 0) root.closeObjectTab(String(tabs[tabs.length - 1].key || ""))
+            const active = root.sessionByKey(root.activeSessionKey)
+            if (active && active.type === "object") root.closeObjectTab(active.key)
+            else if (root.objectTabs.length > 0)
+                root.closeObjectTab(String(root.objectTabs[root.objectTabs.length - 1].key || ""))
         }
     }
     // Ctrl+K：把焦点交给资源树搜索框（命令/资源定位入口）。不新增第二工程事实源。
@@ -3122,6 +3195,9 @@ ApplicationWindow {
                 projectTags: root.projectTags
                 dataSources: root.realDataSources
                 modelObjects: root.modelObjects
+                activeEditorSession: root.activeEditorSession
+                typedSelection: root.typedSelection
+                insertableAssets: root.insertableAssets
                 workspacePages: root.activePages
                 workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
                 workspaceId: root.activeWorkspaceId
@@ -3131,18 +3207,18 @@ ApplicationWindow {
                 onPageActivated: function(pageId) { root.activatePage(pageId) }
                 onScreenResourceActivated: function(screenId) {
                     root.activateObjectTab("screen", screenId, "pageManager",
-                                           root.objectDisplayName("screen", screenId))
+                                           root.objectDisplayName("screen", screenId), "")
                 }
                 onTagResourceActivated: function(tagName) {
                     const point = (root.projectTags || []).find(function (t) {
                         return String((t || {}).name || "") === String(tagName)
                     })
                     root.activateObjectTab("point", point ? String(point.id || tagName) : String(tagName),
-                                           "tags", String(tagName))
+                                           "tags", String(tagName), "")
                 }
                 onDataSourceActivated: function(sourceId) {
                     root.activateObjectTab("dataSource", sourceId, "dataSources",
-                                           root.objectDisplayName("dataSource", sourceId))
+                                           root.objectDisplayName("dataSource", sourceId), "")
                 }
                 onOverviewActivated: root.navigateTo("project.overview")
                 onLifecycleActionRequested: function(action) { root.executeLifecycleAction(action) }
@@ -3155,15 +3231,14 @@ ApplicationWindow {
                 onPresentationModeActivated: function (mode) {
                     root.navigateTo("component.library", { libraryMode: mode })
                 }
+                onAssetActivated: function (assetId) {
+                    root.navigateTo("component.library", { libraryMode: "presentationDefinition" })
+                }
                 onModelCategoryRequested: function (category, action) {
                     root.openModelCategory(category)
                 }
                 onModelObjectActivated: function (category, objectId) {
-                    if (category === "industrialObjectType" || category === "industrialObject")
-                        root.selectedObjectId = objectId
-                    if (category === "industrialAppDefinition" || category === "industrialApp")
-                        root.selectedApplicationId = objectId
-                    // 资源点击同样声明目标分区，使目标编辑器落在正确表单并按稳定 id 选中。
+                    // 资源点击只声明目标分区与稳定对象身份，不写全局兼容选择造成异类污染。
                     const section = root.modelSectionFor(category)
                     root.requestModelSection(section,
                         (category === "industrialObjectType" || category === "industrialObject") ? objectId : "",
@@ -3171,7 +3246,7 @@ ApplicationWindow {
                     const targetPage = (category === "industrialObjectType" || category === "industrialAppDefinition")
                         ? "modelDefinition" : "modelInstances"
                     root.activateObjectTab(category, objectId, targetPage,
-                                           root.objectDisplayName(category, objectId))
+                                           root.objectDisplayName(category, objectId), "")
                 }
             }
 
@@ -3221,17 +3296,17 @@ ApplicationWindow {
                     spacing: 4
 
                     Repeater {
-                        model: root.openTabs
+                        model: root.editorSessions
 
                         delegate: Rectangle {
-                            id: editorTab
-                            required property string modelData
-                            readonly property bool isActiveTab: root.activePageId === modelData
-                            readonly property var tabPage: root.pageById(modelData)
+                            id: editorSessionTab
+                            required property var modelData
+                            readonly property bool isActiveTab: root.activeSessionKey === modelData.key
+                            readonly property bool isObjectTab: modelData.type === "object"
 
                             Layout.preferredHeight: 26
                             Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: tabText.implicitWidth + 26
+                            implicitWidth: tabText.implicitWidth + (isObjectTab ? 46 : 26)
                             radius: 4
                             color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
                             border.width: isActiveTab ? 1 : 0
@@ -3239,56 +3314,38 @@ ApplicationWindow {
 
                             Text {
                                 id: tabText
-                                anchors.centerIn: parent
-                                // 页签表达对象身份：canvas 页显示当前画面名，而不是页面类型名。
-                                text: root.editorTabTitle(editorTab.modelData)
-                                color: editorTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
-                                font.pixelSize: 12
-                                font.family: HyTokens.fontFamily
-                            }
-
-                            TapHandler {
-                                onTapped: root.activatePage(editorTab.modelData)
-                            }
-                        }
-                    }
-
-                    Repeater {
-                        model: root.objectTabs
-                        delegate: Rectangle {
-                            id: objectTab
-                            required property var modelData
-                            readonly property bool isActiveTab: root.activeObjectTabKey === modelData.key
-                                    && root.activePageId === modelData.pageId
-                            Layout.preferredHeight: 26
-                            Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: objectTabText.implicitWidth + 46
-                            radius: 4
-                            color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
-                            border.width: isActiveTab ? 1 : 0
-                            border.color: HyTokens.borderSubtle
-                            Text {
-                                id: objectTabText
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.leftMargin: 8
-                                text: modelData.title
-                                color: objectTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
+                                text: editorSessionTab.modelData.title
+                                color: editorSessionTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
                                 font.pixelSize: 12
                                 font.family: HyTokens.fontFamily
                             }
+
                             Text {
+                                visible: editorSessionTab.isObjectTab
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 anchors.rightMargin: 7
                                 text: "×"
                                 color: HyTokens.textSecondary
                                 font.pixelSize: 14
-                                TapHandler { onTapped: root.closeObjectTab(modelData.key) }
+                                TapHandler { onTapped: root.closeObjectTab(editorSessionTab.modelData.key) }
                             }
+
                             TapHandler {
-                                onTapped: root.activateObjectTab(modelData.kind, modelData.objectId,
-                                                                 modelData.pageId, modelData.title)
+                                onTapped: {
+                                    if (editorSessionTab.isObjectTab) {
+                                        root.activateObjectTab(editorSessionTab.modelData.kind,
+                                                               editorSessionTab.modelData.objectId,
+                                                               editorSessionTab.modelData.pageId,
+                                                               editorSessionTab.modelData.title,
+                                                               editorSessionTab.modelData.parentId)
+                                    } else {
+                                        root.activatePage(editorSessionTab.modelData.pageId)
+                                    }
+                                }
                             }
                         }
                     }

@@ -60,7 +60,7 @@ QString invokeObjectTabKey(QObject* root, const QString& kind,
     const bool ok = QMetaObject::invokeMethod(
         root, "objectTabKey", Q_RETURN_ARG(QVariant, result),
         Q_ARG(QVariant, QVariant{kind}), Q_ARG(QVariant, QVariant{objectId}),
-        Q_ARG(QVariant, QVariant{pageId}));
+        Q_ARG(QVariant, QVariant{pageId}), Q_ARG(QVariant, QVariant{QString{}}));
     return ok ? result.toString() : QString{};
 }
 
@@ -71,7 +71,8 @@ bool invokeActivateObjectTab(QObject* root, const QString& kind,
     return QMetaObject::invokeMethod(
         root, "activateObjectTab",
         Q_ARG(QVariant, QVariant{kind}), Q_ARG(QVariant, QVariant{objectId}),
-        Q_ARG(QVariant, QVariant{pageId}), Q_ARG(QVariant, QVariant{title}));
+        Q_ARG(QVariant, QVariant{pageId}), Q_ARG(QVariant, QVariant{title}),
+        Q_ARG(QVariant, QVariant{QString{}}));
 }
 
 bool invokeCloseObjectTab(QObject* root, const QString& key)
@@ -291,18 +292,31 @@ int main(int argc, char* argv[])
         if (!require(tabs.size() == 2,
                      "same ID across kinds must open two distinct object tabs")) return 1;
 
-        const QString activeKey = root->property("activeObjectTabKey").toString();
+        const QString activeKey = root->property("activeSessionKey").toString();
         if (!require(activeKey == keyApp,
-                     "exactly one active object tab identity must be exposed")) return 1;
+                     "exactly one active editor session identity must be exposed")) return 1;
+        if (!require(root->property("duplicateEditorSessionCount").toInt() == 0,
+                     "one page must not show both collection and object sessions")) return 1;
 
         if (!require(invokeCloseObjectTab(root, keyApp),
                      "close active object tab")) return 1;
-        if (!require(root->property("activeObjectTabKey").toString() == keyObject,
+        if (!require(root->property("activeSessionKey").toString() == keyObject,
                      "closing active tab must activate the unique successor")) return 1;
+        if (!require(root->property("duplicateEditorSessionCount").toInt() == 0,
+                     "successor must keep only one visible session per page")) return 1;
         if (!require(invokeCloseObjectTab(root, keyObject),
                      "close remaining object tab")) return 1;
-        if (!require(root->property("activeObjectTabKey").toString().isEmpty(),
-                     "closing last object tab must clear active session")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == "page|" + page,
+                     "closing last object tab must return to the collection session")) return 1;
+
+        // 同页集合导航必须清掉旧对象活动身份（审核反例）。
+        if (!require(invokeActivateObjectTab(root, kindObject, sameId, page,
+                                             QStringLiteral("对象实例")),
+                     "reopen object session for same-page collection navigation")) return 1;
+        if (!require(invokeBool(root, "activatePage", page),
+                     "same-page collection navigation")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == "page|" + page,
+                     "same-page collection navigation must clear stale object activity")) return 1;
     }
 
     return 0;
