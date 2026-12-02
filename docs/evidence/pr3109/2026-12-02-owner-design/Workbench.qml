@@ -15,6 +15,35 @@ Rectangle {
     property bool preview: false
     property bool dirty: false
     property bool fit: true
+    property real zoom: 1
+    property real panX: 0
+    property real panY: 0
+    property string tool: "选择"
+    property var selection: []
+    property var connections: []
+    property string connectionStart: ""
+    property string mockQuality: "未接入"
+    property string selectedMember: "出口压力"
+    property real parameter: 100
+    property var devices: []
+    property string deviceKind: "离心泵"
+    property var configuration: ({source:"离线数据源",tag:"Pressure_A",rule:"双泵轮换",alarm:250,interval:5,target:"本机验证目标"})
+    function configure(key,value) {change(()=>configuration[key]=value);configuration=copy(configuration)}
+    function anchor(o,out) {
+        let w=o.w||220,h=o.h||170,s=Math.min((w-16)/260,(h-48)/160)
+        let xy=o.kind==="离心泵"?(out?[81,9]:[6,78]):o.kind==="储罐"?(out?[255,136]:[6,59]):o.kind==="仪表"?[128,149]:(out?[243,80]:[3,80])
+        return {x:o.x+(w-260*s)/2+xy[0]*s,y:o.y+(h-48-160*s)/2+xy[1]*s}
+    }
+    property int nextId: 100
+    function graphic(kind) {return "graphics/"+({"离心泵":"pump","储罐":"tank","阀门":"valve","仪表":"gauge","文本":"text"}[kind]||"pump")+".svg"}
+    function geometry(key,value) {if(!object()||preview)return;change(()=>objects.find(o=>o.id===selected)[key]=value)}
+    function alignLeft() {if(selection.length<2)return;let x=Math.min.apply(null,objects.filter(o=>selection.indexOf(o.id)>=0).map(o=>o.x));change(()=>objects.forEach(o=>{if(selection.indexOf(o.id)>=0)o.x=x}))}
+    function deleteSelected() {if(!selection.length||preview||draft.length)return;change(()=>{objects=objects.filter(o=>selection.indexOf(o.id)<0);connections=connections.filter(c=>selection.indexOf(c.from)<0&&selection.indexOf(c.to)<0)});selected="";selection=[]}
+    function duplicate() {if(!object()||preview)return;let o=copy(object());o.id="graphic-"+(nextId++);o.name+=" 副本";o.x+=40;o.y+=40;change(()=>objects.push(o));select(o.id)}
+    function port(id) {if(tool!=="连接"||preview)return;if(!connectionStart){connectionStart=id;notice="选择另一设备端口完成连接"}else if(connectionStart!==id){let from=connectionStart;change(()=>connections.push({from:from,to:id}));connectionStart="";tool="选择"}}
+    function addDevice() {let id="device-"+(nextId++);change(()=>devices.push({id:id,name:deviceKind+" "+(devices.length+1),type:deviceKind,parameter:100}));notice="已创建独立设备实例 "+id}
+    function associateDevice(index) {if(!object()||!devices[index])return false;let d=devices[index];if(d.type!==object().kind){notice="类型不匹配，请选择 "+object().kind+" 实例";return false}change(()=>{let o=objects.find(o=>o.id===selected);o.device=d.id;o.binding=selectedMember});notice="已关联 "+d.name+" / "+selectedMember;return true}
+    function setParameter(value) {if(!object())return;let d=devices.find(d=>d.id===object().device);if(d)change(()=>d.parameter=value)}
     property bool invalid: false
     property bool validationStale: true
     property int revision: 0
@@ -45,30 +74,38 @@ Rectangle {
     ]
     readonly property var resources: ["工程概览", "工程结构", "工程设置", "对象类型", "对象实例", "应用定义", "应用实例", "主画面", "资产库", "数据源", "工程点位", "成员连接", "绑定", "业务逻辑", "告警规则", "历史与趋势", "在线诊断", "部署目标", "发布结果"]
     function copy(x) { return JSON.parse(JSON.stringify(x)) }
-    function state() { return {objects:copy(objects), revision:revision, invalid:invalid} }
+    function state() { return {objects:copy(objects), devices:copy(devices),connections:copy(connections),configuration:copy(configuration),revision:revision, invalid:invalid} }
     function change(fn) {
         if (preview) return false
         undoStack = undoStack.concat([state()]); redoStack=[]; fn()
-        objects=copy(objects); dirty=true; revision++; validationStale=true; return true
+        objects=copy(objects);devices=copy(devices);connections=copy(connections); dirty=true; revision++; validationStale=true; return true
     }
-    function restore(s) {objects=copy(s.objects);revision=s.revision;invalid=s.invalid;dirty=true;validationStale=true}
+    function restore(s) {configuration=copy(s.configuration||configuration);devices=copy(s.devices||[]);connections=copy(s.connections||[]);objects=copy(s.objects);revision=s.revision;invalid=s.invalid;dirty=true;validationStale=true}
     function undo() {if(preview || !undoStack.length)return; redoStack=redoStack.concat([state()]);let a=copy(undoStack);restore(a.pop());undoStack=a}
     function redo() {if(preview || !redoStack.length)return; undoStack=undoStack.concat([state()]);let a=copy(redoStack);restore(a.pop());redoStack=a}
     function create(kind) {
+        configuration={source:"离线数据源",tag:"Pressure_A",rule:"双泵轮换",alarm:250,interval:5,target:"本机验证目标"};mockQuality="未接入";connectionStart=""
         opened=true;preview=false;editor="工程概览";tabs=[editor];backstack=[];selected="";draft="";revision=0;dirty=true;invalid=false;validationStale=true;undoStack=[];redoStack=[]
         projectName=kind==="blank"?"未命名工程":kind==="tank"?"储罐工程设计验证":"双泵站设计验证"
         objects=kind==="blank"?[]:kind==="tank"?[{id:"g-tank",device:"obj-tank",name:"原料罐",kind:"储罐",x:400,y:270,binding:"液位"}]:[{id:"g-pump-a",device:"obj-pump-a",name:"1# 泵",kind:"离心泵",x:400,y:250,binding:"出口压力"},{id:"g-pump-b",device:"obj-pump-b",name:"2# 泵",kind:"离心泵",x:400,y:470,binding:"出口压力"}]
+        selection=[];connections=[];zoom=1;panX=0;panY=0;fit=true;tool="选择";nextId=100
+        devices=objects.map(o=>({id:o.device,name:o.name,type:o.kind,parameter:100}))
+        if(objects.length>1){
+            objects=objects.concat([{id:"g-supply",device:"obj-supply",name:"供水罐",kind:"储罐",x:70,y:330,binding:"液位"},{id:"g-valve",device:"obj-valve",name:"出口阀",kind:"阀门",x:780,y:350,binding:"开度"},{id:"g-pressure",device:"obj-pressure",name:"出口压力",kind:"仪表",x:980,y:170,binding:"出口压力"}])
+            connections=[{from:"g-supply",to:"g-pump-a"},{from:"g-supply",to:"g-pump-b"},{from:"g-pump-a",to:"g-valve"},{from:"g-pump-b",to:"g-valve"},{from:"g-valve",to:"g-pressure"}]
+            devices=objects.map(o=>({id:o.device,name:o.name,type:o.kind,parameter:100}))
+        }
         notice="已创建虚构设计工程；选择画面或模型开始"
     }
     function activate(to) {editor=to;if(tabs.indexOf(to)<0)tabs=tabs.concat([to]);draft=""}
-    function go(to) {if(draft.length){pending=to;guard.open();return false}backstack=backstack.concat([{editor:editor,selected:selected,fit:fit}]);activate(to);return true}
-    function back() {if(!backstack.length)return;let a=copy(backstack), s=a.pop();if(draft.length){notice="请先应用或取消字段输入";return}backstack=a;activate(s.editor);selected=s.selected;fit=s.fit}
-    function select(id) {if(draft.length && selected!==id){notice="请先应用或取消字段输入";return}selected=id;inspector=true}
+    function go(to) {if(draft.length){pending=to;guard.open();return false}backstack=backstack.concat([{editor:editor,selected:selected,selection:copy(selection),fit:fit,zoom:zoom,panX:panX,panY:panY}]);activate(to);return true}
+    function back() {if(!backstack.length)return;let a=copy(backstack), s=a.pop();if(draft.length){notice="请先应用或取消字段输入";return}backstack=a;activate(s.editor);selected=s.selected;selection=s.selection||[s.selected];fit=s.fit;zoom=s.zoom;panX=s.panX;panY=s.panY}
+    function select(id, additive) {if(draft.length && selected!==id){notice="请先应用或取消字段输入";return}selected=id;selection=additive?(selection.indexOf(id)>=0?selection.filter(x=>x!==id):selection.concat([id])):[id];inspector=true}
     function object() {return objects.find(o=>o.id===selected)||null}
     function applyDraft() {if(!draft.trim()||!object())return false;let value=draft.trim();change(()=>objects.find(o=>o.id===selected).name=value);draft="";return true}
-    function insert(kind) {let id="g-"+(revision+objects.length+1);change(()=>objects.push({id:id,device:"",name:kind+" "+(objects.length+1),kind:kind,x:600,y:350,binding:"未关联"}));selected=id;side="画面大纲";return id}
-    function save() {if(draft.length&&!applyDraft()){notice="名称不能为空，未保存";return false}snapshot=copy({projectName:projectName,objects:objects,revision:revision,invalid:invalid,editor:editor,selected:selected});dirty=false;notice="设计会话快照已保存（内存，不是 .hy 文件）";return true}
-    function reopen() {if(!snapshot){notice="本会话还没有快照";return}let s=copy(snapshot);opened=true;projectName=s.projectName;objects=s.objects;revision=s.revision;invalid=s.invalid;editor=s.editor;selected=s.selected;tabs=["工程概览"];if(editor!=="工程概览")tabs=tabs.concat([editor]);draft="";dirty=false;notice="恢复本会话快照；生产保存/退出重开尚未验证"}
+    function insert(kind) {let id="graphic-"+(nextId++);change(()=>objects.push({id:id,device:"",name:kind+" "+(objects.length+1),kind:kind,x:600,y:350,binding:"未关联"}));select(id);side="画面大纲";return id}
+    function save() {if(draft.length&&!applyDraft()){notice="名称不能为空，未保存";return false}snapshot=copy({projectName:projectName,objects:objects,devices:devices,connections:connections,configuration:configuration,revision:revision,invalid:invalid,editor:editor,selected:selected});dirty=false;notice="设计会话快照已保存（内存，不是 .hy 文件）";return true}
+    function reopen() {if(!snapshot){notice="本会话还没有快照";return}let s=copy(snapshot);opened=true;projectName=s.projectName;configuration=copy(s.configuration||configuration);objects=s.objects;devices=s.devices||[];connections=s.connections||[];revision=s.revision;invalid=s.invalid;editor=s.editor;selected=s.selected;tabs=["工程概览"];if(editor!=="工程概览")tabs=tabs.concat([editor]);draft="";dirty=false;notice="恢复本会话快照；生产保存/退出重开尚未验证"}
     function validate() {problems=true;validationStale=false;notice=invalid?"1 个阻断：2# 泵成员引用不存在":"设计夹具校验无阻断；不代表真实工程校验"}
     function fixBinding() {change(()=>invalid=false);notice="已修复设计夹具引用，请重新校验"}
     function togglePreview() {if(draft.length){notice="请先应用或取消输入";return}preview=!preview;notice=preview?"隔离模拟 · 只读 · 不调用现场":"已返回编辑上下文"}
@@ -169,7 +206,19 @@ Rectangle {
                         Cmd {objectName:"back";text:"返回来源";enabled:root.backstack.length>0;onClicked:root.back()}
                         Caption{text:root.editor;Layout.fillWidth:true;font.bold:true}
                         Cmd{text:"插入";visible:root.editor==="主画面";enabled:!root.preview;onClicked:root.side="插入资产"}
-                        Cmd{text:"适应画面";visible:root.editor==="主画面";onClicked:root.fit=true}
+                        Cmd{text:"适应";visible:root.editor==="主画面";onClicked:{root.fit=true;root.panX=0;root.panY=0}}
+                        Cmd{objectName:"zoomIn";text:"＋";visible:root.editor==="主画面";onClicked:{root.fit=false;root.zoom=Math.min(2,root.zoom*1.2)}}
+                        Cmd{text:"－";visible:root.editor==="主画面";onClicked:{root.fit=false;root.zoom=Math.max(.25,root.zoom/1.2)}}
+                        Cmd{text:"更多";visible:root.editor==="主画面";onClicked:canvasMenu.open()
+                            Menu{id:canvasMenu
+                                MenuItem{text:"选择 / Esc";onTriggered:root.tool="选择"}
+                                MenuItem{text:"平移";onTriggered:root.tool="平移"}
+                                MenuItem{text:"连接端口";enabled:!root.preview;onTriggered:root.tool="连接"}
+                                MenuItem{text:"左对齐";enabled:root.selection.length>1&&!root.preview;onTriggered:root.alignLeft()}
+                                MenuItem{text:"复制图元（保留设备关联）";enabled:root.object()!==null&&!root.preview;onTriggered:root.duplicate()}
+                                MenuItem{text:"删除选择";enabled:root.selection.length>0&&!root.preview;onTriggered:root.deleteSelected()}
+                            }
+                        }
                         Cmd{text:root.inspector?"收起属性":"显示属性";onClicked:root.inspector=!root.inspector}
                     }
                 }
@@ -185,31 +234,51 @@ Rectangle {
                     Item {
                         id:sheet;visible:root.opened&&root.editor==="主画面"
                         width:1200;height:760
-                        scale:Math.min((content.width-32)/width,(content.height-32)/height)
-                        anchors.centerIn:parent
+                        scale:root.fit?Math.min((content.width-32)/width,(content.height-32)/height):root.zoom
+                        x:(content.width-width)/2+root.panX;y:(content.height-height)/2+root.panY
                         Rectangle{anchors.fill:parent;color:"white";border.color:root.line}
                         Caption{x:28;y:24;text:root.projectName+" / 主画面";font.pixelSize:22;font.bold:true}
-                        Caption{x:28;y:62;text:root.preview?"模拟 · 未接现场":"设计态 · 设备图形为语义轮廓候选";font.pixelSize:16}
-                        Rectangle {visible:root.objects.length>1;x:170;y:230;width:18;height:330;color:"#94A3B8"}
-                        Rectangle {visible:root.objects.length>1;x:840;y:230;width:18;height:330;color:"#94A3B8"}
+                        Caption{x:28;y:62;text:root.preview?"模拟 · 未接现场":"设计态 · 工艺设备与数据来源分别配置";font.pixelSize:16}
+                        MouseArea {anchors.fill:parent;enabled:root.tool!=="连接"
+                            property real px;property real py
+                            onPressed:{px=mouseX;py=mouseY;if(root.tool==="选择"){root.selected="";root.selection=[]}}
+                            onPositionChanged:{if(pressed&&root.tool==="平移"){root.fit=false;root.panX+=(mouseX-px)*sheet.scale;root.panY+=(mouseY-py)*sheet.scale}}
+                            onWheel:wheel=>{root.fit=false;root.zoom=Math.max(.25,Math.min(2,root.zoom*(wheel.angleDelta.y>0?1.1:.9)))}
+                        }
+                        Repeater {model:root.connections
+                            Canvas {required property var modelData;anchors.fill:parent
+                                property var all: root.objects
+                                onAllChanged:requestPaint()
+                                onPaint:{let c=getContext("2d");c.clearRect(0,0,width,height);let a=all.find(o=>o.id===modelData.from),b=all.find(o=>o.id===modelData.to);if(!a||!b)return;let ap=root.anchor(a,true),bp=root.anchor(b,false),ax=ap.x,ay=ap.y,bx=bp.x,by=bp.y,mx=(ax+bx)/2;c.beginPath();c.moveTo(ax,ay);if(a.kind==="离心泵"){c.lineTo(ax,ay-25);c.lineTo(mx,ay-25)}else c.lineTo(mx,ay);c.lineTo(mx,by);c.lineTo(bx,by);c.strokeStyle="#5b768b";c.lineWidth=10;c.lineJoin="round";c.stroke();c.strokeStyle="#b6cbd9";c.lineWidth=4;c.stroke()}
+                            }
+                        }
                         Repeater {
                             model:root.objects
                             Item {
                                 id:g;required property var modelData
-                                x:modelData.x;y:modelData.y;width:220;height:150
-                                Rectangle{visible:root.objects.length>1;x:-220;y:52;width:220;height:12;color:"#94A3B8"}
-                                Rectangle{visible:root.objects.length>1;x:140;y:52;width:300;height:12;color:"#94A3B8"}
-                                Rectangle {x:0;y:0;width:220;height:150;color:"transparent";border.width:root.selected===g.modelData.id?2:0;border.color:root.blue}
-                                Rectangle {x:24;y:18;width:100;height:80;radius:g.modelData.kind==="储罐"?8:40;color:"#ECEFF3";border.color:"#647386";border.width:3
-                                    Rectangle{x:88;y:10;width:64;height:60;radius:4;color:"#CBD5E1";border.color:"#647386";border.width:2}
-                                    Caption{anchors.centerIn:parent;text:g.modelData.kind==="储罐"?"液位":"M";font.pixelSize:24}
+                                objectName:"graphic-"+modelData.id
+                                x:modelData.x;y:modelData.y;width:modelData.w||220;height:modelData.h||170
+                                Rectangle {anchors.fill:parent;color:"transparent";border.width:root.selection.indexOf(g.modelData.id)>=0?1:0;border.color:root.blue}
+                                Image {x:8;y:0;width:parent.width-16;height:parent.height-48;source:root.graphic(g.modelData.kind);fillMode:Image.PreserveAspectFit;smooth:true}
+                                Caption{x:0;y:parent.height-46;width:parent.width;text:g.modelData.name;horizontalAlignment:Text.AlignHCenter;font.pixelSize:16;font.bold:true}
+                                Caption{x:0;y:parent.height-24;width:parent.width;text:root.preview?"模拟 · "+root.mockQuality:root.mockQuality+" · "+g.modelData.binding;horizontalAlignment:Text.AlignHCenter;font.pixelSize:12}
+                                MouseArea {objectName:"drag-"+g.modelData.id;anchors.fill:parent;enabled:!root.preview&&root.tool==="选择"
+                                    property point origin;property real dx:0;property real dy:0
+                                    onPressed:mouse=>{root.select(g.modelData.id,(mouse.modifiers&Qt.ControlModifier)!==0);origin=mapToItem(sheet,mouse.x,mouse.y);dx=0;dy=0}
+                                    onPositionChanged:mouse=>{if(pressed){let pt=mapToItem(sheet,mouse.x,mouse.y);dx=pt.x-origin.x;dy=pt.y-origin.y}}
+                                    onReleased:{if(Math.abs(dx)+Math.abs(dy)>5){let x=dx,y=dy;root.change(()=>root.objects.forEach(o=>{if(root.selection.indexOf(o.id)>=0){o.x=Math.max(0,Math.min(980,o.x+x));o.y=Math.max(100,Math.min(580,o.y+y))}}))}}
                                 }
-                                Caption{x:12;y:102;width:205;text:g.modelData.name;horizontalAlignment:Text.AlignHCenter;font.pixelSize:18;font.bold:true}
-                                Caption{x:12;y:128;width:205;text:root.preview?"模拟 · 停止":"未接入 · "+g.modelData.binding;horizontalAlignment:Text.AlignHCenter;font.pixelSize:14}
-                                MouseArea {anchors.fill:parent;enabled:!root.preview
-                                    property real startX;property real startY
-                                    onPressed:{root.select(g.modelData.id);startX=mouseX;startY=mouseY}
-                                    onReleased:{let dx=mouseX-startX,dy=mouseY-startY;if(Math.abs(dx)+Math.abs(dy)>5)root.change(()=>{let o=root.objects.find(o=>o.id===g.modelData.id);o.x=Math.max(0,Math.min(980,o.x+dx));o.y=Math.max(100,Math.min(600,o.y+dy))})}
+                                Rectangle {visible:root.selected===g.modelData.id&&!root.preview;x:parent.width-5;y:parent.height-5;width:10;height:10;color:"white";border.color:root.blue
+                                    MouseArea {objectName:"resize-"+g.modelData.id;anchors.fill:parent;cursorShape:Qt.SizeFDiagCursor
+                                        property point origin
+                                        onPressed:mouse=>origin=mapToItem(sheet,mouse.x,mouse.y)
+                                        onReleased:mouse=>{let pt=mapToItem(sheet,mouse.x,mouse.y);let nw=Math.max(120,g.width+pt.x-origin.x),nh=Math.max(100,g.height+pt.y-origin.y);root.change(()=>{let o=root.objects.find(o=>o.id===g.modelData.id);o.w=nw;o.h=nh})}
+                                    }
+                                }
+                                Repeater {model:root.tool==="连接"?[0,1]:[]
+                                    Rectangle {required property int modelData;x:modelData===0?-5:g.width-5;y:53;width:10;height:10;radius:5;color:"white";border.color:root.blue;border.width:2
+                                        MouseArea{anchors.fill:parent;onClicked:root.port(g.modelData.id)}
+                                    }
                                 }
                             }
                         }
@@ -220,6 +289,16 @@ Rectangle {
                         visible:root.opened&&root.editor!=="主画面";anchors.fill:parent;anchors.margins:24;clip:true
                         Column {width:Math.max(300,content.width-48);spacing:12
                             Caption{text:root.editor;font.pixelSize:20;font.bold:true}
+                            GridLayout {columns:2;visible:["数据源","工程点位","业务逻辑","告警规则","历史与趋势","部署目标"].indexOf(root.editor)>=0
+                                Label{text:root.editor==="数据源"?"数据源名称":root.editor==="工程点位"?"点位名称":root.editor==="业务逻辑"?"业务规则":root.editor==="部署目标"?"目标名称":root.editor==="告警规则"?"压力上限 / kPa":"采样间隔 / 秒"}
+                                TextField{objectName:"domainValue";visible:["数据源","工程点位","业务逻辑","部署目标"].indexOf(root.editor)>=0;enabled:!root.preview
+                                    property string fieldKey:root.editor==="数据源"?"source":root.editor==="工程点位"?"tag":root.editor==="业务逻辑"?"rule":"target"
+                                    text:root.configuration[fieldKey];onEditingFinished:{if(text.trim())root.configure(fieldKey,text.trim())}
+                                }
+                                SpinBox{visible:root.editor==="告警规则"||root.editor==="历史与趋势";from:1;to:10000;enabled:!root.preview;value:root.editor==="告警规则"?root.configuration.alarm:root.configuration.interval;onValueModified:root.configure(root.editor==="告警规则"?"alarm":"interval",value)}
+                                Label{text:"作用范围"} Caption{text:root.object()?root.object().name+" / "+root.object().binding:"当前工程"}
+                                Label{text:"数据来源"} Caption{text:root.configuration.source+" · 仅定义，未连接现场"}
+                            }
                             Caption {width:parent.width;wrapMode:Text.Wrap;text:root.editor==="工程概览"?"工程任务：建立对象和画面 → 关联数据 → 定位问题 → 准备发布。模型与画面可双轨编辑。":root.editor==="部署目标"||root.editor==="发布结果"?"发布尚未执行。保存与有效校验之后，仍需目标能力、依赖、权限及签发检查。":root.editor==="设备实例"?"具体实例："+(root.object()?root.object().device:"")+"；实例参数与类型定义分开编辑。":"当前集合或对象的设计投影；不代表产品后端已实现。"}
                             Row {spacing:8;visible:root.editor==="工程概览"
                                 Cmd{objectName:"openCanvas";text:"编辑主画面";onClicked:root.go("主画面")}
@@ -240,10 +319,28 @@ Rectangle {
                                 Caption{text:"来源成员"} Caption{text:root.invalid?"不存在的成员":"出口压力 · kPa";color:root.invalid?"#B42318":root.ink}
                                 Caption{text:"点位 / 数据源"} Caption{text:"Pressure_A / 虚构数据源，未接入"}
                             }
+                            Column {spacing:8;visible:["对象实例","设备实例","成员连接","绑定","工程点位"].indexOf(root.editor)>=0
+                                Caption{text:"工程设备与来源配置";font.bold:true}
+                                Row {spacing:8
+                                    ComboBox{width:110;model:["离心泵","储罐","阀门","仪表"];onActivated:root.deviceKind=currentText}
+                                    Cmd{objectName:"addDevice";text:"新建设备实例";enabled:!root.preview;onClicked:root.addDevice()}
+                                    ComboBox{id:deviceChoice;objectName:"deviceChoice";width:180;model:root.devices.map(d=>d.name+" / "+d.id)}
+                                    Cmd{objectName:"associateDevice";text:"关联当前图元";enabled:root.object()!==null&&!root.preview;onClicked:root.associateDevice(deviceChoice.currentIndex)}
+                                }
+                                Row {spacing:8
+                                    Label{text:"成员"}
+                                    ComboBox{objectName:"memberChoice";model:["出口压力","液位","开度"];onActivated:root.selectedMember=currentText}
+                                    Label{text:"实例参数"}
+                                    SpinBox{objectName:"deviceParameter";from:0;to:10000;value:root.object()?(root.devices.find(d=>d.id===root.object().device)||{parameter:100}).parameter:100;enabled:!root.preview;onValueModified:root.setParameter(value)}
+                                }
+                                Repeater {model:root.devices
+                                    Caption{required property var modelData;text:modelData.name+"  |  "+modelData.type+"  |  参数 "+modelData.parameter}
+                                }
+                            }
                             Cmd {objectName:"fixBinding";visible:root.editor==="绑定"&&root.invalid;text:"选择有效成员：出口压力";enabled:!root.preview;onClicked:root.fixBinding()}
                             Caption {visible:root.editor==="部署目标"||root.editor==="发布结果";text:"工程修订 → Release Baseline → RuntimeSnapshot → RuntimePackage → Runtime"}
                             Cmd {visible:root.editor==="部署目标"||root.editor==="发布结果";text:"构建未接通（设计验证件）";enabled:false}
-                            Caption {visible:["在线诊断","业务逻辑","告警规则","历史与趋势"].indexOf(root.editor)>=0;text:"保留专业编辑入口；本轮原型未验证此领域完整任务"}
+                            Caption {visible:["在线诊断","业务逻辑","告警规则","历史与趋势"].indexOf(root.editor)>=0;text:"配置保存在设计会话中；生产执行、告警历史和在线诊断未接通"}
                         }
                     }
                 }
@@ -267,6 +364,11 @@ Rectangle {
                     Row {visible:root.object()!==null;spacing:6;Cmd{objectName:"applyName";text:"应用";enabled:!root.preview&&root.draft.trim().length>0;onClicked:root.applyDraft()} Cmd{text:"取消输入";onClicked:root.draft=""}}
                     Caption{text:root.draft.length?"字段尚未提交":"字段已同步设计会话"}
                     Rectangle {Layout.fillWidth:true;height:1;color:root.line}
+                    GridLayout {columns:2;visible:root.object()!==null
+                        Label{text:"X"} SpinBox{objectName:"posX";from:0;to:980;value:root.object()?root.object().x:0;enabled:!root.preview;onValueModified:root.geometry("x",value)}
+                        Label{text:"Y"} SpinBox{from:100;to:580;value:root.object()?root.object().y:100;enabled:!root.preview;onValueModified:root.geometry("y",value)}
+                    }
+                    ComboBox{Layout.fillWidth:true;model:["未接入","坏质量","陈旧","断连"];onActivated:root.mockQuality=currentText}
                     Caption{text:"数据与关联";font.bold:true}
                     Cmd{objectName:"bindingLink";text:"查看绑定与来源";enabled:root.object()!==null;onClicked:root.go("绑定")}
                     Cmd{text:"查看设备实例";enabled:root.object()!==null;onClicked:root.go("设备实例")}
