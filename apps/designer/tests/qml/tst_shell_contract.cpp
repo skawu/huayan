@@ -309,16 +309,36 @@ int main(int argc, char* argv[])
         if (!require(root->property("activeSessionKey").toString() == "page|" + page,
                      "closing last object tab must return to the collection session")) return 1;
 
-        // 同页集合导航必须清掉旧对象活动身份（审核反例）。
-        if (!require(invokeActivateObjectTab(root, kindObject, sameId, page,
-                                             QStringLiteral("对象实例")),
-                     "reopen object session for same-page collection navigation")) return 1;
+        // A/B 双对象：集合导航与跨页返回必须保持可见活动页签指向同一对象会话。
+        const QString objectA = QStringLiteral("object-A");
+        const QString objectB = QStringLiteral("object-B");
+        const QString keyA = invokeObjectTabKey(root, kindObject, objectA, page);
+        const QString keyB = invokeObjectTabKey(root, kindObject, objectB, page);
+        if (!require(keyA != keyB, "distinct object ids must have distinct session keys")) return 1;
+        if (!require(invokeActivateObjectTab(root, kindObject, objectA, page,
+                                             QStringLiteral("A")),
+                     "open object A session")) return 1;
+        if (!require(invokeActivateObjectTab(root, kindObject, objectB, page,
+                                             QStringLiteral("B")),
+                     "open object B session")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == keyB &&
+                         root->property("activeSessionVisible").toBool() &&
+                         root->property("activeSessionMatchesSelection").toBool(),
+                     "active tab must be the visible B session matching the edited object")) return 1;
         if (!require(invokeBool(root, "activatePage", page),
                      "same-page collection navigation")) return 1;
-        if (!require(root->property("activeSessionVisible").toBool(),
-                     "same-page collection navigation must keep the active session visible")) return 1;
-        if (!require(root->property("activeSessionKey").toString() == keyObject,
-                     "same-page collection navigation must activate the visible object session")) return 1;
+        if (!require(root->property("activeSessionVisible").toBool() &&
+                         root->property("activeSessionKey").toString() == keyB &&
+                         root->property("activeSessionMatchesSelection").toBool(),
+                     "same-page collection navigation must keep B tab and B object in sync")) return 1;
+        if (!require(invokeBool(root, "activatePage", QStringLiteral("dataSources")),
+                     "navigate to another page")) return 1;
+        if (!require(invokeBool(root, "activatePage", page),
+                     "cross-page return")) return 1;
+        if (!require(root->property("activeSessionVisible").toBool() &&
+                         root->property("activeSessionKey").toString() == keyB &&
+                         root->property("activeSessionMatchesSelection").toBool(),
+                     "cross-page return must restore B tab and B object in sync")) return 1;
     }
 
     return 0;

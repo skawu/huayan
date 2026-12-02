@@ -477,8 +477,9 @@ ApplicationWindow {
     function setTypedSelection(kind, objectId, parentId) {
         const pid = (root.currentProject && root.currentProject.projectId)
             ? String(root.currentProject.projectId) : ""
-        const rev = (projectDocumentController && typeof projectDocumentController.editingRevision === "number")
-            ? projectDocumentController.editingRevision : -1
+        // 无 Controller 上下文的预览/测试环境不得因未声明标识符中断会话恢复。
+        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
+        const rev = (ctrl && typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
         root.typedSelection = {
             projectId: pid, workspaceId: root.activeWorkspaceId,
             resourceKind: String(kind || ""), resourceId: String(objectId || ""),
@@ -682,7 +683,7 @@ ApplicationWindow {
     }
     // 左栏资产视图的真实动作：按稳定资产 id 取正式组件投影并插入当前工程画布。
     function insertAssetById(assetId) {
-        const ctrl = projectDocumentController
+        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
         if (!ctrl || !root.projectReady || typeof ctrl.assetCatalog !== "function") return ""
         const catalog = ctrl.assetCatalog()
         const comps = (catalog && catalog.components) ? catalog.components : []
@@ -2316,6 +2317,8 @@ ApplicationWindow {
     })
     property string selectedProblemId: ""
     property var lastPageByWorkspace: ({ "project": "welcome" })
+    // 跨页返回记住每页最后活动的对象会话，避免页签与编辑对象错配。
+    property var lastSessionByPage: ({})
     property var openTabs: ["welcome"]
     // 页签身份统一来自工程事实：同一 pageId 下若有对象会话，只显示对象会话，不再并列两套页签。
     property var objectTabs: []
@@ -2375,9 +2378,16 @@ ApplicationWindow {
     readonly property var activeEditorSession: root.sessionByKey(root.activeSessionKey) || ({})
     // 活动身份必须落在可见会话集合内，否则就是无编辑器的幽灵页签。
     readonly property bool activeSessionVisible: root.sessionByKey(root.activeSessionKey) !== null
+    // 页签高亮的对象必须与当前类型化选择、页面选中对象同一身份。
+    readonly property bool activeSessionMatchesSelection: {
+        const session = root.sessionByKey(root.activeSessionKey)
+        if (!session || session.type !== "object") return true
+        const selection = root.typedSelection || {}
+        return String(selection.resourceId || "") === String(session.objectId || "")
+    }
     // 可插入资产：从 Controller 只读目录实时派生，不缓存第二份资产事实。
     readonly property var insertableAssets: {
-        const ctrl = projectDocumentController
+        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
         if (!ctrl || !root.projectReady || typeof ctrl.assetCatalog !== "function") return []
         const catalog = ctrl.assetCatalog()
         const components = (catalog && catalog.components) ? catalog.components : []
@@ -2675,6 +2685,12 @@ ApplicationWindow {
 
         const workspaceId = workspaceIdForPage(pageId)
         const nextLastPages = Object.assign({}, lastPageByWorkspace)
+        const nextLastSessions = Object.assign({}, lastSessionByPage)
+        if (activePageId.length > 0 && activePageId !== pageId) {
+            const leaving = root.sessionByKey(root.activeSessionKey)
+            if (leaving && leaving.type === "object")
+                nextLastSessions[activePageId] = leaving.key
+        }
 
         // 页签路由可直接跳到其它工作区的页面。跳转前必须先记录被离开工作区的
         // 当前页，否则该工作区的上下文会退回到过期的历史页。
@@ -2685,19 +2701,54 @@ ApplicationWindow {
             activeWorkspaceId = workspaceId
         activePageId = pageId
 
-        // 活动会话必须对应可见编辑器：同页已有对象页签时激活它，不产生
-        // editorSessions 中不存在的 page|pageId 幽灵身份；跨页则回集合页签。
+        // 活动会话必须对应可见编辑器且与当前编辑对象同一身份：
+        // 先保留已激活且仍在本页的会话；否则按类型化选择定位同页会话并完整恢复对象，
+        // 不让页签高亮 A、检查器与保存对象却是 B。只有本页没有对象会话才回集合页签。
         if (!asObject) {
-            let visibleObject = null
             const tabs = root.objectTabs || []
+            let target = null
             for (let i = 0; i < tabs.length; ++i) {
-                if (String(tabs[i].pageId || "") === pageId) { visibleObject = tabs[i]; break }
+                if (tabs[i].key === root.activeSessionKey && tabs[i].pageId === pageId) {
+                    target = tabs[i]
+                    break
+                }
             }
-            root.activeSessionKey = visibleObject ? visibleObject.key : "page|" + pageId
+            if (!target) {
+                const selectedId = String((root.typedSelection || {}).resourceId || "")
+                if (selectedId.length > 0) {
+                    for (let i = 0; i < tabs.length; ++i) {
+                        if (tabs[i].pageId === pageId && tabs[i].objectId === selectedId) {
+                            target = tabs[i]
+                            break
+                        }
+                    }
+                }
+            }
+            if (!target) {
+                const remembered = String((root.lastSessionByPage || {})[pageId] || "")
+                if (remembered.length > 0) {
+                    for (let i = 0; i < tabs.length; ++i) {
+                        if (tabs[i].key === remembered && tabs[i].pageId === pageId) {
+                            target = tabs[i]
+                            break
+                        }
+                    }
+                }
+            }
+            if (target) {
+                root.activeSessionKey = target.key
+                root.setTypedSelection(target.kind, target.objectId, target.parentId)
+                root.restoreObjectSelectionInPage(target.kind, target.objectId,
+                                                  target.pageId, target.key, target.parentId)
+            } else {
+                root.activeSessionKey = "page|" + pageId
+                root.clearTypedSelection()
+            }
         }
 
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
+        lastSessionByPage = nextLastSessions
 
         // #1177 P0-B #5：离开画布页（进入其它页）时清空载入守卫，使再次进入 canvas 时
         // 重新从 .hy 载入，避免页面切换销毁/重建画布实例后残留空画布。
