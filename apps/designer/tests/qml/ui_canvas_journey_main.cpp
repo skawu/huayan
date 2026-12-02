@@ -161,7 +161,10 @@ int main(int argc, char* argv[])
         card ? (card->isVisible() ? 1 : 0) : -1, card ? card->width() : 0.0, card ? card->height() : 0.0);
     eng::check(card && card->isVisible() && card->width() > 10 && card->height() > 10,
                "real asset card has visible geometry for mouse hit");
+    const QString selectedBeforeArm = shell->property("selectedObjectId").toString();
     click(window, card);
+    eng::check(shell->property("selectedObjectId").toString() == selectedBeforeArm,
+               "arming asset does not create a temporary object or change selection");
     std::printf("UI-CANVAS-JOURNEY armed=%s\n", qPrintable(canvas->property("armedAsset").toString()));
     auto* dropZone = visualItemNamed(window->contentItem(), QStringLiteral("canvasDropZone"));
     eng::check(dropZone && dropZone->isVisible(), "canvas drop zone visible");
@@ -172,6 +175,10 @@ int main(int argc, char* argv[])
 
     if (placed.size() != before + 1) return 1;
     const auto created = placed.last().toMap();
+    eng::check(created.value(QStringLiteral("assetId")).toString() == assetId
+               && created.value(QStringLiteral("fromAssetCatalog")).toBool()
+               && !created.value(QStringLiteral("sourceVersion")).toString().isEmpty(),
+               "placed widget carries formal catalog assetId/version/flag");
     const QString widgetId = created.value(QStringLiteral("id")).toString();
     const QString cardName = QStringLiteral("canvasWidget_") + widgetId;
     QPointer<QQuickItem> widgetCard;
