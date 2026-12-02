@@ -161,6 +161,15 @@ public:
                                                           const QString &name,
                                                           const QVariantMap &parameterOverrides,
                                                           int expectedRevision);
+    // S3 同型复用：一次受控提交生成独立新实例、角色分配、点/成员连接与画面表现引用。
+    // 只继承 typeRef/memberId，不复制采集路径、观测值或质量；任一拒绝条件命中时不改权威。
+    Q_INVOKABLE QVariantMap reuseObjectInstanceDraft(const QString &sourceObjectId,
+                                                     const QString &applicationInstanceId,
+                                                     const QString &roleId,
+                                                     const QString &pageId,
+                                                     const QString &newName,
+                                                     const QVariantMap &parameterOverrides,
+                                                     int expectedRevision);
     // 编辑既有实例的可配置参数：绑定工程/对象/类型版本/预期修订，
     // 只允许定义许可的配置项，测量值不可写；陈旧或缺失上下文一律拒绝。
     Q_INVOKABLE QVariantMap updateEditingObjectInstanceDraft(

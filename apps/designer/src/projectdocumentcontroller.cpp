@@ -35,6 +35,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUuid>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
 
@@ -2490,6 +2491,223 @@ QVariantMap ProjectDocumentController::instantiateEditingObjectDraft(
     setLastError(QString());
     QVariantMap result = item.toVariantMap();
     result.insert(QStringLiteral("warnings"), warnings);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
+    const QString &sourceObjectId, const QString &applicationInstanceId,
+    const QString &roleId, const QString &pageId, const QString &newName,
+    const QVariantMap &parameterOverrides, int expectedRevision)
+{
+    namespace draft = huayan::designer::objectdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("REUSE_STALE_REVISION"));
+        return {};
+    }
+    const QString name = newName.trimmed();
+    if (sourceObjectId.isEmpty() || applicationInstanceId.isEmpty() || roleId.isEmpty()
+            || name.isEmpty()) {
+        setLastError(QStringLiteral("REUSE_TARGET_REQUIRED"));
+        return {};
+    }
+
+    QJsonObject objects, definitions, applications, data;
+    if (!draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects)
+            || !draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions)
+            || !draft::sessionSlot(m_editingDocument, QStringLiteral("applications"), &applications)
+            || !draft::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("REUSE_MODEL_INVALID"));
+        return {};
+    }
+
+    const auto findById = [](const QJsonArray &array, const QString &id) -> QJsonObject {
+        for (const QJsonValue &v : array) {
+            if (v.isObject() && v.toObject().value(QStringLiteral("id")).toString() == id)
+                return v.toObject();
+        }
+        return {};
+    };
+
+    const QJsonArray sourceInstances = objects.value(QStringLiteral("instances")).toArray();
+    const QJsonObject source = findById(sourceInstances, sourceObjectId);
+    if (source.isEmpty()) {
+        setLastError(QStringLiteral("REUSE_SOURCE_OBJECT"));
+        return {};
+    }
+    for (const QJsonValue &v : sourceInstances) {
+        if (v.toObject().value(QStringLiteral("name")).toString() == name) {
+            setLastError(QStringLiteral("REUSE_NAME"));
+            return {};
+        }
+    }
+
+    const QJsonArray appInstances = applications.value(QStringLiteral("applicationInstances")).toArray();
+    QJsonObject app = findById(appInstances, applicationInstanceId);
+    if (app.isEmpty()) {
+        setLastError(QStringLiteral("REUSE_APPLICATION"));
+        return {};
+    }
+    const QJsonObject appRef = app.value(QStringLiteral("definitionRef")).toObject();
+    const QJsonObject appDef = findById(
+        definitions.value(QStringLiteral("applicationDefinitions")).toArray(),
+        appRef.value(QStringLiteral("id")).toString());
+    QJsonObject role;
+    for (const QJsonValue &rv : appDef.value(QStringLiteral("roles")).toArray()) {
+        if (rv.toObject().value(QStringLiteral("id")).toString() == roleId) {
+            role = rv.toObject();
+            break;
+        }
+    }
+    if (role.isEmpty() || role.value(QStringLiteral("typeRef")).toObject()
+            != source.value(QStringLiteral("typeRef")).toObject()) {
+        setLastError(QStringLiteral("REUSE_ROLE_TYPE"));
+        return {};
+    }
+    int assigned = 0;
+    for (const QJsonValue &av : app.value(QStringLiteral("roleAssignments")).toArray()) {
+        if (av.toObject().value(QStringLiteral("roleId")).toString() == roleId) ++assigned;
+    }
+    const int capacity = role.value(QStringLiteral("max")).toInt(0);
+    if (capacity > 0 && assigned >= capacity) {
+        setLastError(QStringLiteral("REUSE_ROLE_CAPACITY"));
+        return {};
+    }
+
+    const QVariantMap originalProject = m_editingDocument.value(QStringLiteral("project")).toMap();
+    QVariantList pages = originalProject.value(QStringLiteral("pages")).toList();
+    int pageIndex = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pageId) {
+            pageIndex = i;
+            break;
+        }
+    }
+    // 未关联画面图元的对象仍可复用稳定身份/参数/连接；此时不复制表现引用。
+    // 目标页不存在不是整体失败条件，避免把可选能力变成阻断。
+
+    const auto newId = []() { return QUuid::createUuid().toString(QUuid::WithoutBraces); };
+    const QString objectId = newId();
+    const QString assignmentId = newId();
+
+    QJsonObject newInstance = source;
+    newInstance.insert(QStringLiteral("id"), objectId);
+    newInstance.insert(QStringLiteral("name"), name);
+    newInstance.insert(QStringLiteral("status"), QStringLiteral("draft"));
+    QJsonObject parameters = source.value(QStringLiteral("parameterValues")).toObject();
+    for (auto it = parameterOverrides.constBegin(); it != parameterOverrides.constEnd(); ++it)
+        parameters.insert(it.key(), QJsonValue::fromVariant(it.value()));
+    newInstance.insert(QStringLiteral("parameterValues"), parameters);
+    QJsonArray newInstances = sourceInstances;
+    newInstances.append(newInstance);
+    objects.insert(QStringLiteral("instances"), newInstances);
+
+    QJsonArray assignments = app.value(QStringLiteral("roleAssignments")).toArray();
+    QJsonObject assignment;
+    assignment.insert(QStringLiteral("id"), assignmentId);
+    assignment.insert(QStringLiteral("roleId"), roleId);
+    assignment.insert(QStringLiteral("objectInstanceId"), objectId);
+    assignments.append(assignment);
+    app.insert(QStringLiteral("roleAssignments"), assignments);
+    QJsonArray newApps = appInstances;
+    for (int i = 0; i < newApps.size(); ++i) {
+        if (newApps.at(i).toObject().value(QStringLiteral("id")).toString() == applicationInstanceId)
+            newApps[i] = app;
+    }
+    applications.insert(QStringLiteral("applicationInstances"), newApps);
+
+    // 只复制 Read/Unresolved 的设计期连接；采集路径、观测值、质量不复制。
+    const QJsonArray oldConnections = data.value(QStringLiteral("objectMemberConnections")).toArray();
+    QJsonArray newConnections = oldConnections;
+    QVariantList tags = originalProject.value(QStringLiteral("tags")).toList();
+    QHash<QString, QString> connectionMap;
+    QStringList connectionIds;
+    for (const QJsonValue &cv : oldConnections) {
+        const QJsonObject c = cv.toObject();
+        if (c.value(QStringLiteral("applicationInstanceId")).toString() != applicationInstanceId
+                || c.value(QStringLiteral("target")).toObject()
+                       .value(QStringLiteral("objectInstanceId")).toString() != sourceObjectId)
+            continue;
+        if (c.value(QStringLiteral("direction")).toString() != QStringLiteral("Read")
+                || c.value(QStringLiteral("resolution")).toString() != QStringLiteral("Unresolved"))
+            continue;
+        const QString pointId = newId();
+        const QString connectionId = newId();
+        QJsonObject pointSource;
+        pointSource.insert(QStringLiteral("kind"), QStringLiteral("projectPoint"));
+        pointSource.insert(QStringLiteral("pointId"), pointId);
+        QJsonObject copied;
+        copied.insert(QStringLiteral("id"), connectionId);
+        copied.insert(QStringLiteral("applicationInstanceId"), applicationInstanceId);
+        copied.insert(QStringLiteral("roleAssignmentId"), assignmentId);
+        copied.insert(QStringLiteral("source"), pointSource);
+        copied.insert(QStringLiteral("target"), c.value(QStringLiteral("target")));
+        copied.insert(QStringLiteral("direction"), QStringLiteral("Read"));
+        copied.insert(QStringLiteral("formation"), QStringLiteral("Direct"));
+        copied.insert(QStringLiteral("resolution"), QStringLiteral("Unresolved"));
+        newConnections.append(copied);
+        connectionMap.insert(c.value(QStringLiteral("id")).toString(), connectionId);
+        connectionIds.append(connectionId);
+        tags.append(QVariantMap{
+            {QStringLiteral("id"), pointId},
+            {QStringLiteral("name"), c.value(QStringLiteral("source")).toObject()
+                    .value(QStringLiteral("pointId")).toString() + QStringLiteral(" 复用")},
+            {QStringLiteral("dataType"), QStringLiteral("number")}});
+    }
+    data.insert(QStringLiteral("objectMemberConnections"), newConnections);
+
+    QVariantMap newProject = originalProject;
+    newProject.insert(QStringLiteral("tags"), tags);
+    QStringList widgetIds;
+    if (pageIndex >= 0) {
+    QVariantMap page = pages.at(pageIndex).toMap();
+    QVariantList items = page.value(QStringLiteral("items")).toList();
+    const int originalCount = items.size();
+    for (int i = 0; i < originalCount; ++i) {
+        QVariantMap item = items.at(i).toMap();
+        if (item.value(QStringLiteral("objectRef")).toString() != sourceObjectId) continue;
+        QVariantMap copied = item;
+        const QString widgetId = newId();
+        copied.insert(QStringLiteral("id"), widgetId);
+        copied.insert(QStringLiteral("objectRef"), objectId);
+        copied.insert(QStringLiteral("label"), name);
+        QVariantList refs = copied.value(QStringLiteral("memberPresentationRefs")).toList();
+        for (int j = 0; j < refs.size(); ++j) {
+            QVariantMap ref = refs.at(j).toMap();
+            const QString mapped = connectionMap.value(ref.value(QStringLiteral("connectionId")).toString());
+            if (!mapped.isEmpty()) {
+                ref.insert(QStringLiteral("connectionId"), mapped);
+                ref.insert(QStringLiteral("objectInstanceId"), objectId);
+                refs[j] = ref;
+            }
+        }
+        copied.insert(QStringLiteral("memberPresentationRefs"), refs);
+        items.append(copied);
+        widgetIds.append(widgetId);
+    }
+    page.insert(QStringLiteral("items"), items);
+    pages[pageIndex] = page;
+    }
+    newProject.insert(QStringLiteral("pages"), pages);
+
+    m_editingDocument.insert(QStringLiteral("project"), newProject);
+    draft::setSessionSlot(&m_editingDocument, QStringLiteral("objects"), objects);
+    draft::setSessionSlot(&m_editingDocument, QStringLiteral("applications"), applications);
+    draft::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);
+    // 标记真实被修改的 subkey；不能重置基线，否则本次新增对象/连接保存时被当作未修改。
+    m_objectInstancesDirty = true;
+    m_applicationInstancesDirty = true;
+    m_measurementConnectionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+
+    QVariantMap result;
+    result.insert(QStringLiteral("id"), objectId);
+    result.insert(QStringLiteral("objectId"), objectId);
+    result.insert(QStringLiteral("assignmentId"), assignmentId);
+    result.insert(QStringLiteral("widgetIds"), widgetIds);
+    result.insert(QStringLiteral("connectionIds"), connectionIds);
     return result;
 }
 

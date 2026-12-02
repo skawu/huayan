@@ -57,7 +57,7 @@ int main(int argc, char* argv[])
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
-    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId;
+    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, reusedId;
 
     {
         ProjectDocumentController c;
@@ -249,7 +249,8 @@ int main(int argc, char* argv[])
             {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml")},
             {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
             {QStringLiteral("fromAssetCatalog"), true},
-            {QStringLiteral("label"), QStringLiteral("液位报警")},
+            {QStringLiteral("label"), QStringLiteral("阀位反馈")},
+            {QStringLiteral("unit"), QStringLiteral("%")},
             {QStringLiteral("x"), 720}, {QStringLiteral("y"), 80},
             {QStringLiteral("width"), 240}, {QStringLiteral("height"), 120}});
         check(!idOf(page).isEmpty() && c.syncEditingPageItems(idOf(page), items, rev(c)),
@@ -258,6 +259,23 @@ int main(int argc, char* argv[])
         const QVariantMap bound = c.attachEditingMemberToWidgetDraft(idOf(page),
             QStringLiteral("obj-level"), QStringLiteral("value"), connValveId, rev(c));
         check(!idOf(bound).isEmpty(), "visual property bound to real member connection");
+
+        // S3 同型复用：一次提交生成独立身份/参数/角色/连接/画面表现引用。
+        const QVariantMap reuse = c.reuseObjectInstanceDraft(
+            idOf(a1), idOf(appInst), roleValveActual, idOf(page),
+            QStringLiteral("调节阀 A 复用"), QVariantMap{{vOpen, QVariant(88.5)}}, rev(c));
+        reusedId = idOf(reuse);
+        check(!reusedId.isEmpty() && reusedId != idOf(a1),
+              "S3 reuse commits one independent object identity");
+        const QVariantMap docBeforeReject = c.editingDocument();
+        const int revisionBeforeReject = rev(c);
+        check(c.reuseObjectInstanceDraft(idOf(a1), idOf(appInst), roleValveActual, idOf(page),
+                  QStringLiteral("陈旧复用"), QVariantMap(), 0).isEmpty()
+              && c.reuseObjectInstanceDraft(idOf(a1), idOf(appInst), roleValveActual, idOf(page),
+                  QStringLiteral("调节阀 A 复用"), QVariantMap(), rev(c)).isEmpty(),
+              "S3 reuse rejects stale revision and duplicate name");
+        check(c.editingDocument() == docBeforeReject && rev(c) == revisionBeforeReject,
+              "S3 rejection leaves the editing authority unchanged");
 
         check(c.saveEditingProject(path), "complete non-pump project saved");
     } // 完全退出：Controller/会话销毁，不保留进程内状态。
@@ -268,17 +286,21 @@ int main(int argc, char* argv[])
         const QVariantMap project = doc.value(QStringLiteral("project")).toMap();
         check(reopened.beginEditing(doc), "independent session reopens saved project");
         check(reopened.editingObjectTypes().size() == 2
-              && reopened.editingObjectInstances().size() == 3
+              && reopened.editingObjectInstances().size() == 4
               && reopened.editingApplicationDefinitions().size() == 1
               && reopened.editingApplicationInstances().size() == 1
-              && reopened.editingMeasurementConnections().size() == 2,
-              "reopen preserves two types, three instances, roles and two connections");
+              && reopened.editingMeasurementConnections().size() == 3,
+              "reopen preserves two types, four instances (one reused), roles and three connections");
 
         const QVariantMap a1Re = findById(reopened.editingObjectInstances(), a1Id);
         const QVariantMap a2Re = findById(reopened.editingObjectInstances(), a2Id);
         check(paramsOf(a1Re).value(valveOpenMemberId).toDouble() == 77.25
               && paramsOf(a2Re).value(valveOpenMemberId).toDouble() == 65.0,
               "reopen keeps per-instance independent parameter values");
+        const QVariantMap reusedRe = findById(reopened.editingObjectInstances(), reusedId);
+        check(paramsOf(reusedRe).value(valveOpenMemberId).toDouble() == 88.5
+              && paramsOf(a1Re).value(valveOpenMemberId).toDouble() == 77.25,
+              "S3 reuse keeps independent parameter values after reopen");
 
         const QVariantList refs = reopened.editingMemberPresentationRefs();
         bool boundPreserved = false;

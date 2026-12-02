@@ -460,6 +460,59 @@ Rectangle {
         root.selectedObjectId = instance.id
         root.resyncIndicesFromIds()
     }
+    // S3 同型复用：从已选对象生成独立新实例/角色/点连接/画面引用，一次权威提交。
+    function reuseSelectedObject() {
+        const source = root.selectedObject()
+        const ctrl = projectDocumentController
+        const shell = root.shellRoot
+        if (!source || !ctrl || !shell || !shell.projectReady) {
+            root.industrialObjectStatus = "请先选择要复用的对象实例"
+            return false
+        }
+        const sourceId = String(source.id || "")
+        let applicationId = "", roleId = ""
+        const apps = root.applications || []
+        for (let i = 0; i < apps.length && !applicationId; ++i) {
+            const app = apps[i] || {}
+            const assignments = app.roleAssignments || []
+            for (let j = 0; j < assignments.length; ++j) {
+                if (String(assignments[j].objectInstanceId || "") === sourceId) {
+                    applicationId = String(app.id || "")
+                    roleId = String(assignments[j].roleId || "")
+                    break
+                }
+            }
+        }
+        if (!applicationId || !roleId) {
+            root.industrialObjectStatus = "所选对象尚未分配到应用角色，不能复用"
+            return false
+        }
+        const doc = ctrl.editingDocument || ({})
+        const pages = (doc.project && doc.project.pages) ? doc.project.pages : []
+        let pageId = ""
+        for (let i = 0; i < pages.length && !pageId; ++i) {
+            const items = pages[i].items || []
+            for (let j = 0; j < items.length; ++j) {
+                if (String(items[j].objectRef || "") === sourceId) {
+                    pageId = String(pages[i].id || "")
+                    break
+                }
+            }
+        }
+        // 未关联画面图元时仍复用身份/参数/连接，不复制表现引用。
+        const result = ctrl.reuseObjectInstanceDraft(sourceId, applicationId, roleId, pageId,
+            String(source.name || "对象") + " 复用", ({}), ctrl.editingRevision)
+        if (!result || !result.objectId) {
+            root.industrialObjectStatus = "复用失败：" + ctrl.lastError
+            return false
+        }
+        shell.projectDirty = true
+        root.industrialObjectStatus = "已生成独立复用对象（新身份/参数/连接/图元），保存后持久化。"
+        root.reloadIndustrialObjects()
+        root.selectedObjectId = result.objectId
+        root.resyncIndicesFromIds()
+        return true
+    }
     // 编辑选中实例的可配置参数：绑定对象 id / 类型版本 / 预期修订，逐项校验。
     function updateSelectedObjectParams() {
         const object = root.selectedObject()
@@ -743,6 +796,12 @@ Rectangle {
                         Layout.fillWidth: true
                         text: "工程工业对象 · " + root.industrialObjects.length + " 个实例（草稿）"
                         color: root.inkColor; font.bold: true; font.pixelSize: 14
+                    }
+                    Button {
+                        objectName: "reuseSameTypeObjectButton"
+                        text: "复用同型对象"
+                        enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
+                        onClicked: root.reuseSelectedObject()
                     }
                     Button {
                         text: root.creationExpanded ? "返回实例列表" : "新建实例"

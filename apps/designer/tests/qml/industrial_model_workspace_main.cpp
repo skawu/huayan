@@ -29,6 +29,19 @@ QVariantMap updateInstanceParams(QObject* obj, const QString& instanceId,
         Q_ARG(QString, instanceId), Q_ARG(QVariantMap, overrides), Q_ARG(int, revision));
     return result;
 }
+
+QVariantMap reuseObject(QObject* ctl, const QString& sourceId, const QString& appId,
+    const QString& roleId, const QString& pageId, const QString& newName,
+    const QVariantMap& overrides, int revision)
+{
+    QVariantMap result;
+    QMetaObject::invokeMethod(ctl, "reuseObjectInstanceDraft", Qt::DirectConnection,
+        Q_RETURN_ARG(QVariantMap, result),
+        Q_ARG(QString, sourceId), Q_ARG(QString, appId), Q_ARG(QString, roleId),
+        Q_ARG(QString, pageId), Q_ARG(QString, newName), Q_ARG(QVariantMap, overrides),
+        Q_ARG(int, revision));
+    return result;
+}
 } // namespace
 
 int main(int argc, char* argv[])
@@ -144,6 +157,29 @@ int main(int argc, char* argv[])
         "independent parameter value persisted in editing authority");
 
     // 4) 保存 → 重开 → 工业模型事实保真。
+    // 4) S3 拒绝反例：双泵角色容量已满，整份拒绝且不改变权威。
+    {
+        const QVariantList appInstances = items(ctl, "editingApplicationInstances");
+        const QVariantMap appInst = appInstances.isEmpty() ? QVariantMap() : appInstances.first().toMap();
+        const QString appId = appInst.value(QStringLiteral("id")).toString();
+        QString roleId;
+        for (const QVariant& av : appInst.value(QStringLiteral("roleAssignments")).toList()) {
+            if (av.toMap().value(QStringLiteral("objectInstanceId")).toString() == pump1Id) {
+                roleId = av.toMap().value(QStringLiteral("roleId")).toString();
+                break;
+            }
+        }
+        const QVariantMap before = controller.editingDocument();
+        const int revisionBefore = controller.editingRevision();
+        const QVariantMap full = reuseObject(ctl, pump1Id, appId, roleId, QString(),
+            QStringLiteral("容量满复用"), QVariantMap(), revisionBefore);
+        eng::check(full.isEmpty() && controller.lastError() == QStringLiteral("REUSE_ROLE_CAPACITY"),
+            "S3 reuse rejects a full role capacity without mutation");
+        eng::check(controller.editingDocument() == before
+            && controller.editingRevision() == revisionBefore,
+            "S3 rejection leaves the editing authority unchanged");
+    }
+
     eng::invokeVoid0(window, "saveActivePage");
     QTest::qWait(200);
     eng::openAndLoad(window, userCopy);
@@ -157,7 +193,8 @@ int main(int argc, char* argv[])
         && pump2Re.value(QStringLiteral("parameterValues")).toMap()
             .value(ratedMemberId).toDouble() == 16.0,
         "independent parameter values preserved after reopen (20 vs 16)");
-    eng::check(items(ctl, "editingMeasurementConnections").size() == 2
+    eng::check(items(ctl, "editingObjectInstances").size() == 2
+        && items(ctl, "editingMeasurementConnections").size() == 2
         && items(ctl, "editingApplicationInstances").size() == 1,
         "member connections and application instance preserved after reopen");
 
