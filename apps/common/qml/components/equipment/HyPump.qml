@@ -25,6 +25,10 @@ Item {
     /*! Discharge pressure in MPa. Displayed on the component. */
     property real dischargePressure: 0.0
 
+    /*! When false, hides the four corner readings so an embedding card can render
+        the same values once. Runtime keeps the default true. */
+    property bool showReadings: true
+
     /*! Rotational speed in RPM. Drives impeller animation speed. */
     property real rpm: 0.0
 
@@ -444,6 +448,7 @@ Item {
     Text {
         id: flowLabel
         objectName: "pumpFlowValue"
+        visible: root.showReadings
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.rightMargin: 4
@@ -462,6 +467,7 @@ Item {
     Text {
         id: pressureLabel
         objectName: "pumpPressureValue"
+        visible: root.showReadings
         anchors.right: parent.right
         anchors.top: flowLabel.bottom
         anchors.rightMargin: 4
@@ -480,6 +486,7 @@ Item {
     Text {
         id: valveLabel
         objectName: "pumpValveValue"
+        visible: root.showReadings
         anchors.bottom: pumpGroup.bottom
         anchors.bottomMargin: -14
         anchors.horizontalCenter: parent.horizontalCenter
@@ -497,6 +504,7 @@ Item {
     Text {
         id: rpmLabel
         objectName: "pumpRpmValue"
+        visible: root.showReadings
         anchors.right: parent.right
         anchors.verticalCenter: pumpGroup.verticalCenter
         anchors.rightMargin: 4

@@ -410,9 +410,9 @@ Rectangle {
                                         required property var modelData
                                         property bool pathExpanded: false
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 48
-                                        Layout.minimumHeight: 48
-                                        Layout.maximumHeight: 48
+                                        Layout.preferredHeight: 56
+                                        Layout.minimumHeight: 56
+                                        Layout.maximumHeight: 56
                                         radius: 0
                                         color: modelData.available === false ? HyTokens.fillReadOnly : HyTokens.surfacePanel
                                         border.width: 0
@@ -467,8 +467,11 @@ Rectangle {
                                                         elide: Text.ElideRight
                                                     }
                                                     Text {
-                                                        visible: recentRow.pathExpanded
-                                                        text: root.compactPath(modelData.path)
+                                                        // 最近访问时间与工程位置常驻；点击「路径」在紧凑路径与完整路径间切换。
+                                                        text: root.accessText(modelData.accessedAt || modelData.lastAccessed || modelData.mtime)
+                                                              + "　·　" + (recentRow.pathExpanded
+                                                                          ? String(modelData.path || "")
+                                                                          : root.compactPath(modelData.path))
                                                         color: HyTokens.textDisabled
                                                         font.pixelSize: HyTokens.fontSizeCaption
                                                         font.family: HyTokens.fontCodeFamily
@@ -500,7 +503,7 @@ Rectangle {
                                                 Layout.fillHeight: true
                                                 padding: 0
                                                 objectName: "homeRecentPathToggle"
-                                                text: recentRow.pathExpanded ? "收起" : "路径"
+                                                text: recentRow.pathExpanded ? "紧凑" : "完整"
                                                 enabled: modelData.available !== false
                                                 Accessible.role: Accessible.Button
                                                 Accessible.name: text

@@ -76,6 +76,8 @@ Item {
                     source: "qrc:/apps/common/qml/components/equipment/HyPump.qml"
                 }
             }
+            // 数值只在右侧文本区渲染一次；关闭 HyPump 自带四角读数，避免 1.3 与 1.28 并存。
+            Binding { target: pumpGraphic.item; property: "showReadings"; value: false; when: pumpGraphic.status === Loader.Ready }
             Binding { target: pumpGraphic.item; property: "dischargePressure"; value: Number(root.dischargePressure) || 0; when: pumpGraphic.status === Loader.Ready }
             Binding { target: pumpGraphic.item; property: "flowRate"; value: Number(root.flowRate) || 0; when: pumpGraphic.status === Loader.Ready }
             Binding { target: pumpGraphic.item; property: "isRunning"; value: root.isRunning && !root.neverObserved; when: pumpGraphic.status === Loader.Ready }

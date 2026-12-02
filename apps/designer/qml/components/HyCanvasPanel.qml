@@ -2833,15 +2833,10 @@ Rectangle {
                                     }
                                     Text {
                                         id: nameLine
-                                        text: "未命名图元"
-                                        Component.onCompleted: {
-                                            const cp = modelData.componentProperties || {}
-                                            let s = String(modelData.displayLabel && String(modelData.displayLabel).length > 0
-                                                           ? modelData.displayLabel : "未命名图元")
-                                            if (cp.value !== undefined && cp.value !== null && String(cp.value).length > 0)
-                                                s += "  " + cp.value + (cp.unit ? " " + cp.unit : "")
-                                            nameLine.text = s
-                                        }
+                                        // 数值只在图元组件内部渲染一次；信息条不再追加 componentProperties.value，
+                                        // 否则会出现 1.3（工程静态值）与 1.28（组件内真实值）并存（审计报告 P0-7）。
+                                        text: String(modelData.displayLabel && String(modelData.displayLabel).length > 0
+                                                     ? modelData.displayLabel : "未命名图元")
                                         color: HyTokens.textPrimary
                                         font.pixelSize: 11
                                         font.bold: true
@@ -2849,11 +2844,23 @@ Rectangle {
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
+                                    Text {
+                                        id: bindingLine
+                                        // 固定槽显示绑定目标标识符，不显示内部类型名或绑定条数。
+                                        property var bindings: (root.previewBindingModels && modelData)
+                                                               ? (root.previewBindingModels(modelData) || []) : []
+                                        text: bindings.length > 0
+                                              ? "← " + String((bindings[0] || {}).sourceRef || (bindings[0] || {}).source || "")
+                                              : "未绑定点位"
+                                        color: bindings.length > 0 ? HyTokens.textSecondary : HyTokens.textDisabled
+                                        font.pixelSize: 9
+                                        font.family: HyTokens.fontCodeFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
 
-                            // 内部类型名 / 绑定条数属于模型细节，不再直接画在画布图元上；
-                            // 用户需要时可在检查器的「绑定」页查看。
 
                             // #1177 版本化模板：实例来源类型升级后，钉定快照的实例标记「待升级」并可在此升级。
                             Text {
