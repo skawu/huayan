@@ -1071,13 +1071,32 @@ ApplicationWindow {
     readonly property var newProjectTemplates: (function () {
         const paths = (typeof bundledTemplatePaths !== "undefined") ? bundledTemplatePaths : []
         const labels = (typeof bundledTemplateLabels !== "undefined") ? bundledTemplateLabels : []
+        // 首次使用按稳定模板身份呈现真实内容；缺失某个安装模板时其余条目身份不变。
+        const details = {
+            "pump-station-monitoring-canonical": {
+                label: "泵站监控｜画面编辑示例",
+                description: "已有泵站画面与3个数据点，适合学习组态。未连接现场数据。"
+            },
+            "tank-level-monitoring-canonical": {
+                label: "储罐液位监控｜非泵画面示例",
+                description: "液位、温度与溢流状态的监测画面。未连接现场数据。"
+            },
+            "dual-pump-monitoring-canonical": {
+                label: "双泵站监控｜模型配置示例",
+                description: "同型两台泵、应用角色与独立成员连接，待配置数据来源。"
+            }
+        }
         const out = []
         for (let i = 0; i < paths.length; ++i) {
+            const source = String(paths[i] || "")
+            const fileName = source.split(/[\\/]/).pop().replace(/\.hy$/i, "")
+            const detail = details[fileName] || ({})
             out.push({
-                key: "template-" + i,
-                label: (i < labels.length) ? labels[i] : ("工程模板 " + (i + 1)),
-                description: "从随程序提供的工程模板铸造独立用户工程；模板原件不会被改写。",
-                source: paths[i]
+                key: "template-" + (fileName || String(i)),
+                label: detail.label || ((i < labels.length) ? labels[i] : ("工程模板 " + (i + 1))),
+                description: detail.description
+                    || "从随程序提供的工程模板创建独立用户工程；模板原件不会被改写。",
+                source: source
             })
         }
         return out
