@@ -311,12 +311,8 @@ function derive(facts) {
         showContextTree: identity.hasProject,
         showLifecycle: identity.hasProject,
         showProblems: identity.hasProject && (objects.errorCount > 0 || objects.warningCount > 0),
-        statusText: !identity.hasProject ? "等待工程入口操作"
-            : (state.dirty ? "等待保存 · 有未保存修改"
-               : (!state.validationRan ? "等待校验 · 工程基本就绪"
-                  : (state.validationStale ? "校验已过期 · 请重新校验"
-                     : (objects.errorCount > 0 ? "校验阻断 · " + objects.errorCount + " 错误"
-                        : "校验通过 · " + objects.warningCount + " 警告"))))
+        // 就绪度唯一事实：状态栏与驾驶舱 lifecycle.stage 逐字相同，各自不再另写一套措辞。
+        statusText: life.stage
     }
 
     const preview = {
@@ -341,7 +337,7 @@ function derive(facts) {
         objects: objects,
         state: state,
         lifecycle: life,
-        steps: steps(),
+        steps: steps({ identity: identity, objects: objects, state: state }),
         commands: commands,
         view: view,
         shell: shell,
@@ -350,11 +346,22 @@ function derive(facts) {
     }
 }
 
-function steps() {
+function steps(facts) {
+    const f = facts || {}
+    const state = f.state || {}
+    const objects = f.objects || {}
+    const identity = f.identity || {}
+    // 第 3 步是检查点，不是既成事实：标签必须随真实校验状态变化，
+    // 否则会与 lifecycle.stage/statusText 矛盾（审计报告 P0-2：屏幕陈述未发生的事实）。
+    let validationLabel = "待校验"
+    if (state.validationRan && state.validationStale) validationLabel = "校验过期"
+    else if (state.validationRan && (objects.errorCount || 0) > 0) validationLabel = "校验阻断"
+    else if (state.validationRan) validationLabel = "校验通过"
+    const entryLabel = identity.hasProject ? "工程上下文" : "入口"
     return [
-        { label: "入口", hint: "新建 / 打开工程" },
+        { label: entryLabel, hint: "新建 / 打开工程" },
         { label: "编辑保存", hint: "配置工程事实并落盘" },
-        { label: "校验通过", hint: "确认绑定、连接与点位引用" },
+        { label: validationLabel, hint: "确认绑定、连接与点位引用" },
         { label: "预览交付", hint: "隔离模拟后发布评审" }
     ]
 }

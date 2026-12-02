@@ -214,7 +214,9 @@ Rectangle {
                                 Layout.fillWidth: true
                                 implicitHeight: HyTokens.controlHeightSm
                                 radius: HyTokens.radiusXs
-                                color: index <= root.lifecycle.step
+                                // 只高亮当前检查点；不把 index < step 染成"已完成"，
+                                // 因为那会声称尚未发生的校验/预览事实（审计报告 P0-2）。
+                                color: index === root.lifecycle.step
                                     ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
                                     : HyTokens.surfacePanelAlt
                                 border.width: index === root.lifecycle.step ? HyTokens.borderWidthStrong : HyTokens.borderWidthDefault
@@ -222,7 +224,7 @@ Rectangle {
                                 Text {
                                     anchors.centerIn: parent
                                     text: (index + 1) + "  " + modelData.label
-                                    color: index <= root.lifecycle.step ? root.accent : root.muted
+                                    color: index === root.lifecycle.step ? root.accent : root.muted
                                     font.pixelSize: HyTokens.fontSizeCaption; font.bold: index === root.lifecycle.step
                                     font.family: HyTokens.fontFamily
                                 }
