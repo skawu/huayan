@@ -323,6 +323,31 @@ int main(int argc, char* argv[])
     const auto pages2 = doc2.value(QStringLiteral("project")).toMap().value(QStringLiteral("pages")).toList();
     eng::check(pages2.size() == 2, "independent disk read keeps both pages after save");
 
+    // 宽窄窗口：缩小到常见小屏后，保存入口、画布落位区与左栏视图切换仍可见且在窗口内。
+    const int compactSizes[][2] = {{1366, 768}, {1280, 720}};
+    for (const auto& size : compactSizes) {
+        window->resize(size[0], size[1]);
+        QTest::qWait(240);
+        auto* saveAtSize = visualItemNamed(window->contentItem(), QStringLiteral("topbar-save"));
+        auto* dropAtSize = visualItemNamed(window->contentItem(), QStringLiteral("canvasDropZone"));
+        auto* viewAtSize = visualItemNamed(window->contentItem(), QStringLiteral("contextView-resources"));
+        const QString label = QStringLiteral("%1x%2").arg(size[0]).arg(size[1]);
+        eng::check(saveAtSize && dropAtSize && viewAtSize,
+                   qPrintable(QStringLiteral("key workbench regions stay visible at ") + label));
+        auto withinWindow = [window](QQuickItem* item) {
+            if (!item) return false;
+            const QRectF r = item->mapRectToItem(window->contentItem(),
+                QRectF(0, 0, item->width(), item->height()));
+            return r.left() >= -1 && r.top() >= -1
+                && r.right() <= window->width() + 1 && r.bottom() <= window->height() + 1;
+        };
+        // 画布落位区在 Flickable 内容坐标内，其映射矩形会超出视口；只对窗口层控件断言边界。
+        eng::check(withinWindow(saveAtSize) && withinWindow(viewAtSize),
+                   qPrintable(QStringLiteral("shell controls stay within window bounds at ") + label));
+    }
+    window->resize(1920, 1080);
+    QTest::qWait(120);
+
     // This is an isolated Qt pointer journey, not a headed Windows acceptance.
     // Real desktop drag/drop remains separate.
 
