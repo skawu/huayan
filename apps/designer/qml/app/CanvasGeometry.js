@@ -5,11 +5,42 @@
 
 // 端口是组态连接语义的一部分：in = 入口，out = 出口；管段两端分别映射为 in/out。
 // 不按图元名称猜端口；这里只定义默认几何落点，工程事实仍由 item.connections 持有。
+// 中性工艺本体的源视框为 260×160；下列坐标是 SVG 图形管口中心的视觉锚点，
+// 不是工程语义 port ID，也不新增连接持久化字段。
+var devicePortAnchors = {
+    "component.industrial-pump": { in: [6, 78], out: [81, 9] },
+    "component.industrial-tank": { in: [6, 59], out: [255, 136] },
+    "component.industrial-valve": { in: [3, 80], out: [243, 80] }
+}
+
+function devicePortPoint(box, p) {
+    const scale = Math.min(box.w / 260, box.h / 160)
+    return { x: box.x + (box.w - 260 * scale) / 2 + p[0] * scale,
+             y: box.y + (box.h - 160 * scale) / 2 + p[1] * scale }
+}
+
+// 三个工艺 Preview 的图形区在卡片左侧 44%、卡片内边距 10、源视框比例 260:160。
+// 连接线贴图形本体而不是整张信息卡的外框，避免接到文字区。
+function deviceGraphicBox(widget) {
+    const w = widget || {}
+    const innerW = Math.max(0, (w.w || 0) - 20)
+    const innerH = Math.max(0, (w.h || 0) - 20)
+    const gw = Math.max(48, Math.min(innerW * 0.44, innerH * 1.625))
+    const gh = gw / 1.625
+    return { x: (w.x || 0) + 10, y: (w.y || 0) + 10 + (innerH - gh) / 2, w: gw, h: gh }
+}
+
 function portPoint(widget, port) {
     const w = widget || {}
     const x = w.x || 0, y = w.y || 0
     const ww = w.w || 0, hh = w.h || 0
     const name = String(port || "")
+    const kind = String(w.assetId || w.componentType || "")
+    const anchor = devicePortAnchors[kind]
+    if (anchor && (name === "in" || name === "left" || name === "out" || name === "right")) {
+        const p = (name === "in" || name === "left") ? anchor.in : anchor.out
+        return devicePortPoint(deviceGraphicBox(w), p)
+    }
     if (name === "in" || name === "left") return { x: x, y: y + hh / 2 }
     if (name === "out" || name === "right") return { x: x + ww, y: y + hh / 2 }
     if (name === "top") return { x: x + ww / 2, y: y }

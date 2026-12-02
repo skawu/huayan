@@ -586,6 +586,8 @@ ApplicationWindow {
     property string pendingCanvasObjectId: ""    // library 插入生成的稳定对象身份，供 canvas 注入
     property var pendingCanvasWidgetInfo: ({})  // library 双击携带的资产组件信息（designerEntryUri 等），供 canvas 注入
     property var pendingCanvasKitInfo: ({})     // library 双击携带的资产套件信息（componentIds 等），供 canvas 注入
+    // 左栏资产点击进入"点击画布放置"状态，不直接落位；Esc 取消不产生工程修改。
+    property bool pendingCanvasArmPlacement: false
     property int _sharedObjectSeq: 0
     // #1177 模型创作：用户定义可复用类型集合版本号；library 库合并绑定依赖它，类型变化即重算。
     property int userCatalogVersion: 0
@@ -681,7 +683,31 @@ ApplicationWindow {
         root.navigateTo("screen.canvas", {})
         return oid
     }
-    // 左栏资产视图的真实动作：按稳定资产 id 取正式组件投影并插入当前工程画布。
+    // 与组件库 normalizeAssetComponent/componentPayload 同构的正式组件载荷：
+    // 左栏资产点击、库双击、拖放必须消费同一 id/版本/尺寸/资产标志，不另造简化 info。
+    function catalogComponentPayload(entry) {
+        const c = entry || {}
+        const size = c.defaultSize || {}
+        return {
+            id: String(c.id || ""), assetId: String(c.id || ""),
+            type: String(c.type || c.id || ""),
+            displayName: String(c.name || c.displayName || c.type || c.id || ""),
+            category: String(c.category || ""), description: String(c.description || ""),
+            qmlTypeName: String(c.qmlTypeName || c.type || ""),
+            name: String(c.type || c.id || ""),
+            defaultSize: {
+                width: Number(c.defaultWidth || size.width || 160),
+                height: Number(c.defaultHeight || size.height || 100)
+            },
+            designerEntryUri: String(c.designerEntryUri || ""),
+            runtimeEntryUri: String(c.runtimeEntryUri || ""),
+            defaultProperties: c.defaultProperties || {},
+            bindingModels: c.bindingModels || [],
+            version: String(c.version || ""),
+            fromAssetCatalog: true
+        }
+    }
+    // 左栏资产视图的真实动作：按稳定资产 id 取正式组件投影并进入画布放置状态。
     function insertAssetById(assetId) {
         const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
         if (!ctrl || !root.projectReady || typeof ctrl.assetCatalog !== "function") return ""
@@ -690,15 +716,9 @@ ApplicationWindow {
         for (let i = 0; i < comps.length; ++i) {
             const c = comps[i] || {}
             if (String(c.id || "") !== String(assetId || "")) continue
-            const info = {
-                assetId: String(c.id || ""),
-                type: String(c.type || c.id || ""),
-                designerEntryUri: String(c.designerEntryUri || ""),
-                runtimeEntryUri: String(c.runtimeEntryUri || ""),
-                sourceVersion: String(c.version || ""),
-                bindingModels: c.bindingModels || []
-            }
-            return root.insertSharedWidget(info.type, String(c.name || c.id || ""), info)
+            const payload = root.catalogComponentPayload(c)
+            root.pendingCanvasArmPlacement = true
+            return root.insertSharedWidget(payload.type, payload.displayName, payload)
         }
         return ""
     }
@@ -1687,6 +1707,17 @@ ApplicationWindow {
     // 与当前 projectId 不同）才载入，既保证「重开核对」恢复几何/绑定，又不冲掉内存未保存编辑。
     // #1177：待放置组件/套件在画布就绪后注入（且位于载入之后，避免被覆盖）。
     function applyPendingCanvasInserts(it) {
+        // 左栏资产点击只进入放置状态；真正落位由画布点击/拖放完成，取消不产生工程修改。
+        if (root.pendingCanvasArmPlacement && root.pendingCanvasWidgetLabel !== "") {
+            if (it && typeof it.armAsset === "function") {
+                it.armAsset(root.pendingCanvasWidgetInfo)
+                root.pendingCanvasWidgetLabel = ""
+                root.pendingCanvasObjectId = ""
+                root.pendingCanvasWidgetInfo = ({})
+                root.pendingCanvasArmPlacement = false
+            }
+            return
+        }
         // #1177 缺陷修复：仅在真正注入成功时才清空待放置状态。
         // 首次进入 canvas 时 Loader 尚未完成换页，此处的 it 可能仍是上一页（无 addCanvasWidget）；
         // 若此时无条件清空，用户双击插入的图元会被静默丢弃（真机可复现）。
@@ -1972,6 +2003,7 @@ ApplicationWindow {
         root.pendingCanvasObjectId = ""
         root.pendingCanvasWidgetInfo = ({})
         root.pendingCanvasKitInfo = ({})
+        root.pendingCanvasArmPlacement = false
         // 清理过期待定意图：工程切换后任何针对上一工程的画面删除/定位都不得残留。
         root.pendingScreenDelete = ({})
         root.activeScreenId = ""
