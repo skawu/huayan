@@ -11,5 +11,5 @@ PASS   : qmltestrunner::OwnerDesignTasks::test_locate_fix_revalidate()
 PASS   : qmltestrunner::OwnerDesignTasks::test_model_first_two_instances_and_connections()
 PASS   : qmltestrunner::OwnerDesignTasks::test_z_capture_sizes()
 PASS   : qmltestrunner::OwnerDesignTasks::cleanupTestCase()
-Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 4888ms
+Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 5418ms
 ********* Finished testing of qmltestrunner *********
