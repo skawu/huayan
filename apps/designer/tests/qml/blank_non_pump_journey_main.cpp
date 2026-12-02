@@ -57,7 +57,7 @@ int main(int argc, char* argv[])
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
-    QString a1Id, a2Id, connLevelId, valveOpenMemberId;
+    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId;
 
     {
         ProjectDocumentController c;
@@ -203,6 +203,7 @@ int main(int argc, char* argv[])
         const QVariantMap connLevel = c.createEditingMeasurementConnectionDraft(
             idOf(appInst), idOf(b1), lAlarm, QStringLiteral("液位报警"), rev(c));
         connLevelId = idOf(connLevel);
+        connValveId = idOf(connValve);
         check(!idOf(connValve).isEmpty() && !idOf(connLevel).isEmpty()
               && c.editingMeasurementConnections().size() == 2,
               "two independent member connections created from real object members");
@@ -215,18 +216,47 @@ int main(int argc, char* argv[])
               && !srcCfg2.value(QStringLiteral("connectionId")).toString().isEmpty(),
               "distinct tag paths configured for the two connections");
 
-        // 画面页 + 图元 + 表现绑定：引用真实成员连接，不合成现场值。
-        const QVariantMap page = c.addEditingPage(QStringLiteral("车间总览"), rev(c));
+        // 画面页 + 正式储罐/阀门资产图元 + 表现绑定：引用真实成员连接，不合成现场值。
+        const QVariantMap page = c.addEditingPage(QStringLiteral("储罐阀门总览"), rev(c));
         QVariantList items;
-        items.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("obj-level")},
-            {QStringLiteral("type"), QStringLiteral("HyIndustrialConveyorSegment")}, {QStringLiteral("label"), QStringLiteral("液位报警")},
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("obj-tank")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.tank")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialTank")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialTankPreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("label"), QStringLiteral("储罐 A")},
             {QStringLiteral("x"), 120}, {QStringLiteral("y"), 80},
-            {QStringLiteral("width"), 90}, {QStringLiteral("height"), 60}});
+            {QStringLiteral("width"), 180}, {QStringLiteral("height"), 140},
+            {QStringLiteral("objectRef"), idOf(b1)}});
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("obj-valve")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.valve")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialValve")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialValvePreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("label"), QStringLiteral("调节阀 A")},
+            {QStringLiteral("x"), 420}, {QStringLiteral("y"), 100},
+            {QStringLiteral("width"), 160}, {QStringLiteral("height"), 120},
+            {QStringLiteral("objectRef"), idOf(a1)}});
+        // 设备本体与读数分离：报警读数用正式指标卡承载，不让罐/阀本体承担未知绑定槽。
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("obj-level")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.metric-card")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialMetricCard")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("label"), QStringLiteral("液位报警")},
+            {QStringLiteral("x"), 720}, {QStringLiteral("y"), 80},
+            {QStringLiteral("width"), 240}, {QStringLiteral("height"), 120}});
         check(!idOf(page).isEmpty() && c.syncEditingPageItems(idOf(page), items, rev(c)),
-              "page and widget created under the same editing authority");
+              "page with formal tank/valve assets created under the same editing authority");
 
         const QVariantMap bound = c.attachEditingMemberToWidgetDraft(idOf(page),
-            QStringLiteral("obj-level"), QStringLiteral("active"), idOf(connLevel), rev(c));
+            QStringLiteral("obj-level"), QStringLiteral("value"), connValveId, rev(c));
         check(!idOf(bound).isEmpty(), "visual property bound to real member connection");
 
         check(c.saveEditingProject(path), "complete non-pump project saved");
@@ -253,10 +283,19 @@ int main(int argc, char* argv[])
         const QVariantList refs = reopened.editingMemberPresentationRefs();
         bool boundPreserved = false;
         for (const QVariant& v : refs) {
-            if (v.toMap().value(QStringLiteral("connectionId")).toString() == connLevelId)
+            if (v.toMap().value(QStringLiteral("connectionId")).toString() == connValveId)
                 boundPreserved = true;
         }
         check(boundPreserved, "reopen keeps presentation binding to the real connection");
+
+        const QString reopenedJson = QString::fromUtf8(
+            QJsonDocument::fromVariant(doc).toJson(QJsonDocument::Compact));
+        check(reopenedJson.contains(QStringLiteral("component.industrial.tank"))
+              && reopenedJson.contains(QStringLiteral("component.industrial.valve"))
+              && reopenedJson.contains(QStringLiteral("component.industrial.metric-card"))
+              && !reopenedJson.contains(QStringLiteral("component.industrial.pump"))
+              && !reopenedJson.contains(QStringLiteral("IndustrialPump")),
+              "reopen preserves formal tank/valve/readout assets and no pump in the non-pump project");
     }
 
     std::printf(g_failures == 0 ? "NONPUMP-JOURNEY PASS\n" : "NONPUMP-JOURNEY FAIL (%d)\n", g_failures);
