@@ -1,0 +1,15 @@
+********* Start testing of qmltestrunner *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-llp64 shared (dynamic) release build; by MSVC 2022), windows 11
+PASS   : qmltestrunner::OwnerDesignTasks::initTestCase()
+PASS   : qmltestrunner::OwnerDesignTasks::test_canvas_pointer_edit_and_context()
+PASS   : qmltestrunner::OwnerDesignTasks::test_continue_and_relation_return()
+PASS   : qmltestrunner::OwnerDesignTasks::test_first_use_blank()
+PASS   : qmltestrunner::OwnerDesignTasks::test_general_engineering_and_panels()
+PASS   : qmltestrunner::OwnerDesignTasks::test_graphic_families_capture()
+PASS   : qmltestrunner::OwnerDesignTasks::test_keyboard_input_and_domain_commit()
+PASS   : qmltestrunner::OwnerDesignTasks::test_locate_fix_revalidate()
+PASS   : qmltestrunner::OwnerDesignTasks::test_model_first_two_instances_and_connections()
+PASS   : qmltestrunner::OwnerDesignTasks::test_z_capture_sizes()
+PASS   : qmltestrunner::OwnerDesignTasks::cleanupTestCase()
+Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 5418ms
+********* Finished testing of qmltestrunner *********
