@@ -612,20 +612,34 @@ Rectangle {
     onSelectedObjectIdChanged: {
         root.parameterInputs = ({})
         root.syncInspector()
+        if (!!root.selectedObjectId) {
+            root.modelSection = "objects"
+            root.creationExpanded = false
+        }
     }
-    onSelectedApplicationIdChanged: root.syncInspector()
+    onSelectedApplicationIdChanged: {
+        root.syncInspector()
+        if (!!root.selectedApplicationId) {
+            root.modelSection = "applications"
+            root.creationExpanded = false
+        }
+    }
     onMeasurementConnectionsChanged: root.syncInspector()
     // #1177 F-11：跨页导航请求的目标分区（objectInstance|applicationInstance）与待选中资源。
     // 仅消费用户显式导航写入的身份；无请求时不做任何默认选择（不选列表第一项）。
     property string requestedSection: ""
     function applyRequestedSection() {
         if (root.requestedSection === "objectInstance") {
+            // 对象导航必须落在可见的对象编辑面，且收起创建草稿。
+            root.modelSection = "objects"
+            root.creationExpanded = false
             if (root.shellRoot && String(root.shellRoot.pendingModelObjectId || "") !== "") {
                 root.selectedObjectId = String(root.shellRoot.pendingModelObjectId)
                 root.resyncIndicesFromIds()
             }
-            newObjectNameField.forceActiveFocus()
         } else if (root.requestedSection === "applicationInstance") {
+            // 应用实例导航必须切到角色工作面，否则目标对象在不可见分区。
+            root.modelSection = "applications"
             if (root.shellRoot && String(root.shellRoot.pendingModelApplicationId || "") !== "") {
                 root.selectedApplicationId = String(root.shellRoot.pendingModelApplicationId)
                 root.resyncIndicesFromIds()

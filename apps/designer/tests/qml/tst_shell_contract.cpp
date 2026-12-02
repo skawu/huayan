@@ -315,8 +315,10 @@ int main(int argc, char* argv[])
                      "reopen object session for same-page collection navigation")) return 1;
         if (!require(invokeBool(root, "activatePage", page),
                      "same-page collection navigation")) return 1;
-        if (!require(root->property("activeSessionKey").toString() == "page|" + page,
-                     "same-page collection navigation must clear stale object activity")) return 1;
+        if (!require(root->property("activeSessionVisible").toBool(),
+                     "same-page collection navigation must keep the active session visible")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == keyObject,
+                     "same-page collection navigation must activate the visible object session")) return 1;
     }
 
     return 0;

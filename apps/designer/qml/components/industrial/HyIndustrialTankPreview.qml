@@ -89,6 +89,13 @@ Item {
                     font.pixelSize: 12
                 }
                 Text {
+                    text: (root.capacity !== undefined && root.capacity !== null && String(root.capacity) !== "")
+                        ? ("容积 " + root.capacity + " m³")
+                        : "容积未设置"
+                    color: HyTokens.textSecondary
+                    font.pixelSize: 10
+                }
+                Text {
                     text: (root.temperature !== undefined && root.temperature !== null && String(root.temperature) !== "")
                         ? ("温度 " + root.temperature + " ℃")
                         : "未连接实时数据（设计态示例）"

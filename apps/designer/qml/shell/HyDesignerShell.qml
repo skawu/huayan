@@ -680,6 +680,27 @@ ApplicationWindow {
         root.navigateTo("screen.canvas", {})
         return oid
     }
+    // 左栏资产视图的真实动作：按稳定资产 id 取正式组件投影并插入当前工程画布。
+    function insertAssetById(assetId) {
+        const ctrl = projectDocumentController
+        if (!ctrl || !root.projectReady || typeof ctrl.assetCatalog !== "function") return ""
+        const catalog = ctrl.assetCatalog()
+        const comps = (catalog && catalog.components) ? catalog.components : []
+        for (let i = 0; i < comps.length; ++i) {
+            const c = comps[i] || {}
+            if (String(c.id || "") !== String(assetId || "")) continue
+            const info = {
+                assetId: String(c.id || ""),
+                type: String(c.type || c.id || ""),
+                designerEntryUri: String(c.designerEntryUri || ""),
+                runtimeEntryUri: String(c.runtimeEntryUri || ""),
+                sourceVersion: String(c.version || ""),
+                bindingModels: c.bindingModels || []
+            }
+            return root.insertSharedWidget(info.type, String(c.name || c.id || ""), info)
+        }
+        return ""
+    }
     // #1177 版本化模板：modelInstances「变更影响」升级某画布实例到类型当前定义时，记录待升级实例并跳 canvas，
     // 由 canvas 的 loadCanvasLayout 在载入后应用（避免跨页方法调用，qml-lint 友好）。
     property string pendingUpgradeWidgetId: ""
@@ -2352,6 +2373,8 @@ ApplicationWindow {
         return null
     }
     readonly property var activeEditorSession: root.sessionByKey(root.activeSessionKey) || ({})
+    // 活动身份必须落在可见会话集合内，否则就是无编辑器的幽灵页签。
+    readonly property bool activeSessionVisible: root.sessionByKey(root.activeSessionKey) !== null
     // 可插入资产：从 Controller 只读目录实时派生，不缓存第二份资产事实。
     readonly property var insertableAssets: {
         const ctrl = projectDocumentController
@@ -2662,8 +2685,16 @@ ApplicationWindow {
             activeWorkspaceId = workspaceId
         activePageId = pageId
 
-        // 集合页路由始终是唯一活动会话；同页导航也不得保留旧对象活动态。
-        if (!asObject) root.activeSessionKey = "page|" + pageId
+        // 活动会话必须对应可见编辑器：同页已有对象页签时激活它，不产生
+        // editorSessions 中不存在的 page|pageId 幽灵身份；跨页则回集合页签。
+        if (!asObject) {
+            let visibleObject = null
+            const tabs = root.objectTabs || []
+            for (let i = 0; i < tabs.length; ++i) {
+                if (String(tabs[i].pageId || "") === pageId) { visibleObject = tabs[i]; break }
+            }
+            root.activeSessionKey = visibleObject ? visibleObject.key : "page|" + pageId
+        }
 
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
@@ -3232,7 +3263,8 @@ ApplicationWindow {
                     root.navigateTo("component.library", { libraryMode: mode })
                 }
                 onAssetActivated: function (assetId) {
-                    root.navigateTo("component.library", { libraryMode: "presentationDefinition" })
+                    const insertedId = root.insertAssetById(assetId)
+                    if (!insertedId) root.showStatus("所选资产当前不可插入")
                 }
                 onModelCategoryRequested: function (category, action) {
                     root.openModelCategory(category)
