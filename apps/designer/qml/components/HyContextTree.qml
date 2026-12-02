@@ -836,6 +836,7 @@ Rectangle {
                 model: root.filtered(root.insertableAssets || [], "label", "id")
                 delegate: TreeRow {
                     required property var modelData
+                    objectName: "assetTreeRow-" + String(modelData.id || "")
                     label: modelData.label || modelData.id
                     meta: "资产"
                     onRowClicked: root.assetActivated(String(modelData.id || ""))

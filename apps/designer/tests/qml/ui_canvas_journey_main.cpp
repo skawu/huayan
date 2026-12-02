@@ -147,6 +147,36 @@ int main(int argc, char* argv[])
     // 精确定位真实资产卡片（云端提供 assetCard_<id>），核实尺寸/可见性后再点击。
     if (!canvas || !library || assetComponents.isEmpty()) return 1;
     const QString assetId = assetComponents.first().toMap().value(QStringLiteral("id")).toString();
+
+    // 左栏资产视图：真实点击切换视图、点击资产进入 arm、Esc 取消不改变工程与选择。
+    auto* assetsViewButton = visualItemNamed(window->contentItem(), QStringLiteral("contextView-assets"));
+    eng::check(assetsViewButton && assetsViewButton->isVisible(),
+               "context tree assets view switch is visible for real click");
+    if (assetsViewButton) {
+        click(window, assetsViewButton);
+        QTest::qWait(120);
+        auto* assetRow = visualItemNamed(window->contentItem(),
+                                         QStringLiteral("assetTreeRow-") + assetId);
+        eng::check(assetRow && assetRow->isVisible(),
+                   "left-panel asset row visible after real view click");
+        if (assetRow) {
+            const QString selBeforeArm = shell->property("selectedObjectId").toString();
+            const bool dirtyBeforeArm = shell->property("projectDirty").toBool();
+            click(window, assetRow);
+            QTest::qWait(220);
+            const QVariant armed = canvas->property("armedAsset");
+            eng::check(armed.toMap().value(QStringLiteral("assetId")).toString() == assetId,
+                       "left-panel asset click arms the formal asset");
+            eng::check(shell->property("selectedObjectId").toString() == selBeforeArm
+                       && shell->property("projectDirty").toBool() == dirtyBeforeArm,
+                       "left-panel arm keeps selection and dirty state");
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTest::qWait(120);
+            eng::check(canvas->property("armedAsset").toMap().isEmpty(),
+                       "Esc cancels arm without creating an object");
+        }
+    }
+
     auto* list = visualItemNamed(library, QStringLiteral("assetComponentList"));
     std::printf("UI-CANVAS-JOURNEY list=%p vis=%d h=%.0f count=%s\n", static_cast<void*>(list),
         list ? (list->isVisible() ? 1 : 0) : -1, list ? list->height() : 0.0,
