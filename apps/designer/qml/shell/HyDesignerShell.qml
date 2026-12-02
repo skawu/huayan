@@ -2368,6 +2368,14 @@ ApplicationWindow {
         }
         return String(objectId || "")
     }
+    function editorTabTitle(pageId) {
+        // 页签按对象命名（审计报告 P1-2）：画布页显示当前画面对象名，
+        // 工作区页保留页面名（它们本身就是一个工具，不是对象编辑器）。
+        if (pageId === "canvas" && root.activeScreenId)
+            return objectDisplayName("screen", root.activeScreenId)
+        const page = root.pageById(pageId)
+        return page ? String(page.title || pageId) : String(pageId || "")
+    }
     // #1177 G2：问题/输出面板默认收起（32px 工具条），有校验问题或用户展开时才展开，不再恒显示占屏。
     property bool problemsVisible: false
 
@@ -2580,6 +2588,25 @@ ApplicationWindow {
     Shortcut {
         sequence: StandardKey.Open
         onActivated: root.requestOpenProjectFile()
+    }
+    // Ctrl+Tab：在已打开的页面页签间轮转；只读切换视图上下文，不改工程事实。
+    Shortcut {
+        sequence: "Ctrl+Tab"
+        enabled: root.openTabs.length > 1
+        onActivated: {
+            const tabs = root.openTabs || []
+            const idx = tabs.indexOf(root.activePageId)
+            root.activatePage(tabs[(idx + 1) % tabs.length])
+        }
+    }
+    // Ctrl+W：关闭当前对象页签；页面页签是工作台骨架，不提供关闭。
+    Shortcut {
+        sequence: "Ctrl+W"
+        enabled: root.objectTabs.length > 0
+        onActivated: {
+            const tabs = root.objectTabs || []
+            if (tabs.length > 0) root.closeObjectTab(String(tabs[tabs.length - 1].key || ""))
+        }
     }
 
     header: Rectangle {
@@ -2907,6 +2934,18 @@ ApplicationWindow {
                         required property var modelData
                         Layout.fillWidth: true
                         Layout.preferredHeight: 64
+                        // 审计 P0-4：七工作区进键盘焦点链；checked 表达当前工作区（单选语义）。
+                        objectName: "activity-" + modelData.id
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: modelData.label
+                        Accessible.description: modelData.id !== "project" && !root.workbench.shell.workspaceNav.interactive
+                                                ? "未打开工程，暂不可用" : modelData.label
+                        Accessible.checkable: true
+                        Accessible.checked: root.activeWorkspaceId === modelData.id
+                        Accessible.focusable: true
+                        Keys.onReturnPressed: root.activateWorkspace(modelData.id)
+                        Keys.onSpacePressed: root.activateWorkspace(modelData.id)
 
                         Rectangle {
                             id: activityButton
@@ -3146,7 +3185,8 @@ ApplicationWindow {
                             Text {
                                 id: tabText
                                 anchors.centerIn: parent
-                                text: editorTab.tabPage ? editorTab.tabPage.title : editorTab.modelData
+                                // 页签表达对象身份：canvas 页显示当前画面名，而不是页面类型名。
+                                text: root.editorTabTitle(editorTab.modelData)
                                 color: editorTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
                                 font.pixelSize: 12
                                 font.family: HyTokens.fontFamily

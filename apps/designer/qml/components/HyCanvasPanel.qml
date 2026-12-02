@@ -2610,6 +2610,15 @@ Rectangle {
                         delegate: Rectangle {
                             id: widgetCard
                             objectName: "canvasWidget_" + String(modelData.id || "")
+                            // 审计 P0-5：画布图元有可合成的可访问名称与选中态，读屏可定位。
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: String(modelData.displayLabel || modelData.typeLabel || modelData.id || "图元")
+                            Accessible.description: "画布图元；绑定目标见信息条"
+                            Accessible.checkable: true
+                            Accessible.checked: (root.selectedWidgetIds || []).indexOf(String(modelData.id || "")) >= 0
+                                                || (root.selectedWidgetIndex === index && root.selectedWidgetIds.length === 0)
+                            Accessible.focusable: true
                             // 捕获外层委托索引：嵌套 Repeater（手柄）会遮蔽 index。
                             readonly property int cardIndex: index
                             required property var modelData
