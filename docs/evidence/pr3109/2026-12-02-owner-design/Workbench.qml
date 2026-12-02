@@ -100,7 +100,7 @@ Rectangle {
     function activate(to) {editor=to;if(tabs.indexOf(to)<0)tabs=tabs.concat([to]);draft=""}
     function go(to) {if(draft.length){pending=to;guard.open();return false}backstack=backstack.concat([{editor:editor,selected:selected,selection:copy(selection),fit:fit,zoom:zoom,panX:panX,panY:panY}]);activate(to);return true}
     function back() {if(!backstack.length)return;let a=copy(backstack), s=a.pop();if(draft.length){notice="请先应用或取消字段输入";return}backstack=a;activate(s.editor);selected=s.selected;selection=s.selection||[s.selected];fit=s.fit;zoom=s.zoom;panX=s.panX;panY=s.panY}
-    function select(id, additive) {if(draft.length && selected!==id){notice="请先应用或取消字段输入";return}selected=id;selection=additive?(selection.indexOf(id)>=0?selection.filter(x=>x!==id):selection.concat([id])):[id];inspector=true}
+    function select(id, additive) {if(draft.length && selected!==id){notice="请先应用或取消字段输入";return false}selected=id;selection=additive?(selection.indexOf(id)>=0?selection.filter(x=>x!==id):selection.concat([id])):[id];inspector=true;return true}
     function object() {return objects.find(o=>o.id===selected)||null}
     function applyDraft() {if(!draft.trim()||!object())return false;let value=draft.trim();change(()=>objects.find(o=>o.id===selected).name=value);draft="";return true}
     function insert(kind) {let id="graphic-"+(nextId++);change(()=>objects.push({id:id,device:"",name:kind+" "+(objects.length+1),kind:kind,x:600,y:350,binding:"未关联"}));select(id);side="画面大纲";return id}
@@ -241,7 +241,7 @@ Rectangle {
                         Caption{x:28;y:62;text:root.preview?"模拟 · 未接现场":"设计态 · 工艺设备与数据来源分别配置";font.pixelSize:16}
                         MouseArea {anchors.fill:parent;enabled:root.tool!=="连接"
                             property real px;property real py
-                            onPressed:{px=mouseX;py=mouseY;if(root.tool==="选择"){root.selected="";root.selection=[]}}
+                            onPressed:{px=mouseX;py=mouseY;if(root.tool==="选择"&&!root.draft.length){root.selected="";root.selection=[]}}
                             onPositionChanged:{if(pressed&&root.tool==="平移"){root.fit=false;root.panX+=(mouseX-px)*sheet.scale;root.panY+=(mouseY-py)*sheet.scale}}
                             onWheel:wheel=>{root.fit=false;root.zoom=Math.max(.25,Math.min(2,root.zoom*(wheel.angleDelta.y>0?1.1:.9)))}
                         }
@@ -264,7 +264,7 @@ Rectangle {
                                 Caption{x:0;y:parent.height-24;width:parent.width;text:root.preview?"模拟 · "+root.mockQuality:root.mockQuality+" · "+g.modelData.binding;horizontalAlignment:Text.AlignHCenter;font.pixelSize:12}
                                 MouseArea {objectName:"drag-"+g.modelData.id;anchors.fill:parent;enabled:!root.preview&&root.tool==="选择"
                                     property point origin;property real dx:0;property real dy:0
-                                    onPressed:mouse=>{root.select(g.modelData.id,(mouse.modifiers&Qt.ControlModifier)!==0);origin=mapToItem(sheet,mouse.x,mouse.y);dx=0;dy=0}
+                                    onPressed:mouse=>{if(!root.select(g.modelData.id,(mouse.modifiers&Qt.ControlModifier)!==0)){mouse.accepted=false;return}origin=mapToItem(sheet,mouse.x,mouse.y);dx=0;dy=0}
                                     onPositionChanged:mouse=>{if(pressed){let pt=mapToItem(sheet,mouse.x,mouse.y);dx=pt.x-origin.x;dy=pt.y-origin.y}}
                                     onReleased:{if(Math.abs(dx)+Math.abs(dy)>5){let x=dx,y=dy;root.change(()=>root.objects.forEach(o=>{if(root.selection.indexOf(o.id)>=0){o.x=Math.max(0,Math.min(980,o.x+x));o.y=Math.max(100,Math.min(580,o.y+y))}}))}}
                                 }
