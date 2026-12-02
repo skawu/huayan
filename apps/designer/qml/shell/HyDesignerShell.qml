@@ -33,7 +33,9 @@ ApplicationWindow {
 
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
-    readonly property int activityBarWidth: 76
+    // 窄窗适配（审计 P0-9）：<1440 收为 48px 图标条；入口态/工程态共用同一表达式，几何守恒不变。
+    readonly property int activityBarWidth: root.width < 1440 ? 48 : 76
+    readonly property int activityButtonSize: root.width < 1440 ? 40 : 64
     property int contextTreeWidth: 248
     property int inspectorWidth: 320
     readonly property int problemsHeight: 156
@@ -2940,7 +2942,7 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 64
+                        Layout.preferredHeight: root.activityButtonSize + 6
                         // 审计 P0-4：七工作区进键盘焦点链；checked 表达当前工作区（单选语义）。
                         objectName: "activity-" + modelData.id
                         activeFocusOnTab: true
@@ -2957,8 +2959,8 @@ ApplicationWindow {
                         Rectangle {
                             id: activityButton
                             anchors.centerIn: parent
-                            width: 64
-                            height: 58
+                            width: root.activityButtonSize
+                            height: root.activityButtonSize - 6
                             radius: HyTokens.radiusMd
                             color: root.activeWorkspaceId === parent.modelData.id
                                    ? HyTokens.selectionBackground
@@ -3011,6 +3013,7 @@ ApplicationWindow {
                             }
 
                             Text {
+                                visible: root.width >= 1440
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 5

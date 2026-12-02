@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtCore
 
 /// @brief 组件库面板 — 支持 WidgetMetaRegistry 与工业资产组件目录
 ///
@@ -24,6 +25,23 @@ Item {
     function reloadKits() { root.kitModel = (root.assetKits || []).map(root.normalizeAssetKit) }
     onAssetKitsChanged: root.reloadKits()
     property var allWidgets: root.effectiveWidgets()
+    // 最近使用组件是 UI 效率偏好，不是资产事实源；持久化到 Settings，排序只影响展示。
+    property var recentComponentIds: []
+    Settings {
+        category: "Designer.ComponentLibrary"
+        property alias recentComponentIds: root.recentComponentIds
+    }
+    function noteRecentComponent(id) {
+        const key = String(id || "")
+        if (!key) return
+        const next = (root.recentComponentIds || []).filter(function (v) { return String(v) !== key })
+        next.unshift(key)
+        root.recentComponentIds = next.slice(0, 8)
+    }
+    function recentRank(id) {
+        const idx = (root.recentComponentIds || []).indexOf(String(id || ""))
+        return idx < 0 ? 999 : idx
+    }
 
     // #1177 B5/C6：统一浅色设计系统（冻结 HyTokens），消除组件库深色与浅色应用壳混搭。
     property color panelColor: HyTokens.surfacePanel
@@ -217,6 +235,12 @@ Item {
                 result.push(entry)
             }
         }
+        // 无搜索词时把最近使用组件前置；有搜索词时保持名称/描述匹配顺序，不干扰相关性。
+        if (root.searchText.length === 0 && (root.recentComponentIds || []).length > 0) {
+            result.sort(function (a, b) {
+                return root.recentRank(a.id || a.type) - root.recentRank(b.id || b.type)
+            })
+        }
         root.filteredModel = result
     }
 
@@ -232,6 +256,7 @@ Item {
     onActiveCategoryChanged: root.updateFilter()
     onAssetComponentsChanged: root.reloadWidgets()
     onAllWidgetsChanged: root.updateFilter()
+    onRecentComponentIdsChanged: root.updateFilter()
 
     ColumnLayout {
         anchors.fill: parent
@@ -592,6 +617,9 @@ Item {
                     onClicked: if (root.compact) root.placementRequested(root.componentPayload(modelData))
                     onDoubleClicked: {
                         const info = root.componentPayload(modelData)
+                        // 只在放置动作完成后记录：点击时重排会销毁正在被点击的 delegate，
+                        // 中断放置请求（UiCanvasJourney 实测回归）。
+                        root.noteRecentComponent(modelData.id || modelData.type)
                         root.doubleClicked(info.type, info.displayName, info)
                     }
                 }
