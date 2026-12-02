@@ -42,6 +42,8 @@ TestCase {
         mouseDrag(a,40,40,35,20,Qt.LeftButton);wait(100)
         verify(w.objects[0].x>original,"pointer drag must update geometry")
         w.undo();compare(w.objects[0].x,original)
+        w.select("g-pump-b");w.draft="未提交名称";wait(80);a=control("drag-g-pump-a");mouseDrag(a,40,40,35,20,Qt.LeftButton);wait(80)
+        compare(w.selected,"g-pump-b");compare(w.objects[0].x,original);compare(w.draft,"未提交名称");w.draft=""
         w.select("g-pump-a");wait(80);let handle=control("resize-g-pump-a");verify(handle!==null)
         mouseDrag(handle,5,5,24,16,Qt.LeftButton);wait(80);verify(w.objects[0].w>220,"resize handle must commit width")
         w.undo();verify(!w.objects[0].w)
