@@ -56,6 +56,9 @@ Rectangle {
     // 模型四类分组的展开态是纯 UI 状态，不改变工程事实；默认全展开保持现有可发现性。
     property var modelCategoriesExpanded: []
     property string searchQuery: ""
+    // Shell Ctrl+K 聚焦桥接：只传递用户意图，不复制任何工程事实。
+    property int focusSearchTick: 0
+    onFocusSearchTickChanged: if (focusSearchTick > 0) resourceSearch.forceActiveFocus()
 
     // Search the existing read-only project projections; never cache or
     // fabricate a second project/resource model for navigation.
@@ -193,7 +196,7 @@ Rectangle {
             // for resources and current-workspace commands.
             TextField {
                 id: resourceSearch
-                visible: !root.projectFocus && !root.entryContext
+                visible: !root.entryContext
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
                 placeholderText: "搜索工程资源与工具"

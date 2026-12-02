@@ -2608,6 +2608,12 @@ ApplicationWindow {
             if (tabs.length > 0) root.closeObjectTab(String(tabs[tabs.length - 1].key || ""))
         }
     }
+    // Ctrl+K：把焦点交给资源树搜索框（命令/资源定位入口）。不新增第二工程事实源。
+    property int focusResourceSearchTick: 0
+    Shortcut {
+        sequence: "Ctrl+K"
+        onActivated: root.focusResourceSearchTick++
+    }
 
     header: Rectangle {
         objectName: "appHeaderUnit"
@@ -2656,8 +2662,9 @@ ApplicationWindow {
                     Text {
                         id: projectIdentityText
                         Layout.fillWidth: true
+                        // 全局 dirty 指示：色点 + 文本星号双编码，不只靠颜色（审计 P1-5/P2-1）。
                         text: (root.currentProject && root.currentProject.name)
-                              ? root.currentProject.name
+                              ? (root.projectDirty ? root.currentProject.name + " *" : root.currentProject.name)
                               : "未打开工程"
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
@@ -3052,7 +3059,8 @@ ApplicationWindow {
             // #1177 B｜三层导航第二层：上下文资源树（随 currentProject 变化），
             // 取代此前固定的 welcome–publish 页面功能菜单；工作区页面导航仍完整保留在树下半部。
             DesignerComponents.HyContextTree {
-            workbench: root.workbench
+                workbench: root.workbench
+                focusSearchTick: root.focusResourceSearchTick
             // 父级是 Rectangle（非 Layout 容器），必须 anchors 填充；
                 // Layout.fillWidth/fillHeight 在这里不会生效（曾导致资源树宽度塌缩为空白）。
                 anchors.fill: parent
