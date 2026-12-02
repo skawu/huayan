@@ -7,6 +7,7 @@
 ## 协作与执行
 
 - [工作优先级](feedback_operating_priorities.md) — 效率/Token/质量/规范/约束优先，不做展示性复盘。
+- [产品要求与 UI/UX 细节边界](feedback_product_scope_vs_uiux_details.md) — 首页字段/布局细节不是产品决策，不得当约束排除审计项。
 - [失败任务处置规则](../../rules/failed-task-disposition.md) — failed 必须判定不再执行/前置完成后再执行/修复后重跑，禁止悬空。
 - [耗时来源约束](../../rules/codebuddy-resource-authority.md) — 总耗时只认 IDE 可见计时，禁止 Agent 自造起止或输出耗时分析段。
 - [本地 Owner 自主连续推进](feedback_local_cloud_owner_split.md) — 既定目标内自主推进；仅具体阻塞提一次请求；NOT VERIFIED 不外包为授权请求。

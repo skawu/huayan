@@ -1,8 +1,11 @@
 ---
 name: Designer 首页设计决策（2026-12-01 Human 确认）
-description: Human 确认的 Huayan Designer 首页规范：模式切换样式、页头元素、最近工程字段、布局基准
+description: SUPERSEDED — 首页字段/布局细节不属于 Huayan 产品设计决策，由 UI/UX 专业判断决定
 type: project
+status: SUPERSEDED
 ---
+
+> **SUPERSEDED（2026-12-02）**：Human 明确纠正——"路径默认不显示、不用访问时间/校验状态作默认字段"不是 Human 的要求，这类首页字段/布局细节不在 Huayan 产品设计范围内，应根据 UI/UX 设计合理展现。本文件记录的四项中，仅"工程状态只表达一次"属于 Huayan 产品原则（HY-UX-PRIN-001 §9 不复制第二字段事实）；其余三项（模式切换样式、页头元素、最近工程字段、顶部对齐栅格）是 UI/UX 实现细节，不得当作产品约束或 Human 决策来排除审计项。判定依据见 `feedback_product_scope_vs_uiux_details.md`。
 
 2026-12-01 Human 对 Huayan Designer 首页四项设计问题作出明确决策：
 
