@@ -717,8 +717,14 @@ ApplicationWindow {
             const c = comps[i] || {}
             if (String(c.id || "") !== String(assetId || "")) continue
             const payload = root.catalogComponentPayload(c)
+            // 放置状态不预创建工程对象，也不改 selectedObjectId/检查器；
+            // 真正落位由画布点击通过唯一 insertCanvasComponent 完成。
+            root.pendingCanvasWidgetLabel = payload.displayName
+            root.pendingCanvasWidgetInfo = payload
+            root.pendingCanvasObjectId = ""
             root.pendingCanvasArmPlacement = true
-            return root.insertSharedWidget(payload.type, payload.displayName, payload)
+            root.navigateTo("screen.canvas", {})
+            return payload.id
         }
         return ""
     }
@@ -1710,7 +1716,11 @@ ApplicationWindow {
         // 左栏资产点击只进入放置状态；真正落位由画布点击/拖放完成，取消不产生工程修改。
         if (root.pendingCanvasArmPlacement && root.pendingCanvasWidgetLabel !== "") {
             if (it && typeof it.armAsset === "function") {
-                it.armAsset(root.pendingCanvasWidgetInfo)
+                const canPlace = !!it.hasProject && !!it.pageModel
+                    && it.currentPageIndex >= 0 && it.currentPageIndex < it.pageModel.length
+                if (canPlace) it.armAsset(root.pendingCanvasWidgetInfo)
+                else root.showStatus("请先选择或创建画面，再放置资产")
+                // 取消/无有效画面均清理待放置意图，不产生工程修改、不隐式换画面。
                 root.pendingCanvasWidgetLabel = ""
                 root.pendingCanvasObjectId = ""
                 root.pendingCanvasWidgetInfo = ({})
