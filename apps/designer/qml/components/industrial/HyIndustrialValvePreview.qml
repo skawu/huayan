@@ -11,10 +11,16 @@ Item {
     property var openPercent: null    // 开度 0~100
     property var medium: ""
 
-    readonly property bool hasOpen: root.openPercent !== undefined && root.openPercent !== null && String(root.openPercent) !== ""
-    readonly property real openPct: root.hasOpen ? Math.max(0, Math.min(100, parseFloat(root.openPercent))) : 50
-    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
-        : (root.openPct > 0 ? HyTokens.stateGood : HyTokens.textDisabled)
+    // 缺值与非法值不钳制为默认开度；合法 0% 仍是真实的关闭状态。
+    readonly property bool hasOpen: {
+        if (root.openPercent === undefined || root.openPercent === null || String(root.openPercent).trim() === "") return false
+        const v = Number(root.openPercent)
+        return isFinite(v) && v >= 0 && v <= 100
+    }
+    readonly property real openPct: root.hasOpen ? Number(root.openPercent) : 0
+    readonly property color statusColor: !root.hasOpen ? HyTokens.textDisabled
+        : root.hasAlarm ? HyTokens.stateCritical
+        : (root.openPct > 0 ? HyTokens.stateGood : HyTokens.textSecondary)
 
     Rectangle {
         anchors.fill: parent
@@ -30,8 +36,8 @@ Item {
             anchors.margins: 8
             spacing: 4
             visible: !root.hasOpen
-            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.textDisabled; anchors.verticalCenter: parent.verticalCenter }
+            Text { text: "未接入 / 无数据"; color: HyTokens.textSecondary; font.pixelSize: 9 }
         }
 
         Row {
@@ -70,22 +76,16 @@ Item {
                     Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
-                    text: "开度 " + (root.hasOpen ? root.openPercent : "示例 50") + "%"
-                    color: HyTokens.textPrimary
+                    text: root.hasOpen ? ("开度 " + String(root.openPercent) + " %") : "开度 —"
+                    color: root.hasOpen ? HyTokens.textPrimary : HyTokens.textDisabled
                     font.pixelSize: 12
                 }
                 Text {
-                    text: (root.openPct > 0 ? "开启" : "关闭") + (root.hasAlarm ? " · 故障" : "")
-                    color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
+                    text: root.hasOpen
+                        ? ((root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%") + (root.hasAlarm ? " · 故障" : ""))
+                        : "未接入 / 无数据"
+                    color: root.hasOpen && root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
                     font.pixelSize: 11
-                }
-                Text {
-                    visible: !root.hasOpen
-                    text: "未连接实时数据（设计态示例）"
-                    color: HyTokens.textSecondary
-                    font.pixelSize: 9
-                    elide: Text.ElideRight
-                    width: parent.width
                 }
             }
         }

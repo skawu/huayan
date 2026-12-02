@@ -129,6 +129,9 @@ huayan_designer_add_qml_test(InspectorEdit inspector_edit_main.cpp)
 # ── 2i) #1177：画布「再制（Ctrl+D）」在删除图元后不得生成重复 objectId ──
 huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)
 
+# ── 2j) #1177：工业预览缺值/合法零值/非法值语义反例 ──
+huayan_designer_add_qml_test(IndustrialPreviewState industrial_preview_state_main.cpp)
+
 # ── 2j) #1177：画布放置（library→canvas）保存 → 整进程退出 → 重开核对 ──
 huayan_designer_add_qml_test(PlacementRoundtrip placement_roundtrip_main.cpp)
 

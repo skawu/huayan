@@ -14,9 +14,21 @@ Item {
     property var temperature: null    // ℃
     property var capacity: null       // m³
 
-    readonly property bool hasLevel: root.level !== undefined && root.level !== null && String(root.level) !== ""
-    readonly property real levelPct: root.hasLevel ? Math.max(0, Math.min(100, parseFloat(root.level))) : 62
-    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
+    // 合法 0% 与缺失必须区分；NaN/越界视为缺失，不钳制成正常值。
+    readonly property bool hasLevel: {
+        if (root.level === undefined || root.level === null || String(root.level).trim() === "") return false
+        const v = Number(root.level)
+        return isFinite(v) && v >= 0 && v <= 100
+    }
+    readonly property bool hasCapacity: root.capacity !== undefined && root.capacity !== null
+        && String(root.capacity).trim() !== ""
+    readonly property bool hasTemperature: root.temperature !== undefined && root.temperature !== null
+        && String(root.temperature).trim() !== ""
+    readonly property real levelPct: root.hasLevel ? Number(root.level) : 0
+    readonly property bool neverObserved: !root.hasLevel && !root.hasCapacity && !root.hasTemperature
+    // 无观测时不由默认值推断正常或告警；显式 alarm 也只在有观测时生效。
+    readonly property color statusColor: root.neverObserved ? HyTokens.textDisabled
+        : root.hasAlarm ? HyTokens.stateCritical
         : (root.levelPct > 90 ? HyTokens.stateWarning : HyTokens.stateGood)
 
     Rectangle {
@@ -32,9 +44,9 @@ Item {
             anchors.right: parent.right
             anchors.margins: 8
             spacing: 4
-            visible: !root.hasLevel
-            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            visible: root.neverObserved
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.textDisabled; anchors.verticalCenter: parent.verticalCenter }
+            Text { text: "未接入 / 无数据"; color: HyTokens.textSecondary; font.pixelSize: 9 }
         }
 
         Row {
@@ -84,21 +96,17 @@ Item {
                     }
                 }
                 Text {
-                    text: "液位 " + (root.hasLevel ? root.level : "示例 62") + "%"
-                    color: HyTokens.textPrimary
+                    text: root.hasLevel ? ("液位 " + String(root.level) + " %") : "液位 —"
+                    color: root.hasLevel ? HyTokens.textPrimary : HyTokens.textDisabled
                     font.pixelSize: 12
                 }
                 Text {
-                    text: (root.capacity !== undefined && root.capacity !== null && String(root.capacity) !== "")
-                        ? ("容积 " + root.capacity + " m³")
-                        : "容积未设置"
+                    text: root.hasCapacity ? ("容积 " + root.capacity + " m³") : "容积未设置"
                     color: HyTokens.textSecondary
                     font.pixelSize: 10
                 }
                 Text {
-                    text: (root.temperature !== undefined && root.temperature !== null && String(root.temperature) !== "")
-                        ? ("温度 " + root.temperature + " ℃")
-                        : "未连接实时数据（设计态示例）"
+                    text: root.hasTemperature ? ("温度 " + root.temperature + " ℃") : "未接入 / 无数据"
                     color: HyTokens.textSecondary
                     font.pixelSize: 10
                     elide: Text.ElideRight
