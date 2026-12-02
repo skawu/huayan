@@ -56,33 +56,26 @@ Item {
             anchors.margins: root.compact ? 6 : 10
             spacing: root.compact ? 6 : 10
 
-            // 权威图形：与 Runtime 共用的 HyPump（P&ID 泵体 + 进出口管道 + 状态着色 + 旋转叶轮）。
-            // 该组件按 1:1 设计，必须放进正方形区，否则圆角背景与角标会被横向拉伸。
+            // 工艺本体：透明背景 SVG，只表达泵结构与连接几何；读数/状态在右侧表现层。
             Item {
                 id: pumpGraphicBox
-                width: Math.max(48, Math.min(parent.width * 0.44, parent.height))
-                height: width
+                width: Math.max(48, Math.min(parent.width * 0.44, parent.height * 1.625))
+                height: width / 1.625
                 anchors.verticalCenter: parent.verticalCenter
                 clip: true
-                // HyPump 按 120×120 设计并自带四角读数：用原生尺寸居中再等比缩放，
-                // 既不被拉伸成椭圆，也不会裁掉角标。
-                Loader {
+                Image {
                     id: pumpGraphic
-                    width: 120
-                    height: 120
+                    width: 260
+                    height: 160
                     anchors.centerIn: parent
-                    scale: pumpGraphicBox.width / 120
+                    scale: Math.min(pumpGraphicBox.width / 260, pumpGraphicBox.height / 160)
                     transformOrigin: Item.Center
-                    source: "qrc:/apps/common/qml/components/equipment/HyPump.qml"
+                    source: "qrc:/assets/primitives/devices/fluid/device-pump-industrial.svg"
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
                 }
             }
-            // 数值只在右侧文本区渲染一次；关闭 HyPump 自带四角读数，避免 1.3 与 1.28 并存。
-            Binding { target: pumpGraphic.item; property: "showReadings"; value: false; when: pumpGraphic.status === Loader.Ready }
-            Binding { target: pumpGraphic.item; property: "dischargePressure"; value: Number(root.dischargePressure) || 0; when: pumpGraphic.status === Loader.Ready }
-            Binding { target: pumpGraphic.item; property: "flowRate"; value: Number(root.flowRate) || 0; when: pumpGraphic.status === Loader.Ready }
-            Binding { target: pumpGraphic.item; property: "isRunning"; value: root.isRunning && !root.neverObserved; when: pumpGraphic.status === Loader.Ready }
-            Binding { target: pumpGraphic.item; property: "hasAlarm"; value: root.faulted; when: pumpGraphic.status === Loader.Ready }
-            Binding { target: pumpGraphic.item; property: "currentState"; value: root.neverObserved ? 1 : root.currentState; when: pumpGraphic.status === Loader.Ready }
+            // 读数与运行状态只在右侧表现层渲染一次，本体不带虚构数值或运行色。
 
             Column {
                 width: parent.width - pumpGraphicBox.width - parent.spacing

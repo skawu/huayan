@@ -39,27 +39,25 @@ Item {
             anchors.margins: 10
             spacing: 10
 
-            // 权威图形：与 Runtime 共用的 HyValve（阀体 + 闸板开度 + 手轮 + 流向箭头）。
-            // 按竖向比例放入窄区，避免横向拉伸；opening 0~100 与资产 openPercent 同词。
+            // 工艺本体：中性阀门 SVG，不带固定开度或运行色；开度/状态在右侧表现层。
             Item {
                 id: valveGraphicBox
-                width: Math.max(48, Math.min(parent.width * 0.4, 80))
-                height: parent.height
+                width: Math.max(48, Math.min(parent.width * 0.44, parent.height * 1.625))
+                height: width / 1.625
+                anchors.verticalCenter: parent.verticalCenter
                 clip: true
-                // HyValve 按 60×100 竖向设计：用原生尺寸居中再等比缩放，避免横向拉伸。
-                Loader {
+                Image {
                     id: valveGraphic
-                    width: 60
-                    height: 100
+                    width: 260
+                    height: 160
                     anchors.centerIn: parent
-                    scale: Math.min(valveGraphicBox.width / 60, valveGraphicBox.height / 100)
+                    scale: Math.min(valveGraphicBox.width / 260, valveGraphicBox.height / 160)
                     transformOrigin: Item.Center
-                    source: "qrc:/apps/common/qml/components/equipment/HyValve.qml"
+                    source: "qrc:/assets/primitives/devices/fluid/device-valve-industrial.svg"
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
                 }
             }
-            Binding { target: valveGraphic.item; property: "opening"; value: root.openPct; when: valveGraphic.status === Loader.Ready }
-            Binding { target: valveGraphic.item; property: "hasAlarm"; value: root.hasAlarm; when: valveGraphic.status === Loader.Ready }
-            Binding { target: valveGraphic.item; property: "currentState"; value: root.hasAlarm ? 2 : 0; when: valveGraphic.status === Loader.Ready }
 
             Column {
                 width: parent.width - valveGraphicBox.width - parent.spacing

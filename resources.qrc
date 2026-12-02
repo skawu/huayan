@@ -404,6 +404,9 @@
         <file>assets/primitives/devices/fluid/device-pipe-connector.svg</file>
         <file>assets/primitives/devices/fluid/device-pneumatic-actuator.svg</file>
         <file>assets/primitives/devices/fluid/device-pump-generic.svg</file>
+        <file>assets/primitives/devices/fluid/device-pump-industrial.svg</file>
+        <file>assets/primitives/devices/fluid/device-tank-neutral.svg</file>
+        <file>assets/primitives/devices/fluid/device-valve-industrial.svg</file>
         <file>assets/primitives/devices/fluid/device-reducer.svg</file>
         <file>assets/primitives/devices/fluid/device-solenoid-valve.svg</file>
         <file>assets/primitives/devices/fluid/device-tank.svg</file>
@@ -419,6 +422,7 @@
         <file>assets/primitives/devices/measure/device-flow-meter.svg</file>
         <file>assets/primitives/devices/measure/device-level-sensor.svg</file>
         <file>assets/primitives/devices/measure/device-pressure-gauge.svg</file>
+        <file>assets/primitives/devices/measure/device-pressure-gauge-neutral.svg</file>
         <file>assets/primitives/devices/measure/device-sensor-generic.svg</file>
         <file>assets/primitives/devices/measure/device-temperature-sensor.svg</file>
         <file>assets/primitives/devices/measure/device-vibration-sensor.svg</file>

@@ -42,29 +42,25 @@ Item {
             anchors.margins: 10
             spacing: 10
 
-            // 权威图形：与 Runtime 共用的 HyTank（圆柱罐体 + 动画液位 + 进出料管道 + 液位/容量标注）。
-            // 按竖向比例放入窄区，避免横向拉伸；level 0~100 与资产 level 同词。
+            // 工艺本体：中性储罐 SVG，不带固定液位或运行色；液位/状态在右侧表现层。
             Item {
                 id: tankGraphicBox
-                width: Math.max(48, Math.min(parent.width * 0.4, 90))
-                height: parent.height
+                width: Math.max(48, Math.min(parent.width * 0.44, parent.height * 1.625))
+                height: width / 1.625
+                anchors.verticalCenter: parent.verticalCenter
                 clip: true
-                // HyTank 按 80×120 竖向设计：用原生尺寸居中再等比缩放，避免横向拉伸。
-                Loader {
+                Image {
                     id: tankGraphic
-                    width: 80
-                    height: 120
+                    width: 260
+                    height: 160
                     anchors.centerIn: parent
-                    scale: Math.min(tankGraphicBox.width / 80, tankGraphicBox.height / 120)
+                    scale: Math.min(tankGraphicBox.width / 260, tankGraphicBox.height / 160)
                     transformOrigin: Item.Center
-                    source: "qrc:/apps/common/qml/components/equipment/HyTank.qml"
+                    source: "qrc:/assets/primitives/devices/fluid/device-tank-neutral.svg"
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
                 }
             }
-            Binding { target: tankGraphic.item; property: "level"; value: root.levelPct; when: tankGraphic.status === Loader.Ready }
-            Binding { target: tankGraphic.item; property: "temperature"; value: Number(root.temperature) || 0; when: tankGraphic.status === Loader.Ready }
-            Binding { target: tankGraphic.item; property: "capacity"; value: Number(root.capacity) || 1000; when: tankGraphic.status === Loader.Ready }
-            Binding { target: tankGraphic.item; property: "hasAlarm"; value: root.hasAlarm; when: tankGraphic.status === Loader.Ready }
-            Binding { target: tankGraphic.item; property: "currentState"; value: root.hasAlarm ? 2 : 0; when: tankGraphic.status === Loader.Ready }
 
             Column {
                 width: parent.width - tankGraphicBox.width - parent.spacing
