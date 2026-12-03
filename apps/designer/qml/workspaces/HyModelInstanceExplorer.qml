@@ -512,7 +512,18 @@ Rectangle {
         for (let i = 0; i < pages.length; ++i) {
             const items = pages[i].items || []
             for (let j = 0; j < items.length; ++j) {
-                if (String(items[j].objectRef || "") === sourceId) {
+                const item = items[j] || {}
+                let related = String(item.objectRef || "") === sourceId
+                if (!related) {
+                    const refs = item.memberPresentationRefs || []
+                    for (let k = 0; k < refs.length; ++k) {
+                        if (String((refs[k] || {}).objectInstanceId || "") === sourceId) {
+                            related = true
+                            break
+                        }
+                    }
+                }
+                if (related) {
                     pageOptions.push({
                         pageId: String(pages[i].id || ""),
                         title: String(pages[i].title || pages[i].id || "画面")

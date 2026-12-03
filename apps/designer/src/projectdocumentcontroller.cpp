@@ -2790,6 +2790,10 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
                 ref.insert(QStringLiteral("id"), newId());
                 ref.insert(QStringLiteral("connectionId"), mapped);
                 ref.insert(QStringLiteral("objectInstanceId"), objectId);
+            } else if (!ref.value(QStringLiteral("connectionId")).toString().isEmpty()) {
+                // 未映射的成员引用不能原样保留，否则新对象仍指向旧连接。
+                setLastError(QStringLiteral("REUSE_UNMAPPED_MEMBER_REFERENCE"));
+                return {};
             }
             refs[j] = ref;
         }

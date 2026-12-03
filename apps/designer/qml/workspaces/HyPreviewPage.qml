@@ -67,9 +67,10 @@ Rectangle {
         const objectId = String((modelData && modelData.id) || "")
         const source = String((bm && (bm.sourceRef || bm.tag || bm.source)) || "")
         const target = String((bm && (bm.targetProperty || bm.property)) || "")
-        const key = objectId + "::" + source
+        // 成员引用用稳定 pointId 作为样本键；同一成员点位的多个表现引用共享原始样本。
+        const key = String((bm && bm.simKey) || "") || (objectId + "::" + source)
         const raw = root.liveValues[key]
-            || root.simulateValue(objectId + "|" + source + "|" + root.tickCount, "")
+            || root.simulateValue(key + "|" + root.tickCount, "")
         const n = root.simulatedNumber(raw, objectId.length * 7 + source.length)
         if (target === "isRunning" || target === "hasAlarm" || target === "on" || target === "enabled")
             return n % 3 === 0
@@ -113,12 +114,14 @@ Rectangle {
             if (String(ref.widgetId || "") !== objectId) continue
             const prop = String(ref.targetProperty || "")
             if (!prop) continue
-            if (!String(ref.connectionId || "") || String(ref.status || "") === "disabled") {
+            const pointId = String(ref.pointId || "")
+            if (!pointId || !String(ref.connectionId || "")
+                    || String(ref.status || "") === "disabled") {
                 out.__memberUnresolved = true
                 continue
             }
             out[prop] = root.simulatedPropertyValue(modelData, {
-                targetProperty: prop, sourceRef: String(ref.connectionId)
+                targetProperty: prop, simKey: "point::" + pointId
             })
             ++memberSimulated
         }
@@ -146,12 +149,14 @@ Rectangle {
         const mrefs = root.memberPresentationRefs || []
         for (let i = 0; i < mrefs.length; ++i) {
             const ref = mrefs[i] || {}
+            const pointId = String(ref.pointId || "")
+            if (!pointId || String(ref.status || "") === "disabled") continue
             const prop = String(ref.targetProperty || "成员")
-            const conn = String(ref.connectionId || "未解析")
+            const simKey = "point::" + pointId
             out.push({
                 objectId: String(ref.widgetId || ""),
-                tag: prop + " · " + conn + "（模拟）",
-                key: "member::" + String(ref.id || i)
+                tag: prop + " · " + pointId + "（模拟）",
+                key: simKey, simKey: simKey
             })
         }
         return out
@@ -186,7 +191,8 @@ Rectangle {
             const next = {}
             for (let i = 0; i < rows.length; ++i)
                 next[rows[i].key] = root.simulateValue(
-                    rows[i].objectId + "|" + rows[i].tag + "|" + root.tickCount)
+                    String(rows[i].simKey || (rows[i].objectId + "|" + rows[i].tag))
+                    + "|" + root.tickCount)
             root.liveValues = next
         }
     }

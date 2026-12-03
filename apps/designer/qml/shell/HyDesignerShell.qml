@@ -58,8 +58,30 @@ ApplicationWindow {
     // 权威的跨页成员表现引用投影，只读；P20 隔离模拟从同一事实派生，不复制 bindingModels。
     readonly property var memberPresentationRefs: (function () {
         const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
-        return (ctrl && typeof ctrl.editingMemberPresentationRefs === "function")
-            ? ctrl.editingMemberPresentationRefs() : []
+        if (!ctrl || typeof ctrl.editingMemberPresentationRefs !== "function") return []
+        // 显式读取修订与工程身份建立绑定依赖，编辑或切换工程时重新解析。
+        const revision = ctrl.editingRevision
+        const projectId = String((root.currentProject || {}).projectId || "")
+        const refs = ctrl.editingMemberPresentationRefs() || []
+        const connections = (typeof ctrl.editingMeasurementConnections === "function")
+            ? ctrl.editingMeasurementConnections() : []
+        const byId = {}
+        for (let i = 0; i < connections.length; ++i)
+            byId[String(connections[i].id || "")] = connections[i]
+        return refs.map(function (r) {
+            const c = byId[String(r.connectionId || "")] || {}
+            return {
+                id: String(r.id || ""), pageId: String(r.pageId || ""),
+                widgetId: String(r.widgetId || ""), widgetTitle: String(r.widgetTitle || ""),
+                connectionId: String(r.connectionId || ""),
+                targetProperty: String(r.targetProperty || ""),
+                status: String(r.status || ""),
+                projectId: projectId, revision: revision,
+                pointId: String((c.source || {}).pointId || ""),
+                objectInstanceId: String((c.target || {}).objectInstanceId || ""),
+                memberId: String((c.target || {}).memberId || "")
+            }
+        })
     })()
     // 唯一工作台 ViewModel：所有区域的状态、命令、视图规则和预览资格都从这里读取。
     // 真实事实仍由 Shell/Controller 持有；这里只做纯派生，不创建第二份工程事实。
