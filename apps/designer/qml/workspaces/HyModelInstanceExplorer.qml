@@ -1020,6 +1020,7 @@ Rectangle {
                     visible: root.creationExpanded
                     Layout.fillWidth: true
                     ComboBox {
+                        objectName: "createTypeCombo"
                         Layout.preferredWidth: 240
                         enabled: root.industrialObjectTypes.length > 0
                         model: root.industrialObjectTypes.map(function (t) {
@@ -1056,6 +1057,7 @@ Rectangle {
                             color: root.inkColor; font.pixelSize: 11
                         }
                         ComboBox {
+                            objectName: "createParameter-" + String(modelData.id || "")
                             Layout.fillWidth: true
                             visible: modelData.valueType === "boolean"
                             model: ["继承默认", "是", "否"]
@@ -1065,6 +1067,7 @@ Rectangle {
                             }
                         }
                         TextField {
+                            objectName: "createParameter-" + String(modelData.id || "")
                             Layout.fillWidth: true
                             visible: modelData.valueType !== "boolean"
                             placeholderText: root.parameterHint(modelData, true)

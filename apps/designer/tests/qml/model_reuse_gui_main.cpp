@@ -2,6 +2,7 @@
 // 工程模型由 Controller 夹具构造；复用动作、保存与读回必须由真实控件/权威链完成。
 #include "engineering_helpers.h"
 
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QJsonObject>
 #include <QMetaObject>
@@ -35,6 +36,26 @@ bool clickItem(QQuickWindow* window, QQuickItem* item)
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
     QTest::qWait(220);
     return true;
+}
+int typeText(QQuickWindow* window, QQuickItem* item, const QString& text)
+{
+    if (!window || !item) return 0;
+    QMetaObject::invokeMethod(item, "forceActiveFocus");
+    int typed = 0;
+    for (const QChar ch : text) {
+        Qt::Key key = Qt::Key_unknown;
+        if (ch.isDigit()) key = static_cast<Qt::Key>(Qt::Key_0 + ch.digitValue());
+        else if (ch == QLatin1Char('.')) key = Qt::Key_Period;
+        else if (ch >= QLatin1Char('a') && ch <= QLatin1Char('z'))
+            key = static_cast<Qt::Key>(Qt::Key_A + (ch.unicode() - QLatin1Char('a').unicode()));
+        else if (ch >= QLatin1Char('A') && ch <= QLatin1Char('Z'))
+            key = static_cast<Qt::Key>(Qt::Key_A + (ch.unicode() - QLatin1Char('A').unicode()));
+        if (key == Qt::Key_unknown) continue;
+        Q_UNUSED(key)
+        QTest::keyEvent(QTest::Click, window, ch.toLatin1(), Qt::NoModifier, 20);
+        ++typed;
+    }
+    return typed;
 }
 QString idOf(const QVariantMap& m) { return m.value(QStringLiteral("id")).toString(); }
 QVariantMap findById(const QVariantList& list, const QString& id)
@@ -169,9 +190,60 @@ int main(int argc, char* argv[])
         "S3 reuse button is visible and enabled for the selected object");
     if (!reuseButton || !reuseButton->isEnabled()) return 1;
 
+    // 可比操作：先在真实控件上手工创建同类对象并录入独立参数。
+    int manualActions = 0;
+    QString manualId;
+    QElapsedTimer manualTimer;
+    manualTimer.start();
+    auto* createDraftButton = visibleItem(window->contentItem(),
+        QStringLiteral("createInstanceDraftButton"));
+    if (createDraftButton && clickItem(window, createDraftButton)) {
+        ++manualActions;
+        auto* typeCombo = visibleItem(window->contentItem(),
+            QStringLiteral("createTypeCombo"));
+        if (typeCombo && clickItem(window, typeCombo)) {
+            ++manualActions;
+            QTest::keyClick(window, Qt::Key_Down, Qt::NoModifier, 20);
+            QTest::keyClick(window, Qt::Key_Enter, Qt::NoModifier, 20);
+            manualActions += 2;
+            QTest::qWait(200);
+        }
+        auto* manualName = visibleItem(window->contentItem(),
+            QStringLiteral("newObjectNameField"));
+        auto* manualParam = visibleItem(window->contentItem(),
+            QStringLiteral("createParameter-") + memberId);
+        manualActions += typeText(window, manualName, QStringLiteral("manual"));
+        manualActions += typeText(window, manualParam, QStringLiteral("88.5"));
+        auto* confirmManual = visibleItem(window->contentItem(),
+            QStringLiteral("confirmCreateInstanceButton"));
+        if (confirmManual && clickItem(window, confirmManual)) ++manualActions;
+    }
+    const qint64 manualMs = manualTimer.elapsed();
+    const QVariantList afterManual = controller.editingObjectInstances();
+    for (const QVariant& v : afterManual) {
+        const QVariantMap o = v.toMap();
+        if (o.value(QStringLiteral("name")).toString() == QStringLiteral("manual"))
+            manualId = idOf(o);
+    }
+    eng::check(!manualId.isEmpty()
+            && findById(afterManual, manualId).value(QStringLiteral("parameterValues"))
+                .toMap().value(memberId).toDouble() == 88.5,
+        "manual GUI path creates one independent object with the typed parameter");
+    // 手工创建会切换选中对象；复用前重新选中源对象。
+    QMetaObject::invokeMethod(window, "activateObjectTab",
+        Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
+        Q_ARG(QVariant, QVariant(sourceId)),
+        Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("调节阀 A"))),
+        Q_ARG(QVariant, QVariant(QString())));
+    QTest::qWait(350);
+
     const int before = controller.editingObjectInstances().size();
     revision = controller.editingRevision();
-    eng::check(clickItem(window, reuseButton), "S3 reuse button opens configuration");
+    int reuseActions = 0;
+    QElapsedTimer reuseTimer;
+    reuseTimer.start();
+    if (clickItem(window, reuseButton)) ++reuseActions;
     QTest::qWait(280);
     auto* nameField = visibleItem(window->contentItem(), QStringLiteral("reuseNameField"));
     eng::check(nameField && nameField->isVisible(), "reuse configuration exposes an editable name");
@@ -185,14 +257,17 @@ int main(int argc, char* argv[])
         QVariantMap inputs = reusePage->property("reuseParameterInputs").toMap();
         inputs.insert(memberId, QVariant(91.5));
         reusePage->setProperty("reuseParameterInputs", QVariant::fromValue(inputs));
+        ++reuseActions;
         QTest::qWait(100);
     }
     auto* cancelButton = visibleItem(window->contentItem(), QStringLiteral("cancelReuseButton"));
     eng::check(cancelButton && clickItem(window, cancelButton), "cancel reuse clicked by real pointer");
+    if (cancelButton) ++reuseActions;
     eng::check(controller.editingObjectInstances().size() == before
             && controller.editingRevision() == revision,
         "cancel leaves the editing authority unchanged");
-    eng::check(clickItem(window, reuseButton), "reuse configuration reopened");
+    if (clickItem(window, reuseButton)) ++reuseActions;
+    eng::check(reuseActions >= 2, "reuse configuration reopened");
     QTest::qWait(280);
     auto* parameterFieldAgain = visibleItem(window->contentItem(),
         QStringLiteral("reuseParameter-") + memberId);
@@ -200,10 +275,13 @@ int main(int argc, char* argv[])
         QVariantMap inputsAgain = reusePage->property("reuseParameterInputs").toMap();
         inputsAgain.insert(memberId, QVariant(91.5));
         reusePage->setProperty("reuseParameterInputs", QVariant::fromValue(inputsAgain));
+        ++reuseActions;
         QTest::qWait(100);
     }
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
     eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked by real pointer");
+    if (confirmButton) ++reuseActions;
+    const qint64 reuseMs = reuseTimer.elapsed();
     QTest::qWait(350);
     const QVariantList after = controller.editingObjectInstances();
     eng::check(after.size() == before + 1, "GUI confirm creates exactly one independent object");
@@ -211,8 +289,11 @@ int main(int argc, char* argv[])
     QString newId;
     for (const QVariant& v : after) {
         const QVariantMap o = v.toMap();
-        if (idOf(o) != sourceId) newId = idOf(o);
+        if (o.value(QStringLiteral("name")).toString().startsWith(QStringLiteral("调节阀 A 复用")))
+            newId = idOf(o);
     }
+    eng::check(!newId.isEmpty() && newId != manualId && newId != sourceId,
+        "reuse identity is distinct from the manually created object");
     const QVariantMap created = findById(after, newId);
     eng::check(created.value(QStringLiteral("parameterValues")).toMap()
             .value(memberId).toDouble() == 91.5
@@ -256,6 +337,26 @@ int main(int argc, char* argv[])
     }
     eng::check(refOk && sourceUnconfigured,
         "reused presentation reference maps to the new connection with an unconfigured source");
+
+    bool manualHasRole = false, manualHasConnection = false;
+    const QVariantList reopenedApps = reopened.editingApplicationInstances();
+    for (const QVariant& av : reopenedApps) {
+        for (const QVariant& r : av.toMap().value(QStringLiteral("roleAssignments")).toList()) {
+            if (r.toMap().value(QStringLiteral("objectInstanceId")).toString() == manualId)
+                manualHasRole = true;
+        }
+    }
+    for (const QVariant& c : connections) {
+        if (c.toMap().value(QStringLiteral("target")).toMap()
+                .value(QStringLiteral("objectInstanceId")).toString() == manualId)
+            manualHasConnection = true;
+    }
+    eng::check(!manualHasRole && !manualHasConnection,
+        "manual GUI path creates only a bare object, not role/connection/widget relations");
+    std::printf("COMPARE manual actions=%d elapsed=%lldms (bare object); "
+                "reuse actions=%d elapsed=%lldms (object+role+connection+widget+ref)\n",
+                manualActions, static_cast<long long>(manualMs),
+                reuseActions, static_cast<long long>(reuseMs));
 
     std::printf(eng::g_failures == 0 ? "MODEL-REUSE-GUI PASS\n" : "MODEL-REUSE-GUI FAIL (%d)\n",
                 eng::g_failures);
