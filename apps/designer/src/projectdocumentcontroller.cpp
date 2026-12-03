@@ -1590,6 +1590,20 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         // 再叠加本次由 UI 建立的富 Designer-owned 事实（pages/items/theme/
         // designResolution + data/monitoring owning keys）。既不采用只含 lossy
         // ProjectModel 的路径，也不在 Designer 侧重造第二 encoder。
+        // 明确携带且可解析的 canonical slot 是本次首存的基底；兼容模型投影只能
+        // 补齐未提供的域，不能让空模型数组覆盖真实 seed 内容。
+        QStringList explicitSlots;
+        for (const char* candidate : huayan::domain::engineering::EngineeringContent::kCanonicalSlotNames) {
+            const QString key = QString::fromLatin1(candidate);
+            if (!canonicalContent.contains(key)) continue;
+            const QVariant explicitValue = canonicalContent.value(key);
+            if (explicitValue.metaType().id() != QMetaType::QString) continue;
+            QJsonObject parsedExplicit;
+            if (!huayan::designer::objectdraft::parseSlot(
+                    explicitValue.toString().toStdString(), &parsedExplicit))
+                continue;
+            explicitSlots.append(key);
+        }
         bool modelEncoded = false;
         try {
             const std::string encoded =
@@ -1621,6 +1635,7 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
                             contentObject.value(key).toObject()).toJson(QJsonDocument::Compact);
                         const std::string encodedSlot = slotBytes.toStdString();
                         if (encodedSlot.empty() || encodedSlot == "{}") continue;
+                        if (explicitSlots.contains(key)) continue;  // 显式 seed 优先于模型投影
                         std::string* dst = nullptr;
                         if (key == QStringLiteral("settings")) dst = &canonical.content.settings;
                         else if (key == QStringLiteral("definitions")) dst = &canonical.content.definitions;
@@ -1677,7 +1692,8 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
                 continue;
             }
             const bool slotEmpty = dst->empty() || *dst == "{}";
-            if ((!modelEncoded || slotEmpty) && canonicalContent.contains(key)) {
+            if (canonicalContent.contains(key)
+                    && (explicitSlots.contains(key) || !modelEncoded || slotEmpty)) {
                 *dst = qs(canonicalContent.value(key));
             }
         }

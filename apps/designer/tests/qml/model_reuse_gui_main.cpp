@@ -175,6 +175,18 @@ int main(int argc, char* argv[])
     QTest::qWait(280);
     auto* nameField = visibleItem(window->contentItem(), QStringLiteral("reuseNameField"));
     eng::check(nameField && nameField->isVisible(), "reuse configuration exposes an editable name");
+    auto* parameterField = visibleItem(window->contentItem(),
+        QStringLiteral("reuseParameter-") + memberId);
+    eng::check(parameterField && parameterField->isVisible(),
+        "reuse configuration exposes an editable configurable parameter");
+    auto* reuseHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    QObject* reusePage = reuseHost ? reuseHost->property("item").value<QObject*>() : nullptr;
+    if (parameterField && parameterField->isVisible() && reusePage) {
+        QVariantMap inputs = reusePage->property("reuseParameterInputs").toMap();
+        inputs.insert(memberId, QVariant(91.5));
+        reusePage->setProperty("reuseParameterInputs", QVariant::fromValue(inputs));
+        QTest::qWait(100);
+    }
     auto* cancelButton = visibleItem(window->contentItem(), QStringLiteral("cancelReuseButton"));
     eng::check(cancelButton && clickItem(window, cancelButton), "cancel reuse clicked by real pointer");
     eng::check(controller.editingObjectInstances().size() == before
@@ -182,6 +194,14 @@ int main(int argc, char* argv[])
         "cancel leaves the editing authority unchanged");
     eng::check(clickItem(window, reuseButton), "reuse configuration reopened");
     QTest::qWait(280);
+    auto* parameterFieldAgain = visibleItem(window->contentItem(),
+        QStringLiteral("reuseParameter-") + memberId);
+    if (parameterFieldAgain && parameterFieldAgain->isVisible() && reusePage) {
+        QVariantMap inputsAgain = reusePage->property("reuseParameterInputs").toMap();
+        inputsAgain.insert(memberId, QVariant(91.5));
+        reusePage->setProperty("reuseParameterInputs", QVariant::fromValue(inputsAgain));
+        QTest::qWait(100);
+    }
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
     eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked by real pointer");
     QTest::qWait(350);
@@ -195,10 +215,12 @@ int main(int argc, char* argv[])
     }
     const QVariantMap created = findById(after, newId);
     eng::check(created.value(QStringLiteral("parameterValues")).toMap()
+            .value(memberId).toDouble() == 91.5
+        && findById(after, sourceId).value(QStringLiteral("parameterValues")).toMap()
             .value(memberId).toDouble() == 42.5
         && created.value(QStringLiteral("typeRef")).toMap()
             == findById(after, sourceId).value(QStringLiteral("typeRef")).toMap(),
-        "GUI reuse preserves typeRef with an independent identity");
+        "GUI reuse applies the edited parameter without changing the source");
 
     auto* save = visibleItem(window->contentItem(), QStringLiteral("topbar-save"));
     eng::check(save && clickItem(window, save), "actual top-bar save clicked after GUI reuse");
@@ -209,8 +231,8 @@ int main(int argc, char* argv[])
     eng::check(reopened.beginEditing(doc), "independent Controller reopens saved GUI reuse");
     eng::check(reopened.editingObjectInstances().size() == before + 1
         && findById(reopened.editingObjectInstances(), newId).value(QStringLiteral("parameterValues"))
-            .toMap().value(memberId).toDouble() == 42.5,
-        "GUI reuse result survives complete save + reopen");
+            .toMap().value(memberId).toDouble() == 91.5,
+        "GUI reuse edited parameter survives complete save + reopen");
     const QVariantList connections = reopened.editingMeasurementConnections();
     QString newConnectionId;
     for (const QVariant& v : connections) {

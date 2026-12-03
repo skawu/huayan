@@ -64,16 +64,16 @@ int main(int argc, char* argv[])
             QJsonDocument(diskContent.value(QStringLiteral("monitoring")).toObject())
                 .toJson(QJsonDocument::Compact));
         eng::check(reopened.beginEditing(doc), "reopened project restores editing authority");
+        const QJsonObject expectedBehavior = QJsonDocument::fromJson(behavior.toUtf8()).object();
         const QJsonObject parsed = QJsonDocument::fromJson(behaviorAfter.toUtf8()).object();
         const QString behaviorInMemory = reopened.editingDocument()
             .value(QStringLiteral("canonicalContent")).toMap()
             .value(QStringLiteral("behavior")).toString();
         const QJsonObject parsedMemory = QJsonDocument::fromJson(behaviorInMemory.toUtf8()).object();
-        eng::check(parsed.contains(QStringLiteral("actions")) && parsed.contains(QStringLiteral("rules")),
-            "first save preserves the full behavior slot on disk");
-        eng::check(parsedMemory.contains(QStringLiteral("actions"))
-                && parsedMemory.contains(QStringLiteral("rules")),
-            "reopened editing authority preserves the behavior slot in memory");
+        eng::check(parsed == expectedBehavior,
+            "first save preserves exact behavior content on disk");
+        eng::check(parsedMemory == expectedBehavior,
+            "reopened editing authority preserves exact behavior content in memory");
     }
 
     std::printf(eng::g_failures == 0 ? "FIRST-SAVE-BEHAVIOR PASS\n" : "FIRST-SAVE-BEHAVIOR FAIL (%d)\n",

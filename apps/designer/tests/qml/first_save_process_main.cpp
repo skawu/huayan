@@ -36,12 +36,22 @@ QVariantMap seedDocument(const QString& projectId)
     return doc;
 }
 
-bool hasBehavior(const QVariantMap& doc)
+bool hasExactBehavior(const QVariantMap& doc)
 {
     const QString raw = doc.value(QStringLiteral("canonicalContent")).toMap()
         .value(QStringLiteral("behavior")).toString();
-    const QJsonObject parsed = QJsonDocument::fromJson(raw.toUtf8()).object();
-    return parsed.contains(QStringLiteral("actions")) && parsed.contains(QStringLiteral("rules"));
+    return QJsonDocument::fromJson(raw.toUtf8()).object()
+        == QJsonDocument::fromJson(kBehavior.toUtf8()).object();
+}
+
+bool diskHasExactBehavior(const QString& path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+    const QJsonObject raw = root.value(QStringLiteral("content")).toObject()
+        .value(QStringLiteral("behavior")).toObject();
+    return raw == QJsonDocument::fromJson(kBehavior.toUtf8()).object();
 }
 
 int runChild(const QString& self, const QStringList& args)
@@ -91,8 +101,14 @@ int main(int argc, char* argv[])
             std::fprintf(stderr, "FS-PROC identity mismatch\n");
             return 1;
         }
-        if (!hasBehavior(doc) || !hasBehavior(c.editingDocument())) {
-            std::fprintf(stderr, "FS-PROC behavior lost on reopen\n");
+        if (!hasExactBehavior(doc) || !hasExactBehavior(c.editingDocument())
+                || !diskHasExactBehavior(args.at(2))) {
+            std::fprintf(stderr, "FS-PROC behavior not exact on reopen\n");
+            return 1;
+        }
+        // 现有 load 子进程执行一次普通保存，再读回确认内容不被二次写入覆盖。
+        if (!c.saveEditingProject(args.at(2)) || !diskHasExactBehavior(args.at(2))) {
+            std::fprintf(stderr, "FS-PROC ordinary save changed behavior\n");
             return 1;
         }
         return 0;

@@ -424,6 +424,21 @@ Rectangle {
         if (creating) root.newParameterInputs = next
         else root.parameterInputs = next
     }
+    function reuseSourceObject() {
+        const sourceId = (root.reuseCandidates || [])[root.reuseTargetIndex]
+            ? String(root.reuseCandidates[root.reuseTargetIndex].sourceId || "") : ""
+        if (!sourceId) return null
+        const objects = root.industrialObjects || []
+        for (let i = 0; i < objects.length; ++i)
+            if (String((objects[i] || {}).id || "") === sourceId) return objects[i]
+        return null
+    }
+    function setReuseParameterInput(memberId, value) {
+        const next = Object.assign({}, root.reuseParameterInputs)
+        if (value === undefined || value === "") delete next[memberId]
+        else next[memberId] = value
+        root.reuseParameterInputs = next
+    }
     property string newObjectName: ""
     property string industrialObjectStatus: ""
     function currentIndustrialType() {
@@ -943,12 +958,45 @@ Rectangle {
                         onActivated: function (index) { root.reusePageIndex = index }
                     }
                 }
+                Repeater {
+                    visible: root.reuseExpanded
+                    model: root.configurableMembersFor(root.reuseSourceObject())
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.preferredWidth: 155
+                            text: modelData.name + (modelData.unit ? " (" + modelData.unit + ")" : "")
+                            color: root.inkColor; font.pixelSize: 11
+                        }
+                        ComboBox {
+                            objectName: "reuseParameter-" + String(modelData.id || "")
+                            Layout.fillWidth: true
+                            visible: modelData.valueType === "boolean"
+                            model: ["继承默认", "是", "否"]
+                            currentIndex: root.reuseParameterInputs[modelData.id] === true ? 1
+                                : root.reuseParameterInputs[modelData.id] === false ? 2 : 0
+                            onActivated: function (i) {
+                                root.setReuseParameterInput(modelData.id, i === 0 ? undefined : i === 1)
+                            }
+                        }
+                        TextField {
+                            objectName: "reuseParameter-" + String(modelData.id || "")
+                            Layout.fillWidth: true
+                            visible: modelData.valueType !== "boolean"
+                            placeholderText: root.parameterHint(modelData, true)
+                            text: root.reuseParameterInputs[modelData.id] === undefined
+                                ? "" : String(root.reuseParameterInputs[modelData.id])
+                            onTextEdited: root.setReuseParameterInput(modelData.id, text)
+                        }
+                    }
+                }
                 RowLayout {
                     visible: root.reuseExpanded
                     Layout.fillWidth: true
                     Text {
                         Layout.fillWidth: true
-                        text: "新对象使用独立参数与待配置点位；确认后一次提交。"
+                        text: "可修改独立参数（留空继承源值）；点位仍待配置。确认后一次提交。"
                         color: root.mutedColor; font.pixelSize: 10; wrapMode: Text.WordWrap
                     }
                     Button {
