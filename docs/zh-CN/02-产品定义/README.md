@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.4"
+document_revision: "1.5"
 product_baseline: all
 owner: product-owner
 reviewers:
@@ -19,7 +19,7 @@ reviewers:
 approver: project-owner
 approved_on: 2026-08-28
 effective_on: 2026-08-28
-last_reviewed: 2026-09-04
+last_reviewed: 2026-12-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -100,7 +100,7 @@ generated_from: null
 
 ## 约束与限制
 
-- Huayan 必须定义为模型驱动工业应用平台，不得降格为普通 SCADA/HMI。
+- Huayan 的产品定位继承 HY-PROD-DEF-001：面向工业现场与工程交付的模型驱动工业应用平台。
 - 当前能力、目标能力和版本承诺必须分开；路线图、目录和构建目标不证明已经交付。
 - 本目录不得复制 ProjectDocument 字段、具体工程实例、服务细目或动态任务清单。
 

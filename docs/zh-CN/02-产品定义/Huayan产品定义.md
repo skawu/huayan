@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: product-owner
 reviewers:
@@ -18,7 +18,7 @@ reviewers:
 approver: project-owner
 approved_on: 2026-08-03
 effective_on: 2026-08-03
-last_reviewed: 2026-08-03
+last_reviewed: 2026-12-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -61,9 +61,13 @@ generated_from: null
 
 ## 产品定位
 
-Huayan 是面向工业现场与工程交付的开源、轻量、本地优先的**模型驱动工业应用平台**。
+Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。
 
-Huayan 以结构化工程模型为核心，把工业应用的建模、界面与资产编排、数据与事件组织、运行执行、服务集成、验证和交付连接为一条可追踪的工程链。SCADA/HMI 是平台可以承载的运行展示、监控交互和工程交付形态之一，不是 Huayan 的上位定义，也不构成平台的全部边界。
+Huayan 采用组态方式构建工业应用的用户交互界面，并提供设计器（Designer）与运行时（Runtime）两种形态。Designer 面向工业应用的设计、配置、校验与发布准备，Runtime 面向已发布工业应用的加载、运行与现场交互。
+
+Designer 与 Runtime 共享统一的模型、工程、发布和运行语义，共同构成工业应用从设计到运行的完整生命周期。
+
+平台特性：开源、轻量、本地优先；这些特性不改变上述产品定位。
 
 ## 核心问题
 

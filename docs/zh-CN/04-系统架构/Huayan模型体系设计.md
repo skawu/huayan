@@ -9,14 +9,14 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "0.13"
+document_revision: "0.14"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, designer-owner, runtime-owner, security-compliance-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-08-03
 effective_on: 2026-08-03
-last_reviewed: 2026-08-03
+last_reviewed: 2026-12-03
 review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
@@ -120,7 +120,7 @@ Huayan 通过统一模型将以下产品活动连接为一条可追踪的工程�
 → 模型、知识与资产复用
 ```
 
-SCADA/HMI 是 Huayan 可以承载的工业应用形态之一，不是 Huayan 的上位定义。模型体系必须同时适用于设备监控、生产单元应用、工业服务、边缘应用和其他模型驱动工业应用。
+模型体系继承 HY-PROD-DEF-001 的产品定位，必须同时适用于设备监控、生产单元应用、工业服务、边缘应用和其他模型驱动工业应用。
 
 #### 1.2 模型体系目标
 
