@@ -132,6 +132,8 @@ Rectangle {
     // 原型自给：壳内无宿主控制器时，画布控件（增删/选择/移动/层级/缩放）直接操作
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
+    // 锁定版本资产解析失败时保留可定位原因，不用内置回退冒充原版。
+    property string lastAssetResolutionError: ""
     // 撤销/重做（快照栈）：覆盖画布本地变更（增删/移动/尺寸/属性/颜色/绑定/z 序/再制）。
     // 载入与权威重投影不入栈（由 _resetUndo 清理），避免「撤销把载入也撤掉」。
     property var _undoStack: []
@@ -1622,6 +1624,38 @@ Rectangle {
         const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
                         isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
                         componentType: w.componentType || "" }
+        const sourceVersion = String(w.sourceVersion || "")
+        if (w.fromAssetCatalog === true && sourceVersion.length > 0) {
+            // 已锁定版本的内置资产必须按 assetId + sourceVersion 精确解析，不能按
+            // type 或当前 URI 偷换到新版本；缺失/歧义返回空并留下可定位诊断。
+            if (typeof projectDocumentController !== "undefined"
+                    && projectDocumentController && projectDocumentController.assetCatalog) {
+                const comps = (projectDocumentController.assetCatalog().components) || []
+                const matches = comps.filter(function (c) {
+                    return c && String(c.version || "") === sourceVersion
+                        && ((w.assetId && (String(c.id || "") === String(w.assetId)
+                             || String(c.type || "") === String(w.assetId)))
+                            || (!w.assetId && w.type && String(c.type || "") === String(w.type)))
+                })
+                if (matches.length === 1 && matches[0].designerEntryUri) {
+                    const c = matches[0]
+                    return { designer: String(c.designerEntryUri),
+                             runtime: c.runtimeEntryUri || empty.runtime,
+                             isAsset: true, assetId: c.id || w.assetId || "",
+                             componentType: c.type || w.type || "",
+                             resolvedVersion: sourceVersion }
+                }
+                root.lastAssetResolutionError = matches.length === 0
+                    ? ("资产 " + String(w.assetId || w.type || "") + " 版本 " + sourceVersion + " 不可解析")
+                    : ("资产 " + String(w.assetId || w.type || "") + " 版本 " + sourceVersion + " 存在歧义")
+                return { designer: "", runtime: "", isAsset: true,
+                         assetId: empty.assetId, componentType: empty.componentType }
+            }
+            root.lastAssetResolutionError = "资产目录不可用，无法解析 " + String(w.assetId || w.type || "")
+                + " 版本 " + sourceVersion
+            return { designer: "", runtime: "", isAsset: true,
+                     assetId: empty.assetId, componentType: empty.componentType }
+        }
         if (empty.designer.length > 0) {
             empty.isAsset = true
             return empty
@@ -1707,7 +1741,10 @@ Rectangle {
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
             const bm = readList(w.bindingModels, "bindingModels")
             let effBindings = bm.valid ? bm.value : []
-            const canReinherit = (!w.fromAssetCatalog) ? false : (w.inherit !== false)
+            // 显式锁定版本的资产不随当前 catalog 自动升级/重继承；仅历史缺版本项
+            // 保留原兼容传播路径。inherit=false 始终冻结实例。
+            const canReinherit = (!w.fromAssetCatalog) ? false
+                : (w.inherit !== false && String(w.sourceVersion || "").length === 0)
             let currentVersion = w.sourceVersion || ""
             if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
                 && projectDocumentController && projectDocumentController.materializeComponentInstance) {

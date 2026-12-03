@@ -148,6 +148,33 @@ int main(int argc, char** argv) {
                   "reload maps objectRef and port-level connections back into canvas model");
         }
     }
+
+    // Locked-version assets resolve by assetId + sourceVersion, not by current
+    // catalog/type or an explicit URI smuggled into the instance.
+    QVariantMap lockedValve{
+        {QStringLiteral("fromAssetCatalog"), true},
+        {QStringLiteral("assetId"), QStringLiteral("component.industrial.valve")},
+        {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+        {QStringLiteral("inherit"), true}};
+    QVariant lockedResult;
+    const bool lockedInvoked = QMetaObject::invokeMethod(canvas, "resolveAssetEntry",
+        Q_RETURN_ARG(QVariant, lockedResult), Q_ARG(QVariant, QVariant(lockedValve)));
+    const QVariantMap lockedEntry = lockedResult.toMap();
+    check(lockedInvoked
+            && lockedEntry.value(QStringLiteral("designer")).toString().contains(QStringLiteral("HyIndustrialValvePreview"))
+            && lockedEntry.value(QStringLiteral("resolvedVersion")).toString() == QStringLiteral("0.1.0"),
+          "exact installed asset version resolves to its own designer entry");
+
+    QVariantMap missingVersion = lockedValve;
+    missingVersion.insert(QStringLiteral("sourceVersion"), QStringLiteral("9.9.9"));
+    missingVersion.insert(QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/new-version.qml"));
+    QVariant missingResult;
+    QMetaObject::invokeMethod(canvas, "resolveAssetEntry",
+        Q_RETURN_ARG(QVariant, missingResult), Q_ARG(QVariant, QVariant(missingVersion)));
+    check(missingResult.toMap().value(QStringLiteral("designer")).toString().isEmpty()
+            && canvas->property("lastAssetResolutionError").toString().contains(QStringLiteral("9.9.9")),
+          "missing locked version is diagnosed, not replaced by a current or explicit URI");
+
     undo(canvas);
     check(widgets(canvas).size() == original, "one undo restores original canvas");
 
