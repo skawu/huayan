@@ -1634,6 +1634,21 @@ Rectangle {
         }
         return false
     }
+    function catalogVersionFor(w) {
+        if (typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog) return ""
+        const builtin = (projectDocumentController.assetCatalog().components) || []
+        for (let i = 0; i < builtin.length; ++i)
+            if (String((builtin[i] || {}).id || "") === String(w.assetId || ""))
+                return String((builtin[i] || {}).version || "")
+        if (root.isProjectComponent(w) && projectDocumentController.userComponentCatalog) {
+            const user = (projectDocumentController.userComponentCatalog().components) || []
+            for (let i = 0; i < user.length; ++i)
+                if (String((user[i] || {}).id || "") === String(w.assetId || ""))
+                    return String((user[i] || {}).version || "")
+        }
+        return ""
+    }
     function clearAssetDiagnostic(w) {
         const key = String(w.id || w.assetId || "")
         root.assetResolutionDiagnostics = (root.assetResolutionDiagnostics || []).filter(function (d) {
@@ -1773,10 +1788,13 @@ Rectangle {
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
             const bm = readList(w.bindingModels, "bindingModels")
             let effBindings = bm.valid ? bm.value : []
-            // 显式锁定版本的资产不随当前 catalog 自动升级/重继承；仅历史缺版本项
-            // 保留原兼容传播路径。inherit=false 始终冻结实例。
-            const lockedInstalled = w.fromAssetCatalog === true
-                && String(w.sourceVersion || "").length > 0 && !root.isProjectComponent(w)
+            // 锁定资产只在目录当前版本与 sourceVersion 不一致时禁止自动升级；
+            // 同版本仍按既有合同补类型默认绑定，否则 B2/B3 的类型变更传播会失效。
+            const assetVersion = String(w.sourceVersion || "")
+            const catalogVersion = root.catalogVersionFor(w)
+            const lockedInstalled = w.fromAssetCatalog === true && assetVersion.length > 0
+                && !root.isProjectComponent(w)
+                && catalogVersion.length > 0 && catalogVersion !== assetVersion
             const canReinherit = (!w.fromAssetCatalog) ? false
                 : (w.inherit !== false && !lockedInstalled)
             let currentVersion = w.sourceVersion || ""
