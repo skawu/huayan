@@ -86,6 +86,13 @@ int main(int argc, char* argv[])
     eng::check(memberRows == 3 && memberKeys.size() == 2,
         "simulation rows share one sample key per point across both widgets");
 
+    // 工程切换/重开后 Shell 投影必须重新解析，不残留旧工程的引用。
+    eng::openAndLoad(window, userCopy);
+    QTest::qWait(500);
+    const QVariantList refsAfterReopen = window->property("memberPresentationRefs").toList();
+    eng::check(refsAfterReopen.size() == 3,
+        "reopening the project leaves exactly three resolved refs, no residue");
+
     std::printf(eng::g_failures == 0 ? "P20-MEMBER-SIM PASS\n" : "P20-MEMBER-SIM FAIL (%d)\n",
                 eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
