@@ -1655,7 +1655,7 @@ Rectangle {
                         componentType: w.componentType || "" }
         const sourceVersion = String(w.sourceVersion || "")
         if (w.fromAssetCatalog === true && sourceVersion.length > 0
-                && !root.isProjectComponent(w) && String(w.assetId || "").length > 0) {
+                && !root.isProjectComponent(w)) {
             // 安装/外部锁定资产按 assetId + sourceVersion 精确解析；工程内用户类型
             // 仍走既有继承/冻结流程，不套此锁定语义。ID 或 version 歧义不得回退 type。
             if (typeof projectDocumentController !== "undefined"
@@ -2695,14 +2695,16 @@ Rectangle {
                             readonly property int cardIndex: index
                             required property var modelData
                             required property int index
-                            // #1177 稳健化：无论 widget 经哪条路径填充画布（mapItems 解析 / shell 缓存直推），
-                            // 入口缺失时在此按 catalog 现场解析，确保资产预览一定渲染；资产身份以「是否已解析出入口」为准。
-                            readonly property string resolvedDesigner: (modelData.designerEntryUri && modelData.designerEntryUri.length > 0)
-                                ? modelData.designerEntryUri
-                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).designer : "")
-                            readonly property string resolvedRuntime: (modelData.runtimeEntryUri && modelData.runtimeEntryUri.length > 0)
-                                ? modelData.runtimeEntryUri
-                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).runtime : "")
+                            // 资产入口统一走同一解析结果：缓存直推也不得绕过锁定版本校验。
+                            // resolveAssetEntry 对非锁定资产/工程内用户类型仍会返回原缓存 URI。
+                            readonly property var assetEntry: (typeof root.resolveAssetEntry === "function")
+                                ? root.resolveAssetEntry(modelData)
+                                : { designer: modelData.designerEntryUri || "",
+                                    runtime: modelData.runtimeEntryUri || "" }
+                            readonly property string resolvedDesigner: modelData.fromAssetCatalog
+                                ? String(assetEntry.designer || "") : String(modelData.designerEntryUri || "")
+                            readonly property string resolvedRuntime: modelData.fromAssetCatalog
+                                ? String(assetEntry.runtime || "") : String(modelData.runtimeEntryUri || "")
                             readonly property bool effectiveAsset: modelData.fromAssetCatalog || resolvedDesigner.length > 0
                             // #1177 C6：正式工业图元类型中文名，供编辑器统一绘制的信息层使用。
                             readonly property string typeLabel: {

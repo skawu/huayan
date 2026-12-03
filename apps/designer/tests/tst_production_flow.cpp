@@ -897,6 +897,59 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
         const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
         check(admitted.admitted, "B3: 独立原生 admit 接纳 publish 产出的目录包");
 
+        // 精确签发向量：source 与 bundle 同带 2^53+1 的 int64 序号，Designer 必须
+        // 原字节读取并通过验签，不能因 double 舍入到 2^53 而失败。
+        std::string hugeSource = readAll(example);
+        const std::string hugeNeedle = "\"sequence\": 0";
+        const auto hugeSourceSeq = hugeSource.find(hugeNeedle);
+        if (hugeSourceSeq != std::string::npos)
+            hugeSource.replace(hugeSourceSeq, hugeNeedle.size(), "\"sequence\": 9007199254740993");
+        const auto hugeHyPath = root / "huge-sequence.hy";
+        {
+            std::ofstream out(hugeHyPath, std::ios::binary | std::ios::trunc);
+            out << hugeSource;
+        }
+        const auto hugeSigned = ReleaseAuthority::signReleaseAuthority(hugeSource, approval);
+        QJsonObject hugeRev;
+        hugeRev.insert(QStringLiteral("projectId"), QString::fromStdString(hugeSigned.revision.projectId));
+        hugeRev.insert(QStringLiteral("revisionId"), QString::fromStdString(hugeSigned.revision.revisionId));
+        hugeRev.insert(QStringLiteral("sequence"),
+                       QString::number(static_cast<qint64>(hugeSigned.revision.sequence)));
+        hugeRev.insert(QStringLiteral("committedAt"), QString::fromStdString(hugeSigned.revision.committedAt));
+        hugeRev.insert(QStringLiteral("committedBy"), QString::fromStdString(hugeSigned.revision.committedBy));
+        hugeRev.insert(QStringLiteral("sourceDigest"), QString::fromStdString(hugeSigned.revision.sourceDigest));
+        QJsonObject hugeApp;
+        hugeApp.insert(QStringLiteral("projectId"), QString::fromStdString(hugeSigned.approval.projectId));
+        hugeApp.insert(QStringLiteral("revisionId"), QString::fromStdString(hugeSigned.approval.revisionId));
+        hugeApp.insert(QStringLiteral("sourceDigest"), QString::fromStdString(hugeSigned.approval.sourceDigest));
+        hugeApp.insert(QStringLiteral("approver"), QString::fromStdString(hugeSigned.approval.approver));
+        hugeApp.insert(QStringLiteral("decision"), QString::fromStdString(hugeSigned.approval.decision));
+        hugeApp.insert(QStringLiteral("authorityId"), QString::fromStdString(hugeSigned.approval.authorityId));
+        QJsonObject hugeBundleJson;
+        hugeBundleJson.insert(QStringLiteral("revision"), hugeRev);
+        hugeBundleJson.insert(QStringLiteral("revisionSignature"), QString::fromStdString(hugeSigned.revisionSignature));
+        hugeBundleJson.insert(QStringLiteral("approval"), hugeApp);
+        hugeBundleJson.insert(QStringLiteral("approvalSignature"), QString::fromStdString(hugeSigned.approvalSignature));
+        const auto hugeSignedBundlePath = root / "huge-signed-bundle.json";
+        // QJsonValue 会把 qint64 当 double 序列化；在 bundle 文本上写入原始整数，
+        // 使签名器与 Designer 读取的是同一 2^53+1 精确值。
+        QByteArray hugeBundleRaw = QJsonDocument(hugeBundleJson).toJson(QJsonDocument::Compact);
+        const QByteArray key = "\"sequence\":\"";
+        const int pos = hugeBundleRaw.indexOf(key);
+        const int end = hugeBundleRaw.indexOf('"', pos + key.size());
+        if (pos >= 0 && end > pos + key.size())
+            hugeBundleRaw.replace(pos, end - pos + 1, "\"sequence\":9007199254740993");
+        {
+            std::ofstream out(hugeSignedBundlePath, std::ios::binary | std::ios::trunc);
+            out.write(hugeBundleRaw.constData(), hugeBundleRaw.size());
+        }
+        const auto exactPublished = controller.publishSignedRuntimePackage(
+            QString::fromStdString(hugeHyPath.string()),
+            QString::fromStdString((root / "huge-signed-pkg").string()),
+            QString::fromStdString(hugeSignedBundlePath.string()));
+        check(exactPublished.value(QStringLiteral("ok")).toBool(),
+              "B3: exact 2^53+1 revision survives parse and signature verification");
+
         // 负向：伪造 bundle（改签名末位）必须被拒绝。
         auto forged = bundleJson;
         QString sig = QString::fromStdString(bundle.approvalSignature);

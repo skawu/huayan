@@ -175,6 +175,16 @@ int main(int argc, char** argv) {
             && canvas->property("lastAssetResolutionError").toString().contains(QStringLiteral("9.9.9")),
           "missing locked version is diagnosed, not replaced by a current or explicit URI");
 
+    QVariantMap missingId = lockedValve;
+    missingId.remove(QStringLiteral("assetId"));
+    missingId.insert(QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/stale.qml"));
+    QVariant missingIdResult;
+    QMetaObject::invokeMethod(canvas, "resolveAssetEntry",
+        Q_RETURN_ARG(QVariant, missingIdResult), Q_ARG(QVariant, QVariant(missingId)));
+    check(missingIdResult.toMap().value(QStringLiteral("designer")).toString().isEmpty()
+            && canvas->property("lastAssetResolutionError").toString().contains(QStringLiteral("不可解析")),
+          "locked installed asset without assetId is rejected, not served from cached URI");
+
     const QVariantMap userComponent{
         {QStringLiteral("id"), QStringLiteral("test.component.user")},
         {QStringLiteral("name"), QStringLiteral("工程内组件")},
