@@ -238,7 +238,10 @@ function derive(facts) {
         pageCount: f.pageCount >= 0 ? f.pageCount : 0,
         elementCount: f.elementCount >= 0 ? f.elementCount : 0,
         tagCount: f.tagCount >= 0 ? f.tagCount : 0,
-        bindingCount: countBindings(f.objectBindings),
+        // 成员表现引用与图元 Tag 绑定同属可预览关系；只用普通绑定计数会让
+        // 仅挂接成员连接的工程被误判为无绑定、无法进入隔离模拟。
+        bindingCount: countBindings(f.objectBindings)
+            + ((f.memberPresentationRefs || []).length),
         errorCount: errors.length,
         warningCount: warnings.length
     }

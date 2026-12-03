@@ -55,6 +55,12 @@ ApplicationWindow {
         const idx = canvas.currentPageIndex
         root.activeScreenId = (idx >= 0 && idx < pages.length) ? String(pages[idx].id || "") : ""
     }
+    // 权威的跨页成员表现引用投影，只读；P20 隔离模拟从同一事实派生，不复制 bindingModels。
+    readonly property var memberPresentationRefs: (function () {
+        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
+        return (ctrl && typeof ctrl.editingMemberPresentationRefs === "function")
+            ? ctrl.editingMemberPresentationRefs() : []
+    })()
     // 唯一工作台 ViewModel：所有区域的状态、命令、视图规则和预览资格都从这里读取。
     // 真实事实仍由 Shell/Controller 持有；这里只做纯派生，不创建第二份工程事实。
     readonly property var workbench: Workbench.derive({
@@ -72,6 +78,7 @@ ApplicationWindow {
         elementCount: root.overviewElementCount,
         tagCount: root.overviewTagCount,
         objectBindings: root.objectBindings || {},
+        memberPresentationRefs: root.memberPresentationRefs || [],
         activePageId: root.activePageId,
         workspaceCount: root.workspaceCount,
         problemsVisible: root.problemsVisible,

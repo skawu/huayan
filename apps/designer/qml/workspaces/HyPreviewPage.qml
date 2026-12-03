@@ -16,6 +16,12 @@ Rectangle {
 
     // 唯一工作台 ViewModel（由 HyDesignerShell 注入）；预览资格与阻断原因不再本地判断。
     property var workbench: ({})
+    // 只读成员表现引用投影，与 objectBindings 平级；不复制为第二份 bindingModels。
+    readonly property var memberPresentationRefs: (function () {
+        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
+        return (ctrl && typeof ctrl.editingMemberPresentationRefs === "function")
+            ? ctrl.editingMemberPresentationRefs() : []
+    })()
 
     // 修订投影即当前工程本身（未发布工作草稿），而非历史基线——使「运行当前工程」字面成立，
     // 杜绝占位假修订；模拟投影仍严格隔离、不连接现场设备（见底部边界声明 + 顶栏 PROTOTYPE MOCK 标记）。
@@ -98,6 +104,25 @@ Rectangle {
             const target = String((bms[i] && (bms[i].targetProperty || bms[i].property)) || "")
             if (target) out[target] = root.simulatedPropertyValue(modelData, bms[i])
         }
+        // 成员表现引用由 Controller 权威派生为只读模拟值；不写入 bindingModels，
+        // 也不把设计期 Unresolved 连接改称为现场连接。
+        const mrefs = root.memberPresentationRefs || []
+        let memberSimulated = 0
+        for (let i = 0; i < mrefs.length; ++i) {
+            const ref = mrefs[i] || {}
+            if (String(ref.widgetId || "") !== objectId) continue
+            const prop = String(ref.targetProperty || "")
+            if (!prop) continue
+            if (!String(ref.connectionId || "") || String(ref.status || "") === "disabled") {
+                out.__memberUnresolved = true
+                continue
+            }
+            out[prop] = root.simulatedPropertyValue(modelData, {
+                targetProperty: prop, sourceRef: String(ref.connectionId)
+            })
+            ++memberSimulated
+        }
+        if (memberSimulated > 0) out.__memberSimulation = true
         if (root.running && bms.length > 0) {
             out.tagFreshness = "fresh"
             out.tagConnectivity = "connected"
@@ -117,6 +142,17 @@ Rectangle {
                 const tag = (arr[j] && arr[j].tag) ? arr[j].tag : "—"
                 out.push({ objectId: ids[i], tag: tag, key: ids[i] + "::" + tag })
             }
+        }
+        const mrefs = root.memberPresentationRefs || []
+        for (let i = 0; i < mrefs.length; ++i) {
+            const ref = mrefs[i] || {}
+            const prop = String(ref.targetProperty || "成员")
+            const conn = String(ref.connectionId || "未解析")
+            out.push({
+                objectId: String(ref.widgetId || ""),
+                tag: prop + " · " + conn + "（模拟）",
+                key: "member::" + String(ref.id || i)
+            })
         }
         return out
     }
