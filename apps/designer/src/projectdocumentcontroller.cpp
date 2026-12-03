@@ -35,6 +35,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QStringList>
 #include <QUuid>
 #include "ProjectServiceImpl.h"
 #include "AssetServiceImpl.h"
@@ -1580,8 +1581,44 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         try {
             const std::string encoded =
                 ProjectRepository::serializeProjectWithModel(canonical);
-            canonical.content = ProjectRepository::deserializeProject(encoded).content;
-            modelEncoded = true;
+            // 首次保存时内存头尚无真实 id/name/revisionId；不能把这份不完整头交给
+            // 严格磁盘 Reader。只取唯一编码器已写好的 canonical content 投影，
+            // 不复制编码逻辑、不铸临时身份/修订，也不丢 behavior 等非四 slot 域。
+            QJsonParseError parseError;
+            const QJsonDocument encodedDocument = QJsonDocument::fromJson(
+                QByteArray::fromStdString(encoded), &parseError);
+            if (parseError.error == QJsonParseError::NoError && encodedDocument.isObject()) {
+                const QJsonObject contentObject = encodedDocument.object()
+                    .value(QStringLiteral("content")).toObject();
+                if (!contentObject.isEmpty()) {
+                    const QStringList slotKeys{
+                        QStringLiteral("settings"), QStringLiteral("definitions"),
+                        QStringLiteral("objects"), QStringLiteral("applications"),
+                        QStringLiteral("presentation"), QStringLiteral("data"),
+                        QStringLiteral("behavior"), QStringLiteral("monitoring"),
+                        QStringLiteral("semantics"), QStringLiteral("resources"),
+                        QStringLiteral("releaseConfig"), QStringLiteral("provenance")};
+                    for (const QString& key : slotKeys) {
+                        if (!contentObject.contains(key)) continue;
+                        const QByteArray slotBytes = QJsonDocument(
+                            contentObject.value(key).toObject()).toJson(QJsonDocument::Compact);
+                        const std::string value = slotBytes.toStdString();
+                        if (key == QStringLiteral("settings")) canonical.content.settings = value;
+                        else if (key == QStringLiteral("definitions")) canonical.content.definitions = value;
+                        else if (key == QStringLiteral("objects")) canonical.content.objects = value;
+                        else if (key == QStringLiteral("applications")) canonical.content.applications = value;
+                        else if (key == QStringLiteral("presentation")) canonical.content.presentation = value;
+                        else if (key == QStringLiteral("data")) canonical.content.data = value;
+                        else if (key == QStringLiteral("behavior")) canonical.content.behavior = value;
+                        else if (key == QStringLiteral("monitoring")) canonical.content.monitoring = value;
+                        else if (key == QStringLiteral("semantics")) canonical.content.semantics = value;
+                        else if (key == QStringLiteral("resources")) canonical.content.resources = value;
+                        else if (key == QStringLiteral("releaseConfig")) canonical.content.releaseConfig = value;
+                        else if (key == QStringLiteral("provenance")) canonical.content.provenance = value;
+                    }
+                    modelEncoded = true;
+                }
+            }
         } catch (const std::exception&) {
             modelEncoded = false;   // fail-safe：退回 QML 携带的 canonicalContent 基底
         }
