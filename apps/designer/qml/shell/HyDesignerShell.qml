@@ -1635,28 +1635,18 @@ ApplicationWindow {
             }
         })
         const ctrl = projectDocumentController
-        // Controller 权威 tag（如 S3 复用新点位）必须先于 UI 投影进入保存文档；
-        // UI 同名同 id 项覆盖，避免旧 UI 缓存擦除尚未刷新到工作面的新点位。
-        const authorityProject = ctrl && typeof ctrl.editingDocument === "function"
-            ? (ctrl.editingDocument().project || {}) : {}
-        const tagByKey = {}
-        const collectTags = function (list) {
-            const source = Array.isArray(list) ? list : []
-            for (let i = 0; i < source.length; ++i) {
-                const tag = source[i] || {}
-                const key = String(tag.id || tag.name || i)
-                tagByKey[key] = tag
-            }
-        }
-        collectTags(authorityProject.tags)
-        collectTags(root.projectTags)
+        // editingDocument 是 Q_PROPERTY，不是函数。有编辑会话时保存直接消费 Controller
+        // 当前权威 tag，不另按 id/name 拼一层，避免陈旧 UI 项被误保留；无会话保留原行为。
+        const authorityProject = ctrl && ctrl.hasEditingSession
+            ? (ctrl.editingDocument && ctrl.editingDocument.project) || {} : {}
+        const authorityTags = Array.isArray(authorityProject.tags) ? authorityProject.tags : null
         const document = {
             project: {
                 projectId: cur.projectId,
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
                 pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
                 // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
-                tags: Object.keys(tagByKey).map(function (key) { return tagByKey[key] })
+                tags: authorityTags !== null ? authorityTags : root.projectTags
             }
         }
         // 部署目标：仅当工程已有合法 target 或用户在界面明确选择过才写入保存投影。
@@ -2331,6 +2321,7 @@ ApplicationWindow {
         let elementCount = 0
         let entryId = ""
         let entryTitle = ""
+        let authorityTags = null
         if (projectDocumentController && root.currentProjectFilePath) {
             try {
                 // Read live page/data projections from the editing authority.
@@ -2362,6 +2353,11 @@ ApplicationWindow {
                     }
                     const dsrc = doc.project.dataSources
                     if (dsrc && typeof dsrc.length === "number") ds = dsrc
+                    // 仅当权威来自同一工程的编辑会话时刷新 tag：资源树/P14/普通绑定
+                    // 选择器都读 root.projectTags，复用新点位无需保存重开即可出现。
+                    const tsrc = doc.project.tags
+                    if (sameProject && tsrc && typeof tsrc.length === "number")
+                        authorityTags = tsrc
                 }
             } catch (e) { /* 只读投影，失败不阻断其它页面 */ }
         }
@@ -2381,6 +2377,7 @@ ApplicationWindow {
                                 label: x.name || x.id || "" })
             }
         }
+        if (authorityTags !== null) root.projectTags = authorityTags
         root.modelObjects = objs
         root.realProjectPages = pages
         root.realDataSources = ds

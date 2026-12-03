@@ -296,6 +296,13 @@ int main(int argc, char* argv[])
     }
     eng::check(!newId.isEmpty() && newId != manualId && newId != sourceId,
         "reuse identity is distinct from the manually created object");
+    bool liveTagFound = false;
+    for (const QVariant& tv : window->property("projectTags").toList()) {
+        if (tv.toMap().value(QStringLiteral("name")).toString() == QStringLiteral("custompoint"))
+            liveTagFound = true;
+    }
+    eng::check(liveTagFound,
+        "reuse point reaches Shell tag projection before save or reopen");
     const QVariantMap created = findById(after, newId);
     eng::check(created.value(QStringLiteral("parameterValues")).toMap()
             .value(memberId).toDouble() == 91.5

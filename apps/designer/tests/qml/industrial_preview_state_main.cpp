@@ -8,7 +8,9 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QString>
 #include <QUrl>
+#include <QVariantList>
 #include <cstdio>
 
 namespace {
@@ -69,6 +71,27 @@ int main(int argc, char* argv[])
         valve->setProperty("openPercent", -5);
         check(!valve->property("hasOpen").toBool(),
               "negative valve opening is rejected, not clamped to closed");
+        const QVariantList invalidOpenings{
+            QVariant(false), QVariant(true), QVariant(QStringLiteral("0x10")),
+            QVariant(QStringLiteral("42.5")), QVariant(QVariantList{42.5})};
+        for (const QVariant& value : invalidOpenings) {
+            valve->setProperty("openPercent", value);
+            check(!valve->property("hasOpen").toBool()
+                  && valve->property("openInvalid").toBool(),
+                  "non-double valve opening is rejected without Number coercion");
+        }
+        valve->setProperty("openPercent", QVariant());
+        valve->setProperty("hasAlarm", true);
+        QObject* status = valve->findChild<QObject*>(QStringLiteral("valveStatusText"));
+        check(status && status->property("text").toString().contains(QStringLiteral("报警"))
+              && status->property("text").toString().contains(QStringLiteral("开度未知")),
+              "known alarm remains explicit when opening is unknown");
+        valve->setProperty("hasAlarm", false);
+        valve->setProperty("openPercent", 42.5);
+        QObject* badge = valve->findChild<QObject*>(QStringLiteral("valveSourceBadge"));
+        check(valve->property("hasOpen").toBool() && badge
+              && badge->property("text").toString().contains(QStringLiteral("设计/模拟")),
+              "valid design/simulation value is labelled as non-field data");
         delete valve;
     }
 

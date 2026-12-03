@@ -4776,24 +4776,9 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
     // 仅在 UI 显式携带该键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
     const QVariantMap uiProject = uiDocument.value(QStringLiteral("project")).toMap();
     if (uiProject.contains(QStringLiteral("tags"))) {
-        // UI 投影可能尚未刷新 Controller 新增点位；按 id/name 合并而不是整份替换，
-        // 防止陈旧 UI tag 列表擦除权威中已存在的新点位。
-        QVariantList mergedTags = project.value(QStringLiteral("tags")).toList();
-        QSet<QString> tagKeys;
-        for (const QVariant& tv : mergedTags) {
-            const QVariantMap tag = tv.toMap();
-            tagKeys.insert(tag.value(QStringLiteral("id")).toString()
-                + QLatin1Char('|') + tag.value(QStringLiteral("name")).toString());
-        }
-        for (const QVariant& tv : uiProject.value(QStringLiteral("tags")).toList()) {
-            const QVariantMap tag = tv.toMap();
-            const QString key = tag.value(QStringLiteral("id")).toString()
-                + QLatin1Char('|') + tag.value(QStringLiteral("name")).toString();
-            if (tagKeys.contains(key)) continue;
-            tagKeys.insert(key);
-            mergedTags.append(tag);
-        }
-        project.insert(QStringLiteral("tags"), mergedTags);
+        // Shell 保存投影已直接携带 Controller 当前权威 tag；这里按受控补丁整份替换，
+        // 不再按 id/name 二次合并而误保留陈旧项。
+        project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
         changed = true;
     }
     // 部署目标（presentation slot 项目级事实）：仅当 UI 显式携带【合法枚举的

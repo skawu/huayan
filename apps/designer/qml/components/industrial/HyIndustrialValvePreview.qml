@@ -11,15 +11,17 @@ Item {
     property var openPercent: null    // 开度 0~100
     property var medium: ""
 
-    // 缺值与非法值不钳制为默认开度；合法 0% 仍是真实的关闭状态。
-    readonly property bool hasOpen: {
-        if (root.openPercent === undefined || root.openPercent === null || String(root.openPercent).trim() === "") return false
-        const v = Number(root.openPercent)
-        return isFinite(v) && v >= 0 && v <= 100
-    }
-    readonly property real openPct: root.hasOpen ? Number(root.openPercent) : 0
-    readonly property color statusColor: !root.hasOpen ? HyTokens.textDisabled
-        : root.hasAlarm ? HyTokens.stateCritical
+    // 正式 descriptor 的开度是 double；只接受真正的 number 与有限范围。
+    // 数字文本/布尔/数组一律不在这里用 Number 猜测，避免 "0x10"、false、[42.5] 冒充有效开度。
+    readonly property bool openProvided: root.openPercent !== undefined
+        && root.openPercent !== null && String(root.openPercent).trim() !== ""
+    readonly property bool hasOpen: typeof root.openPercent === "number"
+        && isFinite(root.openPercent) && root.openPercent >= 0 && root.openPercent <= 100
+    readonly property bool openInvalid: root.openProvided && !root.hasOpen
+    readonly property real openPct: root.hasOpen ? root.openPercent : 0
+    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
+        : root.openInvalid ? HyTokens.textDisabled
+        : !root.hasOpen ? HyTokens.textDisabled
         : (root.openPct > 0 ? HyTokens.stateGood : HyTokens.textSecondary)
 
     Rectangle {
@@ -35,9 +37,22 @@ Item {
             anchors.right: parent.right
             anchors.margins: 8
             spacing: 4
-            visible: !root.hasOpen
-            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.textDisabled; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "未接入 / 无数据"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            visible: true
+            Rectangle {
+                width: 6; height: 6; radius: 3
+                color: root.hasAlarm ? HyTokens.stateCritical
+                    : root.openInvalid ? HyTokens.stateWarning
+                    : root.hasOpen ? HyTokens.stateGood : HyTokens.textDisabled
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                objectName: "valveSourceBadge"
+                text: root.hasOpen ? "设计/模拟 · 非现场"
+                    : root.hasAlarm ? "报警 · 开度未知"
+                    : root.openInvalid ? "无效开度"
+                    : "未接入 / 无数据"
+                color: HyTokens.textSecondary; font.pixelSize: 9
+            }
         }
 
         Row {
@@ -76,15 +91,22 @@ Item {
                     Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
-                    text: root.hasOpen ? ("开度 " + String(root.openPercent) + " %") : "开度 —"
+                    objectName: "valveOpeningText"
+                    text: root.hasOpen ? ("开度 " + root.openPct + " %")
+                        : root.openInvalid ? "开度 — · 无效值" : "开度 —"
                     color: root.hasOpen ? HyTokens.textPrimary : HyTokens.textDisabled
                     font.pixelSize: 12
                 }
                 Text {
-                    text: root.hasOpen
-                        ? ((root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%") + (root.hasAlarm ? " · 故障" : ""))
-                        : "未接入 / 无数据"
-                    color: root.hasOpen && root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
+                    objectName: "valveStatusText"
+                    text: root.hasAlarm
+                        ? ("报警：故障 · " + (root.hasOpen
+                            ? (root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%")
+                            : "开度未知"))
+                        : root.hasOpen
+                            ? (root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%")
+                            : root.openInvalid ? "无效开度，请修正输入" : "未接入 / 无数据"
+                    color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
                     font.pixelSize: 11
                 }
             }

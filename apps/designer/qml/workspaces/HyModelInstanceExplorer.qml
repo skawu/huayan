@@ -688,6 +688,10 @@ Rectangle {
             + connCount + " 条成员连接、" + widgetCount + " 个画面图元及表现引用；来源待配置。"
             + "请保存工程后持久化。"
         root.reloadIndustrialObjects()
+        // 提交后立刻刷新 Shell 的资源/点位投影，资源树/P14/普通绑定选择器无需
+        // 保存或重开即可看到新点位；权威仍是 Controller 当前 editingDocument。
+        if (typeof shell.refreshProjectStructure === "function")
+            shell.refreshProjectStructure()
         root.selectedObjectId = result.objectId
         root.resyncIndicesFromIds()
         if (typeof shell.activateObjectTab === "function")
