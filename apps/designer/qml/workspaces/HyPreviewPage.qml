@@ -16,12 +16,8 @@ Rectangle {
 
     // 唯一工作台 ViewModel（由 HyDesignerShell 注入）；预览资格与阻断原因不再本地判断。
     property var workbench: ({})
-    // 只读成员表现引用投影，与 objectBindings 平级；不复制为第二份 bindingModels。
-    readonly property var memberPresentationRefs: (function () {
-        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
-        return (ctrl && typeof ctrl.editingMemberPresentationRefs === "function")
-            ? ctrl.editingMemberPresentationRefs() : []
-    })()
+    // 只读成员表现引用投影由 Shell 从 Controller 解析后注入；P20 不重复调用 Controller。
+    property var memberPresentationRefs: []
 
     // 修订投影即当前工程本身（未发布工作草稿），而非历史基线——使「运行当前工程」字面成立，
     // 杜绝占位假修订；模拟投影仍严格隔离、不连接现场设备（见底部边界声明 + 顶栏 PROTOTYPE MOCK 标记）。

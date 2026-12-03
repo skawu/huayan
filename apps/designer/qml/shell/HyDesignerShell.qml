@@ -4045,6 +4045,7 @@ ApplicationWindow {
                     workbench: root.workbench
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     objectBindings: root.objectBindings
+                    memberPresentationRefs: root.memberPresentationRefs
                     simulateValue: root.simulateValue
                     currentProject: root.currentProject
                     canvasWidgets: root.lastCanvasWidgets
