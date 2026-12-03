@@ -2602,8 +2602,15 @@ ApplicationWindow {
         for (let i = 0; i < tabs.length; ++i) {
             if (tabs[i].key === key) { found = i; break }
         }
-        if (found >= 0)
-            tabs[found] = Object.assign({}, tabs[found], { title: label })
+        if (found >= 0) {
+            // key 已由 project/kind/id/parent/page 构成稳定身份；同 key 重新激活只刷新
+            // 展示名与当前修订，不把旧对象重绑到新身份。修订仍由 Controller 独立校验。
+            tabs[found] = Object.assign({}, tabs[found], {
+                title: label,
+                projectId: String((root.currentProject || {}).projectId || ""),
+                revision: root.currentEditingRevision()
+            })
+        }
         else
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
                         parentId: String(parentId || ""), pageId: normalizedPage, title: label,

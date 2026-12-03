@@ -38,6 +38,7 @@ Rectangle {
     property int reusePageIndex: 0
     property var reuseParameterInputs: ({})
     property var reusePointNameInputs: ({})
+    property var reusePointConnections: []
     property int reuseSourceRevision: -1
 
     property var applications: []
@@ -442,8 +443,8 @@ Rectangle {
     }
     function setReusePointName(connectionId, value) {
         const next = Object.assign({}, root.reusePointNameInputs)
-        if (!String(value || "").trim()) delete next[connectionId]
-        else next[connectionId] = String(value).trim()
+        // 清空只清值不删键，否则输入行会随 Object.keys 消失，用户无法重新输入。
+        next[connectionId] = String(value || "").trim()
         root.reusePointNameInputs = next
     }
     property string newObjectName: ""
@@ -503,46 +504,95 @@ Rectangle {
         }
         return candidate
     }
-    function roleDisplay(appId, roleId) {
-        const defs = root.applicationDefinitions || []
-        for (let i = 0; i < defs.length; ++i) {
-            const def = defs[i] || {}
-            if (String(def.id || "") !== String(appId || "")) continue
+    function resolveRole(app, roleId) {
+        const ref = (app || {}).definitionRef || {}
+        if (!ref.id || !ref.version) return null
+        let found = null
+        for (let i = 0; i < (root.applicationDefinitions || []).length; ++i) {
+            const def = root.applicationDefinitions[i] || {}
+            if (String(def.id || "") !== String(ref.id || "")
+                    || String(def.version || "") !== String(ref.version || "")) continue
             const roles = def.roles || []
             for (let j = 0; j < roles.length; ++j) {
-                if (String((roles[j] || {}).id || "") === String(roleId || ""))
-                    return String(roles[j].name || roleId || "角色")
+                if (String((roles[j] || {}).id || "") !== String(roleId || "")) continue
+                if (found) return null   // 歧义定义不可当有效候选
+                found = roles[j]
             }
         }
-        return String(roleId || "角色")
+        return found
     }
-    function roleCapacityText(appId, roleId) {
-        const defs = root.applicationDefinitions || []
-        let max = 0
-        for (let i = 0; i < defs.length; ++i) {
-            const def = defs[i] || {}
-            if (String(def.id || "") !== String(appId || "")) continue
-            const roles = def.roles || []
-            for (let j = 0; j < roles.length; ++j) {
-                if (String((roles[j] || {}).id || "") === String(roleId || ""))
-                    max = Number(roles[j].max || 0)
-            }
-        }
+    function roleDisplay(app, roleId) {
+        const role = root.resolveRole(app, roleId)
+        return role ? String(role.name || roleId || "角色") : "角色定义不可解析"
+    }
+    function roleCapacityText(app, roleId) {
+        const role = root.resolveRole(app, roleId)
+        if (!role) return "不可解析"
         let used = 0
-        const apps = root.applications || []
-        for (let i = 0; i < apps.length; ++i) {
-            const app = apps[i] || {}
-            if (String(app.id || "") !== String(appId || "")) continue
-            const assignments = app.roleAssignments || []
-            for (let j = 0; j < assignments.length; ++j)
-                if (String((assignments[j] || {}).roleId || "") === String(roleId || "")) ++used
-        }
+        for (let i = 0; i < (app.roleAssignments || []).length; ++i)
+            if (String((app.roleAssignments[i] || {}).roleId || "") === String(roleId || "")) ++used
+        const max = Number(role.max || 0)
         return max > 0 ? (used + "/" + max) : (used + "/不限")
     }
-    function roleIsFull(appId, roleId) {
-        const text = root.roleCapacityText(appId, roleId)
-        const parts = text.split("/")
-        return parts.length === 2 && parts[1] !== "不限" && Number(parts[0]) >= Number(parts[1])
+    function roleIsFull(app, roleId) {
+        const role = root.resolveRole(app, roleId)
+        if (!role) return true
+        const max = Number(role.max || 0)
+        if (!(max > 0)) return false
+        let used = 0
+        for (let i = 0; i < (app.roleAssignments || []).length; ++i)
+            if (String((app.roleAssignments[i] || {}).roleId || "") === String(roleId || "")) ++used
+        return used >= max
+    }
+    function memberDisplay(sourceObject, memberId) {
+        const tr = (sourceObject || {}).typeRef || {}
+        for (let i = 0; i < (root.industrialObjectTypes || []).length; ++i) {
+            const t = root.industrialObjectTypes[i] || {}
+            if (String(t.id || "") !== String(tr.id || "")
+                    || String(t.version || "") !== String(tr.version || "")) continue
+            for (let j = 0; j < (t.members || []).length; ++j) {
+                const m = t.members[j] || {}
+                if (String(m.id || "") !== String(memberId || "")) continue
+                return {
+                    name: String(m.name || memberId || "成员"),
+                    valueType: String(m.valueType || "未知"),
+                    unit: String(m.unit || "")
+                }
+            }
+        }
+        return { name: String(memberId || "成员"), valueType: "未知", unit: "" }
+    }
+    function reuseConnectionsFor(sourceObject, appId) {
+        const ctrl = projectDocumentController
+        const out = []
+        if (!ctrl || typeof ctrl.editingMeasurementConnections !== "function") return out
+        const connections = ctrl.editingMeasurementConnections() || []
+        for (let i = 0; i < connections.length; ++i) {
+            const c = connections[i] || {}
+            const target = c.target || {}
+            if (String(c.applicationInstanceId || "") !== String(appId || "")) continue
+            if (String(target.objectInstanceId || "") !== String((sourceObject || {}).id || "")) continue
+            const m = root.memberDisplay(sourceObject, target.memberId)
+            out.push({
+                connectionId: String(c.id || ""),
+                memberId: String(target.memberId || ""),
+                label: m.name + " · " + m.valueType + (m.unit ? " (" + m.unit + ")" : "")
+            })
+        }
+        return out
+    }
+    function selectReuseTarget(index) {
+        root.reuseTargetIndex = index
+        const candidate = (root.reuseCandidates || [])[index]
+        const source = root.reuseSourceObject()
+        const rows = root.reuseConnectionsFor(source, candidate ? candidate.appId : "")
+        const inputs = {}
+        for (let i = 0; i < rows.length; ++i) {
+            const key = String(rows[i].connectionId || "")
+            inputs[key] = String(root.reusePointNameInputs[key] || "")
+        }
+        root.reusePointConnections = rows
+        root.reusePointNameInputs = inputs
     }
     function resetReuseState(message) {
         root.reuseExpanded = false
@@ -550,6 +600,7 @@ Rectangle {
         root.reusePages = []
         root.reuseParameterInputs = ({})
         root.reusePointNameInputs = ({})
+        root.reusePointConnections = []
         root.reuseSourceRevision = -1
         root.reuseName = ""
         root.industrialObjectStatus = message
@@ -574,10 +625,10 @@ Rectangle {
                     sourceId: sourceId, appId: String(app.id || ""),
                     roleId: String(assignments[j].roleId || ""),
                     label: String(app.name || app.id || "应用") + " · "
-                        + root.roleDisplay(app.id, assignments[j].roleId)
-                        + " (" + root.roleCapacityText(app.id, assignments[j].roleId) + ")"
-                        + (root.roleIsFull(app.id, assignments[j].roleId) ? " 已满" : ""),
-                    full: root.roleIsFull(app.id, assignments[j].roleId)
+                        + root.roleDisplay(app, assignments[j].roleId)
+                        + " (" + root.roleCapacityText(app, assignments[j].roleId) + ")"
+                        + (root.roleIsFull(app, assignments[j].roleId) ? " 已满" : ""),
+                    full: root.roleIsFull(app, assignments[j].roleId)
                 })
             }
         }
@@ -622,18 +673,10 @@ Rectangle {
             if (mid.length > 0 && sourceValues[mid] !== undefined) inherited[mid] = sourceValues[mid]
         }
         root.reuseParameterInputs = inherited
-        const pointNames = {}
-        const connections = root.measurementConnections || []
-        for (let i = 0; i < connections.length; ++i) {
-            const conn = connections[i] || {}
-            const target = conn.target || {}
-            if (String(target.objectInstanceId || "") !== sourceId) continue
-            pointNames[String(conn.id || "")] = ""
-        }
-        root.reusePointNameInputs = pointNames
         root.reuseSourceRevision = ctrl.editingRevision
         root.reuseCandidates = candidates
         root.reuseTargetIndex = 0
+        root.selectReuseTarget(0)
         root.reuseName = root.uniqueReuseName(source.name)
         root.reuseExpanded = true
         root.creationExpanded = false
@@ -681,6 +724,7 @@ Rectangle {
         root.reuseCandidates = []
         root.reuseParameterInputs = ({})
         root.reusePointNameInputs = ({})
+        root.reusePointConnections = []
         root.reuseSourceRevision = -1
         const connCount = (result.connectionIds || []).length
         const widgetCount = (result.widgetIds || []).length
@@ -1030,7 +1074,7 @@ Rectangle {
                         Layout.fillWidth: true
                         model: root.reuseCandidates.map(function (c) { return c.label })
                         currentIndex: root.reuseTargetIndex
-                        onActivated: function (index) { root.reuseTargetIndex = index }
+                        onActivated: function (index) { root.selectReuseTarget(index) }
                     }
                 }
                 RowLayout {
@@ -1082,21 +1126,21 @@ Rectangle {
                 }
                 Repeater {
                     visible: root.reuseExpanded
-                    model: Object.keys(root.reusePointNameInputs || {})
+                    model: root.reusePointConnections
                     delegate: RowLayout {
                         required property var modelData
                         Layout.fillWidth: true
                         Text {
                             Layout.preferredWidth: 155
-                            text: "新点位名"
+                            text: String(modelData.label || "成员")
                             color: root.inkColor; font.pixelSize: 11
                         }
                         TextField {
-                            objectName: "reusePointName-" + String(modelData || "")
+                            objectName: "reusePointName-" + String(modelData.connectionId || "")
                             Layout.fillWidth: true
-                            placeholderText: "留空按「新对象.成员」自动生成"
-                            text: String(root.reusePointNameInputs[modelData] || "")
-                            onTextEdited: root.setReusePointName(modelData, text)
+                            placeholderText: "留空自动生成：" + root.reuseName + "." + String(modelData.label || "").split(" · ")[0]
+                            text: String(root.reusePointNameInputs[modelData.connectionId] || "")
+                            onTextEdited: root.setReusePointName(modelData.connectionId, text)
                         }
                     }
                 }

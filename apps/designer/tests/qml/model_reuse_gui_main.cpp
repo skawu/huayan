@@ -249,6 +249,15 @@ int main(int argc, char* argv[])
     QTest::qWait(280);
     auto* nameField = visibleItem(window->contentItem(), QStringLiteral("reuseNameField"));
     eng::check(nameField && nameField->isVisible(), "reuse configuration exposes an editable name");
+    auto* roleHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    QObject* rolePage = roleHost ? roleHost->property("item").value<QObject*>() : nullptr;
+    const QVariantList roleCandidates = rolePage ? rolePage->property("reuseCandidates").toList() : QVariantList();
+    eng::check(roleCandidates.size() == 1
+            && roleCandidates.first().toMap().value(QStringLiteral("label")).toString()
+                .contains(QStringLiteral("调节角色"))
+            && roleCandidates.first().toMap().value(QStringLiteral("label")).toString()
+                .contains(QStringLiteral("1/4")),
+        "role label uses definition name and exact capacity, not instance id");
     auto* parameterField = visibleItem(window->contentItem(),
         QStringLiteral("reuseParameter-") + memberId);
     eng::check(parameterField && parameterField->isVisible(),
@@ -278,8 +287,24 @@ int main(int argc, char* argv[])
         "reuse configuration exposes an editable point name");
     if (pointNameField && pointNameField->isVisible()) {
         reuseActions += typeText(window, pointNameField, QStringLiteral("custompoint"));
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier, 20);
+        QTest::keyClick(window, Qt::Key_Backspace, Qt::NoModifier, 20);
+        QTest::qWait(100);
+        eng::check(pointNameField->isVisible(),
+            "point name input row survives clearing the value");
+        reuseActions += typeText(window, pointNameField, QStringLiteral("custompoint"));
         QTest::qWait(100);
     }
+    QVariantMap conflictingNames;
+    conflictingNames.insert(sourceConnectionId, QStringLiteral("阀位反馈"));
+    const int beforeConflict = controller.editingRevision();
+    const QVariantMap conflictResult = controller.reuseObjectInstanceDraftNamed(
+        sourceId, appId, roleId, pageIdForReuse, QStringLiteral("冲突测试"),
+        QVariantMap(), conflictingNames, beforeConflict);
+    eng::check(conflictResult.isEmpty()
+            && controller.lastError() == QStringLiteral("REUSE_POINT_NAME_EXISTS")
+            && controller.editingRevision() == beforeConflict,
+        "explicit duplicate point name rejects atomically with an accurate reason");
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
     eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked by real pointer");
     if (confirmButton) ++reuseActions;
@@ -395,6 +420,21 @@ int main(int argc, char* argv[])
     }
     eng::check(!manualHasRole && !manualHasConnection,
         "manual GUI path creates only a bare object, not role/connection/widget relations");
+    QVariantMap sessionOverride;
+    sessionOverride.insert(memberId, QVariant(77.7));
+    const int sessionRevision = controller.editingRevision();
+    eng::check(!controller.updateEditingObjectInstanceDraft(newId, sessionOverride, sessionRevision).isEmpty(),
+        "object edit advances the editing revision used by the session");
+    QMetaObject::invokeMethod(window, "activateObjectTab",
+        Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
+        Q_ARG(QVariant, QVariant(newId)),
+        Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))),
+        Q_ARG(QVariant, QVariant(QStringLiteral("调节阀 A 复用"))),
+        Q_ARG(QVariant, QVariant(QString())));
+    QTest::qWait(200);
+    eng::check(window->property("typedSelection").toMap().value(QStringLiteral("revision")).toInt()
+            == controller.editingRevision(),
+        "re-activating the same object tab refreshes its revision without rebinding identity");
     std::printf("RAW NON-EQUIVALENT EVENTS manual=%d elapsed=%lldms (bare object); "
                 "reuse=%d elapsed=%lldms (object+role+connection+widget+ref); no efficiency claim\n",
                 manualActions, static_cast<long long>(manualMs),

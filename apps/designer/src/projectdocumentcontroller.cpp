@@ -2754,7 +2754,7 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
     QVariantList createdTags;
     QSet<QString> usedTagNames;
     for (const QVariant& tv : tags)
-        usedTagNames.insert(tv.toMap().value(QStringLiteral("name")).toString());
+        usedTagNames.insert(tv.toMap().value(QStringLiteral("name")).toString().trimmed());
     QHash<QString, QString> connectionMap;
     QStringList connectionIds;
     for (const QJsonValue &cv : oldConnections) {
@@ -2820,10 +2820,19 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
         const QString label = memberName.isEmpty() ? QStringLiteral("成员") : memberName;
         const QString baseName = name + QStringLiteral(".") + label;
         const QString requestedName = pointNameOverrides.value(c.value(QStringLiteral("id")).toString()).toString().trimmed();
-        const QString seedName = requestedName.isEmpty() ? baseName : requestedName;
-        QString pointName = seedName;
-        for (int suffix = 2; usedTagNames.contains(pointName); ++suffix)
-            pointName = seedName + QStringLiteral(".") + QString::number(suffix);
+        QString pointName;
+        if (requestedName.isEmpty()) {
+            pointName = baseName;
+            for (int suffix = 2; usedTagNames.contains(pointName); ++suffix)
+                pointName = baseName + QStringLiteral(".") + QString::number(suffix);
+        } else {
+            // 用户显式输入冲突必须整份拒绝，不能静默加后缀改变其命名意图。
+            if (usedTagNames.contains(requestedName)) {
+                setLastError(QStringLiteral("REUSE_POINT_NAME_EXISTS"));
+                return {};
+            }
+            pointName = requestedName;
+        }
         usedTagNames.insert(pointName);
         QVariantMap tag;
         tag.insert(QStringLiteral("id"), pointId);
