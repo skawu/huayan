@@ -13,6 +13,7 @@
 #include "core/metadata/componentmetadata.h"
 
 #include <filesystem>
+#include <limits>
 
 // 标准 C++ 后台服务依赖
 #include <huayan/application/engineering/IProjectRepository.h>
@@ -747,6 +748,27 @@ QVariantMap canonicalDocumentToQt(
 //  UI 的结构化编辑序列化回 canonical JSON。两侧都只做忠实转换：不发明、不推断、
 //  不丢字段（未知/opaque key 原样往返）。
 // ───────────────────────────────────────────────────────────────────
+bool parseExactNonNegativeRevisionSequence(const QByteArray& bytes, qint64& out)
+{
+    rapidjson::Document doc;
+    if (doc.Parse(bytes.constData(), bytes.size()).HasParseError() || !doc.IsObject())
+        return false;
+    if (!doc.HasMember("revision") || !doc["revision"].IsObject())
+        return false;
+    const rapidjson::Value& rev = doc["revision"];
+    if (!rev.HasMember("sequence")) return false;
+    const rapidjson::Value& seq = rev["sequence"];
+    if (seq.IsInt()) out = seq.GetInt();
+    else if (seq.IsUint()) out = static_cast<qint64>(seq.GetUint());
+    else if (seq.IsInt64()) out = seq.GetInt64();
+    else if (seq.IsUint64()) {
+        if (seq.GetUint64() > static_cast<std::uint64_t>(std::numeric_limits<qint64>::max()))
+            return false;
+        out = static_cast<qint64>(seq.GetUint64());
+    } else return false;
+    return out >= 0;
+}
+
 QVariant jsonValueToVariant(const rapidjson::Value& v)
 {
     if (v.IsString()) {
@@ -2083,11 +2105,17 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
         return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
                     QStringLiteral("无法读取已签名发布 bundle：") + bundlePath);
     }
-    const QJsonDocument doc = QJsonDocument::fromJson(bundleFile.readAll());
+    const QByteArray bundleBytes = bundleFile.readAll();
     bundleFile.close();
+    const QJsonDocument doc = QJsonDocument::fromJson(bundleBytes);
     if (doc.isNull() || !doc.isObject()) {
         return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
                     QStringLiteral("发布 bundle JSON 格式无效"));
+    }
+    qint64 exactSequence = 0;
+    if (!parseExactNonNegativeRevisionSequence(bundleBytes, exactSequence)) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("发布 bundle 的 revision.sequence 不是精确非负 64 位整数"));
     }
     const QJsonObject root = doc.object();
     const QJsonObject rev = root.value(QStringLiteral("revision")).toObject();
@@ -2103,8 +2131,7 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
     huayan::service::engineeringpackage::ReleaseAuthorityBundle bundle;
     bundle.revision.projectId = s(rev, QStringLiteral("projectId"));
     bundle.revision.revisionId = s(rev, QStringLiteral("revisionId"));
-    bundle.revision.sequence =
-        static_cast<std::uint64_t>(rev.value(QStringLiteral("sequence")).toDouble());
+    bundle.revision.sequence = static_cast<std::uint64_t>(exactSequence);
     bundle.revision.committedAt = s(rev, QStringLiteral("committedAt"));
     bundle.revision.committedBy = s(rev, QStringLiteral("committedBy"));
     bundle.revision.sourceDigest = s(rev, QStringLiteral("sourceDigest"));

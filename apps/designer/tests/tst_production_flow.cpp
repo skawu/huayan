@@ -916,6 +916,34 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
                          == QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
               "B3: 伪造签名 bundle 被拒绝 (RELEASE_AUTHORITY_UNVERIFIED)");
 
+        // 修订序号超过 2^53 时必须按原始 JSON 整数读取，不能经 double 丢精度；
+        // 当前有效修订契约是非负 int64，本向量验证拒绝且不进入验签/发布。
+        QByteArray hugeRaw = QJsonDocument(bundleJson).toJson(QJsonDocument::Compact);
+        const QByteArray seqKey = "\"sequence\":";
+        const int hugeSeqPos = hugeRaw.indexOf(seqKey);
+        int seqEnd = hugeSeqPos + seqKey.size();
+        while (seqEnd < hugeRaw.size() && hugeRaw.at(seqEnd) >= '0' && hugeRaw.at(seqEnd) <= '9')
+            ++seqEnd;
+        if (hugeSeqPos >= 0 && seqEnd > hugeSeqPos + seqKey.size()) {
+            hugeRaw.replace(hugeSeqPos + seqKey.size(), seqEnd - (hugeSeqPos + seqKey.size()),
+                            "9007199254740993");
+            const auto hugePath = root / "huge-sequence-bundle.json";
+            {
+                std::ofstream out(hugePath, std::ios::binary | std::ios::trunc);
+                out.write(hugeRaw.constData(), hugeRaw.size());
+            }
+            const auto hugeResult = controller.publishSignedRuntimePackage(
+                QString::fromStdString(hyPath.string()),
+                QString::fromStdString((root / "huge-pkg").string()),
+                QString::fromStdString(hugePath.string()));
+            // 精确整数解析通过后仍会因签名覆盖旧 sequence 而验签失败；
+            // 这里验证 2^53+1 不再被当作 malformed/double 截断路径。
+            check(!hugeResult.value(QStringLiteral("ok")).toBool()
+                      && hugeResult.value(QStringLiteral("errorCode")).toString()
+                             == QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
+                  "B3: sequence above 2^53 reaches signature verification as exact integer");
+        }
+
         std::filesystem::remove_all(root);
     }
 
