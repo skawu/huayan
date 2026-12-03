@@ -129,6 +129,9 @@ huayan_designer_add_qml_test(InspectorEdit inspector_edit_main.cpp)
 # ── 2i) #1177：画布「再制（Ctrl+D）」在删除图元后不得生成重复 objectId ──
 huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)
 
+# ── 2j) #1177 P0：首次保存保留 behavior/monitoring 全 slot ──
+huayan_designer_add_qml_test(FirstSaveBehavior first_save_behavior_main.cpp)
+
 # ── 2j) #1177 S2：P20 生产页面成员引用同源模拟证据 ──
 huayan_designer_add_qml_test(P20MemberSimulation p20_member_simulation_main.cpp)
 

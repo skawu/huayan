@@ -1602,19 +1602,25 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
                         if (!contentObject.contains(key)) continue;
                         const QByteArray slotBytes = QJsonDocument(
                             contentObject.value(key).toObject()).toJson(QJsonDocument::Compact);
-                        const std::string value = slotBytes.toStdString();
-                        if (key == QStringLiteral("settings")) canonical.content.settings = value;
-                        else if (key == QStringLiteral("definitions")) canonical.content.definitions = value;
-                        else if (key == QStringLiteral("objects")) canonical.content.objects = value;
-                        else if (key == QStringLiteral("applications")) canonical.content.applications = value;
-                        else if (key == QStringLiteral("presentation")) canonical.content.presentation = value;
-                        else if (key == QStringLiteral("data")) canonical.content.data = value;
-                        else if (key == QStringLiteral("behavior")) canonical.content.behavior = value;
-                        else if (key == QStringLiteral("monitoring")) canonical.content.monitoring = value;
-                        else if (key == QStringLiteral("semantics")) canonical.content.semantics = value;
-                        else if (key == QStringLiteral("resources")) canonical.content.resources = value;
-                        else if (key == QStringLiteral("releaseConfig")) canonical.content.releaseConfig = value;
-                        else if (key == QStringLiteral("provenance")) canonical.content.provenance = value;
+                        const std::string encodedSlot = slotBytes.toStdString();
+                        if (encodedSlot.empty() || encodedSlot == "{}") continue;
+                        std::string* dst = nullptr;
+                        if (key == QStringLiteral("settings")) dst = &canonical.content.settings;
+                        else if (key == QStringLiteral("definitions")) dst = &canonical.content.definitions;
+                        else if (key == QStringLiteral("objects")) dst = &canonical.content.objects;
+                        else if (key == QStringLiteral("applications")) dst = &canonical.content.applications;
+                        else if (key == QStringLiteral("presentation")) dst = &canonical.content.presentation;
+                        else if (key == QStringLiteral("data")) dst = &canonical.content.data;
+                        else if (key == QStringLiteral("behavior")) dst = &canonical.content.behavior;
+                        else if (key == QStringLiteral("monitoring")) dst = &canonical.content.monitoring;
+                        else if (key == QStringLiteral("semantics")) dst = &canonical.content.semantics;
+                        else if (key == QStringLiteral("resources")) dst = &canonical.content.resources;
+                        else if (key == QStringLiteral("releaseConfig")) dst = &canonical.content.releaseConfig;
+                        else if (key == QStringLiteral("provenance")) dst = &canonical.content.provenance;
+                        if (!dst) continue;
+                        // 编码器未覆盖的 slot 必须保留种子/UI 已携带的非空事实，不能清空。
+                        if (!dst->empty() && *dst != "{}") continue;
+                        *dst = encodedSlot;
                     }
                     modelEncoded = true;
                 }
@@ -1623,14 +1629,27 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
             modelEncoded = false;   // fail-safe：退回 QML 携带的 canonicalContent 基底
         }
         // QML 携带的 canonicalContent（若有）只用于补齐 model 未覆盖的空 slot。
-        const char* kCarriedSlots[] = {"objects", "presentation", "data", "monitoring"};
+        // 种子/UI 携带的 12 个 canonical slot 全部参与补齐：behavior/semantics 等
+        // 不属于四 slot fallback 的域也必须保留，不能因首次保存而丢失。
+        const char* kCarriedSlots[] = {
+            "settings", "definitions", "objects", "applications",
+            "presentation", "data", "behavior", "monitoring",
+            "semantics", "resources", "releaseConfig", "provenance"};
         for (const char* slot : kCarriedSlots) {
             const QString key = QString::fromLatin1(slot);
             std::string* dst = nullptr;
-            if (key == QStringLiteral("objects")) dst = &canonical.content.objects;
+            if (key == QStringLiteral("settings")) dst = &canonical.content.settings;
+            else if (key == QStringLiteral("definitions")) dst = &canonical.content.definitions;
+            else if (key == QStringLiteral("objects")) dst = &canonical.content.objects;
+            else if (key == QStringLiteral("applications")) dst = &canonical.content.applications;
             else if (key == QStringLiteral("presentation")) dst = &canonical.content.presentation;
             else if (key == QStringLiteral("data")) dst = &canonical.content.data;
+            else if (key == QStringLiteral("behavior")) dst = &canonical.content.behavior;
             else if (key == QStringLiteral("monitoring")) dst = &canonical.content.monitoring;
+            else if (key == QStringLiteral("semantics")) dst = &canonical.content.semantics;
+            else if (key == QStringLiteral("resources")) dst = &canonical.content.resources;
+            else if (key == QStringLiteral("releaseConfig")) dst = &canonical.content.releaseConfig;
+            else if (key == QStringLiteral("provenance")) dst = &canonical.content.provenance;
             if (dst == nullptr) {
                 continue;
             }
