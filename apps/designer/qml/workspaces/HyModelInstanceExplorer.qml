@@ -36,6 +36,8 @@ Rectangle {
     property int reuseTargetIndex: 0
     property var reusePages: []
     property int reusePageIndex: 0
+    property var reuseParameterInputs: ({})
+    property int reuseSourceRevision: -1
 
     property var applications: []
     property var applicationDefinitions: []
@@ -534,6 +536,16 @@ Rectangle {
         }
         root.reusePages = pageOptions
         root.reusePageIndex = 0
+        // 复用参数默认继承源实例的可配置值，不拿新建类型草稿的输入。
+        const inherited = {}
+        const sourceValues = source.parameterValues || {}
+        const configurable = root.configurableMembersFor(source)
+        for (let i = 0; i < configurable.length; ++i) {
+            const mid = String(configurable[i].id || "")
+            if (mid.length > 0 && sourceValues[mid] !== undefined) inherited[mid] = sourceValues[mid]
+        }
+        root.reuseParameterInputs = inherited
+        root.reuseSourceRevision = ctrl.editingRevision
         root.reuseCandidates = candidates
         root.reuseTargetIndex = 0
         root.reuseName = root.uniqueReuseName(source.name)
@@ -544,6 +556,9 @@ Rectangle {
     function cancelReuse() {
         root.reuseExpanded = false
         root.reuseCandidates = []
+        root.reusePages = []
+        root.reuseParameterInputs = ({})
+        root.reuseSourceRevision = -1
         root.reuseName = ""
         root.industrialObjectStatus = "已取消复用，工程未修改"
     }
@@ -556,12 +571,23 @@ Rectangle {
             root.industrialObjectStatus = "请填写唯一的新名称并选择目标"
             return false
         }
+        if (root.reuseSourceRevision !== ctrl.editingRevision) {
+            root.industrialObjectStatus = "工程已变更，请重新打开复用配置"
+            root.cancelReuse()
+            return false
+        }
         const pageChoice = (root.reusePages || [])[root.reusePageIndex]
         const pageId = pageChoice ? String(pageChoice.pageId || "") : ""
-        const parsed = root.typedOverrides(root.configurableMembers(), root.newParameterInputs)
+        let sourceObject = null
+        const objects = root.industrialObjects || []
+        for (let i = 0; i < objects.length; ++i) {
+            if (String((objects[i] || {}).id || "") === candidate.sourceId) { sourceObject = objects[i]; break }
+        }
+        const parsed = root.typedOverrides(root.configurableMembersFor(sourceObject),
+            root.reuseParameterInputs)
         if (parsed.error) { root.industrialObjectStatus = parsed.error; return false }
         const result = ctrl.reuseObjectInstanceDraft(candidate.sourceId, candidate.appId,
-            candidate.roleId, pageId, name, parsed.values, ctrl.editingRevision)
+            candidate.roleId, pageId, name, parsed.values, root.reuseSourceRevision)
         if (!result || !result.objectId) {
             root.industrialObjectStatus = "复用失败：" + ctrl.lastError
             return false
@@ -569,6 +595,8 @@ Rectangle {
         shell.projectDirty = true
         root.reuseExpanded = false
         root.reuseCandidates = []
+        root.reuseParameterInputs = ({})
+        root.reuseSourceRevision = -1
         root.industrialObjectStatus = "已生成独立复用对象；来源待配置，保存工程后持久化。"
         root.reloadIndustrialObjects()
         root.selectedObjectId = result.objectId
