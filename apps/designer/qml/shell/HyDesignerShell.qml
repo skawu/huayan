@@ -1634,13 +1634,29 @@ ApplicationWindow {
                 cached: Object.assign({}, pg, { items: items.map(function (e) { return e.cached }) })
             }
         })
+        const ctrl = projectDocumentController
+        // Controller 权威 tag（如 S3 复用新点位）必须先于 UI 投影进入保存文档；
+        // UI 同名同 id 项覆盖，避免旧 UI 缓存擦除尚未刷新到工作面的新点位。
+        const authorityProject = ctrl && typeof ctrl.editingDocument === "function"
+            ? (ctrl.editingDocument().project || {}) : {}
+        const tagByKey = {}
+        const collectTags = function (list) {
+            const source = Array.isArray(list) ? list : []
+            for (let i = 0; i < source.length; ++i) {
+                const tag = source[i] || {}
+                const key = String(tag.id || tag.name || i)
+                tagByKey[key] = tag
+            }
+        }
+        collectTags(authorityProject.tags)
+        collectTags(root.projectTags)
         const document = {
             project: {
                 projectId: cur.projectId,
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
                 pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
                 // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
-                tags: root.projectTags
+                tags: Object.keys(tagByKey).map(function (key) { return tagByKey[key] })
             }
         }
         // 部署目标：仅当工程已有合法 target 或用户在界面明确选择过才写入保存投影。
@@ -1654,7 +1670,6 @@ ApplicationWindow {
         }
         // #1177 组态编辑：跨页保存同样只提交受控补丁（按 pageId/objectId 合并），
         // 由 Controller 当前权威直接落盘；画布卸载时 stale 缓存不得整份覆盖权威。
-        const ctrl = projectDocumentController
         // 无编辑会话（新建工程 / 旧宿主 / 测试替身）回退既有 saveProject 契约；
         // 有会话时只提交受控补丁，由 Controller 当前权威落盘。
         const hasAuthority = ctrl.hasEditingSession

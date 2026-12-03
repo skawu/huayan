@@ -2742,6 +2742,9 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
     QJsonArray newConnections = oldConnections;
     QVariantList tags = originalProject.value(QStringLiteral("tags")).toList();
     QVariantList createdTags;
+    QSet<QString> usedTagNames;
+    for (const QVariant& tv : tags)
+        usedTagNames.insert(tv.toMap().value(QStringLiteral("name")).toString());
     QHash<QString, QString> connectionMap;
     QStringList connectionIds;
     for (const QJsonValue &cv : oldConnections) {
@@ -2788,17 +2791,25 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
             for (const QJsonValue& mv : def.value(QStringLiteral("members")).toArray()) {
                 const QJsonObject md = mv.toObject();
                 if (md.value(QStringLiteral("id")).toString() != memberForPoint) continue;
-                if (!md.value(QStringLiteral("valueType")).toString().isEmpty())
-                    pointType = md.value(QStringLiteral("valueType")).toString();
+                const QString memberType = md.value(QStringLiteral("valueType")).toString();
+                if (memberType == QStringLiteral("number")) pointType = QStringLiteral("double");
+                else if (memberType == QStringLiteral("integer")) pointType = QStringLiteral("int");
+                else if (memberType == QStringLiteral("boolean")) pointType = QStringLiteral("bool");
+                else if (memberType == QStringLiteral("string")) pointType = QStringLiteral("string");
                 pointUnit = md.value(QStringLiteral("unit")).toString();
                 break;
             }
             break;
         }
+        const QString baseName = c.value(QStringLiteral("source")).toObject()
+            .value(QStringLiteral("pointId")).toString() + QStringLiteral(" 复用");
+        QString pointName = baseName;
+        for (int suffix = 2; usedTagNames.contains(pointName); ++suffix)
+            pointName = baseName + QStringLiteral(" ") + QString::number(suffix);
+        usedTagNames.insert(pointName);
         QVariantMap tag;
         tag.insert(QStringLiteral("id"), pointId);
-        tag.insert(QStringLiteral("name"), c.value(QStringLiteral("source")).toObject()
-            .value(QStringLiteral("pointId")).toString() + QStringLiteral(" 复用"));
+        tag.insert(QStringLiteral("name"), pointName);
         tag.insert(QStringLiteral("dataType"), pointType);
         if (!pointUnit.isEmpty()) tag.insert(QStringLiteral("unit"), pointUnit);
         tags.append(tag);
@@ -4747,7 +4758,24 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
     // 仅在 UI 显式携带该键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
     const QVariantMap uiProject = uiDocument.value(QStringLiteral("project")).toMap();
     if (uiProject.contains(QStringLiteral("tags"))) {
-        project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
+        // UI 投影可能尚未刷新 Controller 新增点位；按 id/name 合并而不是整份替换，
+        // 防止陈旧 UI tag 列表擦除权威中已存在的新点位。
+        QVariantList mergedTags = project.value(QStringLiteral("tags")).toList();
+        QSet<QString> tagKeys;
+        for (const QVariant& tv : mergedTags) {
+            const QVariantMap tag = tv.toMap();
+            tagKeys.insert(tag.value(QStringLiteral("id")).toString()
+                + QLatin1Char('|') + tag.value(QStringLiteral("name")).toString());
+        }
+        for (const QVariant& tv : uiProject.value(QStringLiteral("tags")).toList()) {
+            const QVariantMap tag = tv.toMap();
+            const QString key = tag.value(QStringLiteral("id")).toString()
+                + QLatin1Char('|') + tag.value(QStringLiteral("name")).toString();
+            if (tagKeys.contains(key)) continue;
+            tagKeys.insert(key);
+            mergedTags.append(tag);
+        }
+        project.insert(QStringLiteral("tags"), mergedTags);
         changed = true;
     }
     // 部署目标（presentation slot 项目级事实）：仅当 UI 显式携带【合法枚举的

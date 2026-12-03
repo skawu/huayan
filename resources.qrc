@@ -407,6 +407,7 @@
         <file>assets/primitives/devices/fluid/device-pump-industrial.svg</file>
         <file>assets/primitives/devices/fluid/device-tank-neutral.svg</file>
         <file>assets/primitives/devices/fluid/device-valve-industrial.svg</file>
+        <file>assets/primitives/devices/fluid/device-valve-industrial-neutral-candidate.svg</file>
         <file>assets/primitives/devices/fluid/device-reducer.svg</file>
         <file>assets/primitives/devices/fluid/device-solenoid-valve.svg</file>
         <file>assets/primitives/devices/fluid/device-tank.svg</file>

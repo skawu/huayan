@@ -41,6 +41,7 @@ int typeText(QQuickWindow* window, QQuickItem* item, const QString& text)
 {
     if (!window || !item) return 0;
     QMetaObject::invokeMethod(item, "forceActiveFocus");
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier, 20);
     int typed = 0;
     for (const QChar ch : text) {
         Qt::Key key = Qt::Key_unknown;
@@ -76,7 +77,7 @@ int main(int argc, char* argv[])
 
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("s3-reuse-gui.hy"));
-    QString sourceId, memberId, feedbackId, appId, roleId, sourceConnectionId;
+    QString sourceId, memberId, feedbackId, appId, roleId, sourceConnectionId, pageIdForReuse;
     int revision = 0;
 
     {
@@ -140,6 +141,7 @@ int main(int argc, char* argv[])
             appId, sourceId, feedbackId, QStringLiteral("阀位反馈"), c.editingRevision());
         sourceConnectionId = idOf(connection);
         const QVariantMap page = c.addEditingPage(QStringLiteral("工艺画面"), c.editingRevision());
+        pageIdForReuse = idOf(page);
         QVariantList items;
         items.append(QVariantMap{
             {QStringLiteral("id"), QStringLiteral("valve-widget")},
@@ -253,11 +255,8 @@ int main(int argc, char* argv[])
         "reuse configuration exposes an editable configurable parameter");
     auto* reuseHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
     QObject* reusePage = reuseHost ? reuseHost->property("item").value<QObject*>() : nullptr;
-    if (parameterField && parameterField->isVisible() && reusePage) {
-        QVariantMap inputs = reusePage->property("reuseParameterInputs").toMap();
-        inputs.insert(memberId, QVariant(91.5));
-        reusePage->setProperty("reuseParameterInputs", QVariant::fromValue(inputs));
-        ++reuseActions;
+    if (parameterField && parameterField->isVisible()) {
+        reuseActions += typeText(window, parameterField, QStringLiteral("91.5"));
         QTest::qWait(100);
     }
     auto* cancelButton = visibleItem(window->contentItem(), QStringLiteral("cancelReuseButton"));
@@ -271,11 +270,8 @@ int main(int argc, char* argv[])
     QTest::qWait(280);
     auto* parameterFieldAgain = visibleItem(window->contentItem(),
         QStringLiteral("reuseParameter-") + memberId);
-    if (parameterFieldAgain && parameterFieldAgain->isVisible() && reusePage) {
-        QVariantMap inputsAgain = reusePage->property("reuseParameterInputs").toMap();
-        inputsAgain.insert(memberId, QVariant(91.5));
-        reusePage->setProperty("reuseParameterInputs", QVariant::fromValue(inputsAgain));
-        ++reuseActions;
+    if (parameterFieldAgain && parameterFieldAgain->isVisible()) {
+        reuseActions += typeText(window, parameterFieldAgain, QStringLiteral("91.5"));
         QTest::qWait(100);
     }
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
@@ -289,7 +285,7 @@ int main(int argc, char* argv[])
     QString newId;
     for (const QVariant& v : after) {
         const QVariantMap o = v.toMap();
-        if (o.value(QStringLiteral("name")).toString().startsWith(QStringLiteral("调节阀 A 复用")))
+        if (o.value(QStringLiteral("name")).toString() == QStringLiteral("调节阀 A 复用"))
             newId = idOf(o);
     }
     eng::check(!newId.isEmpty() && newId != manualId && newId != sourceId,
@@ -303,6 +299,15 @@ int main(int argc, char* argv[])
             == findById(after, sourceId).value(QStringLiteral("typeRef")).toMap(),
         "GUI reuse applies the edited parameter without changing the source");
 
+    // 同源连续复用：角色容量足够，第二次复用必须生成独立身份且不复用点位名。
+    const QVariantMap second = controller.reuseObjectInstanceDraft(sourceId, appId, roleId,
+        pageIdForReuse, QStringLiteral("调节阀 A 复用二"), QVariantMap(),
+        controller.editingRevision());
+    const QString secondId = idOf(second);
+    eng::check(!secondId.isEmpty() && secondId != newId && secondId != sourceId
+            && secondId != manualId,
+        "second reuse from the same source creates a distinct object identity");
+
     auto* save = visibleItem(window->contentItem(), QStringLiteral("topbar-save"));
     eng::check(save && clickItem(window, save), "actual top-bar save clicked after GUI reuse");
     QTest::qWait(250);
@@ -310,10 +315,11 @@ int main(int argc, char* argv[])
     ProjectDocumentController reopened;
     const QVariantMap doc = reopened.loadProject(path);
     eng::check(reopened.beginEditing(doc), "independent Controller reopens saved GUI reuse");
-    eng::check(reopened.editingObjectInstances().size() == before + 1
+    eng::check(reopened.editingObjectInstances().size() == before + 2
         && findById(reopened.editingObjectInstances(), newId).value(QStringLiteral("parameterValues"))
-            .toMap().value(memberId).toDouble() == 91.5,
-        "GUI reuse edited parameter survives complete save + reopen");
+            .toMap().value(memberId).toDouble() == 91.5
+        && !findById(reopened.editingObjectInstances(), secondId).isEmpty(),
+        "GUI reuse edited parameter and second reuse survive complete save + reopen");
     const QVariantList connections = reopened.editingMeasurementConnections();
     QString newConnectionId;
     for (const QVariant& v : connections) {
@@ -323,8 +329,8 @@ int main(int argc, char* argv[])
                 .value(QStringLiteral("objectInstanceId")).toString() == newId)
             newConnectionId = idOf(c);
     }
-    eng::check(connections.size() == 2 && !newConnectionId.isEmpty(),
-        "GUI reuse creates an independent member connection targeting the new object");
+    eng::check(connections.size() == 3 && !newConnectionId.isEmpty(),
+        "GUI reuse creates independent member connections for both reused objects");
     bool refOk = false, sourceUnconfigured = true;
     for (const QVariant& v : reopened.editingMemberPresentationRefs()) {
         if (v.toMap().value(QStringLiteral("connectionId")).toString() == newConnectionId)
@@ -337,6 +343,21 @@ int main(int argc, char* argv[])
     }
     eng::check(refOk && sourceUnconfigured,
         "reused presentation reference maps to the new connection with an unconfigured source");
+
+    QStringList reusedPointNames;
+    const QVariant canonicalDataValue = doc.value(QStringLiteral("canonicalContent")).toMap()
+        .value(QStringLiteral("data"));
+    const QJsonObject canonicalData = canonicalDataValue.userType() == QMetaType::QString
+        ? QJsonDocument::fromJson(canonicalDataValue.toString().toUtf8()).object()
+        : QJsonDocument::fromVariant(canonicalDataValue).object();
+    for (const QJsonValue& tv : canonicalData.value(QStringLiteral("tags")).toArray()) {
+        const QString tagName = tv.toObject().value(QStringLiteral("name")).toString();
+        if (tagName.contains(QStringLiteral("复用"))) reusedPointNames.append(tagName);
+    }
+    QStringList uniquePointNames = reusedPointNames;
+    uniquePointNames.removeDuplicates();
+    eng::check(reusedPointNames.size() >= 2 && uniquePointNames.size() == reusedPointNames.size(),
+        "consecutive reuse generates unique point names for the same source");
 
     bool manualHasRole = false, manualHasConnection = false;
     const QVariantList reopenedApps = reopened.editingApplicationInstances();
@@ -353,8 +374,8 @@ int main(int argc, char* argv[])
     }
     eng::check(!manualHasRole && !manualHasConnection,
         "manual GUI path creates only a bare object, not role/connection/widget relations");
-    std::printf("COMPARE manual actions=%d elapsed=%lldms (bare object); "
-                "reuse actions=%d elapsed=%lldms (object+role+connection+widget+ref)\n",
+    std::printf("RAW NON-EQUIVALENT EVENTS manual=%d elapsed=%lldms (bare object); "
+                "reuse=%d elapsed=%lldms (object+role+connection+widget+ref); no efficiency claim\n",
                 manualActions, static_cast<long long>(manualMs),
                 reuseActions, static_cast<long long>(reuseMs));
 

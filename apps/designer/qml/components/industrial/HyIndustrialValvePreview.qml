@@ -59,7 +59,7 @@ Item {
                     anchors.centerIn: parent
                     scale: Math.min(valveGraphicBox.width / 260, valveGraphicBox.height / 160)
                     transformOrigin: Item.Center
-                    source: "qrc:/assets/primitives/devices/fluid/device-valve-industrial.svg"
+                    source: "qrc:/assets/primitives/devices/fluid/device-valve-industrial-neutral-candidate.svg"
                     fillMode: Image.PreserveAspectFit
                     mipmap: true
                 }
