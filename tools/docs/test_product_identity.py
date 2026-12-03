@@ -79,6 +79,8 @@ class ProductIdentityTests(unittest.TestCase):
                 if kind == 'narrow_goal': actual['goal']['value'] = '满足工业 SCADA 工程组态需求的产品'
                 if kind == 'conflict': claim['goal']['value'] = '过期阶段目标'
                 if kind == 'unreadable': actual['rules']['sources'][0]['text_sha256'] = ''
+                if kind in ('missing_source', 'stale_time', 'old_title', 'narrow_goal', 'unreadable'):
+                    claim = deepcopy(actual)
                 errors = []
                 check_handoff(claim, actual, errors, now)
                 self.assertTrue(errors)
