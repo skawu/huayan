@@ -3,6 +3,7 @@
 
 #include <QGuiApplication>
 #include <QMetaObject>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
 #include <QTemporaryDir>
@@ -14,6 +15,15 @@
 #include "projectdocumentcontroller.h"
 
 namespace {
+QQuickItem* visibleItemNamed(QQuickItem* root, const QString& name)
+{
+    if (!root || !root->isVisible()) return nullptr;
+    if (root->objectName() == name && root->width() > 1 && root->height() > 1) return root;
+    for (auto* child : root->childItems()) {
+        if (auto* found = visibleItemNamed(child, name)) return found;
+    }
+    return nullptr;
+}
 QVariantList callRows(QObject* page)
 {
     QVariant result;
@@ -85,6 +95,27 @@ int main(int argc, char* argv[])
     }
     eng::check(memberRows == 3 && memberKeys.size() == 2,
         "simulation rows share one sample key per point across both widgets");
+
+    // 生产门禁：未通过 P19 校验时启动控制不可用，不能绕过校验进入模拟。
+    auto* startButton = visibleItemNamed(window->contentItem(),
+        QStringLiteral("previewSimulationStartButton"));
+    eng::check(startButton && startButton->isVisible()
+            && !startButton->property("enabled").toBool(),
+        "production simulation start is visible but gated before validation");
+    int propertiesWithValue = 0;
+    for (const QVariant& v : refs) {
+        const QVariantMap ref = v.toMap();
+        const QString widgetId = ref.value(QStringLiteral("widgetId")).toString();
+        const QString target = ref.value(QStringLiteral("targetProperty")).toString();
+        if (widgetId.isEmpty() || target.isEmpty()) continue;
+        QVariant result;
+        QMetaObject::invokeMethod(page, "simulatedComponentProperties", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, result),
+            Q_ARG(QVariant, QVariant(QVariantMap{{QStringLiteral("id"), widgetId}})));
+        if (result.toMap().value(target).isValid()) ++propertiesWithValue;
+    }
+    eng::check(propertiesWithValue == refs.size(),
+        "every member presentation ref reads a valid simulated property value");
 
     // 工程切换/重开后 Shell 投影必须重新解析，不残留旧工程的引用。
     eng::openAndLoad(window, userCopy);

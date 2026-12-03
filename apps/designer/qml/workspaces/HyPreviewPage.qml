@@ -334,6 +334,7 @@ Rectangle {
                                 font.pixelSize: 12
                             }
                             MouseArea {
+                                objectName: "previewSimulationStartButton"
                                 anchors.fill: parent
                                 enabled: root.simulationPreviewEnabled && !root.running && !!root.selectedRev() && root.selectedRev().state === "validated"
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
