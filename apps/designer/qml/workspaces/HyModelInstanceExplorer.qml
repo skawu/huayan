@@ -848,6 +848,7 @@ Rectangle {
                         onClicked: root.openReuseConfig()
                     }
                     Button {
+                        objectName: "createInstanceDraftButton"
                         text: root.creationExpanded ? "返回实例列表" : "新建实例"
                         onClicked: root.creationExpanded = !root.creationExpanded
                     }
@@ -919,12 +920,14 @@ Rectangle {
                     }
                     TextField {
                         id: newObjectNameField
+                        objectName: "newObjectNameField"
                         Layout.fillWidth: true
                         placeholderText: "具体设备名称，如：2# 泵"
                         text: root.newObjectName
                         onTextEdited: root.newObjectName = text
                     }
                     Button {
+                        objectName: "confirmCreateInstanceButton"
                         text: "建立对象实例"
                         enabled: root.industrialObjectTypes.length > 0
                             && !!root.shellRoot && root.shellRoot.projectReady
