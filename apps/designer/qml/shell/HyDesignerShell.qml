@@ -2441,7 +2441,9 @@ ApplicationWindow {
                     sessions.push({
                         key: String(objects[j].key || ""), type: "object", pageId: pageId,
                         kind: String(objects[j].kind || ""), objectId: String(objects[j].objectId || ""),
-                        parentId: String(objects[j].parentId || ""), title: String(objects[j].title || "")
+                        parentId: String(objects[j].parentId || ""), title: String(objects[j].title || ""),
+                        projectId: String(objects[j].projectId || ""),
+                        revision: Number(objects[j].revision !== undefined ? objects[j].revision : -1)
                     })
                     ++objectCount
                 }
@@ -2467,6 +2469,10 @@ ApplicationWindow {
         }
         return count
     }
+    function currentEditingRevision() {
+        const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
+        return (ctrl && typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+    }
     function objectTabKey(kind, objectId, pageId, parentId) {
         const pid = (root.currentProject && root.currentProject.projectId)
             ? String(root.currentProject.projectId) : ""
@@ -2480,6 +2486,25 @@ ApplicationWindow {
         }
         return null
     }
+    function activateEditorSession(key) {
+        const session = root.sessionByKey(String(key || ""))
+        if (!session) return false
+        if (session.type === "page") return root.activatePage(String(session.pageId || ""))
+        return root.activateObjectTab(session.kind, session.objectId, session.pageId,
+                                      session.title, session.parentId)
+    }
+    function matchesTypedSelection(candidate, selection) {
+        const s = selection || {}
+        const c = candidate || {}
+        if (String(s.projectId || "") !== String(c.projectId || "")) return false
+        if (String(s.resourceKind || "") !== String(c.kind || "")) return false
+        if (String(s.resourceId || "") !== String(c.objectId || "")) return false
+        if (String(s.parentId || "") !== String(c.parentId || "")) return false
+        const sr = Number(s.revision), cr = Number(c.revision)
+        if (!isNaN(sr) && !isNaN(cr) && sr >= 0 && cr >= 0 && sr !== cr) return false
+        return true
+    }
+
     readonly property var activeEditorSession: root.sessionByKey(root.activeSessionKey) || ({})
     // 活动身份必须落在可见会话集合内，否则就是无编辑器的幽灵页签。
     readonly property bool activeSessionVisible: root.sessionByKey(root.activeSessionKey) !== null
@@ -2487,8 +2512,7 @@ ApplicationWindow {
     readonly property bool activeSessionMatchesSelection: {
         const session = root.sessionByKey(root.activeSessionKey)
         if (!session || session.type !== "object") return true
-        const selection = root.typedSelection || {}
-        return String(selection.resourceId || "") === String(session.objectId || "")
+        return root.matchesTypedSelection(session, root.typedSelection)
     }
     // 可插入资产：从 Controller 只读目录实时派生，不缓存第二份资产事实。
     readonly property var insertableAssets: {
@@ -2585,7 +2609,9 @@ ApplicationWindow {
             tabs[found] = Object.assign({}, tabs[found], { title: label })
         else
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
-                        parentId: String(parentId || ""), pageId: normalizedPage, title: label })
+                        parentId: String(parentId || ""), pageId: normalizedPage, title: label,
+                        projectId: String((root.currentProject || {}).projectId || ""),
+                        revision: root.currentEditingRevision() })
         root.objectTabs = tabs
         root.activeSessionKey = key
         // 先切页再写类型化选择：activatePage 会改工作区，写在前会把旧工作区记入身份。
@@ -2819,10 +2845,11 @@ ApplicationWindow {
                 }
             }
             if (!target) {
-                const selectedId = String((root.typedSelection || {}).resourceId || "")
-                if (selectedId.length > 0) {
+                const selection = root.typedSelection || {}
+                if (String(selection.resourceId || "").length > 0) {
                     for (let i = 0; i < tabs.length; ++i) {
-                        if (tabs[i].pageId === pageId && tabs[i].objectId === selectedId) {
+                        if (tabs[i].pageId === pageId
+                                && root.matchesTypedSelection(tabs[i], selection)) {
                             target = tabs[i]
                             break
                         }
@@ -2896,22 +2923,24 @@ ApplicationWindow {
     // Ctrl+Tab：在已打开的页面页签间轮转；只读切换视图上下文，不改工程事实。
     Shortcut {
         sequence: "Ctrl+Tab"
-        enabled: root.openTabs.length > 1
+        enabled: root.editorSessions.length > 1
         onActivated: {
-            const tabs = root.openTabs || []
-            const idx = tabs.indexOf(root.activePageId)
-            root.activatePage(tabs[(idx + 1) % tabs.length])
+            const sessions = root.editorSessions || []
+            let idx = -1
+            for (let i = 0; i < sessions.length; ++i) {
+                if (sessions[i].key === root.activeSessionKey) { idx = i; break }
+            }
+            const next = sessions[(idx + 1) % sessions.length]
+            if (next) root.activateEditorSession(next.key)
         }
     }
-    // Ctrl+W：关闭当前对象页签；页面页签是工作台骨架，不提供关闭。
+    // Ctrl+W：只关闭当前活动对象页签；页面骨架与不活动对象不得被快捷键关闭。
     Shortcut {
         sequence: "Ctrl+W"
-        enabled: root.objectTabs.length > 0
+        enabled: !!root.activeEditorSession && root.activeEditorSession.type === "object"
         onActivated: {
-            const active = root.sessionByKey(root.activeSessionKey)
+            const active = root.activeEditorSession
             if (active && active.type === "object") root.closeObjectTab(active.key)
-            else if (root.objectTabs.length > 0)
-                root.closeObjectTab(String(root.objectTabs[root.objectTabs.length - 1].key || ""))
         }
     }
     // Ctrl+K：把焦点交给资源树搜索框（命令/资源定位入口）。不新增第二工程事实源。
@@ -3392,9 +3421,13 @@ ApplicationWindow {
                 selectedScreenId: root.activeScreenId
                 selectedObjectId: root.selectedObjectId
                 onPageActivated: function(pageId) { root.activatePage(pageId) }
-                onScreenResourceActivated: function(screenId) {
-                    root.activateObjectTab("screen", screenId, "pageManager",
-                                           root.objectDisplayName("screen", screenId), "")
+                onScreenResourceActivated: function(screenId, intent) {
+                    if (intent === "manage") {
+                        root.activateObjectTab("screen", screenId, "pageManager",
+                                               root.objectDisplayName("screen", screenId), "")
+                    } else {
+                        root.navigateTo("screen.canvas", { screenId: screenId })
+                    }
                 }
                 onTagResourceActivated: function(tagName) {
                     const point = (root.projectTags || []).find(function (t) {

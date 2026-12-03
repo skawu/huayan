@@ -37,6 +37,7 @@ Rectangle {
     property var reusePages: []
     property int reusePageIndex: 0
     property var reuseParameterInputs: ({})
+    property var reusePointNameInputs: ({})
     property int reuseSourceRevision: -1
 
     property var applications: []
@@ -439,6 +440,12 @@ Rectangle {
         else next[memberId] = value
         root.reuseParameterInputs = next
     }
+    function setReusePointName(connectionId, value) {
+        const next = Object.assign({}, root.reusePointNameInputs)
+        if (!String(value || "").trim()) delete next[connectionId]
+        else next[connectionId] = String(value).trim()
+        root.reusePointNameInputs = next
+    }
     property string newObjectName: ""
     property string industrialObjectStatus: ""
     function currentIndustrialType() {
@@ -496,6 +503,57 @@ Rectangle {
         }
         return candidate
     }
+    function roleDisplay(appId, roleId) {
+        const defs = root.applicationDefinitions || []
+        for (let i = 0; i < defs.length; ++i) {
+            const def = defs[i] || {}
+            if (String(def.id || "") !== String(appId || "")) continue
+            const roles = def.roles || []
+            for (let j = 0; j < roles.length; ++j) {
+                if (String((roles[j] || {}).id || "") === String(roleId || ""))
+                    return String(roles[j].name || roleId || "角色")
+            }
+        }
+        return String(roleId || "角色")
+    }
+    function roleCapacityText(appId, roleId) {
+        const defs = root.applicationDefinitions || []
+        let max = 0
+        for (let i = 0; i < defs.length; ++i) {
+            const def = defs[i] || {}
+            if (String(def.id || "") !== String(appId || "")) continue
+            const roles = def.roles || []
+            for (let j = 0; j < roles.length; ++j) {
+                if (String((roles[j] || {}).id || "") === String(roleId || ""))
+                    max = Number(roles[j].max || 0)
+            }
+        }
+        let used = 0
+        const apps = root.applications || []
+        for (let i = 0; i < apps.length; ++i) {
+            const app = apps[i] || {}
+            if (String(app.id || "") !== String(appId || "")) continue
+            const assignments = app.roleAssignments || []
+            for (let j = 0; j < assignments.length; ++j)
+                if (String((assignments[j] || {}).roleId || "") === String(roleId || "")) ++used
+        }
+        return max > 0 ? (used + "/" + max) : (used + "/不限")
+    }
+    function roleIsFull(appId, roleId) {
+        const text = root.roleCapacityText(appId, roleId)
+        const parts = text.split("/")
+        return parts.length === 2 && parts[1] !== "不限" && Number(parts[0]) >= Number(parts[1])
+    }
+    function resetReuseState(message) {
+        root.reuseExpanded = false
+        root.reuseCandidates = []
+        root.reusePages = []
+        root.reuseParameterInputs = ({})
+        root.reusePointNameInputs = ({})
+        root.reuseSourceRevision = -1
+        root.reuseName = ""
+        root.industrialObjectStatus = message
+    }
     function openReuseConfig() {
         const source = root.selectedObject()
         const ctrl = projectDocumentController
@@ -515,7 +573,11 @@ Rectangle {
                 candidates.push({
                     sourceId: sourceId, appId: String(app.id || ""),
                     roleId: String(assignments[j].roleId || ""),
-                    label: String(app.name || app.id || "应用") + " · " + String(assignments[j].roleId || "角色")
+                    label: String(app.name || app.id || "应用") + " · "
+                        + root.roleDisplay(app.id, assignments[j].roleId)
+                        + " (" + root.roleCapacityText(app.id, assignments[j].roleId) + ")"
+                        + (root.roleIsFull(app.id, assignments[j].roleId) ? " 已满" : ""),
+                    full: root.roleIsFull(app.id, assignments[j].roleId)
                 })
             }
         }
@@ -560,6 +622,15 @@ Rectangle {
             if (mid.length > 0 && sourceValues[mid] !== undefined) inherited[mid] = sourceValues[mid]
         }
         root.reuseParameterInputs = inherited
+        const pointNames = {}
+        const connections = root.measurementConnections || []
+        for (let i = 0; i < connections.length; ++i) {
+            const conn = connections[i] || {}
+            const target = conn.target || {}
+            if (String(target.objectInstanceId || "") !== sourceId) continue
+            pointNames[String(conn.id || "")] = ""
+        }
+        root.reusePointNameInputs = pointNames
         root.reuseSourceRevision = ctrl.editingRevision
         root.reuseCandidates = candidates
         root.reuseTargetIndex = 0
@@ -569,13 +640,7 @@ Rectangle {
         root.industrialObjectStatus = "请确认名称与目标；确认后一次提交，取消不改变工程。"
     }
     function cancelReuse() {
-        root.reuseExpanded = false
-        root.reuseCandidates = []
-        root.reusePages = []
-        root.reuseParameterInputs = ({})
-        root.reuseSourceRevision = -1
-        root.reuseName = ""
-        root.industrialObjectStatus = "已取消复用，工程未修改"
+        root.resetReuseState("已取消复用，工程未修改")
     }
     function confirmReuse() {
         const candidate = (root.reuseCandidates || [])[root.reuseTargetIndex]
@@ -587,8 +652,11 @@ Rectangle {
             return false
         }
         if (root.reuseSourceRevision !== ctrl.editingRevision) {
-            root.industrialObjectStatus = "工程已变更，请重新打开复用配置"
-            root.cancelReuse()
+            root.resetReuseState("工程已变更，请重新打开复用配置")
+            return false
+        }
+        if (candidate.full) {
+            root.industrialObjectStatus = "该角色容量已满，不能复用"
             return false
         }
         const pageChoice = (root.reusePages || [])[root.reusePageIndex]
@@ -601,8 +669,9 @@ Rectangle {
         const parsed = root.typedOverrides(root.configurableMembersFor(sourceObject),
             root.reuseParameterInputs)
         if (parsed.error) { root.industrialObjectStatus = parsed.error; return false }
-        const result = ctrl.reuseObjectInstanceDraft(candidate.sourceId, candidate.appId,
-            candidate.roleId, pageId, name, parsed.values, root.reuseSourceRevision)
+        const result = ctrl.reuseObjectInstanceDraftNamed(candidate.sourceId, candidate.appId,
+            candidate.roleId, pageId, name, parsed.values, root.reusePointNameInputs,
+            root.reuseSourceRevision)
         if (!result || !result.objectId) {
             root.industrialObjectStatus = "复用失败：" + ctrl.lastError
             return false
@@ -611,8 +680,13 @@ Rectangle {
         root.reuseExpanded = false
         root.reuseCandidates = []
         root.reuseParameterInputs = ({})
+        root.reusePointNameInputs = ({})
         root.reuseSourceRevision = -1
-        root.industrialObjectStatus = "已生成独立复用对象；来源待配置，保存工程后持久化。"
+        const connCount = (result.connectionIds || []).length
+        const widgetCount = (result.widgetIds || []).length
+        root.industrialObjectStatus = "已生成 1 个对象、1 个角色分配、"
+            + connCount + " 条成员连接、" + widgetCount + " 个画面图元及表现引用；来源待配置。"
+            + "请保存工程后持久化。"
         root.reloadIndustrialObjects()
         root.selectedObjectId = result.objectId
         root.resyncIndicesFromIds()
@@ -916,6 +990,17 @@ Rectangle {
                         onClicked: root.creationExpanded = !root.creationExpanded
                     }
                 }
+                Text {
+                    visible: root.reuseExpanded
+                    Layout.fillWidth: true
+                    text: {
+                        const src = root.reuseSourceObject() || {}
+                        const tr = src.typeRef || {}
+                        return "源对象：" + String(src.name || "未选择")
+                            + " · 类型版本 " + String(tr.version || "?")
+                    }
+                    color: root.mutedColor; font.pixelSize: 10; wrapMode: Text.WordWrap
+                }
                 RowLayout {
                     visible: root.reuseExpanded
                     Layout.fillWidth: true
@@ -991,12 +1076,32 @@ Rectangle {
                         }
                     }
                 }
+                Repeater {
+                    visible: root.reuseExpanded
+                    model: Object.keys(root.reusePointNameInputs || {})
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Text {
+                            Layout.preferredWidth: 155
+                            text: "新点位名"
+                            color: root.inkColor; font.pixelSize: 11
+                        }
+                        TextField {
+                            objectName: "reusePointName-" + String(modelData || "")
+                            Layout.fillWidth: true
+                            placeholderText: "留空按「新对象.成员」自动生成"
+                            text: String(root.reusePointNameInputs[modelData] || "")
+                            onTextEdited: root.setReusePointName(modelData, text)
+                        }
+                    }
+                }
                 RowLayout {
                     visible: root.reuseExpanded
                     Layout.fillWidth: true
                     Text {
                         Layout.fillWidth: true
-                        text: "可修改独立参数（留空继承源值）；点位仍待配置。确认后一次提交。"
+                        text: "可修改独立参数与新点位名（留空自动生成）；来源仍待配置，确认后一次提交。"
                         color: root.mutedColor; font.pixelSize: 10; wrapMode: Text.WordWrap
                     }
                     Button {

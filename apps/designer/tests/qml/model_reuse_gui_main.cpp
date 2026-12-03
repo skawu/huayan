@@ -253,8 +253,6 @@ int main(int argc, char* argv[])
         QStringLiteral("reuseParameter-") + memberId);
     eng::check(parameterField && parameterField->isVisible(),
         "reuse configuration exposes an editable configurable parameter");
-    auto* reuseHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
-    QObject* reusePage = reuseHost ? reuseHost->property("item").value<QObject*>() : nullptr;
     if (parameterField && parameterField->isVisible()) {
         reuseActions += typeText(window, parameterField, QStringLiteral("91.5"));
         QTest::qWait(100);
@@ -272,6 +270,14 @@ int main(int argc, char* argv[])
         QStringLiteral("reuseParameter-") + memberId);
     if (parameterFieldAgain && parameterFieldAgain->isVisible()) {
         reuseActions += typeText(window, parameterFieldAgain, QStringLiteral("91.5"));
+        QTest::qWait(100);
+    }
+    auto* pointNameField = visibleItem(window->contentItem(),
+        QStringLiteral("reusePointName-") + sourceConnectionId);
+    eng::check(pointNameField && pointNameField->isVisible(),
+        "reuse configuration exposes an editable point name");
+    if (pointNameField && pointNameField->isVisible()) {
+        reuseActions += typeText(window, pointNameField, QStringLiteral("custompoint"));
         QTest::qWait(100);
     }
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
@@ -352,12 +358,20 @@ int main(int argc, char* argv[])
         : QJsonDocument::fromVariant(canonicalDataValue).object();
     for (const QJsonValue& tv : canonicalData.value(QStringLiteral("tags")).toArray()) {
         const QString tagName = tv.toObject().value(QStringLiteral("name")).toString();
-        if (tagName.contains(QStringLiteral("复用"))) reusedPointNames.append(tagName);
+        if (!tagName.isEmpty() && tagName != QStringLiteral("阀位反馈"))
+            reusedPointNames.append(tagName);
     }
     QStringList uniquePointNames = reusedPointNames;
     uniquePointNames.removeDuplicates();
     eng::check(reusedPointNames.size() >= 2 && uniquePointNames.size() == reusedPointNames.size(),
         "consecutive reuse generates unique point names for the same source");
+    bool customPointNamed = false;
+    for (const QJsonValue& tv : canonicalData.value(QStringLiteral("tags")).toArray()) {
+        if (tv.toObject().value(QStringLiteral("name")).toString() == QStringLiteral("custompoint"))
+            customPointNamed = true;
+    }
+    eng::check(customPointNamed,
+        "point name typed in the reuse configuration persists after reopen");
 
     bool manualHasRole = false, manualHasConnection = false;
     const QVariantList reopenedApps = reopened.editingApplicationInstances();

@@ -62,9 +62,16 @@ Rectangle {
     // 模型四类分组的展开态是纯 UI 状态，不改变工程事实；默认全展开保持现有可发现性。
     property var modelCategoriesExpanded: []
     property string searchQuery: ""
+    readonly property bool searching: searchQuery.trim().length > 0
     // Shell Ctrl+K 聚焦桥接：只传递用户意图，不复制任何工程事实。
     property int focusSearchTick: 0
-    onFocusSearchTickChanged: if (focusSearchTick > 0) resourceSearch.forceActiveFocus()
+    property string viewBeforeSearch: "resources"
+    onFocusSearchTickChanged: {
+        if (focusSearchTick <= 0) return
+        if (root.viewMode !== "resources") root.viewBeforeSearch = root.viewMode
+        root.viewMode = "resources"
+        resourceSearch.forceActiveFocus()
+    }
 
     // Search the existing read-only project projections; never cache or
     // fabricate a second project/resource model for navigation.
@@ -85,7 +92,7 @@ Rectangle {
     }
 
     signal pageActivated(string pageId)
-    signal screenResourceActivated(string pageId)
+    signal screenResourceActivated(string pageId, string intent)
     signal dataSourceActivated(string sourceId)
     signal tagResourceActivated(string tagName)
     signal overviewActivated()
@@ -236,6 +243,7 @@ Rectangle {
             // for resources and current-workspace commands.
             TextField {
                 id: resourceSearch
+                objectName: "resourceSearch"
                 visible: !root.entryContext
                 Layout.fillWidth: true
                 Layout.preferredHeight: 34
@@ -255,6 +263,7 @@ Rectangle {
                 }
                 Keys.onEscapePressed: {
                     root.searchQuery = ""
+                    root.viewMode = root.viewBeforeSearch
                     resourceSearch.focus = false
                 }
             }
@@ -550,6 +559,65 @@ Rectangle {
 
             SectionLabel { label: "工程资源"; visible: !root.entryContext && root.searchQuery.length === 0 && (root.showScreens || root.showTags || root.showSources) }
 
+            // 搜索始终跨四类真实投影分组；不依赖当前工作区可见性，不缓存第二份工程事实。
+            SectionLabel { label: "搜索结果 · 模型"; visible: !root.entryContext && root.searching && root.filtered(root.modelObjects, "label", "id").length > 0 }
+            Repeater {
+                model: !root.entryContext && root.searching ? root.filtered(root.modelObjects, "label", "id") : []
+                delegate: TreeRow {
+                    required property var modelData
+                    label: modelData.label || modelData.id || "模型资源"
+                    meta: modelData.category || "模型"
+                    indent: 30
+                    onRowClicked: root.modelObjectActivated(modelData.category || modelData.categoryId || "model", modelData.id || "")
+                }
+            }
+            SectionLabel { label: "搜索结果 · 画面"; visible: !root.entryContext && root.searching && root.filtered(root.projectPages, "label", "id").length > 0 }
+            Repeater {
+                model: !root.entryContext && root.searching ? root.filtered(root.projectPages, "label", "id") : []
+                delegate: TreeRow {
+                    required property var modelData
+                    label: modelData.label || modelData.id || "画面"
+                    meta: "画面"
+                    indent: 30
+                    onRowClicked: root.screenResourceActivated(modelData.id || "", "open")
+                }
+            }
+            SectionLabel { label: "搜索结果 · 点位"; visible: !root.entryContext && root.searching && root.filtered(root.projectTags, "name", "id").length > 0 }
+            Repeater {
+                model: !root.entryContext && root.searching ? root.filtered(root.projectTags, "name", "id") : []
+                delegate: TreeRow {
+                    required property var modelData
+                    label: modelData.name || modelData.id || "点位"
+                    meta: modelData.unit || "点位"
+                    indent: 30
+                    onRowClicked: root.tagResourceActivated(modelData.name || "")
+                }
+            }
+            SectionLabel { label: "搜索结果 · 数据源"; visible: !root.entryContext && root.searching && root.filtered(root.dataSources, "name", "id").length > 0 }
+            Repeater {
+                model: !root.entryContext && root.searching ? root.filtered(root.dataSources, "name", "id") : []
+                delegate: TreeRow {
+                    required property var modelData
+                    label: modelData.name || modelData.id || "数据源"
+                    meta: "数据源"
+                    indent: 30
+                    onRowClicked: root.dataSourceActivated(String(modelData.id || ""))
+                }
+            }
+            Text {
+                objectName: "resourceSearchEmptyState"
+                visible: !root.entryContext && root.searching
+                    && root.filtered(root.modelObjects, "label", "id").length === 0
+                    && root.filtered(root.projectPages, "label", "id").length === 0
+                    && root.filtered(root.projectTags, "name", "id").length === 0
+                    && root.filtered(root.dataSources, "name", "id").length === 0
+                text: "　未找到匹配的工程资源"
+                color: HyTokens.textDisabled
+                font.pixelSize: HyTokens.fontSizeCaption
+                font.family: HyTokens.fontFamily
+                Layout.fillWidth: true
+            }
+
             TreeRow {
                 label: root.projectReady && root.projectName.length > 0 ? root.projectName : "（无工程）"
                 visible: !root.entryContext && root.searchQuery.trim().length === 0 && !root.projectFocus
@@ -631,13 +699,13 @@ Rectangle {
                         { text: "删除画面", action: "delete", enabled: root.projectPages.length > 1 }
                     ]
                     onContextAction: function (action) {
-                        if (action === "open") root.screenResourceActivated(modelData.id || "")
-                        else if (action === "manage") root.pageActivated("pageManager")
+                        if (action === "open") root.screenResourceActivated(modelData.id || "", "open")
+                        else if (action === "manage") root.screenResourceActivated(modelData.id || "", "manage")
                         else if (action === "delete") root.screenDeleteRequested(modelData.id || "")
                     }
                     // selectedScreenId 由 Shell 绑定为真实当前画布页签，不在此写本地副本，
                     // 避免资源树选中态与画布实际画面分叉后删除按钮指向错误对象。
-                    onRowClicked: root.screenResourceActivated(modelData.id || "")
+                    onRowClicked: root.screenResourceActivated(modelData.id || "", "open")
                 }
             }
             Text {

@@ -170,6 +170,15 @@ public:
                                                      const QString &newName,
                                                      const QVariantMap &parameterOverrides,
                                                      int expectedRevision);
+    // 与上面同源同语义，额外接受按源连接 id 指定的新点位名称（确认前可编辑）。
+    Q_INVOKABLE QVariantMap reuseObjectInstanceDraftNamed(const QString &sourceObjectId,
+                                                          const QString &applicationInstanceId,
+                                                          const QString &roleId,
+                                                          const QString &pageId,
+                                                          const QString &newName,
+                                                          const QVariantMap &parameterOverrides,
+                                                          const QVariantMap &pointNameOverrides,
+                                                          int expectedRevision);
     // 编辑既有实例的可配置参数：绑定工程/对象/类型版本/预期修订，
     // 只允许定义许可的配置项，测量值不可写；陈旧或缺失上下文一律拒绝。
     Q_INVOKABLE QVariantMap updateEditingObjectInstanceDraft(

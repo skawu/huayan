@@ -2594,6 +2594,16 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
     const QString &roleId, const QString &pageId, const QString &newName,
     const QVariantMap &parameterOverrides, int expectedRevision)
 {
+    return reuseObjectInstanceDraftNamed(sourceObjectId, applicationInstanceId,
+        roleId, pageId, newName, parameterOverrides, QVariantMap(), expectedRevision);
+}
+
+QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
+    const QString &sourceObjectId, const QString &applicationInstanceId,
+    const QString &roleId, const QString &pageId, const QString &newName,
+    const QVariantMap &parameterOverrides, const QVariantMap &pointNameOverrides,
+    int expectedRevision)
+{
     namespace draft = huayan::designer::objectdraft;
     if (!hasEditingSession() || expectedRevision != m_editingRevision) {
         setLastError(QStringLiteral("REUSE_STALE_REVISION"));
@@ -2780,8 +2790,9 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
         connectionIds.append(connectionId);
         const QString memberForPoint = c.value(QStringLiteral("target")).toObject()
             .value(QStringLiteral("memberId")).toString();
-        QString pointType = QStringLiteral("number");
+        QString pointType;
         QString pointUnit;
+        QString memberName;
         const QJsonObject typeRef = source.value(QStringLiteral("typeRef")).toObject();
         for (const QJsonValue& tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
             const QJsonObject def = tv.toObject();
@@ -2797,15 +2808,22 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
                 else if (memberType == QStringLiteral("boolean")) pointType = QStringLiteral("bool");
                 else if (memberType == QStringLiteral("string")) pointType = QStringLiteral("string");
                 pointUnit = md.value(QStringLiteral("unit")).toString();
+                memberName = md.value(QStringLiteral("name")).toString();
                 break;
             }
             break;
         }
-        const QString baseName = c.value(QStringLiteral("source")).toObject()
-            .value(QStringLiteral("pointId")).toString() + QStringLiteral(" 复用");
-        QString pointName = baseName;
+        if (pointType.isEmpty()) {
+            setLastError(QStringLiteral("REUSE_POINT_TYPE_UNKNOWN"));
+            return {};
+        }
+        const QString label = memberName.isEmpty() ? QStringLiteral("成员") : memberName;
+        const QString baseName = name + QStringLiteral(".") + label;
+        const QString requestedName = pointNameOverrides.value(c.value(QStringLiteral("id")).toString()).toString().trimmed();
+        const QString seedName = requestedName.isEmpty() ? baseName : requestedName;
+        QString pointName = seedName;
         for (int suffix = 2; usedTagNames.contains(pointName); ++suffix)
-            pointName = baseName + QStringLiteral(" ") + QString::number(suffix);
+            pointName = seedName + QStringLiteral(".") + QString::number(suffix);
         usedTagNames.insert(pointName);
         QVariantMap tag;
         tag.insert(QStringLiteral("id"), pointId);
