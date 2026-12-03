@@ -3855,7 +3855,13 @@ ApplicationWindow {
                         const user = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.userComponentCatalog)
                             ? (projectDocumentController.userComponentCatalog().components || [])
                             : []
-                        return builtin.concat(user)
+                        // 两类组件共用 fromAssetCatalog=true，但安装资产与工程内自定义类型的
+                        // 版本语义不同；在合并目录处显式标注来源，避免后续按同一标志误判。
+                        return builtin.map(function (c) {
+                            return Object.assign({}, c, { catalogSource: "installed" })
+                        }).concat(user.map(function (c) {
+                            return Object.assign({}, c, { catalogSource: "project" })
+                        }))
                     }
                     assetKits: (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
                         ? (projectDocumentController.assetCatalog().kits || [])

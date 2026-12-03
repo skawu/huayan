@@ -92,6 +92,8 @@ Item {
             bindingModels: entry.bindingModels || [],
             // #1177 版本化模板：把类型版本一并带入落位流程，使画布实例记录 sourceVersion（版本钉定/变更影响）。
             version: entry.version || "",
+            // 安装资产与工程内用户类型的版本语义不同，来源随实例落位一并传递。
+            catalogSource: entry.catalogSource || "",
             fromAssetCatalog: true
         }
     }

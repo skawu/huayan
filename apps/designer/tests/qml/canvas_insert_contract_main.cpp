@@ -175,6 +175,36 @@ int main(int argc, char** argv) {
             && canvas->property("lastAssetResolutionError").toString().contains(QStringLiteral("9.9.9")),
           "missing locked version is diagnosed, not replaced by a current or explicit URI");
 
+    const QVariantMap userComponent{
+        {QStringLiteral("id"), QStringLiteral("test.component.user")},
+        {QStringLiteral("name"), QStringLiteral("工程内组件")},
+        {QStringLiteral("version"), QStringLiteral("1.0.0")},
+        {QStringLiteral("type"), QStringLiteral("TestUserComponent")},
+        {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyPumpPreview.qml")},
+        {QStringLiteral("runtimeEntryUri"), QStringLiteral("qrc:/huayan/runtime/components/HyPumpRuntime.qml")}};
+    check(controller.saveUserComponentType(userComponent),
+          "project-defined user component is saved in the user catalog");
+    QVariantMap userWidget{
+        {QStringLiteral("fromAssetCatalog"), true},
+        {QStringLiteral("assetSource"), QStringLiteral("project")},
+        {QStringLiteral("assetId"), QStringLiteral("test.component.user")},
+        {QStringLiteral("sourceVersion"), QStringLiteral("1.0.0")},
+        {QStringLiteral("designerEntryUri"), userComponent.value(QStringLiteral("designerEntryUri"))},
+        {QStringLiteral("runtimeEntryUri"), userComponent.value(QStringLiteral("runtimeEntryUri"))}};
+    QVariant userResult;
+    QMetaObject::invokeMethod(canvas, "resolveAssetEntry",
+        Q_RETURN_ARG(QVariant, userResult), Q_ARG(QVariant, QVariant(userWidget)));
+    check(userResult.toMap().value(QStringLiteral("designer")).toString()
+            == userComponent.value(QStringLiteral("designerEntryUri")).toString(),
+          "project-defined component keeps its own inheritance path under locked versions");
+    userWidget.remove(QStringLiteral("assetSource"));
+    QVariant legacyUserResult;
+    QMetaObject::invokeMethod(canvas, "resolveAssetEntry",
+        Q_RETURN_ARG(QVariant, legacyUserResult), Q_ARG(QVariant, QVariant(userWidget)));
+    check(legacyUserResult.toMap().value(QStringLiteral("designer")).toString()
+            == userComponent.value(QStringLiteral("designerEntryUri")).toString(),
+          "legacy user component without source marker is inferred from the project catalog");
+
     undo(canvas);
     check(widgets(canvas).size() == original, "one undo restores original canvas");
 

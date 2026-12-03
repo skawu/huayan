@@ -134,6 +134,8 @@ Rectangle {
     property var canvasWidgets: []
     // 锁定版本资产解析失败时保留可定位原因，不用内置回退冒充原版。
     property string lastAssetResolutionError: ""
+    // 按 widgetId 记录可定位的资产解析问题，避免单字符串覆盖多图元故障。
+    property var assetResolutionDiagnostics: []
     // 撤销/重做（快照栈）：覆盖画布本地变更（增删/移动/尺寸/属性/颜色/绑定/z 序/再制）。
     // 载入与权威重投影不入栈（由 _resetUndo 清理），避免「撤销把载入也撤掉」。
     property var _undoStack: []
@@ -370,7 +372,7 @@ Rectangle {
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
     function upgradedWidget(w) {
-        const key = w.assetId || w.componentType || ""
+        const key = String(w.assetId || "")
         const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
         const builtinComps = builtinCat.components || []
         const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
@@ -400,15 +402,9 @@ Rectangle {
         const arr = canvasWidgets.slice()
         for (let i = 0; i < arr.length; ++i) {
             if (arr[i].id === widgetId) {
-                const key = arr[i].assetId || arr[i].componentType || ""
-                let ver = arr[i].sourceVersion || ""
-                if (pinned) {
-                    const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-                    const builtinComps = builtinCat.components || []
-                    const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-                    const comps = builtinComps.concat(userCat.components || [])
-                    for (let j = 0; j < comps.length; ++j) if ((comps[j].id || "") === key) { ver = comps[j].version || ver; break }
-                }
+                // 冻结只切换 inherit；不得顺手把 sourceVersion 改成当前定义版本，
+                // 那会让冻结语义偷偷变成升级。版本变化只能由显式升级路径产生。
+                const ver = arr[i].sourceVersion || ""
                 arr[i] = Object.assign({}, arr[i], { inherit: !pinned, sourceVersion: ver })
                 break
             }
@@ -1019,6 +1015,7 @@ Rectangle {
             // #1177 版本化模板：记录实例化时的来源类型版本（sourceVersion）+ 是否随类型自动继承（inherit）。
             // 默认 inherit=true（重载时按当前目录重算继承）；canvas 可冻结为 false 以钉定某版本快照。
             sourceVersion: info.version || "",
+            assetSource: info.catalogSource || "",
             inherit: true,
             // Kit 层级：套件落位的成员保留 kitId/groupId，使一组对象在画布上
             // 仍是同一套件的实例，可作为整体选中/移动/复制（HY-ARCH-MODEL-DESIGN-001 §16.4）。
@@ -1437,6 +1434,7 @@ Rectangle {
                 // reads these fields and insert/pin operations update them;
                 // omitting them here silently resets inherit=false on reopen.
                 sourceVersion: w.sourceVersion || "",
+                assetSource: w.assetSource || "",
                 inherit: w.inherit !== false,
                 kitId: w.kitId || "",
                 groupId: w.groupId || "",
@@ -1620,39 +1618,73 @@ Rectangle {
     // #1177 工作台：按资产目录把 item 的 assetId/type 解析为真实 designerEntryUri/runtimeEntryUri。
     // 参考泵 .hy 仅携带 assetId/type、不含 designerEntryUri，必须在此解析，否则 HyComponentHost
     // 收到空 URI 退化为占位矩形。目录未随附时回退到 resources.qrc 中真实存在的工业预览/运行态 QML。
+    function isProjectComponent(w) {
+        const source = String(w.assetSource || "")
+        if (source === "project") return true
+        if (source === "installed") return false
+        // 历史实例没有来源字段：若工程内用户类型存在同 id/version，按工程内类型处理，
+        // 不误套安装资产的锁定语义。
+        if (typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.userComponentCatalog) return false
+        const user = (projectDocumentController.userComponentCatalog().components) || []
+        for (let i = 0; i < user.length; ++i) {
+            const c = user[i] || {}
+            if (String(c.id || "") === String(w.assetId || "")
+                    && String(c.version || "") === String(w.sourceVersion || "")) return true
+        }
+        return false
+    }
+    function clearAssetDiagnostic(w) {
+        const key = String(w.id || w.assetId || "")
+        root.assetResolutionDiagnostics = (root.assetResolutionDiagnostics || []).filter(function (d) {
+            return String(d.widgetId || "") !== key
+        })
+    }
+    function recordAssetDiagnostic(w, message) {
+        root.lastAssetResolutionError = message
+        const key = String(w.id || w.assetId || "")
+        const next = (root.assetResolutionDiagnostics || []).filter(function (d) {
+            return String(d.widgetId || "") !== key
+        })
+        next.push({ widgetId: key, message: message })
+        root.assetResolutionDiagnostics = next
+    }
     function resolveAssetEntry(w) {
         const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
                         isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
                         componentType: w.componentType || "" }
         const sourceVersion = String(w.sourceVersion || "")
-        if (w.fromAssetCatalog === true && sourceVersion.length > 0) {
-            // 已锁定版本的内置资产必须按 assetId + sourceVersion 精确解析，不能按
-            // type 或当前 URI 偷换到新版本；缺失/歧义返回空并留下可定位诊断。
+        if (w.fromAssetCatalog === true && sourceVersion.length > 0
+                && !root.isProjectComponent(w) && String(w.assetId || "").length > 0) {
+            // 安装/外部锁定资产按 assetId + sourceVersion 精确解析；工程内用户类型
+            // 仍走既有继承/冻结流程，不套此锁定语义。ID 或 version 歧义不得回退 type。
             if (typeof projectDocumentController !== "undefined"
                     && projectDocumentController && projectDocumentController.assetCatalog) {
                 const comps = (projectDocumentController.assetCatalog().components) || []
                 const matches = comps.filter(function (c) {
-                    return c && String(c.version || "") === sourceVersion
-                        && ((w.assetId && (String(c.id || "") === String(w.assetId)
-                             || String(c.type || "") === String(w.assetId)))
-                            || (!w.assetId && w.type && String(c.type || "") === String(w.type)))
+                    return c && String(c.id || "") === String(w.assetId || "")
+                        && String(c.version || "") === sourceVersion
                 })
-                if (matches.length === 1 && matches[0].designerEntryUri) {
+                if (matches.length === 1 && matches[0].designerEntryUri && matches[0].runtimeEntryUri) {
                     const c = matches[0]
+                    root.clearAssetDiagnostic(w)
                     return { designer: String(c.designerEntryUri),
-                             runtime: c.runtimeEntryUri || empty.runtime,
-                             isAsset: true, assetId: c.id || w.assetId || "",
-                             componentType: c.type || w.type || "",
+                             runtime: String(c.runtimeEntryUri),
+                             isAsset: true, assetId: String(c.id || ""),
+                             componentType: String(c.type || ""),
                              resolvedVersion: sourceVersion }
                 }
-                root.lastAssetResolutionError = matches.length === 0
-                    ? ("资产 " + String(w.assetId || w.type || "") + " 版本 " + sourceVersion + " 不可解析")
-                    : ("资产 " + String(w.assetId || w.type || "") + " 版本 " + sourceVersion + " 存在歧义")
+                const reason = matches.length === 0
+                    ? ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 不可解析")
+                    : (matches.length > 1
+                        ? ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 存在歧义")
+                        : ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 缺少 designer/runtime 入口"))
+                root.recordAssetDiagnostic(w, reason)
                 return { designer: "", runtime: "", isAsset: true,
                          assetId: empty.assetId, componentType: empty.componentType }
             }
-            root.lastAssetResolutionError = "资产目录不可用，无法解析 " + String(w.assetId || w.type || "")
-                + " 版本 " + sourceVersion
+            root.recordAssetDiagnostic(w, "资产目录不可用，无法解析 " + String(w.assetId || "")
+                + " 版本 " + sourceVersion)
             return { designer: "", runtime: "", isAsset: true,
                      assetId: empty.assetId, componentType: empty.componentType }
         }
@@ -1719,7 +1751,7 @@ Rectangle {
             // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
             const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
-                "assetId","componentType","sourceVersion","inherit","bindings",
+                "assetId","componentType","sourceVersion","assetSource","inherit","bindings",
                 "kitId","groupId","objectRef","objectName","objectTypeId","memberRefs","connections"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
@@ -1743,8 +1775,10 @@ Rectangle {
             let effBindings = bm.valid ? bm.value : []
             // 显式锁定版本的资产不随当前 catalog 自动升级/重继承；仅历史缺版本项
             // 保留原兼容传播路径。inherit=false 始终冻结实例。
+            const lockedInstalled = w.fromAssetCatalog === true
+                && String(w.sourceVersion || "").length > 0 && !root.isProjectComponent(w)
             const canReinherit = (!w.fromAssetCatalog) ? false
-                : (w.inherit !== false && String(w.sourceVersion || "").length === 0)
+                : (w.inherit !== false && !lockedInstalled)
             let currentVersion = w.sourceVersion || ""
             if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
                 && projectDocumentController && projectDocumentController.materializeComponentInstance) {
@@ -1815,6 +1849,7 @@ Rectangle {
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
                 sourceVersion: currentVersion,
+                assetSource: w.assetSource || "",
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
                 bindableProperties: w.bindableProperties || [],
