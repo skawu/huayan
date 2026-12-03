@@ -2646,6 +2646,7 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
     const QJsonArray oldConnections = data.value(QStringLiteral("objectMemberConnections")).toArray();
     QJsonArray newConnections = oldConnections;
     QVariantList tags = originalProject.value(QStringLiteral("tags")).toList();
+    QVariantList createdTags;
     QHash<QString, QString> connectionMap;
     QStringList connectionIds;
     for (const QJsonValue &cv : oldConnections) {
@@ -2706,10 +2707,11 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
         tag.insert(QStringLiteral("dataType"), pointType);
         if (!pointUnit.isEmpty()) tag.insert(QStringLiteral("unit"), pointUnit);
         tags.append(tag);
+        createdTags.append(tag);
     }
     data.insert(QStringLiteral("objectMemberConnections"), newConnections);
     QJsonArray dataTags = data.value(QStringLiteral("tags")).toArray();
-    for (const QVariant& tag : tags) dataTags.append(QJsonValue::fromVariant(tag));
+    for (const QVariant& tag : createdTags) dataTags.append(QJsonValue::fromVariant(tag));
     data.insert(QStringLiteral("tags"), dataTags);
 
     QVariantMap newProject = originalProject;
@@ -2723,6 +2725,19 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
     int pageHeight = page.value(QStringLiteral("height")).toInt();
     if (pageWidth <= 0) pageWidth = 1920;
     if (pageHeight <= 0) pageHeight = 1080;
+    auto overlapsExisting = [&items](int x, int y, int w, int h) {
+        for (const QVariant& iv : items) {
+            const QVariantMap im = iv.toMap();
+            const int ix = im.value(QStringLiteral("x")).toInt();
+            const int iy = im.value(QStringLiteral("y")).toInt();
+            int iw = im.value(QStringLiteral("width")).toInt();
+            int ih = im.value(QStringLiteral("height")).toInt();
+            if (iw <= 0) iw = 160;
+            if (ih <= 0) ih = 120;
+            if (x < ix + iw && x + w > ix && y < iy + ih && y + h > iy) return true;
+        }
+        return false;
+    };
     for (int i = 0; i < originalCount; ++i) {
         QVariantMap item = items.at(i).toMap();
         bool selected = item.value(QStringLiteral("objectRef")).toString() == sourceObjectId;
@@ -2747,7 +2762,21 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
             nx = item.value(QStringLiteral("x")).toInt();
             ny += h + 24;
         }
-        if (ny + h > pageHeight) { nx = 24; ny = 24; }
+        if (ny + h > pageHeight || overlapsExisting(nx, ny, w, h)) {
+            // 与旧图元或已复制图元相交时按网格寻找空位；无空位则整份拒绝。
+            bool found = false;
+            for (int gy = 24; gy + h <= pageHeight && !found; gy += h + 24) {
+                for (int gx = 24; gx + w <= pageWidth; gx += w + 24) {
+                    if (!overlapsExisting(gx, gy, w, h)) {
+                        nx = gx; ny = gy; found = true; break;
+                    }
+                }
+            }
+            if (!found) {
+                setLastError(QStringLiteral("REUSE_NO_FREE_PLACEMENT"));
+                return {};
+            }
+        }
         copied.insert(QStringLiteral("id"), widgetId);
         copied.insert(QStringLiteral("objectRef"), objectId);
         copied.insert(QStringLiteral("label"), name);
@@ -2765,12 +2794,14 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
             refs[j] = ref;
         }
         copied.insert(QStringLiteral("memberPresentationRefs"), refs);
-        QVariantList keptBindings;
+        // 混合普通 tag 绑定与成员引用不属于当前支持的同型复用范围；
+        // 整份拒绝，不静默删除用户已有绑定。
         for (const QVariant& bv : copied.value(QStringLiteral("bindingModels")).toList()) {
-            const QVariantMap bm = bv.toMap();
-            if (bm.value(QStringLiteral("sourceRef")).toString().isEmpty()) keptBindings.append(bm);
+            if (!bv.toMap().value(QStringLiteral("sourceRef")).toString().isEmpty()) {
+                setLastError(QStringLiteral("REUSE_MIXED_TAG_REFERENCE"));
+                return {};
+            }
         }
-        copied.insert(QStringLiteral("bindingModels"), keptBindings);
         items.append(copied);
         widgetIds.append(widgetId);
     }

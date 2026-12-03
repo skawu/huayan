@@ -34,6 +34,8 @@ Rectangle {
     property string reuseName: ""
     property var reuseCandidates: []
     property int reuseTargetIndex: 0
+    property var reusePages: []
+    property int reusePageIndex: 0
 
     property var applications: []
     property var applicationDefinitions: []
@@ -504,6 +506,23 @@ Rectangle {
             root.industrialObjectStatus = "所选对象尚未分配到应用角色，不能复用"
             return
         }
+        const doc = ctrl.editingDocument || ({})
+        const pages = (doc.project && doc.project.pages) ? doc.project.pages : []
+        const pageOptions = []
+        for (let i = 0; i < pages.length; ++i) {
+            const items = pages[i].items || []
+            for (let j = 0; j < items.length; ++j) {
+                if (String(items[j].objectRef || "") === sourceId) {
+                    pageOptions.push({
+                        pageId: String(pages[i].id || ""),
+                        title: String(pages[i].title || pages[i].id || "画面")
+                    })
+                    break
+                }
+            }
+        }
+        root.reusePages = pageOptions
+        root.reusePageIndex = 0
         root.reuseCandidates = candidates
         root.reuseTargetIndex = 0
         root.reuseName = root.uniqueReuseName(source.name)
@@ -526,18 +545,8 @@ Rectangle {
             root.industrialObjectStatus = "请填写唯一的新名称并选择目标"
             return false
         }
-        const doc = ctrl.editingDocument || ({})
-        const pages = (doc.project && doc.project.pages) ? doc.project.pages : []
-        let pageId = ""
-        for (let i = 0; i < pages.length && !pageId; ++i) {
-            const items = pages[i].items || []
-            for (let j = 0; j < items.length; ++j) {
-                if (String(items[j].objectRef || "") === candidate.sourceId) {
-                    pageId = String(pages[i].id || "")
-                    break
-                }
-            }
-        }
+        const pageChoice = (root.reusePages || [])[root.reusePageIndex]
+        const pageId = pageChoice ? String(pageChoice.pageId || "") : ""
         const parsed = root.typedOverrides(root.configurableMembers(), root.newParameterInputs)
         if (parsed.error) { root.industrialObjectStatus = parsed.error; return false }
         const result = ctrl.reuseObjectInstanceDraft(candidate.sourceId, candidate.appId,
@@ -879,6 +888,20 @@ Rectangle {
                         model: root.reuseCandidates.map(function (c) { return c.label })
                         currentIndex: root.reuseTargetIndex
                         onActivated: function (index) { root.reuseTargetIndex = index }
+                    }
+                }
+                RowLayout {
+                    visible: root.reuseExpanded
+                    Layout.fillWidth: true
+                    Text {
+                        text: "目标画面"
+                        color: root.inkColor; font.pixelSize: 11
+                    }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: root.reusePages.map(function (p) { return p.title })
+                        currentIndex: root.reusePageIndex
+                        onActivated: function (index) { root.reusePageIndex = index }
                     }
                 }
                 RowLayout {
