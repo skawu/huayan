@@ -3,6 +3,7 @@
 
 #include <QGuiApplication>
 #include <QMetaObject>
+#include <QPointF>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
@@ -102,6 +103,49 @@ int main(int argc, char* argv[])
     eng::check(startButton && startButton->isVisible()
             && !startButton->property("enabled").toBool(),
         "production simulation start is visible but gated before validation");
+
+    // 走真实顶栏校验入口，确认 P19 校验完成、P20 修订投影进入 validated。
+    auto* validateButton = visibleItemNamed(window->contentItem(),
+        QStringLiteral("topbar-validate"));
+    eng::check(validateButton && validateButton->isVisible(),
+        "topbar validation control is visible for a real click");
+    if (validateButton && validateButton->isVisible()) {
+        const QPointF vp = validateButton->mapToItem(window->contentItem(),
+            QPointF(validateButton->width() / 2, validateButton->height() / 2));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, vp.toPoint());
+        QTest::qWait(700);
+    }
+    eng::check(window->property("validationRan").toBool(),
+        "real validation click ran the P19 check");
+    const QVariantList revisions = page ? page->property("revisions").toList() : QVariantList();
+    bool validatedRevision = false;
+    for (const QVariant& rv : revisions) {
+        if (rv.toMap().value(QStringLiteral("state")).toString() == QStringLiteral("validated"))
+            validatedRevision = true;
+    }
+    eng::check(validatedRevision, "P20 revision projection becomes validated after real validation");
+
+    // 校验通过后用真实鼠标启动模拟；Timer 按 pointId 各写一份样本。
+    startButton = visibleItemNamed(window->contentItem(),
+        QStringLiteral("previewSimulationStartButton"));
+    if (startButton && startButton->isVisible()) {
+        const QPointF p = startButton->mapToItem(window->contentItem(),
+            QPointF(startButton->width() / 2, startButton->height() / 2));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
+        QTest::qWait(1300);
+    }
+    const bool running = page ? page->property("running").toBool() : false;
+    eng::check(running, "real start click starts the isolated simulation after validation");
+    if (running) {
+        const QVariantMap liveValues = page->property("liveValues").toMap();
+        int livePointKeys = 0;
+        for (auto it = liveValues.constBegin(); it != liveValues.constEnd(); ++it) {
+            if (it.key().startsWith(QStringLiteral("point::")) && !it.value().toString().isEmpty())
+                ++livePointKeys;
+        }
+        eng::check(livePointKeys == 2,
+            "running simulation writes exactly one live sample per resolved point");
+    }
     int propertiesWithValue = 0;
     for (const QVariant& v : refs) {
         const QVariantMap ref = v.toMap();
@@ -117,12 +161,26 @@ int main(int argc, char* argv[])
     eng::check(propertiesWithValue == refs.size(),
         "every member presentation ref reads a valid simulated property value");
 
-    // 工程切换/重开后 Shell 投影必须重新解析，不残留旧工程的引用。
+    // 不同工程切换：Shell 投影必须重新解析，不残留旧工程引用。
+    const QString otherSource = QStringLiteral(HUAYAN_SOURCE_ROOT)
+        + QStringLiteral("/examples/projects/tank-level-monitoring-canonical.hy");
+    const QString otherCopy = tmp.filePath(QStringLiteral("tank-other-project.hy"));
+    eng::check(QFile::copy(otherSource, otherCopy), "second distinct project copy for switch");
+    eng::openAndLoad(window, otherCopy);
+    QTest::qWait(500);
+    const QVariantList refsInOther = window->property("memberPresentationRefs").toList();
+    bool noDualPumpPointLeak = true;
+    for (const QVariant& rv : refsInOther) {
+        const QString pointId = rv.toMap().value(QStringLiteral("pointId")).toString();
+        if (pointIds.contains(pointId)) noDualPumpPointLeak = false;
+    }
+    eng::check(noDualPumpPointLeak,
+        "switching to a different project clears the previous project's member simulation points");
     eng::openAndLoad(window, userCopy);
     QTest::qWait(500);
-    const QVariantList refsAfterReopen = window->property("memberPresentationRefs").toList();
-    eng::check(refsAfterReopen.size() == 3,
-        "reopening the project leaves exactly three resolved refs, no residue");
+    const QVariantList refsAfterSwitchBack = window->property("memberPresentationRefs").toList();
+    eng::check(refsAfterSwitchBack.size() == 3,
+        "switching back restores exactly three resolved refs, no residue");
 
     std::printf(eng::g_failures == 0 ? "P20-MEMBER-SIM PASS\n" : "P20-MEMBER-SIM FAIL (%d)\n",
                 eng::g_failures);
