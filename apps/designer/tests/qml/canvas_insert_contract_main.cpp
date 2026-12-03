@@ -215,6 +215,41 @@ int main(int argc, char** argv) {
             == userComponent.value(QStringLiteral("designerEntryUri")).toString(),
           "legacy user component without source marker is inferred from the project catalog");
 
+    auto hasStatusDefault = [&](const QString& version) {
+        QVariantMap installed{
+            {QStringLiteral("id"), QStringLiteral("version-pin-item")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialMetricCard")},
+            {QStringLiteral("x"), 10}, {QStringLiteral("y"), 10},
+            {QStringLiteral("width"), 240}, {QStringLiteral("height"), 120},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("assetSource"), QStringLiteral("installed")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.metric-card")},
+            {QStringLiteral("componentType"), QStringLiteral("IndustrialMetricCard")},
+            {QStringLiteral("sourceVersion"), version},
+            {QStringLiteral("inherit"), true},
+            {QStringLiteral("bindingModels"), QVariantList{}}};
+        QVariant mappedOne;
+        QMetaObject::invokeMethod(canvas, "mapItems",
+            Q_RETURN_ARG(QVariant, mappedOne),
+            Q_ARG(QVariant, QVariant(QVariantList{installed})));
+        const QVariantList mappedList = mappedOne.toList();
+        if (mappedList.isEmpty()) return false;
+        for (const QVariant& bm : mappedList.first().toMap()
+                .value(QStringLiteral("bindingModels")).toList()) {
+            const QVariantMap b = bm.toMap();
+            if (b.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("status")
+                    && b.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("motor_status")
+                    && !b.value(QStringLiteral("id")).toString().isEmpty()
+                    && b.value(QStringLiteral("sourceType")).toString() == QStringLiteral("tag"))
+                return true;
+        }
+        return false;
+    };
+    check(hasStatusDefault(QStringLiteral("0.1.0")),
+          "same-version installed asset still inherits formal type defaults");
+    check(!hasStatusDefault(QStringLiteral("9.9.9")),
+          "version-mismatched installed asset does not silently inherit current defaults");
+
     undo(canvas);
     check(widgets(canvas).size() == original, "one undo restores original canvas");
 
