@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 from datetime import datetime, timezone
+from urllib.parse import unquote
 from pathlib import Path
 
 SUFFIXES = {'.md', '.mdx', '.txt', '.rst', '.yaml', '.yml', '.qml', '.cpp', '.h', '.hpp', '.py', '.js', '.ts', '.tsx'}
@@ -42,7 +43,7 @@ SOURCE_MARKERS = {
     'identity': ('Huayan产品定义.md',),
     'decisions': ('6817437882', '6816052318', '6818840162'),
     'stage': ('/issues/3094',), 'goal': ('/issues/2908',),
-    'execution': ('/pull/3109',), 'rules': ('/AGENTS.md',),
+    'execution': (), 'rules': ('/AGENTS.md',),
 }
 
 
@@ -76,7 +77,9 @@ def check_handoff(handoff: dict, fresh: dict, errors: list[str], now=None) -> No
             continue
         if claimed.get('sources') != sources:
             errors.append(f'接续来源已过期或冲突：{topic}')
-        urls = '\n'.join(str(s.get('url', '')) for s in sources if isinstance(s, dict))
+        urls = '\n'.join(unquote(str(s.get('url', ''))) for s in sources if isinstance(s, dict))
+        if topic == 'execution' and not re.search(r'/(?:issues|pull)/\d+', urls):
+            errors.append('接续缺失当前任务或PR来源')
         for marker in SOURCE_MARKERS[topic]:
             if marker not in urls:
                 errors.append(f'接续缺失必读权威来源：{topic} / {marker}')

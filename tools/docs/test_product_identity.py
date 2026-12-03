@@ -63,7 +63,7 @@ class ProductIdentityTests(unittest.TestCase):
             fresh[topic]['sources'] = [dict(source, url='https://github.com/skawu/huayan/' +
                 ('blob/main/' + marker.lstrip('/') if marker.endswith('.md') else
                  'issues/2368#issuecomment-' + marker if marker.isdigit() else marker.lstrip('/')))
-                for marker in SOURCE_MARKERS[topic]]
+                for marker in (SOURCE_MARKERS[topic] or ('/pull/3109',))]
         fresh['identity']['value'] = IDENTITY + '\n' + WORKFLOW
         errors = []
         check_handoff(deepcopy(fresh), fresh, errors, now)
