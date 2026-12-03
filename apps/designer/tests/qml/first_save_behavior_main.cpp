@@ -45,10 +45,6 @@ int main(int argc, char* argv[])
                 {QStringLiteral("monitoring"), monitoring}}}
         };
         eng::check(c.beginEditing(seed), "first-save fixture editing authority");
-        std::printf("DEBUG editing behavior=%s keys=%s\n",
-            qPrintable(c.editingDocument().value(QStringLiteral("canonicalContent")).toMap()
-                .value(QStringLiteral("behavior")).toString().left(80)),
-            qPrintable(QStringList(c.editingDocument().keys()).join(QStringLiteral(","))));
         eng::check(c.saveEditingProject(path), "first save of a new project succeeds");
     }
 
@@ -69,9 +65,15 @@ int main(int argc, char* argv[])
                 .toJson(QJsonDocument::Compact));
         eng::check(reopened.beginEditing(doc), "reopened project restores editing authority");
         const QJsonObject parsed = QJsonDocument::fromJson(behaviorAfter.toUtf8()).object();
-        Q_UNUSED(monitoringAfter)
+        const QString behaviorInMemory = reopened.editingDocument()
+            .value(QStringLiteral("canonicalContent")).toMap()
+            .value(QStringLiteral("behavior")).toString();
+        const QJsonObject parsedMemory = QJsonDocument::fromJson(behaviorInMemory.toUtf8()).object();
         eng::check(parsed.contains(QStringLiteral("actions")) && parsed.contains(QStringLiteral("rules")),
             "first save preserves the full behavior slot on disk");
+        eng::check(parsedMemory.contains(QStringLiteral("actions"))
+                && parsedMemory.contains(QStringLiteral("rules")),
+            "reopened editing authority preserves the behavior slot in memory");
     }
 
     std::printf(eng::g_failures == 0 ? "FIRST-SAVE-BEHAVIOR PASS\n" : "FIRST-SAVE-BEHAVIOR FAIL (%d)\n",

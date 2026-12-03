@@ -132,6 +132,9 @@ huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)
 # ── 2j) #1177 P0：首次保存保留 behavior/monitoring 全 slot ──
 huayan_designer_add_qml_test(FirstSaveBehavior first_save_behavior_main.cpp)
 
+# ── 2j) #1177 P0：首次保存→完全退出→独立进程重开一致 ──
+huayan_designer_add_qml_test(FirstSaveProcess first_save_process_main.cpp)
+
 # ── 2j) #1177 S2：P20 生产页面成员引用同源模拟证据 ──
 huayan_designer_add_qml_test(P20MemberSimulation p20_member_simulation_main.cpp)
 

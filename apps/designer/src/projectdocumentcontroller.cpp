@@ -714,13 +714,26 @@ QVariantMap canonicalDocumentToQt(
     // 使真实 presentation/data/monitoring 事实（含完整 pages/items）经
     // C++→QML→save 流不丢失——canonical content 是权威真值，兼容镜像
     // （derived ProjectModel）只作补充。普通保存时该 content 会被原样回写。
+    // 12 个 canonical slot 必须全部原样进入编辑会话；只投影 6 个会让
+    // behavior/semantics 等在 open→edit→save 时被当作缺失而擦除。
     QVariantMap content;
-    content["definitions"] = qf(doc.content.definitions);
-    content["applications"] = qf(doc.content.applications);
-    content["objects"] = qf(doc.content.objects);
-    content["presentation"] = qf(doc.content.presentation);
-    content["data"] = qf(doc.content.data);
-    content["monitoring"] = qf(doc.content.monitoring);
+    for (const char* slot : huayan::domain::engineering::EngineeringContent::kCanonicalSlotNames) {
+        const QByteArray key = QByteArray(slot);
+        const std::string* source = nullptr;
+        if (key == "settings") source = &doc.content.settings;
+        else if (key == "definitions") source = &doc.content.definitions;
+        else if (key == "objects") source = &doc.content.objects;
+        else if (key == "applications") source = &doc.content.applications;
+        else if (key == "presentation") source = &doc.content.presentation;
+        else if (key == "data") source = &doc.content.data;
+        else if (key == "behavior") source = &doc.content.behavior;
+        else if (key == "monitoring") source = &doc.content.monitoring;
+        else if (key == "semantics") source = &doc.content.semantics;
+        else if (key == "resources") source = &doc.content.resources;
+        else if (key == "releaseConfig") source = &doc.content.releaseConfig;
+        else if (key == "provenance") source = &doc.content.provenance;
+        if (source && !source->empty()) content[QString::fromLatin1(slot)] = qf(*source);
+    }
     out["canonicalContent"] = content;
     return out;
 }
@@ -1600,6 +1613,10 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
                         QStringLiteral("releaseConfig"), QStringLiteral("provenance")};
                     for (const QString& key : slotKeys) {
                         if (!contentObject.contains(key)) continue;
+                        // 四个受 subkey 并发校验保护的 slot 只由 mergeEditedSubkey 写入。
+                        if (key == QStringLiteral("definitions") || key == QStringLiteral("objects")
+                                || key == QStringLiteral("applications") || key == QStringLiteral("data"))
+                            continue;
                         const QByteArray slotBytes = QJsonDocument(
                             contentObject.value(key).toObject()).toJson(QJsonDocument::Compact);
                         const std::string encodedSlot = slotBytes.toStdString();
@@ -1637,6 +1654,12 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
             "semantics", "resources", "releaseConfig", "provenance"};
         for (const char* slot : kCarriedSlots) {
             const QString key = QString::fromLatin1(slot);
+            // definitions/objects/applications/data 由下方 mergeEditedSubkey 按
+            // baseline 权威合并；这里若先把编辑态全量 slot 写进 canonical，会让
+            // 磁盘 slot 签名与 baseline 不等而被误判为并发修改。
+            if (key == QStringLiteral("definitions") || key == QStringLiteral("objects")
+                    || key == QStringLiteral("applications") || key == QStringLiteral("data"))
+                continue;
             std::string* dst = nullptr;
             if (key == QStringLiteral("settings")) dst = &canonical.content.settings;
             else if (key == QStringLiteral("definitions")) dst = &canonical.content.definitions;
