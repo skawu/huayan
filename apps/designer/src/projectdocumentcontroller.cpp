@@ -2548,9 +2548,8 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
         return {};
     }
     const QJsonObject appRef = app.value(QStringLiteral("definitionRef")).toObject();
-    const QJsonObject appDef = findById(
-        definitions.value(QStringLiteral("applicationDefinitions")).toArray(),
-        appRef.value(QStringLiteral("id")).toString());
+    const QJsonObject appDef = huayan::designer::applicationdraft::findExactDefinition(
+        definitions.value(QStringLiteral("applicationDefinitions")).toArray(), appRef);
     QJsonObject role;
     for (const QJsonValue &rv : appDef.value(QStringLiteral("roles")).toArray()) {
         if (rv.toObject().value(QStringLiteral("id")).toString() == roleId) {
@@ -2594,8 +2593,36 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
     newInstance.insert(QStringLiteral("name"), name);
     newInstance.insert(QStringLiteral("status"), QStringLiteral("draft"));
     QJsonObject parameters = source.value(QStringLiteral("parameterValues")).toObject();
-    for (auto it = parameterOverrides.constBegin(); it != parameterOverrides.constEnd(); ++it)
+    const QJsonObject sourceTypeRef = source.value(QStringLiteral("typeRef")).toObject();
+    for (auto it = parameterOverrides.constBegin(); it != parameterOverrides.constEnd(); ++it) {
+        bool configurable = false;
+        QString valueType;
+        for (const QJsonValue& tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
+            const QJsonObject td = tv.toObject();
+            if (td.value(QStringLiteral("id")) != sourceTypeRef.value(QStringLiteral("id"))
+                    || td.value(QStringLiteral("version")) != sourceTypeRef.value(QStringLiteral("version")))
+                continue;
+            for (const QJsonValue& mv : td.value(QStringLiteral("members")).toArray()) {
+                const QJsonObject md = mv.toObject();
+                if (md.value(QStringLiteral("id")).toString() != it.key()) continue;
+                configurable = md.value(QStringLiteral("configurable")).toBool(false)
+                    && md.value(QStringLiteral("category")).toString() != QStringLiteral("measurement");
+                valueType = md.value(QStringLiteral("valueType")).toString();
+                break;
+            }
+            break;
+        }
+        if (!configurable) { setLastError(QStringLiteral("REUSE_PARAMETER_NOT_CONFIGURABLE")); return {}; }
+        const int kind = it.value().metaType().id();
+        const bool typeOk = (valueType == QStringLiteral("number")
+                                && (kind == QMetaType::Double || kind == QMetaType::Int))
+            || (valueType == QStringLiteral("integer")
+                                && (kind == QMetaType::LongLong || kind == QMetaType::Int))
+            || (valueType == QStringLiteral("boolean") && kind == QMetaType::Bool)
+            || (valueType == QStringLiteral("string") && kind == QMetaType::QString);
+        if (!typeOk) { setLastError(QStringLiteral("REUSE_PARAMETER_TYPE")); return {}; }
         parameters.insert(it.key(), QJsonValue::fromVariant(it.value()));
+    }
     newInstance.insert(QStringLiteral("parameterValues"), parameters);
     QJsonArray newInstances = sourceInstances;
     newInstances.append(newInstance);
@@ -2628,32 +2655,62 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
                        .value(QStringLiteral("objectInstanceId")).toString() != sourceObjectId)
             continue;
         if (c.value(QStringLiteral("direction")).toString() != QStringLiteral("Read")
-                || c.value(QStringLiteral("resolution")).toString() != QStringLiteral("Unresolved"))
-            continue;
+                || c.value(QStringLiteral("resolution")).toString() != QStringLiteral("Unresolved")) {
+            // 已配置/写入/表达式连接不能静默跳过，否则产生半复用与悬空表现引用。
+            setLastError(QStringLiteral("REUSE_CONNECTION_UNSUPPORTED"));
+            return {};
+        }
         const QString pointId = newId();
         const QString connectionId = newId();
         QJsonObject pointSource;
         pointSource.insert(QStringLiteral("kind"), QStringLiteral("projectPoint"));
         pointSource.insert(QStringLiteral("pointId"), pointId);
+        QJsonObject target = c.value(QStringLiteral("target")).toObject();
+        target.insert(QStringLiteral("objectInstanceId"), objectId);
         QJsonObject copied;
         copied.insert(QStringLiteral("id"), connectionId);
         copied.insert(QStringLiteral("applicationInstanceId"), applicationInstanceId);
         copied.insert(QStringLiteral("roleAssignmentId"), assignmentId);
         copied.insert(QStringLiteral("source"), pointSource);
-        copied.insert(QStringLiteral("target"), c.value(QStringLiteral("target")));
+        copied.insert(QStringLiteral("target"), target);
         copied.insert(QStringLiteral("direction"), QStringLiteral("Read"));
         copied.insert(QStringLiteral("formation"), QStringLiteral("Direct"));
         copied.insert(QStringLiteral("resolution"), QStringLiteral("Unresolved"));
         newConnections.append(copied);
         connectionMap.insert(c.value(QStringLiteral("id")).toString(), connectionId);
         connectionIds.append(connectionId);
-        tags.append(QVariantMap{
-            {QStringLiteral("id"), pointId},
-            {QStringLiteral("name"), c.value(QStringLiteral("source")).toObject()
-                    .value(QStringLiteral("pointId")).toString() + QStringLiteral(" 复用")},
-            {QStringLiteral("dataType"), QStringLiteral("number")}});
+        const QString memberForPoint = c.value(QStringLiteral("target")).toObject()
+            .value(QStringLiteral("memberId")).toString();
+        QString pointType = QStringLiteral("number");
+        QString pointUnit;
+        const QJsonObject typeRef = source.value(QStringLiteral("typeRef")).toObject();
+        for (const QJsonValue& tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
+            const QJsonObject def = tv.toObject();
+            if (def.value(QStringLiteral("id")) != typeRef.value(QStringLiteral("id"))
+                    || def.value(QStringLiteral("version")) != typeRef.value(QStringLiteral("version")))
+                continue;
+            for (const QJsonValue& mv : def.value(QStringLiteral("members")).toArray()) {
+                const QJsonObject md = mv.toObject();
+                if (md.value(QStringLiteral("id")).toString() != memberForPoint) continue;
+                if (!md.value(QStringLiteral("valueType")).toString().isEmpty())
+                    pointType = md.value(QStringLiteral("valueType")).toString();
+                pointUnit = md.value(QStringLiteral("unit")).toString();
+                break;
+            }
+            break;
+        }
+        QVariantMap tag;
+        tag.insert(QStringLiteral("id"), pointId);
+        tag.insert(QStringLiteral("name"), c.value(QStringLiteral("source")).toObject()
+            .value(QStringLiteral("pointId")).toString() + QStringLiteral(" 复用"));
+        tag.insert(QStringLiteral("dataType"), pointType);
+        if (!pointUnit.isEmpty()) tag.insert(QStringLiteral("unit"), pointUnit);
+        tags.append(tag);
     }
     data.insert(QStringLiteral("objectMemberConnections"), newConnections);
+    QJsonArray dataTags = data.value(QStringLiteral("tags")).toArray();
+    for (const QVariant& tag : tags) dataTags.append(QJsonValue::fromVariant(tag));
+    data.insert(QStringLiteral("tags"), dataTags);
 
     QVariantMap newProject = originalProject;
     newProject.insert(QStringLiteral("tags"), tags);
@@ -2662,25 +2719,58 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraft(
     QVariantMap page = pages.at(pageIndex).toMap();
     QVariantList items = page.value(QStringLiteral("items")).toList();
     const int originalCount = items.size();
+    int pageWidth = page.value(QStringLiteral("width")).toInt();
+    int pageHeight = page.value(QStringLiteral("height")).toInt();
+    if (pageWidth <= 0) pageWidth = 1920;
+    if (pageHeight <= 0) pageHeight = 1080;
     for (int i = 0; i < originalCount; ++i) {
         QVariantMap item = items.at(i).toMap();
-        if (item.value(QStringLiteral("objectRef")).toString() != sourceObjectId) continue;
+        bool selected = item.value(QStringLiteral("objectRef")).toString() == sourceObjectId;
+        if (!selected) {
+            for (const QVariant& rv : item.value(QStringLiteral("memberPresentationRefs")).toList()) {
+                if (connectionMap.contains(rv.toMap().value(QStringLiteral("connectionId")).toString())) {
+                    selected = true;
+                    break;
+                }
+            }
+        }
+        if (!selected) continue;
         QVariantMap copied = item;
         const QString widgetId = newId();
+        int w = item.value(QStringLiteral("width")).toInt();
+        int h = item.value(QStringLiteral("height")).toInt();
+        if (w <= 0) w = 160;
+        if (h <= 0) h = 120;
+        int nx = item.value(QStringLiteral("x")).toInt() + w + 24;
+        int ny = item.value(QStringLiteral("y")).toInt();
+        if (nx + w > pageWidth) {
+            nx = item.value(QStringLiteral("x")).toInt();
+            ny += h + 24;
+        }
+        if (ny + h > pageHeight) { nx = 24; ny = 24; }
         copied.insert(QStringLiteral("id"), widgetId);
         copied.insert(QStringLiteral("objectRef"), objectId);
         copied.insert(QStringLiteral("label"), name);
+        copied.insert(QStringLiteral("x"), nx);
+        copied.insert(QStringLiteral("y"), ny);
         QVariantList refs = copied.value(QStringLiteral("memberPresentationRefs")).toList();
         for (int j = 0; j < refs.size(); ++j) {
             QVariantMap ref = refs.at(j).toMap();
             const QString mapped = connectionMap.value(ref.value(QStringLiteral("connectionId")).toString());
             if (!mapped.isEmpty()) {
+                ref.insert(QStringLiteral("id"), newId());
                 ref.insert(QStringLiteral("connectionId"), mapped);
                 ref.insert(QStringLiteral("objectInstanceId"), objectId);
-                refs[j] = ref;
             }
+            refs[j] = ref;
         }
         copied.insert(QStringLiteral("memberPresentationRefs"), refs);
+        QVariantList keptBindings;
+        for (const QVariant& bv : copied.value(QStringLiteral("bindingModels")).toList()) {
+            const QVariantMap bm = bv.toMap();
+            if (bm.value(QStringLiteral("sourceRef")).toString().isEmpty()) keptBindings.append(bm);
+        }
+        copied.insert(QStringLiteral("bindingModels"), keptBindings);
         items.append(copied);
         widgetIds.append(widgetId);
     }

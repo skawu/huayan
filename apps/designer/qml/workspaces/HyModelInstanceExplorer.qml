@@ -29,6 +29,11 @@ Rectangle {
     // 专业工作面：对象实例与应用角色分开呈现，创建草稿与已选对象编辑互斥。
     property string modelSection: "objects"
     property bool creationExpanded: false
+    // S3 复用配置：显式命名与确认，取消不改变权威；目标候选来自真实角色分配。
+    property bool reuseExpanded: false
+    property string reuseName: ""
+    property var reuseCandidates: []
+    property int reuseTargetIndex: 0
 
     property var applications: []
     property var applicationDefinitions: []
@@ -461,30 +466,64 @@ Rectangle {
         root.resyncIndicesFromIds()
     }
     // S3 同型复用：从已选对象生成独立新实例/角色/点连接/画面引用，一次权威提交。
-    function reuseSelectedObject() {
+    function uniqueReuseName(base) {
+        const names = (root.industrialObjects || []).map(function (o) { return String(o.name || "") })
+        const stem = String(base || "对象") + " 复用"
+        let candidate = stem
+        let n = 2
+        while (names.indexOf(candidate) >= 0) {
+            candidate = stem + " " + n
+            ++n
+        }
+        return candidate
+    }
+    function openReuseConfig() {
         const source = root.selectedObject()
         const ctrl = projectDocumentController
         const shell = root.shellRoot
         if (!source || !ctrl || !shell || !shell.projectReady) {
             root.industrialObjectStatus = "请先选择要复用的对象实例"
-            return false
+            return
         }
         const sourceId = String(source.id || "")
-        let applicationId = "", roleId = ""
+        const candidates = []
         const apps = root.applications || []
-        for (let i = 0; i < apps.length && !applicationId; ++i) {
+        for (let i = 0; i < apps.length; ++i) {
             const app = apps[i] || {}
             const assignments = app.roleAssignments || []
             for (let j = 0; j < assignments.length; ++j) {
-                if (String(assignments[j].objectInstanceId || "") === sourceId) {
-                    applicationId = String(app.id || "")
-                    roleId = String(assignments[j].roleId || "")
-                    break
-                }
+                if (String(assignments[j].objectInstanceId || "") !== sourceId) continue
+                candidates.push({
+                    sourceId: sourceId, appId: String(app.id || ""),
+                    roleId: String(assignments[j].roleId || ""),
+                    label: String(app.name || app.id || "应用") + " · " + String(assignments[j].roleId || "角色")
+                })
             }
         }
-        if (!applicationId || !roleId) {
+        if (!candidates.length) {
             root.industrialObjectStatus = "所选对象尚未分配到应用角色，不能复用"
+            return
+        }
+        root.reuseCandidates = candidates
+        root.reuseTargetIndex = 0
+        root.reuseName = root.uniqueReuseName(source.name)
+        root.reuseExpanded = true
+        root.creationExpanded = false
+        root.industrialObjectStatus = "请确认名称与目标；确认后一次提交，取消不改变工程。"
+    }
+    function cancelReuse() {
+        root.reuseExpanded = false
+        root.reuseCandidates = []
+        root.reuseName = ""
+        root.industrialObjectStatus = "已取消复用，工程未修改"
+    }
+    function confirmReuse() {
+        const candidate = (root.reuseCandidates || [])[root.reuseTargetIndex]
+        const ctrl = projectDocumentController
+        const shell = root.shellRoot
+        const name = root.reuseName.trim()
+        if (!candidate || !ctrl || !shell || !name) {
+            root.industrialObjectStatus = "请填写唯一的新名称并选择目标"
             return false
         }
         const doc = ctrl.editingDocument || ({})
@@ -493,24 +532,29 @@ Rectangle {
         for (let i = 0; i < pages.length && !pageId; ++i) {
             const items = pages[i].items || []
             for (let j = 0; j < items.length; ++j) {
-                if (String(items[j].objectRef || "") === sourceId) {
+                if (String(items[j].objectRef || "") === candidate.sourceId) {
                     pageId = String(pages[i].id || "")
                     break
                 }
             }
         }
-        // 未关联画面图元时仍复用身份/参数/连接，不复制表现引用。
-        const result = ctrl.reuseObjectInstanceDraft(sourceId, applicationId, roleId, pageId,
-            String(source.name || "对象") + " 复用", ({}), ctrl.editingRevision)
+        const parsed = root.typedOverrides(root.configurableMembers(), root.newParameterInputs)
+        if (parsed.error) { root.industrialObjectStatus = parsed.error; return false }
+        const result = ctrl.reuseObjectInstanceDraft(candidate.sourceId, candidate.appId,
+            candidate.roleId, pageId, name, parsed.values, ctrl.editingRevision)
         if (!result || !result.objectId) {
             root.industrialObjectStatus = "复用失败：" + ctrl.lastError
             return false
         }
         shell.projectDirty = true
-        root.industrialObjectStatus = "已生成独立复用对象（新身份/参数/连接/图元），保存后持久化。"
+        root.reuseExpanded = false
+        root.reuseCandidates = []
+        root.industrialObjectStatus = "已生成独立复用对象；来源待配置，保存工程后持久化。"
         root.reloadIndustrialObjects()
         root.selectedObjectId = result.objectId
         root.resyncIndicesFromIds()
+        if (typeof shell.activateObjectTab === "function")
+            shell.activateObjectTab("industrialObject", result.objectId, "modelInstances", name, "")
         return true
     }
     // 编辑选中实例的可配置参数：绑定对象 id / 类型版本 / 预期修订，逐项校验。
@@ -801,16 +845,63 @@ Rectangle {
                         objectName: "reuseSameTypeObjectButton"
                         text: "复用同型对象"
                         enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
-                        onClicked: root.reuseSelectedObject()
+                        onClicked: root.openReuseConfig()
                     }
                     Button {
                         text: root.creationExpanded ? "返回实例列表" : "新建实例"
                         onClicked: root.creationExpanded = !root.creationExpanded
                     }
                 }
+                RowLayout {
+                    visible: root.reuseExpanded
+                    Layout.fillWidth: true
+                    Text {
+                        text: "复用名称"
+                        color: root.inkColor; font.pixelSize: 11
+                    }
+                    TextField {
+                        objectName: "reuseNameField"
+                        Layout.fillWidth: true
+                        text: root.reuseName
+                        onTextEdited: root.reuseName = text
+                    }
+                }
+                RowLayout {
+                    visible: root.reuseExpanded
+                    Layout.fillWidth: true
+                    Text {
+                        text: "目标应用与角色"
+                        color: root.inkColor; font.pixelSize: 11
+                    }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        model: root.reuseCandidates.map(function (c) { return c.label })
+                        currentIndex: root.reuseTargetIndex
+                        onActivated: function (index) { root.reuseTargetIndex = index }
+                    }
+                }
+                RowLayout {
+                    visible: root.reuseExpanded
+                    Layout.fillWidth: true
+                    Text {
+                        Layout.fillWidth: true
+                        text: "新对象使用独立参数与待配置点位；确认后一次提交。"
+                        color: root.mutedColor; font.pixelSize: 10; wrapMode: Text.WordWrap
+                    }
+                    Button {
+                        objectName: "cancelReuseButton"
+                        text: "取消"
+                        onClicked: root.cancelReuse()
+                    }
+                    Button {
+                        objectName: "confirmReuseButton"
+                        text: "确认复用"
+                        onClicked: root.confirmReuse()
+                    }
+                }
                 Text {
                     Layout.fillWidth: true
-                    visible: root.creationExpanded
+                    visible: root.creationExpanded && !root.reuseExpanded
                     text: "选择类型并填写独立参数后建立对象实例；尚未建立数据连接和表现关联，不代表已投运。"
                     color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }

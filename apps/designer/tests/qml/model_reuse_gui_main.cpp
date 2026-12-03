@@ -55,7 +55,7 @@ int main(int argc, char* argv[])
 
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("s3-reuse-gui.hy"));
-    QString sourceId, memberId, appId, roleId;
+    QString sourceId, memberId, feedbackId, appId, roleId, sourceConnectionId;
     int revision = 0;
 
     {
@@ -92,6 +92,8 @@ int main(int argc, char* argv[])
             const QVariantMap m = v.toMap();
             if (m.value(QStringLiteral("name")).toString() == QStringLiteral("开度"))
                 memberId = idOf(m);
+            if (m.value(QStringLiteral("name")).toString() == QStringLiteral("阀位反馈"))
+                feedbackId = idOf(m);
         }
         const QVariantMap instance = c.instantiateEditingObjectDraft(
             idOf(type), QStringLiteral("1.0.0"), QStringLiteral("调节阀 A"),
@@ -113,6 +115,9 @@ int main(int argc, char* argv[])
             QStringLiteral("流体应用 01"), c.editingRevision());
         appId = idOf(appInst);
         c.assignEditingObjectToApplicationRole(appId, roleId, sourceId, c.editingRevision());
+        const QVariantMap connection = c.createEditingMeasurementConnectionDraft(
+            appId, sourceId, feedbackId, QStringLiteral("阀位反馈"), c.editingRevision());
+        sourceConnectionId = idOf(connection);
         const QVariantMap page = c.addEditingPage(QStringLiteral("工艺画面"), c.editingRevision());
         QVariantList items;
         items.append(QVariantMap{
@@ -123,7 +128,20 @@ int main(int argc, char* argv[])
             {QStringLiteral("x"), 120}, {QStringLiteral("y"), 120},
             {QStringLiteral("width"), 160}, {QStringLiteral("height"), 120},
             {QStringLiteral("objectRef"), sourceId}});
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("valve-reading")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.metric-card")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialMetricCard")},
+            {QStringLiteral("label"), QStringLiteral("阀位反馈")},
+            {QStringLiteral("x"), 420}, {QStringLiteral("y"), 120},
+            {QStringLiteral("width"), 240}, {QStringLiteral("height"), 120},
+            {QStringLiteral("objectRef"), sourceId}});
         c.syncEditingPageItems(idOf(page), items, c.editingRevision());
+        const QVariantMap ref = c.attachEditingMemberToWidgetDraft(idOf(page),
+            QStringLiteral("valve-reading"), QStringLiteral("value"),
+            sourceConnectionId, c.editingRevision());
+        eng::check(!sourceConnectionId.isEmpty() && !idOf(ref).isEmpty(),
+            "S3 GUI fixture has a real member connection and presentation reference");
         eng::check(c.saveEditingProject(path), "S3 GUI fixture saved");
     }
 
@@ -153,10 +171,22 @@ int main(int argc, char* argv[])
 
     const int before = controller.editingObjectInstances().size();
     revision = controller.editingRevision();
-    eng::check(clickItem(window, reuseButton), "S3 reuse button clicked by real pointer");
+    eng::check(clickItem(window, reuseButton), "S3 reuse button opens configuration");
+    QTest::qWait(280);
+    auto* nameField = visibleItem(window->contentItem(), QStringLiteral("reuseNameField"));
+    eng::check(nameField && nameField->isVisible(), "reuse configuration exposes an editable name");
+    auto* cancelButton = visibleItem(window->contentItem(), QStringLiteral("cancelReuseButton"));
+    eng::check(cancelButton && clickItem(window, cancelButton), "cancel reuse clicked by real pointer");
+    eng::check(controller.editingObjectInstances().size() == before
+            && controller.editingRevision() == revision,
+        "cancel leaves the editing authority unchanged");
+    eng::check(clickItem(window, reuseButton), "reuse configuration reopened");
+    QTest::qWait(280);
+    auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
+    eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked by real pointer");
     QTest::qWait(350);
     const QVariantList after = controller.editingObjectInstances();
-    eng::check(after.size() == before + 1, "GUI click creates exactly one independent object");
+    eng::check(after.size() == before + 1, "GUI confirm creates exactly one independent object");
     if (after.size() != before + 1) return 1;
     QString newId;
     for (const QVariant& v : after) {
@@ -181,6 +211,29 @@ int main(int argc, char* argv[])
         && findById(reopened.editingObjectInstances(), newId).value(QStringLiteral("parameterValues"))
             .toMap().value(memberId).toDouble() == 42.5,
         "GUI reuse result survives complete save + reopen");
+    const QVariantList connections = reopened.editingMeasurementConnections();
+    QString newConnectionId;
+    for (const QVariant& v : connections) {
+        const QVariantMap c = v.toMap();
+        if (idOf(c) == sourceConnectionId) continue;
+        if (c.value(QStringLiteral("target")).toMap()
+                .value(QStringLiteral("objectInstanceId")).toString() == newId)
+            newConnectionId = idOf(c);
+    }
+    eng::check(connections.size() == 2 && !newConnectionId.isEmpty(),
+        "GUI reuse creates an independent member connection targeting the new object");
+    bool refOk = false, sourceUnconfigured = true;
+    for (const QVariant& v : reopened.editingMemberPresentationRefs()) {
+        if (v.toMap().value(QStringLiteral("connectionId")).toString() == newConnectionId)
+            refOk = true;
+    }
+    for (const QVariant& v : connections) {
+        const QVariantMap source = v.toMap().value(QStringLiteral("source")).toMap();
+        if (source.contains(QStringLiteral("dataSourceId")) || source.contains(QStringLiteral("tagPath")))
+            sourceUnconfigured = false;
+    }
+    eng::check(refOk && sourceUnconfigured,
+        "reused presentation reference maps to the new connection with an unconfigured source");
 
     std::printf(eng::g_failures == 0 ? "MODEL-REUSE-GUI PASS\n" : "MODEL-REUSE-GUI FAIL (%d)\n",
                 eng::g_failures);
