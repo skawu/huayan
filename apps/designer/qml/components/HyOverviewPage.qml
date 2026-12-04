@@ -234,12 +234,11 @@ Rectangle {
                 }
             }
 
-            // metrics
-            GridLayout {
+            // 工程事实行表：编辑器式属性表，不用大卡片拼装驾驶舱。
+            // 保留全部权威事实与校验结论语义，只改变信息的组织方式。
+            Column {
                 Layout.fillWidth: true
-                columns: 3
-                rowSpacing: HyTokens.spaceMd
-                columnSpacing: HyTokens.spaceMd
+                spacing: 0
                 Repeater {
                     model: [
                         { label: "画面页", value: root.pageCount >= 0 ? String(root.pageCount) : "—", hint: "工程画面总数" },
@@ -247,7 +246,7 @@ Rectangle {
                         { label: "点位", value: root.tagCount >= 0 ? String(root.tagCount) : "—", hint: "工程点位定义" },
                         { label: "默认画面", value: root.entryPageTitle || "—", hint: "工程启动时首先打开的画面" },
                         { label: "数据源", value: String(root.dataSources.length), hint: "外部连接定义数量" },
-                        // 校验结论只呈现一次：未校验/过期/错误+警告合并为一张卡，避免重复"未校验"卡。
+                        // 校验结论只呈现一次：未校验/过期/错误+警告合并为一行，避免重复"未校验"事实。
                         { label: "校验状态",
                           value: !root.validationRan ? "未校验"
                                  : (root.validationStale ? "已过期"
@@ -258,29 +257,45 @@ Rectangle {
                           bad: root.validationRan && !root.validationStale && root.errorCount > 0,
                           warn: root.validationRan && !root.validationStale && root.errorCount === 0 && root.warningCount > 0 }
                     ]
-                    delegate: Rectangle {
+                    delegate: Column {
                         required property var modelData
-                        Layout.fillWidth: true
-                        implicitHeight: 88
-                        radius: HyTokens.radiusMd
-                        color: root.panel
-                        border.width: HyTokens.borderWidthDefault
-                        border.color: root.border
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: HyTokens.spaceMd
-                            spacing: HyTokens.spaceXs / 2
+                        required property int index
+                        width: parent ? parent.width : 0
+                        RowLayout {
+                            width: parent.width
+                            height: 30
+                            spacing: HyTokens.spaceMd
+                            Text {
+                                text: modelData.label
+                                color: root.muted
+                                font.pixelSize: HyTokens.fontSizeCaption
+                                font.family: HyTokens.fontFamily
+                                elide: Text.ElideRight
+                                Layout.preferredWidth: 96
+                            }
                             Text {
                                 text: modelData.value
                                 color: modelData.bad ? root.badColor : (modelData.warn ? root.warnColor : root.ink)
-                                font.pixelSize: HyTokens.fontSizeWorkspaceTitle
-                                font.weight: HyTokens.fontWeightTitle
+                                font.pixelSize: HyTokens.fontSizeBody
+                                font.bold: true
+                                font.family: HyTokens.fontFamily
+                                elide: Text.ElideRight
+                                Layout.preferredWidth: 150
+                            }
+                            Text {
+                                text: modelData.hint
+                                color: root.muted
+                                font.pixelSize: HyTokens.fontSizeCaption
                                 font.family: HyTokens.fontFamily
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
-                            Text { text: modelData.label; color: root.ink; font.pixelSize: HyTokens.fontSizeBody; font.family: HyTokens.fontFamily }
-                            Text { text: modelData.hint; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: root.border
+                            visible: index < 5
                         }
                     }
                 }

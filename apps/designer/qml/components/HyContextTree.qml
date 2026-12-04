@@ -378,43 +378,8 @@ Rectangle {
                 onRowClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
             }
 
-            SectionLabel { label: "工作区入口"; visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0 }
-            TreeRow {
-                label: "画面"
-                meta: "组态"
-                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.pageActivated("canvas")
-            }
-            TreeRow {
-                label: "数据"
-                meta: "点位"
-                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.pageActivated("tags")
-            }
-            TreeRow {
-                label: "逻辑"
-                meta: "绑定"
-                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.pageActivated("bindings")
-            }
-            TreeRow {
-                label: "校验"
-                meta: "问题"
-                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.pageActivated("validation")
-            }
-            TreeRow {
-                label: "模拟"
-                meta: "隔离"
-                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.pageActivated("preview")
-            }
-            TreeRow {
-                label: "发布"
-                meta: "交付"
-                visible: !root.entryContext && root.projectFocus && root.searchQuery.length === 0
-                onRowClicked: root.pageActivated("publish")
-            }
+            // 工作区切换由活动栏唯一承担；资源树只呈现工程资源与当前对象，
+            // 不再重复一份页面快捷目录（Designer 整机整改：去重复页面入口）。
 
             // 模型工作区：唯一资源树直接呈现四类工业业务对象，按稳定 category/id 定位实际编辑器。
             // 分类行本体可点（进入对应编辑器管理），行内 ＋ 提供一步可达的新建动作（F-11 可发现性）。
