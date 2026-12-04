@@ -11,12 +11,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -1408,6 +1410,11 @@ ProjectRepository::commitDocumentToPathImpl(
         }
         candidate.metadata.id = previous->metadata.id;
 
+        // #3095: sequence is signed int64. At the maximum legal value there is
+        // no representable successor; fail closed before mutating candidate.
+        if (previous->revision.sequence == std::numeric_limits<int64_t>::max()) {
+            return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+        }
         const int64_t nextSeq = previous->revision.sequence + 1;
         candidate.revision.revisionId = generateCanonicalId();
         candidate.revision.sequence = nextSeq;
@@ -1660,12 +1667,12 @@ static huayan::domain::engineering::RevisionEnvelope deserializeRevisionEnvelope
             return std::string(v[k].GetString(), v[k].GetStringLength());
         return std::string{};
     };
-    auto getInt = [&](const char* k, int32_t def) -> int32_t {
-        if (v.HasMember(k) && v[k].IsInt()) return v[k].GetInt();
+    auto getInt64 = [&](const char* k, int64_t def) -> int64_t {
+        if (v.HasMember(k) && v[k].IsInt64()) return v[k].GetInt64();
         return def;
     };
     r.revisionId.value = getStr("revisionId");
-    r.sequence = getInt("sequence", 0);
+    r.sequence = getInt64("sequence", 0);
     auto parent = getStr("parentRevision");   if (!parent.empty()) r.parentRevision.value = parent;
     auto source = getStr("sourceRevision");   if (!source.empty()) r.sourceRevision.value = source;
     r.committedAt = getStr("committedAt");
@@ -1867,7 +1874,10 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
     };
     auto requireNonNegativeSequence = [](const rapidjson::Value& object) {
         const auto it = object.FindMember("sequence");
-        if (it == object.MemberEnd() || !it->value.IsInt() || it->value.GetInt() < 0) {
+        // Signed int64, exact: RapidJSON marks unsigned values above INT64_MAX
+        // as non-Int64, and doubles are never Int64. Do not narrow to int32.
+        if (it == object.MemberEnd() || !it->value.IsInt64()
+            || it->value.GetInt64() < 0) {
             throw std::runtime_error("canonical required sequence missing/invalid");
         }
     };
@@ -2533,6 +2543,12 @@ ProjectRepository::saveProjectModelStable(
             "PROJECT_VERSION_CONFLICT: project=" + key
             + " expected=" + std::to_string(baseRevision)
             + " actual=" + std::to_string(committed.revision.sequence));
+    }
+    // #3095: signed int64 has no successor at its maximum; reject before any
+    // candidate document, in-memory state, or on-disk bytes are changed.
+    if (committed.revision.sequence == std::numeric_limits<int64_t>::max()) {
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
     }
     const auto now = nowSec();
     const int64_t newRev = committed.revision.sequence + 1;
