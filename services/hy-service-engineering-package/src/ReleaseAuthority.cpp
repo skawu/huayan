@@ -2,6 +2,7 @@
 
 #include "runtime_native/ReleaseAuthorityCrypto.h"
 #include "runtime_native/ReleaseRevisionSequence.h"
+#include "runtime_native/ReleaseSourceDigest.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <rapidjson/document.h>
@@ -56,22 +57,7 @@ bool ReleaseAuthority::loadSigningKey(std::string_view privateKeyPem)
 
 std::string ReleaseAuthority::canonicalSourceDigest(std::string_view canonicalSource)
 {
-    rapidjson::Document doc;
-    doc.Parse(canonicalSource.data(), canonicalSource.size());
-    if (doc.HasParseError() || !doc.IsObject()) {
-        return {};
-    }
-    // Signatures cannot sign themselves: strip them before deriving the digest.
-    if (doc.HasMember("revision") && doc["revision"].IsObject()) {
-        doc["revision"].RemoveMember("authoritySignature");
-    }
-    doc.RemoveMember("releaseApproval");
-
-    rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-    doc.Accept(writer);
-    return huayan::infrastructure::runtime::RuntimePackageAdmission::sha256Hex(
-        std::string(buffer.GetString(), buffer.GetSize()));
+    return huayan::infrastructure::runtime::canonicalSourceDigest(canonicalSource);
 }
 
 std::string ReleaseAuthority::signRevision(const ReleaseRevisionFacts& f)

@@ -2,6 +2,7 @@
 #include "ReleaseAuthority.h"
 #include "ReleaseBaselineFreeze.h"
 #include "runtime_native/ReleaseRevisionSequence.h"
+#include "runtime_native/ReleaseSourceDigest.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <rapidjson/document.h>
@@ -135,6 +136,70 @@ bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::
 {
     return std::any_of(diags.begin(), diags.end(),
                        [&](const rt::RuntimePackageDiagnostic& d) { return d.code == code; });
+}
+
+/// Keep a package self-consistent after a controlled resource edit so admission
+/// reaches the signed-source gate instead of failing on a stale entry digest.
+void recomputeManifestIntegrityAfterResourceEdit(const std::filesystem::path& packageRoot,
+                                                 const std::string& relativePath)
+{
+    auto man = parse(readAll(packageRoot / "manifest.json"));
+    if (man.HasParseError() || !man.IsObject()) return;
+    auto& alloc = man.GetAllocator();
+    const auto strMember = [](const rapidjson::Value& o, const char* k) -> std::string {
+        if (!o.IsObject()) return {};
+        const auto it = o.FindMember(k);
+        return (it != o.MemberEnd() && it->value.IsString())
+                   ? it->value.GetString() : std::string{};
+    };
+    if (man.HasMember("resources") && man["resources"].IsArray()) {
+        for (auto& res : man["resources"].GetArray()) {
+            if (!res.IsObject() || strMember(res, "path") != relativePath) continue;
+            const auto bytes = readAll(packageRoot / relativePath);
+            res["size"].SetUint64(static_cast<std::uint64_t>(bytes.size()));
+            const auto digest = rt::RuntimePackageAdmission::sha256Hex(bytes);
+            res["sha256"].SetString(digest.c_str(), alloc);
+        }
+    }
+
+    rt::RuntimePackageIntegrityFacts facts;
+    const auto& pkg = man["package"];
+    const auto& src = man["source"];
+    const auto& snap = man["snapshot"];
+    const auto& runtime = man["runtime"];
+    facts.packageId = strMember(pkg, "id");
+    facts.packageVersion = strMember(pkg, "version");
+    facts.projectId = strMember(src, "projectId");
+    facts.projectRevision = src["projectRevision"].GetUint64();
+    facts.releaseBaselineId = strMember(src, "releaseBaselineId");
+    facts.snapshotId = strMember(snap, "snapshotId");
+    facts.runtimeProduct = strMember(runtime, "product");
+    facts.runtimeContract = strMember(runtime, "contract");
+    facts.entries.push_back({strMember(snap, "path"), snap["size"].GetUint64(),
+                             strMember(snap, "sha256")});
+    if (man.HasMember("resources") && man["resources"].IsArray()) {
+        for (const auto& res : man["resources"].GetArray())
+            facts.entries.push_back({strMember(res, "path"), res["size"].GetUint64(),
+                                     strMember(res, "sha256")});
+    }
+    if (man.HasMember("dependencies") && man["dependencies"].IsArray()) {
+        for (const auto& d : man["dependencies"].GetArray())
+            facts.dependencies.push_back({strMember(d, "id"), strMember(d, "version"),
+                                          strMember(d, "sha256")});
+    }
+    if (man.HasMember("adapters") && man["adapters"].IsArray()) {
+        for (const auto& a : man["adapters"].GetArray())
+            facts.adapters.push_back({strMember(a, "capability"), strMember(a, "version")});
+    }
+    if (man.HasMember("environmentRequirements") && man["environmentRequirements"].IsArray()) {
+        for (const auto& e : man["environmentRequirements"].GetArray())
+            facts.environmentRequirements.push_back({strMember(e, "requirementKey"),
+                                                     strMember(e, "kind"),
+                                                     strMember(e, "contract")});
+    }
+    const auto digest = rt::RuntimePackageAdmission::packageDigestHex(facts);
+    man["integrity"]["packageDigest"].SetString(digest.c_str(), alloc);
+    writeAll(packageRoot / "manifest.json", serialize(man));
 }
 
 // DEV/TEST ONLY: ephemeral release signing key for this test's sign/verify round-trip.
@@ -373,6 +438,75 @@ int main()
                 check(admitted.admitted, "native admission accepts exact sequence " + exact);
             }
             ++caseIndex;
+        }
+
+        // #3097 signed-source binding: self-consistent integrity and valid signatures
+        // must still bind the actual resources/project.json bytes to the signed digest.
+        {
+            const auto sourcePath = base / "source-binding.hy";
+            const auto packagePath = base / "source-binding-pkg";
+            const auto source = committedCopy(pumpExample, sourcePath, 21);
+            auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                             signBundle(source));
+            check(produced.ok, "produce reference package for signed-source binding");
+            if (produced.ok) {
+                const auto baseline =
+                    parse(readAll(packagePath / "resources" / "release-baseline.json"));
+                const std::string signedDigest = baseline["sourceDigest"].GetString();
+                const auto shippedSource = readAll(packagePath / "resources" / "project.json");
+                check(rt::canonicalSourceDigest(shippedSource) == signedDigest,
+                      "shipped project.json reproduces the signed sourceDigest");
+
+                auto tampered = parse(shippedSource);
+                auto& alloc = tampered.GetAllocator();
+                if (!tampered.HasMember("metadata") || !tampered["metadata"].IsObject())
+                    tampered.AddMember("metadata", rapidjson::Value(rapidjson::kObjectType), alloc);
+                if (!tampered["metadata"].HasMember("name"))
+                    tampered["metadata"].AddMember("name", rapidjson::Value(), alloc);
+                tampered["metadata"]["name"].SetString("tampered source", alloc);
+                const auto tamperedJson = serialize(tampered);
+                check(rt::canonicalSourceDigest(tamperedJson) != signedDigest,
+                      "source tamper changes the canonical sourceDigest");
+                writeAll(packagePath / "resources" / "project.json", tamperedJson);
+                recomputeManifestIntegrityAfterResourceEdit(packagePath, "resources/project.json");
+                const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                check(!after.admitted
+                          && hasCode(after.diagnostics, "PACKAGE_RELEASE_SOURCE_MISMATCH"),
+                      "self-consistent tampered source rejected by native admission");
+            }
+        }
+
+        // A valid signature over a non-approved decision is still not a release.
+        {
+            const auto sourcePath = base / "approval-decision.hy";
+            const auto packagePath = base / "approval-decision-pkg";
+            const auto source = committedCopy(pumpExample, sourcePath, 22);
+            auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                             signBundle(source));
+            check(produced.ok, "produce reference package for approval decision");
+            if (produced.ok) {
+                auto baseline = parse(readAll(packagePath / "resources" / "release-baseline.json"));
+                auto& alloc = baseline.GetAllocator();
+                auto& approval = baseline["releaseApproval"];
+                eng::ReleaseApprovalFacts facts;
+                facts.projectId = baseline["projectId"].GetString();
+                facts.revisionId = baseline["revisionId"].GetString();
+                facts.sourceDigest = baseline["sourceDigest"].GetString();
+                facts.approver = approval["approver"].GetString();
+                facts.decision = "pending";
+                facts.authorityId = approval["authorityId"].GetString();
+                const auto pendingSig = eng::ReleaseAuthority::signApproval(facts);
+                check(!pendingSig.empty(), "test signer can mint a signed pending decision");
+                approval["decision"].SetString("pending", alloc);
+                approval["signature"].SetString(pendingSig.c_str(), alloc);
+                writeAll(packagePath / "resources" / "release-baseline.json", serialize(baseline));
+                recomputeManifestIntegrityAfterResourceEdit(
+                    packagePath, "resources/release-baseline.json");
+                const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                check(!after.admitted
+                          && hasCode(after.diagnostics, "PACKAGE_RELEASE_APPROVAL_INVALID"),
+                      "signed non-approved decision rejected by native admission");
+            }
         }
 
         // Native admission must reject malformed revisions before integrity/signature

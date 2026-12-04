@@ -12,6 +12,7 @@
 #include "RuntimePackageAdmission.h"
 
 #include "ReleaseRevisionSequence.h"
+#include "ReleaseSourceDigest.h"
 
 #include <algorithm>
 #include <array>
@@ -389,6 +390,11 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
         }
         rapidjson::Document base;
         base.Parse<rapidjson::kParseValidateEncodingFlag>(baselineJson.data(), baselineJson.size());
+        if (base.HasParseError() || !base.IsObject()) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "release-baseline record is not a valid JSON object", "resources/release-baseline.json");
+            return r;
+        }
         const auto bid = memberString(base, "baselineId");
         const auto bpid = memberString(base, "projectId");
         const auto brid = memberString(base, "revisionId");
@@ -426,12 +432,58 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
                    "release-approval signature is not valid under the release authority", "resources/release-baseline.json");
             return r;
         }
+        if (*decision != "approved") {
+            reject(r, "PACKAGE_RELEASE_APPROVAL_INVALID",
+                   "signed release decision is not approved", "resources/release-baseline.json");
+            return r;
+        }
         // Bind the signed facts to THIS manifest: the baseline must describe the same
         // project/revision the manifest claims, so a valid signature for a different
         // package cannot be transplanted here.
         if (*bpid != *projectId || *bid != *releaseBaselineId || *bseq != *projectRevision) {
             reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
                    "signed baseline facts do not match the manifest identity", "resources/release-baseline.json");
+            return r;
+        }
+
+        // A self-consistent package and a valid signature are not enough: the actual
+        // integrity-covered project.json must be the exact source whose digest was
+        // signed. Reject a swapped/re-encoded source before any Runtime consumption.
+        const std::filesystem::path sourcePath = packageRoot / "resources" / "project.json";
+        if (!identities.contains("resources/project.json")
+            || !safeContainedRegularFile(packageRoot, "resources/project.json")) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "signed source resource is missing or not integrity-covered", "resources/project.json");
+            return r;
+        }
+        std::string sourceJson;
+        try { sourceJson = readBounded(sourcePath, kMaxResourceBytes); }
+        catch (const std::exception& ex) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH", ex.what(), "resources/project.json");
+            return r;
+        }
+        rapidjson::Document sourceDoc;
+        sourceDoc.Parse<rapidjson::kParseValidateEncodingFlag>(sourceJson.data(), sourceJson.size());
+        if (sourceDoc.HasParseError() || !sourceDoc.IsObject()) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "resources/project.json is not a valid JSON object", "resources/project.json");
+            return r;
+        }
+        const auto* sourceMetadata = memberObject(sourceDoc, "metadata");
+        const auto* sourceRevision = memberObject(sourceDoc, "revision");
+        const auto sourceId = sourceMetadata ? memberString(*sourceMetadata, "id") : std::nullopt;
+        const auto sourceRevisionId = sourceRevision ? memberString(*sourceRevision, "revisionId") : std::nullopt;
+        const auto sourceSequence = sourceRevision ? readRevisionSequence(*sourceRevision, "sequence") : std::nullopt;
+        if (!sourceId || !sourceRevisionId || !sourceSequence || *sourceSequence == 0
+            || *sourceId != *bpid || *sourceRevisionId != *brid || *sourceSequence != *bseq) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "signed source facts do not match resources/project.json", "resources/project.json");
+            return r;
+        }
+        const std::string actualSourceDigest = canonicalSourceDigest(sourceJson);
+        if (actualSourceDigest.empty() || actualSourceDigest != *bsrc) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "resources/project.json does not match the signed sourceDigest", "resources/project.json");
             return r;
         }
     }
