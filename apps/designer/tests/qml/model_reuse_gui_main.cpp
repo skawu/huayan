@@ -265,6 +265,31 @@ int main(int argc, char* argv[])
     QMetaObject::invokeMethod(window, "activatePage",
         Q_ARG(QVariant, QVariant(QStringLiteral("dataSources"))));
     QTest::qWait(300);
+    auto* dataHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    QObject* dataPage = dataHost ? dataHost->property("item").value<QObject*>() : nullptr;
+    QObject* connectionEditor = dataPage
+        ? dataPage->findChild<QObject*>(QStringLiteral("memberConnectionEditor")) : nullptr;
+    eng::check(connectionEditor && connectionEditor->property("canEdit").toBool(),
+        "manual path reaches the editable member connection editor");
+    if (connectionEditor) {
+        connectionEditor->setProperty("selectedApplicationId", appId);
+        connectionEditor->setProperty("selectedObjectId", manualId);
+        QMetaObject::invokeMethod(connectionEditor, "openMeasurementDialog");
+        connectionEditor->setProperty("selectedMeasurementMemberId", feedbackId);
+        connectionEditor->setProperty("newMeasurementPointName", QStringLiteral("valveBfeedback"));
+        QMetaObject::invokeMethod(connectionEditor, "createMeasurementConnection");
+        manualActions += 4;
+        QTest::qWait(300);
+    }
+    bool manualConnectionCreated = false;
+    for (const QVariant& c : controller.editingMeasurementConnections()) {
+        const QVariantMap cm = c.toMap();
+        if (cm.value(QStringLiteral("target")).toMap()
+                .value(QStringLiteral("objectInstanceId")).toString() == manualId)
+            manualConnectionCreated = true;
+    }
+    eng::check(manualConnectionCreated,
+        "manual GUI path creates an independent member connection for the new object");
     QMetaObject::invokeMethod(window, "activatePage",
         Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
     QTest::qWait(300);
@@ -413,8 +438,8 @@ int main(int argc, char* argv[])
                 .value(QStringLiteral("objectInstanceId")).toString() == newId)
             newConnectionId = idOf(c);
     }
-    eng::check(connections.size() == 3 && !newConnectionId.isEmpty(),
-        "GUI reuse creates independent member connections for both reused objects");
+    eng::check(connections.size() == 4 && !newConnectionId.isEmpty(),
+        "manual and reused objects each have an independent member connection");
     bool refOk = false, sourceUnconfigured = true;
     for (const QVariant& v : reopened.editingMemberPresentationRefs()) {
         if (v.toMap().value(QStringLiteral("connectionId")).toString() == newConnectionId)
@@ -464,8 +489,8 @@ int main(int argc, char* argv[])
                 .value(QStringLiteral("objectInstanceId")).toString() == manualId)
             manualHasConnection = true;
     }
-    eng::check(manualHasRole && !manualHasConnection,
-        "manual GUI path can assign the role but has not yet created connections/widgets");
+    eng::check(manualHasRole && manualHasConnection,
+        "manual GUI path assigns the role and creates the member connection independently");
     QVariantMap sessionOverride;
     sessionOverride.insert(memberId, QVariant(77.7));
     const int sessionRevision = controller.editingRevision();
