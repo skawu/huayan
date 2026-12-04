@@ -2174,6 +2174,165 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     check(bm3.isEmpty(), "UPPF: page2 binding removed after unbind + reopen (P15解除原绑定)");
 }
 
+// #3109 云端 2026-12-04 数据一致性反例：画布「升级」按钮真实可达。升级把 bindingModels
+// 换成当前类型默认，但 mergeBindingsForSave 以 loadedBindingModels 为基线；若基线未同步，
+// 新增 targetProperty 不会进入即时保存投影，重开却又按类型默认物化出来。
+static void writeExplicitUpgradeScenario(const QString& path)
+{
+    QJsonObject doc;
+    doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+    QJsonObject meta;
+    meta[QStringLiteral("id")] = QStringLiteral("b2c3d4e5-0000-4000-8000-000000000009");
+    meta[QStringLiteral("name")] = QStringLiteral("显式升级基线工程");
+    meta[QStringLiteral("description")] = QStringLiteral("版本升级后即时态与重开态绑定一致性");
+    meta[QStringLiteral("industry")] = QStringLiteral("water-treatment");
+    meta[QStringLiteral("scenario")] = QStringLiteral("asset-upgrade");
+    doc[QStringLiteral("metadata")] = meta;
+    QJsonObject rev;
+    rev[QStringLiteral("revisionId")] = QStringLiteral("a1b2c3d4-0000-4000-8000-000000000009");
+    rev[QStringLiteral("sequence")] = 0;
+    rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
+    rev[QStringLiteral("committedAt")] = QStringLiteral("2026-12-04T00:00:00Z");
+    rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("asset upgrade baseline scenario");
+    doc[QStringLiteral("revision")] = rev;
+
+    const QString entry = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
+    QJsonObject bm;
+    bm[QStringLiteral("id")] = QStringLiteral("bm.upgrade.value");
+    bm[QStringLiteral("sourceType")] = QStringLiteral("tag");
+    bm[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+    bm[QStringLiteral("sourcePath")] = QStringLiteral("value");
+    bm[QStringLiteral("targetProperty")] = QStringLiteral("value");
+    bm[QStringLiteral("enabled")] = true;
+    QJsonObject opts;
+    opts[QStringLiteral("valueType")] = QStringLiteral("double");
+    opts[QStringLiteral("fallback")] = 5;
+    bm[QStringLiteral("options")] = opts;
+
+    QJsonObject it;
+    it[QStringLiteral("id")] = QStringLiteral("upgrade-metric");
+    it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+    it[QStringLiteral("label")] = QStringLiteral("升级指标");
+    it[QStringLiteral("x")] = 10; it[QStringLiteral("y")] = 10;
+    it[QStringLiteral("width")] = 240; it[QStringLiteral("height")] = 120;
+    QJsonObject props; props[QStringLiteral("title")] = QStringLiteral("压力");
+    it[QStringLiteral("properties")] = props;
+    it[QStringLiteral("assetId")] = QStringLiteral("component.industrial.metric-card");
+    it[QStringLiteral("componentType")] = QStringLiteral("IndustrialMetricCard");
+    it[QStringLiteral("fromAssetCatalog")] = true;
+    it[QStringLiteral("inherit")] = true;
+    // 未解析的旧版本：升级按钮可见，载入态只携带 value 绑定。
+    it[QStringLiteral("sourceVersion")] = QStringLiteral("0.0.0");
+    it[QStringLiteral("designerEntryUri")] = entry;
+    it[QStringLiteral("runtimeEntryUri")] = entry;
+    QJsonArray bms; bms << bm;
+    it[QStringLiteral("bindingModels")] = bms;
+    // 显式空投影：u0=[]，命中 mergeBindingsForSave 以 loadedBindingModels 为基线的分支。
+    it[QStringLiteral("bindings")] = QJsonArray();
+
+    QJsonArray items; items << it;
+    QJsonObject page;
+    page[QStringLiteral("id")] = QStringLiteral("page-upgrade");
+    page[QStringLiteral("title")] = QStringLiteral("升级基线页");
+    page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
+    page[QStringLiteral("items")] = items;
+    QJsonArray pages; pages << page;
+    QJsonObject pres;
+    pres[QStringLiteral("entryPageId")] = QStringLiteral("page-upgrade");
+    pres[QStringLiteral("pages")] = pages;
+    QJsonObject content;
+    content[QStringLiteral("presentation")] = pres;
+    QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
+    content[QStringLiteral("data")] = data;
+    doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
+
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
+}
+
+static QStringList upgradeTargetProps(const QVariant& bindings)
+{
+    QStringList out;
+    for (const QVariant& b : bindings.toList()) {
+        const QString tp = b.toMap().value(QStringLiteral("targetProperty")).toString();
+        if (!tp.isEmpty()) out << tp;
+    }
+    out.sort();
+    return out;
+}
+
+static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
+{
+    QVariant openRet;
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, openRet),
+        Q_ARG(QVariant, QVariant(path)));
+    check(openRet.toBool(), "UPG(pre): drifted asset project opened through real openProjectAt");
+    ensureCanvasLoaded(root);
+    QObject* canvas = findCanvas(root);
+    check(canvas != nullptr, "UPG(pre): canvas loaded");
+    const QVariantMap before = findWidget(canvas, QStringLiteral("upgrade-metric"));
+    const QStringList beforeProps = upgradeTargetProps(before.value(QStringLiteral("bindingModels")));
+    check(before.value(QStringLiteral("sourceVersion")).toString() == QStringLiteral("0.0.0")
+          && beforeProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(pre): drifted instance carries only value binding (%1)")
+              .arg(beforeProps.join(QLatin1Char(','))));
+
+    QVariant upgRet;
+    const bool invoked = QMetaObject::invokeMethod(canvas, "upgradeWidgetToCurrentType",
+        Q_RETURN_ARG(QVariant, upgRet), Q_ARG(QVariant, QVariant(QStringLiteral("upgrade-metric"))));
+    QTest::qWait(200);
+    QCoreApplication::processEvents();
+    const QVariantMap after = findWidget(canvas, QStringLiteral("upgrade-metric"));
+    const QStringList immediateProps = upgradeTargetProps(after.value(QStringLiteral("bindingModels")));
+    Q_UNUSED(upgRet)
+    check(invoked && after.value(QStringLiteral("sourceVersion")).toString() == QStringLiteral("0.1.0")
+          && immediateProps.contains(QStringLiteral("status")),
+          QStringLiteral("UPG(immediate): upgrade materialized current type default status (%1)")
+              .arg(immediateProps.join(QLatin1Char(','))));
+    const QStringList baselineProps = upgradeTargetProps(after.value(QStringLiteral("loadedBindingModels")));
+    check(baselineProps.contains(QStringLiteral("status")),
+          QStringLiteral("UPG(baseline): save baseline follows upgraded type defaults (%1)")
+              .arg(baselineProps.join(QLatin1Char(','))));
+
+    check(saveActivePage(root), "UPG(save): saveActivePage succeeded");
+    QTest::qWait(80);
+    bool diskOk = false;
+    const QJsonObject disk = readCanonicalFromDisk(path, &diskOk);
+    const QJsonArray items = disk.value(QStringLiteral("content")).toObject()
+        .value(QStringLiteral("presentation")).toObject().value(QStringLiteral("pages")).toArray()
+        .at(0).toObject().value(QStringLiteral("items")).toArray();
+    QStringList diskProps;
+    QString diskVersion;
+    for (const QJsonValue& v : items) {
+        const QJsonObject io = v.toObject();
+        if (io.value(QStringLiteral("id")).toString() != QStringLiteral("upgrade-metric")) continue;
+        diskVersion = io.value(QStringLiteral("sourceVersion")).toString();
+        for (const QJsonValue& b : io.value(QStringLiteral("bindingModels")).toArray())
+            diskProps << b.toObject().value(QStringLiteral("targetProperty")).toString();
+    }
+    diskProps.sort();
+    check(diskOk && diskVersion == QStringLiteral("0.1.0")
+          && diskProps.contains(QStringLiteral("status")),
+          QStringLiteral("UPG(disk): upgraded type default persisted immediately (ver=%1 props=%2)")
+              .arg(diskVersion, diskProps.join(QLatin1Char(','))));
+
+    QVariant reopenRet;
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, reopenRet),
+        Q_ARG(QVariant, QVariant(path)));
+    ensureCanvasLoaded(root);
+    const QStringList reopenProps = upgradeTargetProps(
+        findWidget(findCanvas(root), QStringLiteral("upgrade-metric")).value(QStringLiteral("bindingModels")));
+    check(reopenRet.toBool() && reopenProps.contains(QStringLiteral("status")),
+          QStringLiteral("UPG(reopen): reopened canvas shows the same status binding (%1)")
+              .arg(reopenProps.join(QLatin1Char(','))));
+    check(diskProps == reopenProps,
+          QStringLiteral("UPG(consistency): saved bindings equal reopened bindings (disk=%1 reopen=%2)")
+              .arg(diskProps.join(QLatin1Char(',')), reopenProps.join(QLatin1Char(','))));
+}
+
 int main(int argc, char** argv)
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -2561,6 +2720,10 @@ int main(int argc, char** argv)
     testP11AddThenP15UnbindNoRevive(root, p11AddPath);
     // #3073 任务一红→绿：函数级精确复现审查点触发条件（原生 persisted bindings + 未初始化投影）。
     testCrossPageBindingFidelityMerge(root);
+    // #3109 显式升级入口的即时保存/重开一致性（云端 2026-12-04 数据保护反例）。
+    const QString upgradePath = testDir.filePath(QStringLiteral("asset-explicit-upgrade.hy"));
+    writeExplicitUpgradeScenario(upgradePath);
+    testExplicitUpgradeBaseline(root, upgradePath);
     // #3073 最新整改（未访问页投影保真 + bindings 独立新增，红→绿）。
     const QString uppfPath = testDir.filePath(QStringLiteral("uppf-twopage.hy"));
     writeTwoPageScenario(uppfPath);

@@ -387,6 +387,10 @@ Rectangle {
             : (typeDef.bindingModels || [])
         return Object.assign({}, w, {
             bindingModels: newBindings,
+            // 显式升级建立新的继承基线：loadedBindingModels 必须同步到当前类型默认。
+            // 否则 mergeBindingsForSave 仍以旧基线合并，新增 targetProperty 在即时保存中丢失，
+            // 重开后又按类型默认物化出来，形成即时态/重开态不一致。
+            loadedBindingModels: newBindings.slice(),
             sourceVersion: typeDef.version || "1.0.0",
             inherit: true
         })
