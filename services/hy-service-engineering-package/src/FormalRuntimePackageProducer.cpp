@@ -1,6 +1,7 @@
 #include "FormalRuntimePackageProducer.h"
 
 #include "ReleaseBaselineFreeze.h"
+#include "runtime_native/FormalRuntimeProjection.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <rapidjson/document.h>
@@ -28,13 +29,6 @@ std::string utf8Path(const std::filesystem::path& p)
     const std::u8string u8 = p.u8string();
     return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
 }
-
-struct TagDef {
-    std::string name;
-    std::string dataType;
-    std::string unit;
-    std::string description;
-};
 
 std::string readFile(const std::filesystem::path& p)
 {
@@ -68,18 +62,6 @@ std::string stringOf(const rapidjson::Value& object, const char* key)
     return std::string(value->GetString(), value->GetStringLength());
 }
 
-bool hasString(const rapidjson::Value& object, const char* key)
-{
-    const rapidjson::Value* value = memberOf(object, key);
-    return value != nullptr && value->IsString();
-}
-
-double numberOf(const rapidjson::Value& object, const char* key)
-{
-    const rapidjson::Value* value = memberOf(object, key);
-    return (value != nullptr && value->IsNumber()) ? value->GetDouble() : 0.0;
-}
-
 std::string uniqueSuffix()
 {
     static std::atomic<unsigned long long> counter{0};
@@ -87,23 +69,6 @@ std::string uniqueSuffix()
     std::ostringstream out;
     out << now << '-' << counter.fetch_add(1);
     return out.str();
-}
-
-std::string jsonEscape(const std::string& s)
-{
-    std::string out;
-    out.reserve(s.size() + 4);
-    for (const char c : s) {
-        switch (c) {
-        case '"': out += "\\\""; break;
-        case '\\': out += "\\\\"; break;
-        case '\n': out += "\\n"; break;
-        case '\r': out += "\\r"; break;
-        case '\t': out += "\\t"; break;
-        default: out += c; break;
-        }
-    }
-    return out;
 }
 
 FormalPackageResult failure(const std::string& code, const std::string& message)
@@ -163,166 +128,42 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
     }
     const ReleaseBaselineRecord& baseline = frozen.record;
 
-    // ---- typed tag catalog (the Runtime's ONLY honest tag-type source) ----
-    std::vector<TagDef> tags;
-    std::set<std::string> tagNames;
-    const rapidjson::Value* data = memberOf(*content, "data");
-    if (data != nullptr) {
-        const rapidjson::Value* tagArray = memberOf(*data, "tags");
-        if (tagArray != nullptr && tagArray->IsArray()) {
-            for (const auto& tag : tagArray->GetArray()) {
-                if (!tag.IsObject()) continue;
-                TagDef def;
-                def.name = stringOf(tag, "name");
-                def.dataType = stringOf(tag, "dataType");
-                def.unit = stringOf(tag, "unit");
-                def.description = stringOf(tag, "description");
-                if (def.name.empty())
-                    return failure("PACKAGE_TAG_DEFINITION_INVALID",
-                                   "content.data.tags entry has no non-empty string name");
-                if (def.dataType.empty())
-                    return failure("PACKAGE_TAG_TYPE_MISSING",
-                                   "tag '" + def.name + "' has no dataType; refusing a typeless package");
-                if (!tagNames.insert(def.name).second)
-                    return failure("PACKAGE_TAG_DEFINITION_INVALID",
-                                   "duplicate tag definition: " + def.name);
-                tags.push_back(std::move(def));
-            }
-        }
+    // ---- ONE deterministic projection for the signed source ----
+    // The same header is used by native admission. Unsupported non-empty source
+    // semantics fail here; legal ordinary bindings keep all signed execution
+    // fields in resources/project.json and their /1 projection here.
+    huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+    if (!huayan::infrastructure::runtime::buildFormalRuntimeProjection(
+            doc, projectId, baseline.sequence, baseline.revisionId, baseline.baselineId,
+            createdBy, projection)) {
+        return failure(projection.errorCode, projection.errorMessage);
     }
 
-    // ---- objects + bindings from presentation pages (typed, no asserts) ----
-    rapidjson::Document snap(rapidjson::kObjectType);
-    auto& alloc = snap.GetAllocator();
-    rapidjson::Value objects(rapidjson::kArrayType);
-    rapidjson::Value bindings(rapidjson::kArrayType);
-    bool needsMqtt = false;
+    const std::string snapshotId = baseline.revisionId + "-snapshot";
 
-    const rapidjson::Value* presentation = memberOf(*content, "presentation");
-    const rapidjson::Value* pages = presentation ? memberOf(*presentation, "pages") : nullptr;
-    if (pages != nullptr && pages->IsArray()) {
-        for (const auto& page : pages->GetArray()) {
-            const rapidjson::Value* items = memberOf(page, "items");
-            if (items == nullptr || !items->IsArray()) continue;
-            for (const auto& item : items->GetArray()) {
-                if (!item.IsObject()) continue;
-                rapidjson::Value obj(rapidjson::kObjectType);
-                if (hasString(item, "id"))
-                    obj.AddMember("id", rapidjson::Value(stringOf(item, "id").c_str(), alloc), alloc);
-                if (hasString(item, "type"))
-                    obj.AddMember("type", rapidjson::Value(stringOf(item, "type").c_str(), alloc), alloc);
-                if (hasString(item, "assetId"))
-                    obj.AddMember("assetId", rapidjson::Value(stringOf(item, "assetId").c_str(), alloc), alloc);
-                rapidjson::Value geo(rapidjson::kObjectType);
-                geo.AddMember("x", numberOf(item, "x"), alloc)
-                    .AddMember("y", numberOf(item, "y"), alloc)
-                    .AddMember("width", numberOf(item, "width"), alloc)
-                    .AddMember("height", numberOf(item, "height"), alloc);
-                obj.AddMember("geometry", geo, alloc);
+    rapidjson::StringBuffer snapBuf;
+    rapidjson::Writer<rapidjson::StringBuffer> snapW(snapBuf);
+    projection.snapshot.Accept(snapW);
+    const std::string snapshotJson(snapBuf.GetString(), snapBuf.GetSize());
+    const std::string snapshotSha = RuntimePackageAdmission::sha256Hex(snapshotJson);
 
-                const rapidjson::Value* models = memberOf(item, "bindingModels");
-                if (models != nullptr && models->IsArray()) {
-                    for (const auto& bm : models->GetArray()) {
-                        if (!bm.IsObject()) continue;
-                        rapidjson::Value b(rapidjson::kObjectType);
-                        if (hasString(bm, "id"))
-                            b.AddMember("id", rapidjson::Value(stringOf(bm, "id").c_str(), alloc), alloc);
-                        const std::string srcType = stringOf(bm, "sourceType");
-                        b.AddMember("sourceType", rapidjson::Value(srcType.c_str(), alloc), alloc);
-                        if (hasString(bm, "sourceRef"))
-                            b.AddMember("sourceRef", rapidjson::Value(stringOf(bm, "sourceRef").c_str(), alloc), alloc);
-                        if (hasString(bm, "targetProperty"))
-                            b.AddMember("targetProperty",
-                                        rapidjson::Value(stringOf(bm, "targetProperty").c_str(), alloc), alloc);
-                        const rapidjson::Value* enabledValue = memberOf(bm, "enabled");
-                        const bool enabled =
-                            (enabledValue != nullptr && enabledValue->IsBool()) ? enabledValue->GetBool() : true;
-                        b.AddMember("enabled", enabled, alloc);
-                        if (enabled && srcType == "tag") {
-                            const std::string ref = stringOf(bm, "sourceRef");
-                            if (ref.empty())
-                                return failure("PACKAGE_BINDING_INVALID",
-                                               "enabled tag binding has no sourceRef");
-                            if (tagNames.find(ref) == tagNames.end())
-                                return failure("PACKAGE_BINDING_TAG_UNRESOLVED",
-                                               "binding references undeclared tag '" + ref + "'");
-                            needsMqtt = true;
-                        }
-                        bindings.PushBack(b, alloc);
-                    }
-                }
-                objects.PushBack(obj, alloc);
-            }
-        }
-    }
-
-    // ---- dataConnections from content.data.dataSources (honest, no fabrication) ----
-    rapidjson::Value dataConnections(rapidjson::kArrayType);
-    if (data != nullptr) {
-        const rapidjson::Value* sources = memberOf(*data, "dataSources");
-        if (sources != nullptr && sources->IsArray()) {
-            for (const auto& ds : sources->GetArray()) {
-                if (!ds.IsObject()) continue;
-                rapidjson::Value dc(rapidjson::kObjectType);
-                if (hasString(ds, "id"))
-                    dc.AddMember("id", rapidjson::Value(stringOf(ds, "id").c_str(), alloc), alloc);
-                if (hasString(ds, "type"))
-                    dc.AddMember("type", rapidjson::Value(stringOf(ds, "type").c_str(), alloc), alloc);
-                if (hasString(ds, "endpoint"))
-                    dc.AddMember("endpoint", rapidjson::Value(stringOf(ds, "endpoint").c_str(), alloc), alloc);
-                dataConnections.PushBack(dc, alloc);
-            }
-        }
-    }
-
-    std::vector<std::array<std::string, 3>> envVec;
-    if (needsMqtt) envVec.push_back({"huayan.mqtt", "mqtt", "huayan.mqtt/1"});
+    rapidjson::StringBuffer catalogBuf;
+    rapidjson::Writer<rapidjson::StringBuffer> catalogW(catalogBuf);
+    projection.tagCatalog.Accept(catalogW);
+    const std::string tagCatalogJson(catalogBuf.GetString(), catalogBuf.GetSize());
+    const std::string tagCatalogSha = RuntimePackageAdmission::sha256Hex(tagCatalogJson);
 
     auto makeEnv = [&](rapidjson::Value::AllocatorType& alc) -> rapidjson::Value {
         rapidjson::Value a(rapidjson::kArrayType);
-        for (const auto& e : envVec) {
+        for (const auto& e : projection.environmentRequirements) {
             rapidjson::Value o(rapidjson::kObjectType);
-            o.AddMember("requirementKey", rapidjson::Value(e[0].c_str(), alc), alc);
-            o.AddMember("kind", rapidjson::Value(e[1].c_str(), alc), alc);
-            o.AddMember("contract", rapidjson::Value(e[2].c_str(), alc), alc);
+            o.AddMember("requirementKey", rapidjson::Value(e.requirementKey.c_str(), alc), alc);
+            o.AddMember("kind", rapidjson::Value(e.kind.c_str(), alc), alc);
+            o.AddMember("contract", rapidjson::Value(e.contract.c_str(), alc), alc);
             a.PushBack(o, alc);
         }
         return a;
     };
-
-    // ---- runtime-snapshot/1 (exactly 8 members; frozen schema unchanged) ----
-    const std::string snapshotId = baseline.revisionId + "-snapshot";
-    snap.AddMember("contract", rapidjson::Value("huayan.runtime-snapshot/1", alloc), alloc);
-    snap.AddMember("snapshotId", rapidjson::Value(snapshotId.c_str(), alloc), alloc);
-    rapidjson::Value snapSource(rapidjson::kObjectType);
-    snapSource.AddMember("projectId", rapidjson::Value(projectId.c_str(), alloc), alloc);
-    snapSource.AddMember("projectRevision", rapidjson::Value().SetUint64(baseline.sequence), alloc);
-    snapSource.AddMember("releaseBaselineId", rapidjson::Value(baseline.baselineId.c_str(), alloc), alloc);
-    snap.AddMember("source", snapSource, alloc);
-    snap.AddMember("runtimeMarker", rapidjson::Value(("huayan-runtime@" + createdBy).c_str(), alloc), alloc);
-    snap.AddMember("objects", objects, alloc);
-    snap.AddMember("bindings", bindings, alloc);
-    snap.AddMember("dataConnections", dataConnections, alloc);
-    snap.AddMember("environmentRequirements", makeEnv(alloc), alloc);
-
-    rapidjson::StringBuffer snapBuf;
-    rapidjson::Writer<rapidjson::StringBuffer> snapW(snapBuf);
-    snap.Accept(snapW);
-    const std::string snapshotJson(snapBuf.GetString(), snapBuf.GetSize());
-    const std::string snapshotSha = RuntimePackageAdmission::sha256Hex(snapshotJson);
-
-    // ---- resources/tag-catalog.json (carries real tag types inside the package) ----
-    std::ostringstream catalog;
-    catalog << "{\"contract\":\"huayan.tag-catalog/1\",\"tags\":[";
-    for (std::size_t i = 0; i < tags.size(); ++i) {
-        if (i > 0) catalog << ',';
-        catalog << "{\"name\":\"" << jsonEscape(tags[i].name) << "\",\"dataType\":\""
-                << jsonEscape(tags[i].dataType) << "\",\"unit\":\"" << jsonEscape(tags[i].unit)
-                << "\",\"description\":\"" << jsonEscape(tags[i].description) << "\"}";
-    }
-    catalog << "]}";
-    const std::string tagCatalogJson = catalog.str();
-    const std::string tagCatalogSha = RuntimePackageAdmission::sha256Hex(tagCatalogJson);
 
     const std::string baselineJson = frozen.recordJson;
     const std::string baselineSha = RuntimePackageAdmission::sha256Hex(baselineJson);
@@ -351,7 +192,8 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
         "resources/project.json", static_cast<std::uint64_t>(source.size()), projectSourceSha});
     for (const auto& d : baseline.dependencies)
         facts.dependencies.push_back({d.id, d.version, d.sha256});
-    for (const auto& e : envVec) facts.environmentRequirements.push_back({e[0], e[1], e[2]});
+    for (const auto& e : projection.environmentRequirements)
+        facts.environmentRequirements.push_back({e.requirementKey, e.kind, e.contract});
     const std::string packageDigest = RuntimePackageAdmission::packageDigestHex(facts);
 
     // ---- runtime-package-manifest/1 (exactly 10 members) ----

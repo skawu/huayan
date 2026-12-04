@@ -138,67 +138,94 @@ bool hasCode(const std::vector<rt::RuntimePackageDiagnostic>& diags, const std::
                        [&](const rt::RuntimePackageDiagnostic& d) { return d.code == code; });
 }
 
-/// Keep a package self-consistent after a controlled resource edit so admission
-/// reaches the signed-source gate instead of failing on a stale entry digest.
-void recomputeManifestIntegrityAfterResourceEdit(const std::filesystem::path& packageRoot,
-                                                 const std::string& relativePath)
+std::string stringMemberText(const rapidjson::Value& object, const char* key)
 {
-    auto man = parse(readAll(packageRoot / "manifest.json"));
-    if (man.HasParseError() || !man.IsObject()) return;
-    auto& alloc = man.GetAllocator();
-    const auto strMember = [](const rapidjson::Value& o, const char* k) -> std::string {
-        if (!o.IsObject()) return {};
-        const auto it = o.FindMember(k);
-        return (it != o.MemberEnd() && it->value.IsString())
-                   ? it->value.GetString() : std::string{};
-    };
-    if (man.HasMember("resources") && man["resources"].IsArray()) {
-        for (auto& res : man["resources"].GetArray()) {
-            if (!res.IsObject() || strMember(res, "path") != relativePath) continue;
-            const auto bytes = readAll(packageRoot / relativePath);
-            res["size"].SetUint64(static_cast<std::uint64_t>(bytes.size()));
-            const auto digest = rt::RuntimePackageAdmission::sha256Hex(bytes);
-            res["sha256"].SetString(digest.c_str(), alloc);
-        }
-    }
+    if (!object.IsObject()) return {};
+    const auto it = object.FindMember(key);
+    return (it != object.MemberEnd() && it->value.IsString())
+               ? it->value.GetString() : std::string{};
+}
 
+void recomputePackageDigestFromManifest(rapidjson::Document& man)
+{
     rt::RuntimePackageIntegrityFacts facts;
     const auto& pkg = man["package"];
     const auto& src = man["source"];
     const auto& snap = man["snapshot"];
     const auto& runtime = man["runtime"];
-    facts.packageId = strMember(pkg, "id");
-    facts.packageVersion = strMember(pkg, "version");
-    facts.projectId = strMember(src, "projectId");
+    facts.packageId = stringMemberText(pkg, "id");
+    facts.packageVersion = stringMemberText(pkg, "version");
+    facts.projectId = stringMemberText(src, "projectId");
     facts.projectRevision = src["projectRevision"].GetUint64();
-    facts.releaseBaselineId = strMember(src, "releaseBaselineId");
-    facts.snapshotId = strMember(snap, "snapshotId");
-    facts.runtimeProduct = strMember(runtime, "product");
-    facts.runtimeContract = strMember(runtime, "contract");
-    facts.entries.push_back({strMember(snap, "path"), snap["size"].GetUint64(),
-                             strMember(snap, "sha256")});
+    facts.releaseBaselineId = stringMemberText(src, "releaseBaselineId");
+    facts.snapshotId = stringMemberText(snap, "snapshotId");
+    facts.runtimeProduct = stringMemberText(runtime, "product");
+    facts.runtimeContract = stringMemberText(runtime, "contract");
+    facts.entries.push_back({stringMemberText(snap, "path"), snap["size"].GetUint64(),
+                             stringMemberText(snap, "sha256")});
     if (man.HasMember("resources") && man["resources"].IsArray()) {
         for (const auto& res : man["resources"].GetArray())
-            facts.entries.push_back({strMember(res, "path"), res["size"].GetUint64(),
-                                     strMember(res, "sha256")});
+            facts.entries.push_back({stringMemberText(res, "path"), res["size"].GetUint64(),
+                                     stringMemberText(res, "sha256")});
     }
     if (man.HasMember("dependencies") && man["dependencies"].IsArray()) {
         for (const auto& d : man["dependencies"].GetArray())
-            facts.dependencies.push_back({strMember(d, "id"), strMember(d, "version"),
-                                          strMember(d, "sha256")});
+            facts.dependencies.push_back({stringMemberText(d, "id"),
+                                          stringMemberText(d, "version"),
+                                          stringMemberText(d, "sha256")});
     }
     if (man.HasMember("adapters") && man["adapters"].IsArray()) {
         for (const auto& a : man["adapters"].GetArray())
-            facts.adapters.push_back({strMember(a, "capability"), strMember(a, "version")});
+            facts.adapters.push_back({stringMemberText(a, "capability"),
+                                      stringMemberText(a, "version")});
     }
     if (man.HasMember("environmentRequirements") && man["environmentRequirements"].IsArray()) {
         for (const auto& e : man["environmentRequirements"].GetArray())
-            facts.environmentRequirements.push_back({strMember(e, "requirementKey"),
-                                                     strMember(e, "kind"),
-                                                     strMember(e, "contract")});
+            facts.environmentRequirements.push_back({stringMemberText(e, "requirementKey"),
+                                                     stringMemberText(e, "kind"),
+                                                     stringMemberText(e, "contract")});
     }
     const auto digest = rt::RuntimePackageAdmission::packageDigestHex(facts);
-    man["integrity"]["packageDigest"].SetString(digest.c_str(), alloc);
+    man["integrity"]["packageDigest"].SetString(digest.c_str(), man.GetAllocator());
+}
+
+/// Keep a package self-consistent after a controlled resource edit so admission
+/// reaches the signed-source projection gate instead of failing on a stale digest.
+void recomputeManifestIntegrityAfterResourceEdit(const std::filesystem::path& packageRoot,
+                                                 const std::string& relativePath)
+{
+    auto man = parse(readAll(packageRoot / "manifest.json"));
+    if (man.HasParseError() || !man.IsObject()) return;
+    if (man.HasMember("resources") && man["resources"].IsArray()) {
+        for (auto& res : man["resources"].GetArray()) {
+            if (!res.IsObject() || stringMemberText(res, "path") != relativePath) continue;
+            const auto bytes = readAll(packageRoot / relativePath);
+            res["size"].SetUint64(static_cast<std::uint64_t>(bytes.size()));
+            const auto digest = rt::RuntimePackageAdmission::sha256Hex(bytes);
+            res["sha256"].SetString(digest.c_str(), man.GetAllocator());
+        }
+    }
+    recomputePackageDigestFromManifest(man);
+    writeAll(packageRoot / "manifest.json", serialize(man));
+}
+
+void recomputeManifestIntegrityAfterSnapshotEdit(const std::filesystem::path& packageRoot)
+{
+    auto man = parse(readAll(packageRoot / "manifest.json"));
+    if (man.HasParseError() || !man.IsObject()) return;
+    const auto bytes = readAll(packageRoot / "runtime-snapshot.json");
+    man["snapshot"]["size"].SetUint64(static_cast<std::uint64_t>(bytes.size()));
+    const auto digest = rt::RuntimePackageAdmission::sha256Hex(bytes);
+    man["snapshot"]["sha256"].SetString(digest.c_str(), man.GetAllocator());
+    recomputePackageDigestFromManifest(man);
+    writeAll(packageRoot / "manifest.json", serialize(man));
+}
+
+void recomputeManifestDigestOnly(const std::filesystem::path& packageRoot)
+{
+    auto man = parse(readAll(packageRoot / "manifest.json"));
+    if (man.HasParseError() || !man.IsObject()) return;
+    recomputePackageDigestFromManifest(man);
     writeAll(packageRoot / "manifest.json", serialize(man));
 }
 
@@ -473,6 +500,255 @@ int main()
                 check(!after.admitted
                           && hasCode(after.diagnostics, "PACKAGE_RELEASE_SOURCE_MISMATCH"),
                       "self-consistent tampered source rejected by native admission");
+            }
+        }
+
+        // #3097 signed-source projection closure: the /1 snapshot/catalog/environment
+        // must be derived from the exact source that the release authority signed.
+        {
+            const auto findItem = [](rapidjson::Value& doc, const std::string& id) -> rapidjson::Value* {
+                for (auto& page : doc["content"]["presentation"]["pages"].GetArray()) {
+                    for (auto& item : page["items"].GetArray()) {
+                        if (item.IsObject() && stringMemberText(item, "id") == id) return &item;
+                    }
+                }
+                return nullptr;
+            };
+            const auto findBinding = [](rapidjson::Value& snap,
+                                        const std::string& id) -> rapidjson::Value* {
+                for (auto& binding : snap["bindings"].GetArray()) {
+                    if (binding.IsObject() && stringMemberText(binding, "id") == id) return &binding;
+                }
+                return nullptr;
+            };
+
+            // Positive: pump keeps full signed execution fields in project.json and a
+            // deterministic /1 projection in the package; quality paths stay legal.
+            {
+                const auto sourcePath = base / "projection-pump.hy";
+                const auto packagePath = base / "projection-pump-pkg";
+                const auto source = committedCopy(pumpExample, sourcePath, 30);
+                auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                                 signBundle(source));
+                check(produced.ok, "produce projection reference package");
+                if (produced.ok) {
+                    const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                    check(after.admitted, "native admit accepts deterministic projection");
+                    auto snap = parse(readAll(packagePath / "runtime-snapshot.json"));
+                    check(snap["bindings"].Size() == 10,
+                          "all ten enabled pump bindings are projected");
+                    const auto* running = findBinding(snap, "bm.pump.running");
+                    check(running != nullptr
+                              && stringMemberText(*running, "itemId") == "pump-01"
+                              && stringMemberText(*running, "transformExpression") == "value === 1"
+                              && stringMemberText(*running, "sourcePath") == "value",
+                          "projection keeps item ownership, transform and sourcePath");
+                    if (running != nullptr) {
+                        const auto optionsIt = running->FindMember("options");
+                        check(optionsIt != running->MemberEnd() && optionsIt->value.IsObject()
+                                  && stringMemberText(optionsIt->value, "valueType") == "bool"
+                                  && optionsIt->value.HasMember("fallback")
+                                  && optionsIt->value["fallback"].IsBool()
+                                  && optionsIt->value["fallback"].GetBool(),
+                              "projection keeps the signed fallback and valueType");
+                    }
+                    int qualityPaths = 0;
+                    for (const auto& binding : snap["bindings"].GetArray()) {
+                        if (stringMemberText(binding, "sourcePath") == "quality") ++qualityPaths;
+                    }
+                    check(qualityPaths == 1, "legal quality source path survives projection");
+                    const auto catalog = parse(readAll(packagePath / "resources" / "tag-catalog.json"));
+                    check(catalog["tags"].Size() == 3
+                              && stringMemberText(catalog["tags"][0], "dataType") == "double",
+                          "tag catalog is the exact typed projection of the signed source");
+                }
+            }
+
+            // Self-consistent snapshot tamper: digest and signature stay valid, but the
+            // snapshot is no longer the signed source's deterministic projection.
+            {
+                const auto sourcePath = base / "projection-snapshot-tamper.hy";
+                const auto packagePath = base / "projection-snapshot-tamper-pkg";
+                const auto source = committedCopy(pumpExample, sourcePath, 31);
+                auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                                 signBundle(source));
+                check(produced.ok, "produce package for snapshot projection tamper");
+                if (produced.ok) {
+                    auto snap = parse(readAll(packagePath / "runtime-snapshot.json"));
+                    auto* running = findBinding(snap, "bm.pump.running");
+                    if (running != nullptr) {
+                        running->FindMember("transformExpression")->value.SetString(
+                            "value === 2", snap.GetAllocator());
+                    }
+                    writeAll(packagePath / "runtime-snapshot.json", serialize(snap));
+                    recomputeManifestIntegrityAfterSnapshotEdit(packagePath);
+                    const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                    check(!after.admitted
+                              && hasCode(after.diagnostics, "PACKAGE_RUNTIME_PROJECTION_MISMATCH"),
+                          "self-consistent tampered snapshot projection rejected");
+                }
+            }
+
+            // Self-consistent tag-catalog tamper: the typed catalog must match the
+            // signed source exactly, not merely carry some declared tag names.
+            {
+                const auto sourcePath = base / "projection-catalog-tamper.hy";
+                const auto packagePath = base / "projection-catalog-tamper-pkg";
+                const auto source = committedCopy(pumpExample, sourcePath, 32);
+                auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                                 signBundle(source));
+                check(produced.ok, "produce package for tag catalog tamper");
+                if (produced.ok) {
+                    auto catalog = parse(readAll(packagePath / "resources" / "tag-catalog.json"));
+                    catalog["tags"][0]["dataType"].SetString("string", catalog.GetAllocator());
+                    writeAll(packagePath / "resources" / "tag-catalog.json", serialize(catalog));
+                    recomputeManifestIntegrityAfterResourceEdit(
+                        packagePath, "resources/tag-catalog.json");
+                    const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                    check(!after.admitted
+                              && hasCode(after.diagnostics, "PACKAGE_RUNTIME_PROJECTION_MISMATCH"),
+                          "self-consistent tampered tag catalog rejected");
+                }
+            }
+
+            // One item may not have two enabled bindings for the same targetProperty:
+            // the scene's per-property map would silently keep only the last one.
+            {
+                auto doc = parse(readAll(base / "projection-pump.hy"));
+                auto* pump = findItem(doc, "pump-01");
+                if (pump != nullptr) {
+                    auto& alloc = doc.GetAllocator();
+                    rapidjson::Value duplicate(rapidjson::kObjectType);
+                    duplicate.AddMember("id", rapidjson::Value("bm.pump.running.dup", alloc), alloc)
+                        .AddMember("sourceType", rapidjson::Value("tag", alloc), alloc)
+                        .AddMember("sourceRef", rapidjson::Value("pressure", alloc), alloc)
+                        .AddMember("sourcePath", rapidjson::Value("value", alloc), alloc)
+                        .AddMember("targetProperty", rapidjson::Value("isRunning", alloc), alloc)
+                        .AddMember("enabled", rapidjson::Value(true), alloc)
+                        .AddMember("transformExpression", rapidjson::Value("", alloc), alloc);
+                    (*pump)["bindingModels"].PushBack(std::move(duplicate), alloc);
+                }
+                const auto sourcePath = base / "projection-duplicate-target.hy";
+                const auto source = serialize(doc);
+                writeAll(sourcePath, source);
+                const auto result = producer.produce(
+                    sourcePath, base / "projection-duplicate-target-pkg", "p0e-test",
+                    signBundle(source));
+                check(!result.ok && result.errorCode == "PACKAGE_BINDING_TARGET_DUPLICATE",
+                      "duplicate enabled target on one item is rejected by the Producer");
+            }
+
+            // A non-approved transform must be rejected, not stripped from the package.
+            {
+                auto doc = parse(readAll(base / "projection-pump.hy"));
+                auto* pump = findItem(doc, "pump-01");
+                if (pump != nullptr) {
+                    (*pump)["bindingModels"][0]["transformExpression"].SetString(
+                        "fetch('/x')", doc.GetAllocator());
+                }
+                const auto sourcePath = base / "projection-unsupported-expr.hy";
+                const auto source = serialize(doc);
+                writeAll(sourcePath, source);
+                const auto result = producer.produce(
+                    sourcePath, base / "projection-unsupported-expr-pkg", "p0e-test",
+                    signBundle(source));
+                check(!result.ok && result.errorCode == "PACKAGE_BINDING_EXPRESSION_UNSUPPORTED",
+                      "unsupported transform expression is rejected by the Producer");
+            }
+
+            // Non-empty source semantics outside /1 are rejected instead of dropped.
+            {
+                auto doc = parse(readAll(base / "projection-pump.hy"));
+                auto& alloc = doc.GetAllocator();
+                rapidjson::Value behavior(rapidjson::kObjectType);
+                rapidjson::Value rules(rapidjson::kArrayType);
+                rapidjson::Value rule(rapidjson::kObjectType);
+                rule.AddMember("id", rapidjson::Value("rule.unsupported", alloc), alloc);
+                rules.PushBack(std::move(rule), alloc);
+                behavior.AddMember("rules", std::move(rules), alloc);
+                doc["content"].AddMember("behavior", std::move(behavior), alloc);
+                const auto sourcePath = base / "projection-unsupported-content.hy";
+                const auto source = serialize(doc);
+                writeAll(sourcePath, source);
+                const auto result = producer.produce(
+                    sourcePath, base / "projection-unsupported-content-pkg", "p0e-test",
+                    signBundle(source));
+                check(!result.ok && result.errorCode == "PACKAGE_PROJECTION_UNSUPPORTED_CONTENT",
+                      "non-empty unsupported model behavior is rejected by the Producer");
+            }
+
+            // A disabled binding is signed source semantics but must not require a
+            // data source or appear in the active runtime projection.
+            {
+                auto doc = parse(readAll(base / "projection-pump.hy"));
+                auto* pump = findItem(doc, "pump-01");
+                if (pump != nullptr) {
+                    (*pump)["bindingModels"][0]["enabled"].SetBool(false);
+                    (*pump)["bindingModels"][0]["sourceRef"].SetString(
+                        "ghost_disabled", doc.GetAllocator());
+                }
+                const auto sourcePath = base / "projection-disabled.hy";
+                const auto packagePath = base / "projection-disabled-pkg";
+                const auto source = serialize(doc);
+                writeAll(sourcePath, source);
+                auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                                 signBundle(source));
+                check(produced.ok, "disabled binding with undeclared source still packages");
+                if (produced.ok) {
+                    const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                    check(after.admitted, "disabled binding does not block native admission");
+                    const auto snapshotJson = readAll(packagePath / "runtime-snapshot.json");
+                    check(snapshotJson.find("ghost_disabled") == std::string::npos,
+                          "disabled binding is absent from the active runtime projection");
+                    auto snap = parse(snapshotJson);
+                    check(snap["bindings"].Size() == 9,
+                          "only the nine enabled pump bindings are active");
+                }
+            }
+
+            // Dependency and environment closures must match the signed source/baseline,
+            // even when the attacker recomputes the package digest.
+            {
+                const auto sourcePath = base / "projection-closure.hy";
+                const auto packagePath = base / "projection-closure-pkg";
+                const auto source = committedCopy(pumpExample, sourcePath, 33);
+                auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                                 signBundle(source));
+                check(produced.ok, "produce package for dependency/environment closure");
+                if (produced.ok) {
+                    const std::string originalManifest = readAll(packagePath / "manifest.json");
+                    {
+                        auto man = parse(originalManifest);
+                        auto& alloc = man.GetAllocator();
+                        rapidjson::Value dep(rapidjson::kObjectType);
+                        dep.AddMember("id", rapidjson::Value("ghost-dep", alloc), alloc)
+                            .AddMember("version", rapidjson::Value("1.0.0", alloc), alloc)
+                            .AddMember("sha256", rapidjson::Value(std::string(64, 'a').c_str(), alloc), alloc);
+                        man["dependencies"].PushBack(std::move(dep), alloc);
+                        writeAll(packagePath / "manifest.json", serialize(man));
+                        recomputeManifestDigestOnly(packagePath);
+                        const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                        check(!after.admitted
+                                  && hasCode(after.diagnostics, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH"),
+                              "manifest dependency outside the signed baseline is rejected");
+                    }
+                    writeAll(packagePath / "manifest.json", originalManifest);
+                    {
+                        auto man = parse(originalManifest);
+                        auto& alloc = man.GetAllocator();
+                        rapidjson::Value env(rapidjson::kObjectType);
+                        env.AddMember("requirementKey", rapidjson::Value("ghost.env", alloc), alloc)
+                            .AddMember("kind", rapidjson::Value("mqtt", alloc), alloc)
+                            .AddMember("contract", rapidjson::Value("ghost.env/1", alloc), alloc);
+                        man["environmentRequirements"].PushBack(std::move(env), alloc);
+                        writeAll(packagePath / "manifest.json", serialize(man));
+                        recomputeManifestDigestOnly(packagePath);
+                        const auto after = rt::RuntimePackageAdmission().admit(packagePath);
+                        check(!after.admitted
+                                  && hasCode(after.diagnostics, "PACKAGE_RUNTIME_PROJECTION_MISMATCH"),
+                              "environment requirement outside the signed projection is rejected");
+                    }
+                }
             }
         }
 
