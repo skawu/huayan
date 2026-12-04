@@ -374,15 +374,13 @@ Rectangle {
     function upgradedWidget(w) {
         const key = String(w.assetId || "")
         const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-        const builtinComps = builtinCat.components || []
         const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-        const userComps = userCat.components || []
-        const comps = builtinComps.concat(userComps)
-        let typeDef = null
-        for (let j = 0; j < comps.length; ++j) {
-            if ((comps[j].id || "") === key) { typeDef = comps[j]; break }
-        }
-        if (!typeDef) return w
+        // 显式升级也只在本实例所属的目录内按稳定 id 解析；安装资产与工程内类型不互借。
+        const comps = root.isProjectComponent(w)
+            ? ((userCat.components) || []) : ((builtinCat.components) || [])
+        const matches = comps.filter(function (c) { return c && String(c.id || "") === key })
+        if (matches.length !== 1) return w
+        const typeDef = matches[0]
         const eff = projectDocumentController.materializeComponentInstance(
             typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, [])
         const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
@@ -1634,21 +1632,6 @@ Rectangle {
         }
         return false
     }
-    function catalogVersionFor(w) {
-        if (typeof projectDocumentController === "undefined"
-                || !projectDocumentController || !projectDocumentController.assetCatalog) return ""
-        const builtin = (projectDocumentController.assetCatalog().components) || []
-        for (let i = 0; i < builtin.length; ++i)
-            if (String((builtin[i] || {}).id || "") === String(w.assetId || ""))
-                return String((builtin[i] || {}).version || "")
-        if (root.isProjectComponent(w) && projectDocumentController.userComponentCatalog) {
-            const user = (projectDocumentController.userComponentCatalog().components) || []
-            for (let i = 0; i < user.length; ++i)
-                if (String((user[i] || {}).id || "") === String(w.assetId || ""))
-                    return String((user[i] || {}).version || "")
-        }
-        return ""
-    }
     function clearAssetDiagnostic(w) {
         const key = String(w.id || w.assetId || "")
         root.assetResolutionDiagnostics = (root.assetResolutionDiagnostics || []).filter(function (d) {
@@ -1664,10 +1647,12 @@ Rectangle {
         next.push({ widgetId: key, message: message })
         root.assetResolutionDiagnostics = next
     }
-    function resolveAssetEntry(w) {
+    // 唯一解析结果：渲染入口、默认绑定继承与诊断都从这里取，不再按 type/首个 ID 另取定义。
+    function resolveAssetInstance(w) {
         const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
                         isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
-                        componentType: w.componentType || "" }
+                        componentType: w.componentType || "",
+                        component: null, version: String(w.sourceVersion || ""), error: "" }
         const sourceVersion = String(w.sourceVersion || "")
         if (w.fromAssetCatalog === true && sourceVersion.length > 0
                 && !root.isProjectComponent(w)) {
@@ -1687,7 +1672,8 @@ Rectangle {
                              runtime: String(c.runtimeEntryUri),
                              isAsset: true, assetId: String(c.id || ""),
                              componentType: String(c.type || ""),
-                             resolvedVersion: sourceVersion }
+                             resolvedVersion: sourceVersion,
+                             component: c, version: sourceVersion, error: "" }
                 }
                 const reason = matches.length === 0
                     ? ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 不可解析")
@@ -1696,12 +1682,41 @@ Rectangle {
                         : ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 缺少 designer/runtime 入口"))
                 root.recordAssetDiagnostic(w, reason)
                 return { designer: "", runtime: "", isAsset: true,
-                         assetId: empty.assetId, componentType: empty.componentType }
+                         assetId: empty.assetId, componentType: empty.componentType,
+                         component: null, version: sourceVersion, error: reason }
             }
-            root.recordAssetDiagnostic(w, "资产目录不可用，无法解析 " + String(w.assetId || "")
-                + " 版本 " + sourceVersion)
+            const reason = "资产目录不可用，无法解析 " + String(w.assetId || "")
+                + " 版本 " + sourceVersion
+            root.recordAssetDiagnostic(w, reason)
             return { designer: "", runtime: "", isAsset: true,
-                     assetId: empty.assetId, componentType: empty.componentType }
+                     assetId: empty.assetId, componentType: empty.componentType,
+                     component: null, version: sourceVersion, error: reason }
+        }
+        if (root.isProjectComponent(w) && sourceVersion.length > 0
+                && typeof projectDocumentController !== "undefined"
+                && projectDocumentController && projectDocumentController.userComponentCatalog) {
+            // 工程内用户类型只从本工程目录按 id+version 精确解析，不借用安装目录。
+            const user = (projectDocumentController.userComponentCatalog().components) || []
+            const matches = user.filter(function (c) {
+                return c && String(c.id || "") === String(w.assetId || "")
+                    && String(c.version || "") === sourceVersion
+            })
+            if (matches.length === 1) {
+                const c = matches[0]
+                root.clearAssetDiagnostic(w)
+                return { designer: String(c.designerEntryUri || empty.designer),
+                         runtime: String(c.runtimeEntryUri || empty.runtime),
+                         isAsset: true, assetId: String(c.id || w.assetId || ""),
+                         componentType: String(c.type || w.componentType || ""),
+                         resolvedVersion: sourceVersion,
+                         component: c, version: sourceVersion, error: "" }
+            }
+            if (matches.length > 1) {
+                const reason = "工程内组件 " + String(w.assetId || "") + " 版本 "
+                    + sourceVersion + " 存在歧义"
+                root.recordAssetDiagnostic(w, reason)
+                return Object.assign({}, empty, { component: null, error: reason })
+            }
         }
         if (empty.designer.length > 0) {
             empty.isAsset = true
@@ -1751,6 +1766,13 @@ Rectangle {
                  runtime: "qrc:/huayan/runtime/components/Hy" + kind + "Runtime.qml",
                  isAsset: true, assetId: w.assetId || "", componentType: kind }
     }
+    function resolveAssetEntry(w) {
+        const r = root.resolveAssetInstance(w)
+        return { designer: String(r.designer || ""), runtime: String(r.runtime || ""),
+                 isAsset: !!r.isAsset, assetId: String(r.assetId || ""),
+                 componentType: String(r.componentType || ""),
+                 resolvedVersion: String(r.version || ""), error: String(r.error || "") }
+    }
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
@@ -1759,10 +1781,11 @@ Rectangle {
             // 资产入口解析：仅用于解析真实 designerEntryUri/runtimeEntryUri（渲染所需）；
             // fromAssetCatalog / assetId / componentType 仍取原 item 字段，避免把非资产实例误判为资产
             // 实例而触发绑定重继承（会丢失 options.fallback 等用户编辑）。
-            const asset = (typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(w)
-                                                                      : { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
-                                                                          isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
-                                                                          componentType: w.componentType || "" }
+            const asset = (typeof root.resolveAssetInstance === "function") ? root.resolveAssetInstance(w)
+                                                                         : { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                                                                             isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                                                                             componentType: w.componentType || "", component: null,
+                                                                             version: w.sourceVersion || "", error: "" }
             // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
             const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
@@ -1788,59 +1811,38 @@ Rectangle {
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
             const bm = readList(w.bindingModels, "bindingModels")
             let effBindings = bm.valid ? bm.value : []
-            // 锁定资产只在目录当前版本与 sourceVersion 不一致时禁止自动升级；
-            // 同版本仍按既有合同补类型默认绑定，否则 B2/B3 的类型变更传播会失效。
-            const assetVersion = String(w.sourceVersion || "")
-            const catalogVersion = root.catalogVersionFor(w)
-            const lockedInstalled = w.fromAssetCatalog === true && assetVersion.length > 0
-                && !root.isProjectComponent(w)
-                && catalogVersion.length > 0 && catalogVersion !== assetVersion
-            const canReinherit = (!w.fromAssetCatalog) ? false
-                : (w.inherit !== false && !lockedInstalled)
-            let currentVersion = w.sourceVersion || ""
-            if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
-                && projectDocumentController && projectDocumentController.materializeComponentInstance) {
-                const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-                const builtinComps = builtinCat.components || []
-                const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-                const userComps = userCat.components || []
-                const comps = builtinComps.concat(userComps)
-                for (let i = 0; i < comps.length; ++i) {
-                    if ((comps[i].id || "") === w.assetId) {
-                        const eff = projectDocumentController.materializeComponentInstance(
-                            comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
-                        const defaults = readList(eff.bindingModels, "catalogBindingModels").value
-                        // #3073 R2 BLOCKER 3：类型默认不得整体替换磁盘实例 bindingModels。
-                        // materializeComponentInstance 只返回 {sourceRef,targetProperty}，直接替换会
-                        // 丢掉实例的 sourceRef 覆盖、稳定 id、options.fallback/valueType 与未知扩展。
-                        // 磁盘实例数组原样保序保留（不按 tp 去重、不丢重复/无 tp 项）；
-                        // 类型默认只补「实例完全缺失的 tp」，并补齐正式模型必需的 id/sourceType/
-                        // sourcePath/enabled，避免写出没有 id 的 canonical bindingModel。
-                        const seenTp = {}
-                        const merged = []
-                        for (let k = 0; k < effBindings.length; ++k) {
-                            const m = effBindings[k]
-                            if (m && m.targetProperty) seenTp[m.targetProperty] = true
-                            merged.push(m)
-                        }
-                        for (let k = 0; k < defaults.length; ++k) {
-                            const d = defaults[k]
-                            if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
-                            seenTp[d.targetProperty] = true
-                            merged.push({
-                                id: w.id + "-default-binding-" + d.targetProperty,
-                                sourceType: "tag",
-                                sourceRef: d.sourceRef,
-                                sourcePath: "value",
-                                targetProperty: d.targetProperty,
-                                enabled: true
-                            })
-                        }
-                        effBindings = merged
-                        currentVersion = comps[i].version || currentVersion
-                        break
-                    }
+            // 默认绑定只从同一份精确解析结果补齐；歧义、缺入口、跨版本或不存在的
+            // 定义一律不加默认绑定，也不从另一目录借定义。显式升级走独立入口。
+            let currentVersion = String(asset.version || w.sourceVersion || "")
+            if (w.fromAssetCatalog && w.inherit !== false && asset.component
+                    && !asset.error && typeof projectDocumentController !== "undefined"
+                    && projectDocumentController && projectDocumentController.materializeComponentInstance) {
+                const eff = projectDocumentController.materializeComponentInstance(
+                    asset.component.defaultProperties || {}, asset.component.bindingModels || [], {}, [])
+                const defaults = readList(eff.bindingModels, "catalogBindingModels").value
+                // 实例数组原样保序保留；类型默认只补完全缺失的 targetProperty，
+                // 并补齐稳定 id/sourceType/sourcePath/enabled。
+                const seenTp = {}
+                const merged = []
+                for (let k = 0; k < effBindings.length; ++k) {
+                    const m = effBindings[k]
+                    if (m && m.targetProperty) seenTp[m.targetProperty] = true
+                    merged.push(m)
                 }
+                for (let k = 0; k < defaults.length; ++k) {
+                    const d = defaults[k]
+                    if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
+                    seenTp[d.targetProperty] = true
+                    merged.push({
+                        id: w.id + "-default-binding-" + d.targetProperty,
+                        sourceType: "tag",
+                        sourceRef: d.sourceRef,
+                        sourcePath: "value",
+                        targetProperty: d.targetProperty,
+                        enabled: true
+                    })
+                }
+                effBindings = merged
             }
             // 画布内部模型固定使用 w/h/componentProperties（渲染与本地编辑一致），
             // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。

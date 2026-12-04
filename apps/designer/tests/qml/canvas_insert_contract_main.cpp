@@ -215,6 +215,15 @@ int main(int argc, char** argv) {
             == userComponent.value(QStringLiteral("designerEntryUri")).toString(),
           "legacy user component without source marker is inferred from the project catalog");
 
+    QVariantMap installedOnlyInUser = userWidget;
+    installedOnlyInUser.insert(QStringLiteral("assetSource"), QStringLiteral("installed"));
+    QVariant installedOnlyResult;
+    QMetaObject::invokeMethod(canvas, "resolveAssetEntry",
+        Q_RETURN_ARG(QVariant, installedOnlyResult), Q_ARG(QVariant, QVariant(installedOnlyInUser)));
+    check(installedOnlyResult.toMap().value(QStringLiteral("designer")).toString().isEmpty()
+            && !installedOnlyResult.toMap().value(QStringLiteral("error")).toString().isEmpty(),
+          "installed source does not borrow a same-id definition from the project catalog");
+
     auto hasStatusDefault = [&](const QString& version) {
         QVariantMap installed{
             {QStringLiteral("id"), QStringLiteral("version-pin-item")},
