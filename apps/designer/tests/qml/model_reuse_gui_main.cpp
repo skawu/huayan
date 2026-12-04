@@ -242,6 +242,26 @@ int main(int argc, char* argv[])
             && visibleItem(window->contentItem(), QStringLiteral("assignObjectToApplicationButton"))
             && visibleItem(window->contentItem(), QStringLiteral("addMemberConnectionButton")),
         "manual path exposes real application, object, role and connection controls");
+    auto* manualHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    QObject* manualPage = manualHost ? manualHost->property("item").value<QObject*>() : nullptr;
+    if (manualPage) {
+        manualPage->setProperty("selectedApplicationId", appId);
+        manualPage->setProperty("selectedRoleId", roleId);
+        manualPage->setProperty("selectedObjectId", manualId);
+    }
+    auto* assignButton = visibleItem(window->contentItem(),
+        QStringLiteral("assignObjectToApplicationButton"));
+    if (assignButton && clickItem(window, assignButton)) ++manualActions;
+    QTest::qWait(250);
+    bool manualRoleAssigned = false;
+    for (const QVariant& av : controller.editingApplicationInstances()) {
+        for (const QVariant& r : av.toMap().value(QStringLiteral("roleAssignments")).toList()) {
+            if (r.toMap().value(QStringLiteral("objectInstanceId")).toString() == manualId)
+                manualRoleAssigned = true;
+        }
+    }
+    eng::check(manualRoleAssigned,
+        "manual GUI path assigns the new object to the same application role");
     auto* objectsSection = visibleItem(window->contentItem(),
         QStringLiteral("modelSection-objects"));
     if (objectsSection && clickItem(window, objectsSection)) ++manualActions;
@@ -272,7 +292,7 @@ int main(int argc, char* argv[])
             && roleCandidates.first().toMap().value(QStringLiteral("label")).toString()
                 .contains(QStringLiteral("调节角色"))
             && roleCandidates.first().toMap().value(QStringLiteral("label")).toString()
-                .contains(QStringLiteral("1/4")),
+                .contains(QStringLiteral("2/4")),
         "role label uses definition name and exact capacity, not instance id");
     auto* parameterField = visibleItem(window->contentItem(),
         QStringLiteral("reuseParameter-") + memberId);
@@ -434,8 +454,8 @@ int main(int argc, char* argv[])
                 .value(QStringLiteral("objectInstanceId")).toString() == manualId)
             manualHasConnection = true;
     }
-    eng::check(!manualHasRole && !manualHasConnection,
-        "manual GUI path creates only a bare object, not role/connection/widget relations");
+    eng::check(manualHasRole && !manualHasConnection,
+        "manual GUI path can assign the role but has not yet created connections/widgets");
     QVariantMap sessionOverride;
     sessionOverride.insert(memberId, QVariant(77.7));
     const int sessionRevision = controller.editingRevision();
