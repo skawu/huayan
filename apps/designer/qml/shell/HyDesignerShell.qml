@@ -95,6 +95,7 @@ ApplicationWindow {
         root.objectBindings = ({})
         root._loadedPages = []
         root._loadedPagesProjectId = ""
+        root.pendingValidationIssue = null
         root.selectedObjectId = ""
         root.selectedObjectBindableProperties = []
         root.selectedObjectLabel = ""
@@ -474,15 +475,16 @@ ApplicationWindow {
     }
     // #1177：构造「只读」的当前编辑工程投影供真实校验使用（与保存同源，但不落盘、
     // 不改缓存、不触发 commitProject 的质量门与状态写回）。
+    // P19 reads the same editing projection that Save commits. Unvisited pages
+    // remain in the canonical cache; only a uniquely identified edited item
+    // receives its pending Binding overrides. Never alias identical item IDs
+    // from different project pages or silently validate an older disk version.
     function buildValidationDocument() {
         const cur = root.currentProject || {}
-        const cached = root._loadedPages || []
-        let pages = cached.map(function (pg) {
+        const hadCachedPages = root.asNativeArray(root._loadedPages).length > 0
+        let pages = root.asNativeArray(root._loadedPages).map(function (pg) {
             return {
-                id: pg.id,
-                title: pg.title,
-                width: pg.width,
-                height: pg.height,
+                id: pg.id, title: pg.title, width: pg.width, height: pg.height,
                 items: root.asNativeArray(pg.items)
             }
         })
@@ -490,81 +492,151 @@ ApplicationWindow {
         if (projectDocumentController && typeof projectDocumentController.loadProject === "function") {
             const src = projectDocumentController.loadProject(root.currentProjectFilePath)
             if (src && src.project) {
-                if (typeof src.project.entryPageId === "string")
-                    entryPageId = src.project.entryPageId
-                // 未访问过画布时 _loadedPages 为空：回退到权威文档已保存的页面，
-                // 否则校验会显示「0 个画面页」这种假象。
-                if (pages.length === 0) {
-                    const sp = src.project.pages
-                    if (sp && typeof sp.length === "number") {
-                        for (let si = 0; si < sp.length; ++si) pages.push(sp[si])
-                    }
-                }
+                entryPageId = String(src.project.entryPageId || "")
+                if (pages.length === 0)
+                    pages = root.asNativeArray(src.project.pages)
             }
         }
+
+        const counts = ({})
+        pages.forEach(function (pg) {
+            root.asNativeArray(pg.items).forEach(function (it) {
+                if (it && it.id) counts[String(it.id)] = (counts[String(it.id)] || 0) + 1
+            })
+        })
+        const ambiguities = []
+        if (hadCachedPages
+                && (!cur.projectId || root._loadedPagesProjectId !== cur.projectId)) {
+            ambiguities.push({
+                level: "error", code: "VALIDATION_PROJECT_CACHE_MISMATCH",
+                message: "工程页面缓存与当前工程身份不一致，必须重新打开或恢复工程后再校验。",
+                targetPageId: "P19"
+            })
+        }
+        if (!hadCachedPages && root.projectDirty) {
+            ambiguities.push({
+                level: "error", code: "VALIDATION_UNSAVED_PAGE_STATE",
+                message: "工程存在未保存修改，但当前没有可核对的画面编辑缓存，请先恢复编辑会话后重试。",
+                targetPageId: "P19"
+            })
+        }
+        const edits = root.objectBindings || ({})
+        pages = pages.map(function (pg) {
+            const items = root.asNativeArray(pg.items).map(function (it) {
+                if (!it || !it.id || !Object.prototype.hasOwnProperty.call(edits, String(it.id)))
+                    return it
+                if (counts[String(it.id)] !== 1) {
+                    ambiguities.push({
+                        level: "error", code: "BINDING_PAGE_AMBIGUOUS",
+                        message: "对象 " + it.id + " 在多个画面页存在：无法确定当前未保存绑定的归属，拒绝将其误用到其他页面。",
+                        objectId: String(it.id), pageId: String(pg.id || ""),
+                        targetPageId: "P19"
+                    })
+                    return it
+                }
+                return Object.assign({}, it, {
+                    bindingModels: root.mergeBindingsForSave(it, edits)
+                })
+            })
+            return Object.assign({}, pg, { items: items })
+        })
         return {
             project: {
-                projectId: cur.projectId || "",
-                name: cur.name || "",
-                entryPageId: entryPageId,
-                pages: pages,
-                tags: root.projectTags
-            }
+                projectId: cur.projectId || "", name: cur.name || "",
+                entryPageId: entryPageId, pages: pages, tags: root.projectTags
+            },
+            validationProjectionIssues: ambiguities
         }
     }
 
-    // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定；
-    // 同时调用 C++ 真实分级校验（页面/图元结构、点位定义、入口页），合并呈现。
+    // P19 must not replace the C++ graded validator with a QML-only Tag scan:
+    // C++ checks every project page, exact canonical Tag identities, object IDs,
+    // bounds and the entry page. In-memory user Binding edits are overlaid above.
     function runValidation() {
-        const errs = []
-        const obs = root.objectBindings || {}
-        for (const oid in obs) {
-            const binds = obs[oid] || []
-            for (const b of binds) {
-                const ref = (b && typeof b === "object") ? b.sourceRef : b
-                if (!ref) continue
-                const tagExists = (typeof tagManager !== "undefined" && tagManager && tagManager.hasTag(ref))
-                                || (root.tagCatalog.indexOf(ref) >= 0)
-                                || (root.projectTagNames().indexOf(ref) >= 0)
-                if (!tagExists) {
-                    errs.push({
-                        level: "error",
-                        message: "对象 " + oid + " 绑定的数据源 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
-                        sourceFb: ref,
-                        objectId: oid,
-                        targetPageId: "P15"
-                    })
-                }
-            }
-        }
-        // #1177 真实校验：C++ validateDesignerDocument 只读工程投影，产出
-        // 阻断/警告/提示三级问题；旧的 validateProject(projectId) 是 offline
-        // baseline（工程非空即通过），不得用于 Designer 的生产校验。
+        const doc = root.buildValidationDocument()
         let structErrors = [], structWarnings = [], structInfos = []
-        if (projectDocumentController
-                && typeof projectDocumentController.validateDesignerDocument === "function") {
-            const result = projectDocumentController.validateDesignerDocument(root.buildValidationDocument())
-            if (result) {
+        const errs = root.asNativeArray(doc.validationProjectionIssues)
+        if (!projectDocumentController ||
+                typeof projectDocumentController.validateDesignerDocument !== "function") {
+            errs.push({
+                level: "error", code: "VALIDATION_UNAVAILABLE",
+                message: "工程校验服务不可用，无法确认工程可运行。",
+                targetPageId: "P19"
+            })
+        } else {
+            const result = projectDocumentController.validateDesignerDocument(doc)
+            if (!result) {
+                errs.push({
+                    level: "error", code: "VALIDATION_RESULT_MISSING",
+                    message: "工程校验未返回结果，不得显示通过。",
+                    targetPageId: "P19"
+                })
+            } else {
                 structErrors = root.asNativeArray(result.errors)
                 structWarnings = root.asNativeArray(result.warnings)
                 structInfos = root.asNativeArray(result.infos)
             }
         }
-        const allErrors = errs.concat(structErrors)
-        root.validationErrors = allErrors
+        root.validationErrors = errs.concat(structErrors)
         root.validationWarnings = structWarnings
         root.validationRan = true
-        root.validationInfos = allErrors.length === 0
+        root.validationInfos = root.validationErrors.length === 0
             ? (structInfos.length > 0 ? structInfos
-                : [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }])
+                : [{level:"info",message:"工程校验完成。",targetPageId:"P19"}])
             : []
-        return allErrors
+        return root.validationErrors
     }
-    // 从 P19 问题行跳回具体对象：选定身份并切到绑定管理页，便于修复。
+
+    // Navigate to the actual engineering page before focusing its object.
+    // P01–P23 are editor workspaces, not engineering-page identifiers.
+    property var pendingValidationIssue: null
+    function applyPendingValidationIssue() {
+        const issue = root.pendingValidationIssue
+        if (!issue || root.activePageId !== "P11") return
+        const canvas = pageHost.item
+        if (!canvas || typeof canvas.applyPageIndex !== "function") return
+        const pages = root.asNativeArray(root._loadedPages)
+        let index = -1
+        for (let i=0; i<pages.length; ++i) {
+            if (String(pages[i].id || "") === String(issue.pageId || "")) {
+                index = i
+                break
+            }
+        }
+        if (index < 0) return
+        if (canvas.currentPageIndex !== index)
+            canvas.applyPageIndex(index)
+        const items = root.asNativeArray(canvas.canvasWidgets)
+        let selected = -1
+        for (let j=0; j<items.length; ++j) {
+            if (String(items[j].id || "") === String(issue.objectId || "")) {
+                selected = j
+                break
+            }
+        }
+        if (selected >= 0) {
+            canvas.selectedWidgetIndex = selected
+            if (typeof canvas.applyWidgetSelection === "function")
+                canvas.applyWidgetSelection()
+            root.selectedObjectId = String(issue.objectId || "")
+        } else {
+            root.showStatus("已定位工程画面，但未找到问题对象：" + String(issue.objectId || ""))
+        }
+        root.pendingValidationIssue = null
+    }
     function jumpToIssue(issue) {
         if (!issue) return
-        if (issue.objectId) root.selectedObjectId = issue.objectId
-        root.activatePage(issue.targetPageId || "P14")
+        if (issue.pageId) {
+            root.pendingValidationIssue = {
+                pageId: String(issue.pageId),
+                objectId: String(issue.objectId || "")
+            }
+            root.activatePage("P11")
+            root.applyPendingValidationIssue()
+            return
+        }
+        root.activatePage(issue.targetPageId || "P19")
+        if (issue.objectId) root.selectedObjectId = String(issue.objectId)
     }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
     // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
@@ -965,6 +1037,8 @@ ApplicationWindow {
         }
         // #1177：无论是否重新载入，待放置组件/套件都在画布就绪后注入（位于载入之后，避免被覆盖）。
         applyPendingCanvasInserts(it)
+        // Pending P19 issue navigation is replayed after the P11 Loader is ready.
+        root.applyPendingValidationIssue()
     }
     function createAndOpenNewProject(name) {
         if (!projectDocumentController) return

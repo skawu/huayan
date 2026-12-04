@@ -134,7 +134,73 @@ int main()
               "dangling binding: BINDING_SOURCE_NOT_FOUND raised");
     }
 
-    // 3) 既有分级规则不退化（与 real_page_behavior PROBE(P19) 负例一致）。
+    // 3) Runtime resolves the raw sourceRef; P19 must not silently trim a bad identity.
+    {
+        QVariantMap doc = makeDocument(false, false, false, false, false);
+        QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+        QVariantList pages = project.value(QStringLiteral("pages")).toList();
+        QVariantMap page = pages.at(0).toMap();
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        QVariantMap item = items.at(0).toMap();
+        QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
+        QVariantMap binding = bindings.at(0).toMap();
+        binding.insert(QStringLiteral("sourceRef"), QStringLiteral(" tank.pressure "));
+        bindings[0] = binding;
+        item.insert(QStringLiteral("bindingModels"), bindings);
+        items[0] = item;
+        page.insert(QStringLiteral("items"), items);
+        pages[0] = page;
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errors = res.value(QStringLiteral("errors")).toList();
+        check(!res.value(QStringLiteral("ok")).toBool(),
+              "padded sourceRef: raw identity must be rejected");
+        check(hasCode(errors, QStringLiteral("BINDING_SOURCE_NOT_FOUND")),
+              "padded sourceRef: BINDING_SOURCE_NOT_FOUND raised");
+    }
+
+    // 4) 未访问的第二个工程画面仍必须扫描；不能只看当前画面或选中对象。
+    {
+        QVariantMap doc = makeDocument(false, false, false, false, false);
+        QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+        QVariantList pages = project.value(QStringLiteral("pages")).toList();
+        QVariantMap hiddenPage = pages.at(0).toMap();
+        hiddenPage[QStringLiteral("id")] = QStringLiteral("page-unvisited");
+        QVariantList items = hiddenPage.value(QStringLiteral("items")).toList();
+        QVariantMap item = items.at(0).toMap();
+        item[QStringLiteral("id")] = QStringLiteral("hidden-widget");
+        QVariantList models = item.value(QStringLiteral("bindingModels")).toList();
+        QVariantMap binding = models.at(0).toMap();
+        binding[QStringLiteral("sourceRef")] = QStringLiteral("missing.on.hidden.page");
+        models[0] = binding;
+        item[QStringLiteral("bindingModels")] = models;
+        items.clear();
+        items.append(item);
+        hiddenPage[QStringLiteral("items")] = items;
+        pages.append(hiddenPage);
+        project[QStringLiteral("pages")] = pages;
+        doc[QStringLiteral("project")] = project;
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errors = res.value(QStringLiteral("errors")).toList();
+        bool locatedOnUnvisitedPage = false;
+        for (const QVariant& value : errors) {
+            const QVariantMap e = value.toMap();
+            if (e.value(QStringLiteral("code")).toString() == QStringLiteral("BINDING_SOURCE_NOT_FOUND")
+                && e.value(QStringLiteral("pageId")).toString() == QStringLiteral("page-unvisited")
+                && e.value(QStringLiteral("objectId")).toString() == QStringLiteral("hidden-widget")) {
+                locatedOnUnvisitedPage = true;
+            }
+        }
+        check(!res.value(QStringLiteral("ok")).toBool(),
+              "unvisited page: dangling Binding blocks validation");
+        check(locatedOnUnvisitedPage,
+              "unvisited page: problem carries exact pageId and objectId");
+    }
+
+    // 5) 既有分级规则不退化（与 real_page_behavior PROBE(P19) 负例一致）。
     {
         const QVariantMap doc = makeDocument(false, true, true, true, true);
         const QVariantMap res = controller.validateDesignerDocument(doc);

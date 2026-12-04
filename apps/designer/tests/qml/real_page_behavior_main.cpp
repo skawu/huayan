@@ -633,6 +633,111 @@ int main(int argc, char* argv[])
                   .arg(shellWarnings.size()));
     }
 
+    // ── PROBE(P19) across engineering pages + unsaved binding projection ──
+    // These are QML shell state tests, not a real Windows GUI interaction claim.
+    {
+        const QVariant beforePages = window->property("_loadedPages");
+        const QVariant beforeBindings = window->property("objectBindings");
+        const QVariant beforeTags = window->property("projectTags");
+
+        QVariantMap tag;
+        tag[QStringLiteral("name")] = QStringLiteral("valid.tag");
+        tag[QStringLiteral("unit")] = QStringLiteral("kPa");
+        const QVariantList tags{tag};
+
+        auto makeItem = [](const QString& id, const QString& source) {
+            QVariantMap bm;
+            bm[QStringLiteral("id")] = id + QStringLiteral("-binding");
+            bm[QStringLiteral("targetProperty")] = QStringLiteral("value");
+            bm[QStringLiteral("sourceRef")] = source;
+            QVariantMap item;
+            item[QStringLiteral("id")] = id;
+            item[QStringLiteral("type")] = QStringLiteral("widget");
+            item[QStringLiteral("x")] = 20;
+            item[QStringLiteral("y")] = 20;
+            item[QStringLiteral("width")] = 140;
+            item[QStringLiteral("height")] = 80;
+            item[QStringLiteral("bindingModels")] = QVariantList{bm};
+            return item;
+        };
+        auto makePage = [&](const QString& id, const QVariantMap& item) {
+            QVariantMap page;
+            page[QStringLiteral("id")] = id;
+            page[QStringLiteral("title")] = id;
+            page[QStringLiteral("width")] = 1920;
+            page[QStringLiteral("height")] = 1080;
+            page[QStringLiteral("items")] = QVariantList{item};
+            return page;
+        };
+        const QVariantList originalPages{
+            makePage(QStringLiteral("page-visible"),
+                     makeItem(QStringLiteral("visible-widget"), QStringLiteral("valid.tag"))),
+            makePage(QStringLiteral("page-unvisited"),
+                     makeItem(QStringLiteral("hidden-widget"), QStringLiteral("valid.tag")))
+        };
+        window->setProperty("_loadedPages", originalPages);
+        window->setProperty("projectTags", tags);
+        window->setProperty("objectBindings", QVariantMap{});
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(80);
+        auto errors = window->property("validationErrors").toList();
+        bool hasDangling = false;
+        for (const QVariant& v : errors) {
+            if (v.toMap().value(QStringLiteral("code")).toString()
+                    == QStringLiteral("BINDING_SOURCE_NOT_FOUND"))
+                hasDangling = true;
+        }
+        check(!hasDangling, QStringLiteral("PROBE(P19) two valid pages do not produce a ghost Binding error"));
+
+        // Edit the Binding while the second canvas is not mounted.
+        QVariantMap changed;
+        changed[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        changed[QStringLiteral("sourceRef")] = QStringLiteral("missing.unsaved.tag");
+        QVariantMap projection;
+        projection[QStringLiteral("hidden-widget")] = QVariantList{changed};
+        window->setProperty("objectBindings", projection);
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(80);
+        errors = window->property("validationErrors").toList();
+        bool foundInSecondPage = false;
+        for (const QVariant& value : errors) {
+            const QVariantMap e = value.toMap();
+            if (e.value(QStringLiteral("code")).toString() == QStringLiteral("BINDING_SOURCE_NOT_FOUND")
+                    && e.value(QStringLiteral("pageId")).toString() == QStringLiteral("page-unvisited")
+                    && e.value(QStringLiteral("objectId")).toString() == QStringLiteral("hidden-widget")
+                    && e.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("missing.unsaved.tag"))
+                foundInSecondPage = true;
+        }
+        check(foundInSecondPage,
+              QStringLiteral("PROBE(P19) unsaved Binding on non-active page is blocked with exact identity"));
+
+        // Identical objectId across pages is allowed as a page-local identity,
+        // but an unscoped pending edit must not be applied to both.
+        const QVariantList ambiguousPages{
+            makePage(QStringLiteral("page-one"), makeItem(QStringLiteral("same-id"), QStringLiteral("valid.tag"))),
+            makePage(QStringLiteral("page-two"), makeItem(QStringLiteral("same-id"), QStringLiteral("valid.tag")))
+        };
+        QVariantMap ambiguousProjection;
+        ambiguousProjection[QStringLiteral("same-id")] = QVariantList{changed};
+        window->setProperty("_loadedPages", ambiguousPages);
+        window->setProperty("objectBindings", ambiguousProjection);
+        QMetaObject::invokeMethod(window, "runValidation");
+        spin(80);
+        errors = window->property("validationErrors").toList();
+        bool ambiguousRejected = false;
+        for (const QVariant& value : errors) {
+            if (value.toMap().value(QStringLiteral("code")).toString()
+                    == QStringLiteral("BINDING_PAGE_AMBIGUOUS"))
+                ambiguousRejected = true;
+        }
+        check(ambiguousRejected,
+              QStringLiteral("PROBE(P19) ambiguous cross-page pending edits fail closed"));
+
+        window->setProperty("_loadedPages", beforePages);
+        window->setProperty("objectBindings", beforeBindings);
+        window->setProperty("projectTags", beforeTags);
+    }
+
     if (g_failures > 0) {
         std::printf("REAL_PAGE_BEHAVIOR_FAIL (%d)\n", g_failures);
         return 2;
