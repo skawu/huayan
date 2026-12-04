@@ -21,6 +21,10 @@ add_library(hy_runtime_package_native STATIC
     # SAME single boundary (no third fork). Resolver/Store full wiring is incremental.
     runtime_native/RuntimeActivation.cpp
     runtime_native/EnvironmentBindingResolver.cpp
+    # WP05: stable retained-package store + single-writer root lock. Both reuse the
+    # SAME native admission/activation authority above; no second state root.
+    runtime_native/RuntimePackageRetention.cpp
+    runtime_native/RuntimeStoreLock.cpp
     # Local atomic-commit primitive used by the reused store (no extra infra link).
     runtime_native/RuntimeActivationPhysicalCommit.cpp
 )
