@@ -290,6 +290,75 @@ int main(int argc, char* argv[])
     }
     eng::check(manualConnectionCreated,
         "manual GUI path creates an independent member connection for the new object");
+
+    // 手工路径必须达到与复用路径同等的完整结果：同一工程页上的设备/读数图元 +
+    // 指向本对象独立测量连接的设计期成员引用。图元经画布真实 insertCanvasComponent
+    // 落位，成员引用经 Shell.linkSelectedWidgetToMemberConnection 建立，不用私有替身。
+    QString manualConnectionId;
+    for (const QVariant& c : controller.editingMeasurementConnections()) {
+        const QVariantMap cm = c.toMap();
+        if (cm.value(QStringLiteral("target")).toMap()
+                .value(QStringLiteral("objectInstanceId")).toString() == manualId)
+            manualConnectionId = idOf(cm);
+    }
+    window->setProperty("pendingCanvasPageId", pageIdForReuse);
+    QMetaObject::invokeMethod(window, "activatePage",
+        Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
+    QTest::qWait(400);
+    auto* canvasHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    QObject* canvasPage = canvasHost ? canvasHost->property("item").value<QObject*>() : nullptr;
+    eng::check(canvasPage != nullptr, "manual path reaches the real canvas editor");
+    if (canvasPage) {
+        const QVariantMap valveInfo{
+            {QStringLiteral("id"), QStringLiteral("component.industrial.valve")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.valve")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialValve")},
+            {QStringLiteral("label"), QStringLiteral("调节阀 B")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialValvePreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("objectRef"), manualId}};
+        const QVariantMap readingInfo{
+            {QStringLiteral("id"), QStringLiteral("component.industrial.metric-card")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.metric-card")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialMetricCard")},
+            {QStringLiteral("label"), QStringLiteral("阀位反馈 B")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("objectRef"), manualId}};
+        QVariant placed;
+        const bool valveOk = QMetaObject::invokeMethod(canvasPage, "insertCanvasComponent",
+            Q_RETURN_ARG(QVariant, placed), Q_ARG(QVariant, QVariant(valveInfo)),
+            Q_ARG(QVariant, QVariant(120)), Q_ARG(QVariant, QVariant(360)));
+        QTest::qWait(150);
+        const bool readingOk = QMetaObject::invokeMethod(canvasPage, "insertCanvasComponent",
+            Q_RETURN_ARG(QVariant, placed), Q_ARG(QVariant, QVariant(readingInfo)),
+            Q_ARG(QVariant, QVariant(420)), Q_ARG(QVariant, QVariant(360)));
+        QTest::qWait(150);
+        eng::check(valveOk && placed.toBool() && readingOk && placed.toBool(),
+            "manual GUI path places device and reading widgets on the same target page");
+        QString manualReadingId;
+        bool manualObjectRefOk = false;
+        for (const QVariant& w : canvasPage->property("canvasWidgets").toList()) {
+            const QVariantMap wm = w.toMap();
+            if (wm.value(QStringLiteral("label")).toString() == QStringLiteral("阀位反馈 B")) {
+                manualReadingId = idOf(wm);
+                manualObjectRefOk = wm.value(QStringLiteral("objectRef")).toString() == manualId;
+            }
+        }
+        eng::check(!manualReadingId.isEmpty() && manualObjectRefOk,
+            "manual widgets keep the stable object identity of the new device");
+        window->setProperty("selectedObjectId", manualReadingId);
+        QVariant linked;
+        const bool linkOk = QMetaObject::invokeMethod(window,
+            "linkSelectedWidgetToMemberConnection", Q_RETURN_ARG(QVariant, linked),
+            Q_ARG(QVariant, QVariant(manualConnectionId)), Q_ARG(QVariant, QVariant("value")));
+        QTest::qWait(150);
+        eng::check(linkOk && linked.toBool(),
+            "manual GUI path binds its reading widget to the new object's own member connection");
+        manualActions += 5;
+    }
     QMetaObject::invokeMethod(window, "activatePage",
         Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
     QTest::qWait(300);
@@ -491,6 +560,27 @@ int main(int argc, char* argv[])
     }
     eng::check(manualHasRole && manualHasConnection,
         "manual GUI path assigns the role and creates the member connection independently");
+    bool manualWidgetOk = false, manualRefOk = false;
+    const QVariantList manualPages = reopened.editingDocument()
+        .value(QStringLiteral("project")).toMap().value(QStringLiteral("pages")).toList();
+    for (const QVariant& pv : manualPages) {
+        const QVariantMap pm = pv.toMap();
+        if (pm.value(QStringLiteral("id")).toString() != pageIdForReuse) continue;
+        for (const QVariant& iv : pm.value(QStringLiteral("items")).toList()) {
+            const QVariantMap im = iv.toMap();
+            if (im.value(QStringLiteral("objectRef")).toString() == manualId
+                    && im.value(QStringLiteral("label")).toString() == QStringLiteral("阀位反馈 B"))
+                manualWidgetOk = true;
+        }
+    }
+    for (const QVariant& rv : reopened.editingMemberPresentationRefs()) {
+        const QVariantMap rm = rv.toMap();
+        if (rm.value(QStringLiteral("connectionId")).toString() == manualConnectionId
+                && rm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value"))
+            manualRefOk = true;
+    }
+    eng::check(manualWidgetOk && manualRefOk,
+        "manual GUI path keeps its canvas widget and member reference after save + reopen");
     QVariantMap sessionOverride;
     sessionOverride.insert(memberId, QVariant(77.7));
     const int sessionRevision = controller.editingRevision();
@@ -506,8 +596,10 @@ int main(int argc, char* argv[])
     eng::check(window->property("typedSelection").toMap().value(QStringLiteral("revision")).toInt()
             == controller.editingRevision(),
         "re-activating the same object tab refreshes its revision without rebinding identity");
-    std::printf("RAW NON-EQUIVALENT EVENTS manual=%d elapsed=%lldms (bare object); "
-                "reuse=%d elapsed=%lldms (object+role+connection+widget+ref); no efficiency claim\n",
+    std::printf("RAW EVENTS manual=%d elapsed=%lldms "
+                "(object+role+connection+widget+ref); "
+                "reuse=%d elapsed=%lldms (object+role+connection+widget+ref); "
+                "no efficiency claim\n",
                 manualActions, static_cast<long long>(manualMs),
                 reuseActions, static_cast<long long>(reuseMs));
 
