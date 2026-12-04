@@ -262,10 +262,20 @@ int main(int argc, char* argv[])
     }
     eng::check(manualRoleAssigned,
         "manual GUI path assigns the new object to the same application role");
+    QMetaObject::invokeMethod(window, "activatePage",
+        Q_ARG(QVariant, QVariant(QStringLiteral("dataSources"))));
+    QTest::qWait(300);
+    QMetaObject::invokeMethod(window, "activatePage",
+        Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
+    QTest::qWait(300);
     auto* objectsSection = visibleItem(window->contentItem(),
         QStringLiteral("modelSection-objects"));
     if (objectsSection && clickItem(window, objectsSection)) ++manualActions;
     QTest::qWait(150);
+    reuseButton = visibleItem(window->contentItem(),
+        QStringLiteral("reuseSameTypeObjectButton"));
+    eng::check(reuseButton && reuseButton->isEnabled(),
+        "reuse button still available after workbench page switching");
 
     // 手工创建会切换选中对象；复用前重新选中源对象。
     QMetaObject::invokeMethod(window, "activateObjectTab",

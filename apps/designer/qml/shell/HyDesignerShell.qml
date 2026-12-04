@@ -2602,6 +2602,8 @@ ApplicationWindow {
         for (let i = 0; i < tabs.length; ++i) {
             if (tabs[i].key === key) { found = i; break }
         }
+        const alreadyActive = found >= 0 && root.activeSessionKey === key
+            && root.activePageId === normalizedPage
         if (found >= 0) {
             // key 已由 project/kind/id/parent/page 构成稳定身份；同 key 重新激活只刷新
             // 展示名与当前修订，不把旧对象重绑到新身份。修订仍由 Controller 独立校验。
@@ -2611,15 +2613,15 @@ ApplicationWindow {
                 revision: root.currentEditingRevision()
             })
         }
-        else
+        if (found < 0)
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
                         parentId: String(parentId || ""), pageId: normalizedPage, title: label,
                         projectId: String((root.currentProject || {}).projectId || ""),
                         revision: root.currentEditingRevision() })
         root.objectTabs = tabs
         root.activeSessionKey = key
-        // 先切页再写类型化选择：activatePage 会改工作区，写在前会把旧工作区记入身份。
-        const ok = root.activatePageWithSession(normalizedPage, "object")
+        // 同 key 且同页且已活动时只跳过重复页面切换，仍写类型化选择并恢复页内选择。
+        const ok = alreadyActive || root.activatePageWithSession(normalizedPage, "object")
         if (!ok) {
             root.activeSessionKey = "page|" + root.activePageId
             root.objectTabs = tabs.filter(function (t) { return t.key !== key })
