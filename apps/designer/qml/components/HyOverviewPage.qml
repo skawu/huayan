@@ -263,7 +263,7 @@ Rectangle {
                         width: parent ? parent.width : 0
                         RowLayout {
                             width: parent.width
-                            height: 30
+                            height: 24
                             spacing: HyTokens.spaceMd
                             Text {
                                 text: modelData.label
@@ -305,7 +305,7 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 220
+                Layout.minimumHeight: 180
                 radius: HyTokens.radiusMd
                 color: root.panel
                 border.width: 1
@@ -314,8 +314,8 @@ Rectangle {
                 ColumnLayout {
                     id: contextCol
                     anchors.fill: parent
-                    anchors.margins: HyTokens.spaceLg
-                    spacing: HyTokens.spaceSm
+                    anchors.margins: HyTokens.spaceMd
+                    spacing: 0
 
                     Text {
                         text: "工程上下文"
@@ -334,7 +334,7 @@ Rectangle {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             columns: 2
-                            rowSpacing: HyTokens.spaceSm
+                            rowSpacing: 0
                             columnSpacing: HyTokens.spaceLg
 
                             Text { text: "工程名称"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; font.family: HyTokens.fontFamily }
