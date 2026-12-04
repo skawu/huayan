@@ -3,8 +3,8 @@ pragma ComponentBehavior: Bound
 // P23 构建、发布与证据。
 // #1177：本页原为 452 行界面演示（Timer 假三阶段进度、首次必失败、占位 SHA-256、
 // 三个并不存在的运行包制品）。按 HY-UX-DES-002「未实现页面使用明确占位状态，
-// 不伪造业务数据或已交付能力」重写：正式发布链明确标注未接线，另提供一项
-// 真实可用的「工程文档副本导出」（真实文件、真实大小、真实 SHA-256）。
+// 不伪造业务数据或已交付能力」重写：正式发布链明确标注未接线，另提供
+// 试验性 JSON 运行包导出；该路径不等同正式 RuntimePackage 制品接纳/激活。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -27,7 +27,7 @@ Rectangle {
         if (!src || src.length === 0) return ""
         const s = String(src)
         const dot = s.lastIndexOf(".")
-        return (dot > 0 ? s.substring(0, dot) : s) + "-runtime-package.json"
+        return (dot > 0 ? s.substring(0, dot) : s) + "-trial-runtime-package.json"
     }
 
     function runExport(target) {
@@ -52,9 +52,9 @@ Rectangle {
 
     FileDialog {
         id: exportFileDialog
-        title: "发布运行包（RuntimePackage）"
+        title: "导出试验性运行包（非正式发布）"
         fileMode: FileDialog.SaveFile
-        nameFilters: ["RuntimePackage (*.json)", "所有文件 (*)"]
+        nameFilters: ["试验运行包 JSON (*.json)", "所有文件 (*)"]
         onAccepted: {
             const raw = exportFileDialog.selectedFile.toString()
             const local = (typeof projectDocumentController !== "undefined"
@@ -80,7 +80,7 @@ Rectangle {
         }
 
         // 明确占位：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，
-        // 按既有合同未在本动作内接线；下方「发布运行包」已真实生成 RuntimePackage（含 contentHash）。
+        // 按既有合同未在本动作内接线；下方仅导出供简化 Runtime --package 测试使用的 JSON 文件。
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: boundaryText.implicitHeight + 24
@@ -93,17 +93,17 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
-                text: "正式发布链路状态：本页「发布运行包」已真实生成 huayan-runtime-package/1.0（含 contentHash + manifestJson），"
-                      + "可由独立 Runtime 经 --package 接纳运行，与 CLI --export-runtime-package 产出逐字节一致。"
-                      + "\n未在本动作接线：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，按既有合同需单独授权；"
-                      + "运行包本身不含签与激活态，符合当前发布验收边界。"
+                text: "当前可用：导出供简化 Runtime --package 入口测试的 huayan-runtime-package/1.0 JSON 文件（含 contentHash），"
+                      + "与 CLI --export-runtime-package 导出使用相同转换路径。"
+                      + "\n正式发布尚未完成：本页未实现 Release Baseline、RuntimeSnapshot、正式 RuntimePackage 依赖闭包、"
+                      + "受控接纳/激活或签名链路。此文件不得作为正式生产运行包或现场发布验收通过的证据。"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
             }
         }
 
-        // ── 真实能力：发布运行包（RuntimePackage） ──
+        // ── 已实现能力：试验性 JSON 导出；不是正式 RuntimePackage 发布 ──
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -118,7 +118,7 @@ Rectangle {
                 spacing: 10
 
                 Label {
-                    text: "发布运行包 RuntimePackage（真实产物）"
+                    text: "试验性运行包导出（非正式发布）"
                     color: HyPrototypeTheme.textPrimary
                     font.pixelSize: 16
                     font.bold: true
@@ -139,7 +139,7 @@ Rectangle {
                     TextField {
                         id: targetField
                         Layout.fillWidth: true
-                        placeholderText: "目标 .hy 路径"
+                        placeholderText: "目标 .json 路径"
                         font.pixelSize: 12
                     }
                     Button {
@@ -151,7 +151,7 @@ Rectangle {
                         onClicked: exportFileDialog.open()
                     }
                     Button {
-                        text: root.exporting ? "发布中…" : "发布运行包"
+                        text: root.exporting ? "导出中…" : "导出试验包"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
                     }
@@ -182,9 +182,9 @@ Rectangle {
                             wrapMode: Text.Wrap
                             text: {
                                 const r = root.exportResult || {}
-                                if (!r.ok && !r.error) return "尚未发布。保存工程后填写目标路径，点击「发布运行包」。"
+                                if (!r.ok && !r.error) return "尚未导出。保存工程后填写 JSON 目标路径，点击「导出试验包」。"
                                 if (!r.ok) return "失败：" + (r.error || "未知错误")
-                                return "成功：已生成本地 RuntimePackage 文件（含 contentHash），等待目标 Runtime 接纳/激活后才会进入运行。"
+                                return "导出成功：已生成试验性 JSON 文件（含 contentHash）。这不代表正式 RuntimePackage 接纳、激活或工业应用运行验收通过。"
                             }
                             color: (function () {
                                 const r = root.exportResult || {}
