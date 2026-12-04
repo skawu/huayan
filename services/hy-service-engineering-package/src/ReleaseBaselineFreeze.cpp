@@ -1,5 +1,6 @@
 #include "ReleaseBaselineFreeze.h"
 
+#include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <huayan/foundation/schema/SchemaRegistry.h>
@@ -214,13 +215,14 @@ ReleaseBaselineResult ReleaseBaselineFreeze::freeze(std::string_view canonicalSo
              "revision.revisionId is missing; an unidentified revision cannot be frozen");
         return result;
     }
-    const rapidjson::Value* sequence = member(*revision, "sequence");
-    if (sequence == nullptr || !sequence->IsUint64()) {
+    const auto sequence =
+        huayan::infrastructure::runtime::readRevisionSequence(*revision, "sequence");
+    if (!sequence.has_value()) {
         fail(result, "RELEASE_BASELINE_SHAPE_INVALID",
-             "revision.sequence must be a non-negative integer");
+             "revision.sequence must be an exact non-negative int64");
         return result;
     }
-    record.sequence = sequence->GetUint64();
+    record.sequence = *sequence;
     if (record.sequence == 0) {
         // Draft: this is a Candidate, not a released Baseline. Do NOT fabricate one.
         result.candidate = true;

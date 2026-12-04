@@ -819,6 +819,41 @@ int main()
             huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
         check(admitRes.admitted, "正向流程产出的目录包可被原生 admit 独立接纳");
 
+        // #3097: the same real CLI path must preserve 2^53+1 exactly; an unsigned
+        // narrowing or double coercion cannot reproduce this source revision.
+        {
+            const std::string oneSeq = "\"sequence\": 1";
+            std::string highSource = source;
+            const auto highPos = highSource.find(oneSeq);
+            check(highPos != std::string::npos, "2^53+1 CLI fixture has a committed sequence");
+            if (highPos != std::string::npos) {
+                highSource.replace(highPos, oneSeq.size(), "\"sequence\": 9007199254740993");
+            }
+            const auto highInput = root / "input-high.hy";
+            writeAll(highInput, highSource);
+            const auto highTicket = root / "ticket-high.json";
+            const auto highBundle = root / "bundle-high.json";
+            const auto highOut = root / "pkg-high";
+            const std::string highInputArg = highInput.string();
+            const int hrc1 = spawnPackageExe({"--issue-approval", "--project", highInputArg,
+                                              "--key", approverKey.string(), "--approver",
+                                              "release-manager", "--policy-id", "manual-release",
+                                              "--decided-at", "2026-11-15T00:00:00Z",
+                                              "--out", highTicket.string()});
+            check(hrc1 == 0, "2^53+1 --issue-approval exit 0 (rc=" + std::to_string(hrc1) + ")");
+            const int hrc2 = spawnPackageExe({"--sign-release", "--project", highInputArg,
+                                              "--approval", highTicket.string(), "--key",
+                                              releaseKey.string(), "--out", highBundle.string()});
+            check(hrc2 == 0, "2^53+1 --sign-release exit 0 (rc=" + std::to_string(hrc2) + ")");
+            const int hrc3 = spawnPackageExe({"--publish-signed", "--project", highInputArg,
+                                              "--bundle", highBundle.string(), "--out",
+                                              highOut.string()});
+            check(hrc3 == 0, "2^53+1 --publish-signed exit 0 (rc=" + std::to_string(hrc3) + ")");
+            const auto highAdmit =
+                huayan::infrastructure::runtime::RuntimePackageAdmission().admit(highOut);
+            check(highAdmit.admitted, "2^53+1 CLI package is admitted by native Runtime");
+        }
+
         // A trusted approver's signature must bind the policy and decision
         // timestamp too. Previously both could be rewritten in the unsigned
         // ticket metadata while retaining a valid approver signature.

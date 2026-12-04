@@ -1,6 +1,7 @@
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
 #include "ReleaseBaselineFreeze.h"
+#include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <rapidjson/document.h>
@@ -8,11 +9,13 @@
 #include <rapidjson/writer.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <string>
 
 namespace eng = huayan::service::engineeringpackage;
@@ -91,7 +94,7 @@ std::string serialize(rapidjson::Document& doc)
 /// Build an explicitly COMMITTED revision from a draft example (test input model).
 /// This is NOT a fixture bump: the example stays draft and is separately rejected.
 std::string committedCopy(const std::filesystem::path& example, const std::filesystem::path& out,
-                          int sequence = 1)
+                          std::int64_t sequence = 1)
 {
     auto doc = parse(readAll(example));
     if (doc.HasParseError() || !doc.HasMember("revision") || !doc["revision"].IsObject()) {
@@ -99,7 +102,7 @@ std::string committedCopy(const std::filesystem::path& example, const std::files
     }
     auto& rev = doc["revision"];
     if (!rev.HasMember("sequence")) rev.AddMember("sequence", rapidjson::Value(), doc.GetAllocator());
-    rev["sequence"].SetUint64(static_cast<unsigned>(sequence));
+    rev["sequence"].SetInt64(sequence);
     std::string text = serialize(doc);
     writeAll(out, text);
     return text;
@@ -256,6 +259,160 @@ int main()
         if (rt2.ok) {
             const auto res = rt::RuntimePackageAdmission().admit(std::filesystem::path(rt2.packageDir));
             check(res.admitted, "native admit(tank) accepts");
+        }
+    }
+
+    // ===== #3097: exact non-negative int64 revision across the release chain =====
+    {
+        const std::int64_t maxSourceSeq = std::numeric_limits<std::int64_t>::max();
+        const std::uint64_t maxPackageSeq = static_cast<std::uint64_t>(maxSourceSeq);
+
+        rapidjson::Document probe(rapidjson::kObjectType);
+        auto& probeAlloc = probe.GetAllocator();
+        for (std::int64_t seq : {0LL, 2147483648LL, 9007199254740993LL, maxSourceSeq}) {
+            probe.RemoveMember("sequence");
+            probe.AddMember("sequence", rapidjson::Value().SetInt64(seq), probeAlloc);
+            const auto parsed = rt::readRevisionSequence(probe, "sequence");
+            check(parsed.has_value() && *parsed == static_cast<std::uint64_t>(seq),
+                  "exact int64 sequence accepted: " + std::to_string(seq));
+        }
+        probe.RemoveMember("sequence");
+        check(!rt::readRevisionSequence(probe, "sequence").has_value(),
+              "missing sequence is not coerced to zero");
+        auto expectProbeRejected = [&](const char* name, auto mutate) {
+            probe.RemoveMember("sequence");
+            probe.AddMember("sequence", rapidjson::Value(), probeAlloc);
+            mutate(probe["sequence"]);
+            check(!rt::readRevisionSequence(probe, "sequence").has_value(), name);
+        };
+        expectProbeRejected("negative sequence rejected", [](rapidjson::Value& v) {
+            v.SetInt64(-1);
+        });
+        expectProbeRejected("fractional sequence rejected", [](rapidjson::Value& v) {
+            v.SetDouble(1.5);
+        });
+        expectProbeRejected("sequence above INT64_MAX rejected",
+                            [maxPackageSeq](rapidjson::Value& v) {
+                                v.SetUint64(maxPackageSeq + 1ULL);
+                            });
+        expectProbeRejected("string sequence rejected", [](rapidjson::Value& v) {
+            v.SetString("1");
+        });
+
+        // sequence=0 is a readable legal draft, but formal /1 packages require a
+        // positive committed revision; no draft may be silently promoted.
+        {
+            auto draftDoc = parse(readAll(base / "pump-committed.hy"));
+            draftDoc["revision"]["sequence"].SetInt64(0);
+            const auto draftSource = serialize(draftDoc);
+            const auto draftBundle = signBundle(draftSource);
+            check(!draftBundle.revisionSignature.empty(),
+                  "sequence=0 remains a readable legal draft");
+            const auto frozen = eng::ReleaseBaselineFreeze::freeze(
+                draftSource, "p0e-test", draftBundle);
+            check(!frozen.ok && frozen.candidate
+                      && frozen.errorCode == "RELEASE_BASELINE_CANDIDATE_DRAFT",
+                  "formal /1 rejects draft sequence=0");
+        }
+
+        // Invalid source revisions fail before signing/freezing; they never become 0.
+        auto expectSourceRejected = [&](const char* name, auto mutate) {
+            auto doc = parse(readAll(base / "pump-committed.hy"));
+            mutate(doc["revision"]);
+            const auto source = serialize(doc);
+            const auto badBundle = signBundle(source);
+            check(badBundle.revisionSignature.empty(),
+                  std::string(name) + " sequence is not signed");
+            const auto frozen = eng::ReleaseBaselineFreeze::freeze(
+                source, "p0e-test", badBundle);
+            check(!frozen.ok && frozen.errorCode == "RELEASE_BASELINE_SHAPE_INVALID",
+                  std::string(name) + " sequence is rejected by freeze");
+        };
+        expectSourceRejected("negative", [](rapidjson::Value& rev) {
+            rev["sequence"].SetInt64(-1);
+        });
+        expectSourceRejected("fractional", [](rapidjson::Value& rev) {
+            rev["sequence"].SetDouble(1.5);
+        });
+        expectSourceRejected("above INT64_MAX", [maxPackageSeq](rapidjson::Value& rev) {
+            rev["sequence"].SetUint64(maxPackageSeq + 1ULL);
+        });
+        expectSourceRejected("string", [](rapidjson::Value& rev) {
+            rev["sequence"].SetString("1");
+        });
+        expectSourceRejected("missing", [](rapidjson::Value& rev) {
+            rev.RemoveMember("sequence");
+        });
+
+        // Real controlled-test signing -> Producer -> independent native admission
+        // must preserve exact decimal values, including 2^53+1 and INT64_MAX.
+        const std::int64_t legalSequences[] = {
+            2147483648LL, 9007199254740992LL, 9007199254740993LL, maxSourceSeq};
+        int caseIndex = 0;
+        for (std::int64_t seq : legalSequences) {
+            const std::string exact = std::to_string(seq);
+            const auto sourcePath = base / ("sequence-" + std::to_string(caseIndex) + ".hy");
+            const auto packagePath = base / ("sequence-pkg-" + std::to_string(caseIndex));
+            const auto source = committedCopy(pumpExample, sourcePath, seq);
+            check(!source.empty(), "committed source constructed for sequence " + exact);
+            const auto bundle = signBundle(source);
+            check(bundle.revision.sequence == static_cast<std::uint64_t>(seq)
+                      && !bundle.revisionSignature.empty(),
+                  "signer binds exact sequence " + exact);
+            auto produced = producer.produce(sourcePath, packagePath, "p0e-test", bundle);
+            check(produced.ok && produced.projectRevision == static_cast<std::uint64_t>(seq),
+                  "producer emits exact sequence " + exact + " [" + produced.errorCode + "]");
+            if (produced.ok) {
+                const auto manifest = readAll(packagePath / "manifest.json");
+                const auto snapshot = readAll(packagePath / "runtime-snapshot.json");
+                const std::string needle = "\"projectRevision\":" + exact;
+                check(manifest.find(needle) != std::string::npos
+                          && snapshot.find(needle) != std::string::npos,
+                      "package JSON keeps exact decimal sequence " + exact);
+                const auto admitted = rt::RuntimePackageAdmission().admit(packagePath);
+                check(admitted.admitted, "native admission accepts exact sequence " + exact);
+            }
+            ++caseIndex;
+        }
+
+        // Native admission must reject malformed revisions before integrity/signature
+        // checks, with no zero substitution.
+        {
+            const auto sourcePath = base / "sequence-admission.hy";
+            const auto packagePath = base / "sequence-admission-pkg";
+            const auto source = committedCopy(pumpExample, sourcePath, 7);
+            auto produced = producer.produce(sourcePath, packagePath, "p0e-test",
+                                             signBundle(source));
+            check(produced.ok, "produce reference package for admission negatives");
+            if (produced.ok) {
+                const auto validManifest = readAll(packagePath / "manifest.json");
+                auto expectManifestRejected = [&](const char* name, auto mutate) {
+                    auto doc = parse(validManifest);
+                    mutate(doc["source"]["projectRevision"]);
+                    writeAll(packagePath / "manifest.json", serialize(doc));
+                    const auto result = rt::RuntimePackageAdmission().admit(packagePath);
+                    check(!result.admitted
+                              && hasCode(result.diagnostics, "PACKAGE_MANIFEST_INVALID"),
+                          std::string(name) + " manifest revision rejected by native admission");
+                };
+                expectManifestRejected("negative", [](rapidjson::Value& v) {
+                    v.SetInt64(-1);
+                });
+                expectManifestRejected("fractional", [](rapidjson::Value& v) {
+                    v.SetDouble(1.5);
+                });
+                expectManifestRejected("above INT64_MAX",
+                                       [maxPackageSeq](rapidjson::Value& v) {
+                                           v.SetUint64(maxPackageSeq + 1ULL);
+                                       });
+                expectManifestRejected("null", [](rapidjson::Value& v) {
+                    v.SetNull();
+                });
+                expectManifestRejected("string", [](rapidjson::Value& v) {
+                    v.SetString("7");
+                });
+                writeAll(packagePath / "manifest.json", validManifest);
+            }
         }
     }
 

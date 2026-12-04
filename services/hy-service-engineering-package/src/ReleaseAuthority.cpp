@@ -1,6 +1,7 @@
 #include "ReleaseAuthority.h"
 
 #include "runtime_native/ReleaseAuthorityCrypto.h"
+#include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 
 #include <rapidjson/document.h>
@@ -147,18 +148,19 @@ ReleaseAuthorityBundle ReleaseAuthority::signReleaseAuthority(
     }
     const rapidjson::Value* idVal = member(*metadata, "id");
     const rapidjson::Value* revId = member(*revision, "revisionId");
-    const rapidjson::Value* seqVal = member(*revision, "sequence");
+    const auto sequence =
+        huayan::infrastructure::runtime::readRevisionSequence(*revision, "sequence");
     const rapidjson::Value* atVal = member(*revision, "committedAt");
     const rapidjson::Value* byVal = member(*revision, "committedBy");
     if (idVal == nullptr || !idVal->IsString() || revId == nullptr || !revId->IsString()
-        || seqVal == nullptr || !seqVal->IsUint64() || atVal == nullptr || !atVal->IsString()
+        || !sequence.has_value() || atVal == nullptr || !atVal->IsString()
         || byVal == nullptr || !byVal->IsString()) {
         return bundle;
     }
 
     bundle.revision.projectId = idVal->GetString();
     bundle.revision.revisionId = revId->GetString();
-    bundle.revision.sequence = seqVal->GetUint64();
+    bundle.revision.sequence = *sequence;
     bundle.revision.committedAt = atVal->GetString();
     bundle.revision.committedBy = byVal->GetString();
     bundle.revision.sourceDigest = sourceDigest;

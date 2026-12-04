@@ -11,6 +11,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #include "RuntimePackageAdmission.h"
 
+#include "ReleaseRevisionSequence.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -307,7 +309,7 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     if (!memberCount(*pkg,2)||!memberCount(*src,3)||!memberCount(*runtime,2)||!memberCount(*integ,3)) { reject(r,"PACKAGE_MANIFEST_INVALID","manifest nested object shape is invalid","manifest.json"); return r; }
 
     const auto packageId=memberString(*pkg,"id"), packageVersion=memberString(*pkg,"version"), projectId=memberString(*src,"projectId"), releaseBaselineId=memberString(*src,"releaseBaselineId");
-    const auto projectRevision=memberUint64(*src,"projectRevision");
+    const auto projectRevision=readRevisionSequence(*src,"projectRevision");
     const auto runtimeProduct=memberString(*runtime,"product");
     const auto runtimeContract=memberString(*runtime,"contract");
     const auto algorithm=memberString(*integ,"algorithm"), integrityContract=memberString(*integ,"contract"), packageDigest=memberString(*integ,"packageDigest");
@@ -390,15 +392,15 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
         const auto bid = memberString(base, "baselineId");
         const auto bpid = memberString(base, "projectId");
         const auto brid = memberString(base, "revisionId");
-        const auto bseq = memberUint64(base, "sequence");
+        const auto bseq = readRevisionSequence(base, "sequence");
         const auto bat = memberString(base, "committedAt");
         const auto bby = memberString(base, "committedBy");
         const auto bsrc = memberString(base, "sourceDigest");
         const auto bRevSig = memberString(base, "revisionAuthoritySignature");
         const auto* approval = memberObject(base, "releaseApproval");
-        if (!bid || !bpid || !brid || !bseq || !bat || !bby || !bsrc || !bRevSig || !approval) {
+        if (!bid || !bpid || !brid || !bseq || *bseq == 0 || !bat || !bby || !bsrc || !bRevSig || !approval) {
             reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
-                   "release-baseline record is missing required signed facts", "resources/release-baseline.json");
+                   "release-baseline record is missing or invalid required signed facts", "resources/release-baseline.json");
             return r;
         }
         const auto approver = memberString(*approval, "approver");
@@ -462,8 +464,8 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
         reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot contract or required members are invalid","runtime-snapshot.json"); return r;
     }
     if (*snapshotId!=snapshot.snapshotId) { reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot identity does not match manifest descriptor","runtime-snapshot.json"); return r; }
-    const auto snapshotProjectId=memberString(*snapshotSource,"projectId"), snapshotBaseline=memberString(*snapshotSource,"releaseBaselineId"); const auto snapshotRevision=memberUint64(*snapshotSource,"projectRevision");
-    if (!snapshotProjectId||*snapshotProjectId!=*projectId||!snapshotRevision||*snapshotRevision!=*projectRevision||!snapshotBaseline||*snapshotBaseline!=*releaseBaselineId) {
+    const auto snapshotProjectId=memberString(*snapshotSource,"projectId"), snapshotBaseline=memberString(*snapshotSource,"releaseBaselineId"); const auto snapshotRevision=readRevisionSequence(*snapshotSource,"projectRevision");
+    if (!snapshotProjectId||*snapshotProjectId!=*projectId||!snapshotRevision||*snapshotRevision==0||*snapshotRevision!=*projectRevision||!snapshotBaseline||*snapshotBaseline!=*releaseBaselineId) {
         reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot source identity does not match manifest","runtime-snapshot.json"); return r;
     }
     std::vector<RuntimeEnvironmentRequirement> snapshotRequirements;

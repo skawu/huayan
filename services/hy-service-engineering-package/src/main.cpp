@@ -19,6 +19,7 @@
 #include "ReleaseAuthority.h"
 #include "FormalRuntimePackageProducer.h"
 #include "runtime_native/ReleaseAuthorityCrypto.h"
+#include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/RuntimePackageAdmission.h"
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
@@ -64,12 +65,6 @@ std::string stringMember(const rapidjson::Value& o, const char* k)
 {
     const auto* v = member(o, k);
     return (v && v->IsString()) ? std::string(v->GetString()) : std::string();
-}
-
-std::uint64_t uintMember(const rapidjson::Value& o, const char* k)
-{
-    const auto* v = member(o, k);
-    return (v && v->IsUint64()) ? v->GetUint64() : 0;
 }
 
 bool hasCommand(int argc, char** argv, std::string_view flag)
@@ -340,10 +335,17 @@ int main(int argc, char** argv)
             std::cerr << "publish-signed rejected: RELEASE_BUNDLE_INVALID: missing revision/approval\n";
             return 3;
         }
+        const auto sequence =
+            huayan::infrastructure::runtime::readRevisionSequence(*rev, "sequence");
+        if (!sequence.has_value()) {
+            std::cerr << "publish-signed rejected: RELEASE_BUNDLE_INVALID: "
+                         "revision.sequence must be an exact non-negative int64\n";
+            return 3;
+        }
         huayan::service::engineeringpackage::ReleaseAuthorityBundle bundle;
         bundle.revision.projectId = stringMember(*rev, "projectId");
         bundle.revision.revisionId = stringMember(*rev, "revisionId");
-        bundle.revision.sequence = uintMember(*rev, "sequence");
+        bundle.revision.sequence = *sequence;
         bundle.revision.committedAt = stringMember(*rev, "committedAt");
         bundle.revision.committedBy = stringMember(*rev, "committedBy");
         bundle.revision.sourceDigest = stringMember(*rev, "sourceDigest");
