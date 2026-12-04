@@ -231,6 +231,22 @@ int main(int argc, char* argv[])
             && findById(afterManual, manualId).value(QStringLiteral("parameterValues"))
                 .toMap().value(memberId).toDouble() == 88.5,
         "manual GUI path creates one independent object with the typed parameter");
+    // 手工路径的角色/连接入口必须在应用工作区可见，才可能继续构成同等完整任务。
+    auto* applicationsSection = visibleItem(window->contentItem(),
+        QStringLiteral("modelSection-applications"));
+    if (applicationsSection && clickItem(window, applicationsSection)) ++manualActions;
+    QTest::qWait(200);
+    eng::check(visibleItem(window->contentItem(), QStringLiteral("applicationInstancePicker"))
+            && visibleItem(window->contentItem(), QStringLiteral("applicationObjectPicker"))
+            && visibleItem(window->contentItem(), QStringLiteral("applicationRolePicker"))
+            && visibleItem(window->contentItem(), QStringLiteral("assignObjectToApplicationButton"))
+            && visibleItem(window->contentItem(), QStringLiteral("addMemberConnectionButton")),
+        "manual path exposes real application, object, role and connection controls");
+    auto* objectsSection = visibleItem(window->contentItem(),
+        QStringLiteral("modelSection-objects"));
+    if (objectsSection && clickItem(window, objectsSection)) ++manualActions;
+    QTest::qWait(150);
+
     // 手工创建会切换选中对象；复用前重新选中源对象。
     QMetaObject::invokeMethod(window, "activateObjectTab",
         Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
