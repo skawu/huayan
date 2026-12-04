@@ -1364,6 +1364,7 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     ComboBox {
+                        objectName: "applicationObjectPicker"
                         Layout.preferredWidth: 150
                         model: root.industrialObjects.map(function(o) { return o.name })
                         enabled: root.industrialObjects.length > 0
@@ -1392,6 +1393,7 @@ Rectangle {
                 RowLayout {
                     Layout.fillWidth: true
                     ComboBox {
+                        objectName: "applicationInstancePicker"
                         Layout.fillWidth: true
                         model: root.applications.map(function(a) {
                             return a.name + " · " + (a.roleAssignments || []).length + " 台对象"
@@ -1401,6 +1403,7 @@ Rectangle {
                         onActivated: function(index) { root.selectApplicationAtIndex(index) }
                     }
                     ComboBox {
+                        objectName: "applicationRolePicker"
                         Layout.preferredWidth: 130
                         model: root.availableRoles().map(function(r) { return r.name })
                         enabled: root.availableRoles().length > 0
@@ -1417,12 +1420,14 @@ Rectangle {
                         }
                     }
                     Button {
+                        objectName: "assignObjectToApplicationButton"
                         text: "将所选对象加入应用"
                         enabled: root.applications.length > 0 &&
                                  root.industrialObjects.length > 0
                         onClicked: root.assignSelectedObject()
                     }
                     Button {
+                        objectName: "addMemberConnectionButton"
                         text: "在数据区新增连接"
                         enabled: root.applications.length > 0 && root.industrialObjects.length > 0
                         onClicked: root.goToConnectionInData(null)
