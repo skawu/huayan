@@ -665,9 +665,21 @@ ApplicationWindow {
     }
 
     // Binding validity comes only from the active project's tag definitions.
-    // #1177 新建点位：工程点位定义的 QML 投影，唯一权威是 canonical `content.data.tags`。
-    // 读取来自 loadProject 的 project.tags；新增只改本投影并置 dirty，由「保存」统一落盘。
+    // #1177 新建点位：唯一权威是 Controller 编辑文档的 canonical `content.data.tags`。
+    // projectTags 只是只读投影：新增必须经 addEditingTag 写入权威，再从权威刷新，
+    // 保存补丁不得反向整表回写本投影，避免缓存分叉静默覆盖工程事实。
     property var projectTags: []
+    function syncProjectTagsFromAuthority() {
+        const ctrl = projectDocumentController
+        const doc = (ctrl && ctrl.hasEditingSession) ? ctrl.editingDocument : null
+        const project = (doc && doc.project) ? doc.project : ({})
+        const raw = project.tags
+        const out = []
+        if (raw && typeof raw.length === "number") {
+            for (let i = 0; i < raw.length; ++i) out.push(raw[i])
+        }
+        root.projectTags = out
+    }
     function projectTagNames() {
         const out = []
         for (let i = 0; i < root.projectTags.length; ++i) {
@@ -695,24 +707,28 @@ ApplicationWindow {
             root.showStatus("不支持的点位数据类型")
             return false
         }
-        const next = root.projectTags.slice()
-        for (let i = 0; i < next.length; ++i) {
-            if (String(next[i].name) === name) {
-                root.showStatus("点位名称已存在：" + name)
-                return false
-            }
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession
+                || typeof ctrl.addEditingTag !== "function") {
+            root.showStatus("请先新建或打开工程，再定义点位")
+            return false
         }
-        const created = {
+        const tagDef = {
             name: name,
             dataType: def.dataType,
             unit: def.unit || "",
             description: def.description || ""
         }
-        // Design-time definitions have no invented runtime sample value.
-        if (def.value !== undefined) created.value = def.value
-        next.push(created)
-        root.projectTags = next
+        // Design-time definitions carry no invented runtime sample value.
+        if (def.value !== undefined) tagDef.value = def.value
+        const created = ctrl.addEditingTag(tagDef, ctrl.editingRevision)
+        if (!created || !created.name) {
+            root.showStatus("新增点位失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        root.syncProjectTagsFromAuthority()
         root.projectDirty = true
+        root.refreshProjectStructure()
         root.showStatus("已新增点位定义：" + name + "（请保存工程）")
         return true
     }
@@ -1095,9 +1111,9 @@ ApplicationWindow {
             project: {
                 projectId: cur.projectId,
                 name: (cur.name && cur.name.length > 0) ? cur.name : "Designer工程",
-                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages,
-                // #1177 新建点位：随保存写入 canonical content.data.tags（Designer-owned 事实）。
-                tags: root.projectTags
+                pages: pages.length > 0 ? pages.map(function (p) { return p.saved }) : srcPages
+                // 点位定义不经保存补丁回写：addEditingTag 已写入权威，
+                // applyUiProjectionPatch 明确拒绝 tags 整表覆盖。
             }
         }
         // 部署目标：仅当工程已有合法 target 或用户在界面明确选择过才写入保存投影。
@@ -1118,6 +1134,9 @@ ApplicationWindow {
                 && (typeof ctrl.applyUiProjectionPatch === "function")
                 && (typeof ctrl.saveEditingProject === "function")
         const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+        // 仅无权威回退路径携带 QML 投影 tags；权威路径由 addEditingTag 写入，
+        // 保存补丁不得整表回写缓存，避免抹平 canonical 事实。
+        if (!hasAuthority) document.project.tags = root.projectTags
         const ok = hasAuthority
                 ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
                 : ctrl.saveProject(savePath, document)
@@ -1432,14 +1451,8 @@ ApplicationWindow {
         root._loadedPagesProjectId = ""
         root._canvasLoadedProjectId = ""   // 强制画布在工程身份变化后重新载入
         // #1177 新建点位：点位定义来自同一份 canonical 工程文档（content.data.tags 的投影），
-        // 不另建内存事实源；重开核对时由此恢复。
-        let tagList = []
-        const rawTags = doc.project.tags
-        // Qt 把嵌套 QVariantList 暴露为 QJSValue 类数组（Array.isArray 为 false），按 length 遍历。
-        if (rawTags && typeof rawTags.length === "number") {
-            for (let ti = 0; ti < rawTags.length; ++ti) tagList.push(rawTags[ti])
-        }
-        root.projectTags = tagList
+        // 不另建内存事实源；重开核对时由此恢复。doc 已由 beginEditing 交给 Controller。
+        root.syncProjectTagsFromAuthority()
         // P06 只读资料与同一份 canonical 文档同步刷新，保证显示与 .hy 一致。
         root.refreshProjectMetadata(doc)
         // 立即写入新工程身份，使进入 P11 后 ensureCanvasLoaded 可推进；projectReady 待画布载入成功再置 true（#1177 #3）。

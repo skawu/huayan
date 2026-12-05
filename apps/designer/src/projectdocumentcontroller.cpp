@@ -2674,6 +2674,60 @@ bool ProjectDocumentController::updateEditingDataSource(
     return false;
 }
 
+namespace {
+
+// 收集已持久化 binding 的 sourceRef；同时识别 bindingModels（对象数组）与
+// bindings（对象数组或 {property: {tag:..}} 映射）两种契约形状。
+QStringList bindingSourceRefs(const QVariantMap &project, const QVariantList &pages)
+{
+    Q_UNUSED(project)
+    QStringList out;
+    auto append = [&out](const QVariant &bv) {
+        const QVariantMap bm = bv.toMap();
+        const QString ref = bm.value(QStringLiteral("sourceRef")).toString();
+        const QString tag = bm.value(QStringLiteral("tag")).toString();
+        const QString value = !ref.isEmpty() ? ref : tag;
+        if (!value.isEmpty() && !out.contains(value)) out.append(value);
+    };
+    for (const QVariant &pv : pages) {
+        const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            const QVariantList models = item.value(QStringLiteral("bindingModels")).toList();
+            for (const QVariant &bv : models) append(bv);
+            const QVariant bindings = item.value(QStringLiteral("bindings"));
+            if (bindings.metaType().id() == QMetaType::QVariantList) {
+                const QVariantList list = bindings.toList();
+                for (const QVariant &bv : list) append(bv);
+            } else if (bindings.metaType().id() == QMetaType::QVariantMap) {
+                const QVariantMap map = bindings.toMap();
+                for (auto it = map.cbegin(); it != map.cend(); ++it) append(it.value());
+            }
+        }
+    }
+    return out;
+}
+
+// 数据源 tagMappings 中实际供值的 tag 名（每项为 JSON 对象文本或 QVariantMap）。
+QStringList dataSourceSuppliedTags(const QVariantMap &source)
+{
+    QStringList out;
+    const QVariantList mappings = source.value(QStringLiteral("tagMappings")).toList();
+    for (const QVariant &mv : mappings) {
+        QString tagName;
+        if (mv.metaType().id() == QMetaType::QVariantMap) {
+            tagName = mv.toMap().value(QStringLiteral("tagName")).toString();
+        } else {
+            const QJsonObject obj = QJsonDocument::fromJson(mv.toByteArray()).object();
+            tagName = obj.value(QStringLiteral("tagName")).toString();
+        }
+        if (!tagName.isEmpty() && !out.contains(tagName)) out.append(tagName);
+    }
+    return out;
+}
+
+}  // namespace
+
 bool ProjectDocumentController::removeEditingDataSource(
     const QString &sourceId, int expectedRevision)
 {
@@ -2685,7 +2739,21 @@ bool ProjectDocumentController::removeEditingDataSource(
     QVariantMap project = doc.value(QStringLiteral("project")).toMap();
     QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
     for (int i = 0; i < sources.size(); ++i) {
-        if (sources.at(i).toMap().value(QStringLiteral("id")).toString() != sourceId) continue;
+        const QVariantMap source = sources.at(i).toMap();
+        if (source.value(QStringLiteral("id")).toString() != sourceId) continue;
+        // fail-closed：若该数据源供给的 tag 仍被图元绑定引用，删除会使绑定永远取不到值。
+        const QStringList supplied = dataSourceSuppliedTags(source);
+        const QStringList referenced = bindingSourceRefs(
+            project, project.value(QStringLiteral("pages")).toList());
+        QStringList dangling;
+        for (const QString &tag : supplied) {
+            if (referenced.contains(tag)) dangling.append(tag);
+        }
+        if (!dangling.isEmpty()) {
+            setLastError(QStringLiteral("数据源仍被绑定引用，请先解除相关绑定：")
+                         + dangling.join(QStringLiteral("、")));
+            return false;
+        }
         sources.removeAt(i);
         project.insert(QStringLiteral("dataSources"), sources);
         doc.insert(QStringLiteral("project"), project);
@@ -2698,6 +2766,52 @@ bool ProjectDocumentController::removeEditingDataSource(
     }
     setLastError(QStringLiteral("待删除的数据源不存在"));
     return false;
+}
+
+QVariantMap ProjectDocumentController::addEditingTag(const QVariantMap &definition,
+                                                     int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("点位编辑会话已变化，请刷新后重试"));
+        return {};
+    }
+    const QString name = definition.value(QStringLiteral("name")).toString().trimmed();
+    if (name.isEmpty()) {
+        setLastError(QStringLiteral("点位名称不能为空"));
+        return {};
+    }
+    const QString dataType = definition.value(QStringLiteral("dataType")).toString();
+    if (dataType != QStringLiteral("double") && dataType != QStringLiteral("int")
+        && dataType != QStringLiteral("bool") && dataType != QStringLiteral("string")) {
+        setLastError(QStringLiteral("不支持的点位数据类型"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    for (const QVariant &tv : tags) {
+        if (tv.toMap().value(QStringLiteral("name")).toString() == name) {
+            setLastError(QStringLiteral("点位名称已存在：") + name);
+            return {};
+        }
+    }
+    QVariantMap created{
+        {QStringLiteral("name"), name},
+        {QStringLiteral("dataType"), dataType},
+        {QStringLiteral("unit"), definition.value(QStringLiteral("unit")).toString()},
+        {QStringLiteral("description"), definition.value(QStringLiteral("description")).toString()}};
+    // Design-time definitions carry no invented runtime sample value.
+    if (definition.contains(QStringLiteral("value")))
+        created.insert(QStringLiteral("value"), definition.value(QStringLiteral("value")));
+    tags.append(created);
+    project.insert(QStringLiteral("tags"), tags);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return created;
 }
 
 bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
@@ -2734,15 +2848,9 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
         pages[target] = page;
         changed = true;
     }
-    // #1177 新建点位：tags 是 Designer-owned 工程事实（canonical content.data.tags）。
-    // 与 pages 同级，随保存补丁进入编辑文档；saveEditingProject → saveProject 会经
-    // mergeDesignerOwnedDataFromUi 将其合并进 content.data，不另建事实源。
-    // 仅在 UI 显式携带该键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
+    // #1177 点位定义只能通过 addEditingTag 走权威写接口；保存补丁不得整表
+    // 回写 QML 的 projectTags 投影，否则会让缓存分叉静默抹平 canonical 事实。
     const QVariantMap uiProject = uiDocument.value(QStringLiteral("project")).toMap();
-    if (uiProject.contains(QStringLiteral("tags"))) {
-        project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
-        changed = true;
-    }
     // 部署目标（presentation slot 项目级事实）：仅当 UI 显式携带【合法枚举的
     // QString】才写入；整数/空串/未知 target 一律拒绝（保留 canonical，绝不用
     // toString() 制造合法值）。未携带 target 键时保持权威原值——这样"旧工程无
@@ -3015,6 +3123,17 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     const QVariantList pages = project.value(QStringLiteral("pages")).toList();
     const QVariantList tags = project.value(QStringLiteral("tags")).toList();
 
+    // 数据源实际供值的 tag（tagMappings.tagName），用于暴露"点位存在但没有任何
+    // 数据源供值"的静默失效。Designer 新建源默认 tagMappings 为空，故仅警告，
+    // 不作为阻断错误；防止把设计态合法工程误判为发布失败。
+    QStringList suppliedTagNames;
+    const QVariantList dataSources = project.value(QStringLiteral("dataSources")).toList();
+    for (const QVariant &dsv : dataSources) {
+        for (const QString &t : dataSourceSuppliedTags(dsv.toMap())) {
+            if (!suppliedTagNames.contains(t)) suppliedTagNames.append(t);
+        }
+    }
+
     QStringList tagNames;
     for (const QVariant &tv : tags) {
         const QVariantMap tag = tv.toMap();
@@ -3092,21 +3211,39 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                                     QStringLiteral("图元超出画面边界：") + itemId, pageId, itemId));
             }
 
-            const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
-            if (bindings.isEmpty())
+            const QVariantList bindingModels = item.value(QStringLiteral("bindingModels")).toList();
+            if (bindingModels.isEmpty())
                 ++unboundItems;
-            // #1177 P19 真实分级：绑定引用的点位必须在工程点位定义中存在，
-            // 否则该图元在 Runtime 永远取不到值（静默失效 / 能力伪装）；
+            // #1177 P19 真实分级：两种持久化形状（bindingModels / bindings）都
+            // 必须指向工程内存在的点位，否则该图元在 Runtime 永远取不到值。
             // 用户以为已绑定，实则无任何数据源。属阻断级缺陷，不得放行发布。
-            for (const QVariant &bv : bindings) {
+            QVariantList allBindings = bindingModels;
+            const QVariant simpleBindings = item.value(QStringLiteral("bindings"));
+            if (simpleBindings.metaType().id() == QMetaType::QVariantList) {
+                allBindings.append(simpleBindings.toList());
+            } else if (simpleBindings.metaType().id() == QMetaType::QVariantMap) {
+                const QVariantMap sm = simpleBindings.toMap();
+                for (auto it = sm.cbegin(); it != sm.cend(); ++it) allBindings.append(it.value());
+            }
+            for (const QVariant &bv : allBindings) {
                 const QVariantMap bm = bv.toMap();
-                const QString src = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
-                if (!src.isEmpty() && !tagNames.contains(src)) {
+                const QString srcRef = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
+                const QString srcTag = bm.value(QStringLiteral("tag")).toString().trimmed();
+                const QString src = !srcRef.isEmpty() ? srcRef : srcTag;
+                if (src.isEmpty()) continue;
+                if (!tagNames.contains(src)) {
                     errors.append(issue(QStringLiteral("error"),
                                         QStringLiteral("BINDING_SOURCE_NOT_FOUND"),
                                         QStringLiteral("图元 %1 的绑定引用了不存在的点位：%2")
                                             .arg(itemId, src),
                                         pageId, itemId, src));
+                } else if (!dataSources.isEmpty() && !suppliedTagNames.contains(src)) {
+                    warnings.append(issue(QStringLiteral("warning"),
+                                          QStringLiteral("BINDING_TAG_NO_SOURCE"),
+                                          QStringLiteral("图元 %1 绑定的点位 %2 当前没有数据源供值，"
+                                                         "运行时将无法取到真实数据")
+                                              .arg(itemId, src),
+                                          pageId, itemId, src));
                 }
             }
         }

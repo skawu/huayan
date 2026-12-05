@@ -1226,9 +1226,17 @@ int main(int argc, char *argv[])
             for (const Expect& e : expects) {
                 const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
                 const double value = runtimeDataBridge->getTagValue(e.tag).toDouble();
+                // A selftest channel only counts as proven when the value reaches
+                // authoritative state with good sample quality, fresh timestamp,
+                // and a live connection. Bad/unknown quality or a disconnected
+                // source must never print SELFTEST PASS.
                 if (std::abs(value - e.value) > 1e-6
+                    || info.value(QStringLiteral("sampleQuality")).toString()
+                           != QStringLiteral("good")
                     || info.value(QStringLiteral("freshness")).toString()
-                           != QStringLiteral("fresh"))
+                           != QStringLiteral("fresh")
+                    || info.value(QStringLiteral("connectivity")).toString()
+                           != QStringLiteral("connected"))
                     return;
             }
             passed = true;

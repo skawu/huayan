@@ -136,6 +136,10 @@ public:
     Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
+    // P14: tag definitions are Designer-owned content.data facts. QML may only
+    // request a mutation through the editing authority; projectTags in QML is a
+    // read-only projection refreshed from editingDocument, never written back.
+    Q_INVOKABLE QVariantMap addEditingTag(const QVariantMap &definition, int expectedRevision);
     /// 保存前把 QML 独有的编辑投影（尤其 objectBindings 合并出的 bindings/bindingModels）
     /// 作为受控补丁按 pageId/objectId 合并进权威；权威中 QML 未提供的页面、根字段、
     /// 对象未知扩展一律保留。expectedRevision 不符则拒绝，保存方须 fail-closed。

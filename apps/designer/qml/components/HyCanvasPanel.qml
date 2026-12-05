@@ -1290,12 +1290,9 @@ Rectangle {
                 pages: allPages
             }
         }
-        // A point defined in P14 remains part of the SAME engineering document
-        // when the user returns to P11 and saves from the canvas. Otherwise the
-        // canvas save clears the dirty marker while silently omitting the tags.
-        // applyUiProjectionPatch already owns the tag merge into content.data.
-        if (root.shellRoot && root.shellRoot.projectTags !== undefined)
-            document.project.tags = root.shellRoot.projectTags
+        // 权威路径下点位由 addEditingTag 写入 Controller，保存补丁不接受 tags 整表回写。
+        // 仅无编辑会话的旧宿主/测试替身回退路径才需要 QML 投影携带 tags，
+        // 以维持 saveProject 既有契约（该投影不参与权威路径）。
         // 项目级 presentation 事实须与画布页同批提交，否则画布激活时的保存会绕过
         // shell.commitProject 而丢失编辑。由 shell 持有权威值，画布只按条件转交、
         // 不另建事实源：target 仅在工程已有值或用户显式选择过（explicit）时才携带，
@@ -1319,6 +1316,8 @@ Rectangle {
                 && (typeof ctrl.applyUiProjectionPatch === "function")
                 && (typeof ctrl.saveEditingProject === "function")
         const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+        if (!hasAuthority && root.shellRoot && root.shellRoot.projectTags !== undefined)
+            document.project.tags = root.shellRoot.projectTags
         const ok = hasAuthority
                 ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
                 : ctrl.saveProject(savePath, document)
