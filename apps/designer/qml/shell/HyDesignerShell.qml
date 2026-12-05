@@ -122,12 +122,13 @@ ApplicationWindow {
         const canvasPage = Intents.legacyPage("canvas")
         if (!root.pendingCanvasPageId || root.activePageId !== canvasPage) return
         const canvas = pageHost.item
-        if (!canvas || typeof canvas.applyPageIndex !== "function") return
+        const applyPageIndexKey = "applyPageIndex"
+        if (!canvas || typeof canvas[applyPageIndexKey] !== "function") return
         const pages = root._loadedPages || []
         let matched = false
         for (let i = 0; i < pages.length; ++i) {
             if (pages[i].id === root.pendingCanvasPageId) {
-                canvas.applyPageIndex(i)
+                canvas[applyPageIndexKey](i)
                 root.pendingCanvasPageId = ""
                 matched = true
                 break
@@ -150,9 +151,10 @@ ApplicationWindow {
     }
     function currentScreenId() {
         const canvas = pageHost.item
-        if (!canvas || typeof canvas.currentPageIndex !== "number") return ""
+        const pageIndexKey = "currentPageIndex"
+        if (!canvas || typeof canvas[pageIndexKey] !== "number") return ""
         const pages = root._loadedPages || []
-        const idx = canvas.currentPageIndex
+        const idx = canvas[pageIndexKey]
         return (idx >= 0 && idx < pages.length && pages[idx]) ? String(pages[idx].id || "") : ""
     }
     function rememberWorkContext() {

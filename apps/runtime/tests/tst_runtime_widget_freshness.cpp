@@ -260,11 +260,11 @@ void checkTagMetadataStates(QQmlEngine& engine)
         check(false, "tag metadata: component instantiated");
         return;
     }
-    struct Case {
+    struct WidgetFreshnessCase {
         const char* observation; const char* freshness; const char* quality; const char* conn;
         const char* expectKey; const char* expectLabel; bool expectValue;
     };
-    const Case cases[] = {
+    const WidgetFreshnessCase cases[] = {
         {"never-observed", "never-observed", "unknown", "unknown",    "never-observed", "从未观测", false},
         {"never-observed", "never-observed", "unknown", "disconnected","offline",        "离线 · 从未观测", false},
         {"observed",       "fresh",          "good",    "connected",  "fresh-good",     "新鲜 · 质量正常", true},

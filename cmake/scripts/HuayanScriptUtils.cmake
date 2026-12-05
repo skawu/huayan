@@ -128,8 +128,8 @@ endfunction()
 # 旧 Python 编排器同样执行 `ctest -L <label>`，但仓库里没有任何测试设过 LABELS，
 # 于是 unit / contract / integration 三个阶段长期匹配 0 个用例并静默通过（#1194
 # 发现的实质缺陷）。分层标签现由 cmake/HuayanTestLabels.cmake 在 add_test 现场
-# 打好，并落盘 huayan-test-labels.json。这里在执行前读取该清单显式报数：
-# 用例数为 0 时必须在日志里明说“0 个用例”，不允许再出现无声的假绿。
+# 打好，并落盘 huayan-test-labels.json。显式测试阶段读取该清单：0 用例或
+# CTest 的 SKIP/Not Run 状态必须使阶段失败，不得计作 PASS。
 
 # 返回 Windows 无人值守 CTest 的显式非交互参数（#2273）。
 #
@@ -157,6 +157,17 @@ function(huayan_ctest_is_unattended _cmd _out)
     endif()
 endfunction()
 
+# CTest exits 0 for tests that were skipped/not run. Release/Freeze evidence
+# must not count SKIP as PASS, so detect CTest's explicit status markers and
+# let the stage fail instead of silently recording a green stage.
+function(huayan_ctest_has_skipped _output _out)
+    if("${_output}" MATCHES "\\*\\*\\*(Not Run|Skipped)")
+        set(${_out} TRUE PARENT_SCOPE)
+    else()
+        set(${_out} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(huayan_ctest_label _label _rc_var)
     set(_ctest "${CMAKE_CTEST_COMMAND}")
     if(NOT _ctest)
@@ -173,8 +184,9 @@ function(huayan_ctest_label _label _rc_var)
             set(_n_tests 0)
         endif()
         if(_n_tests EQUAL 0)
-            huayan_warn("标签 '${_label}' 在当前 Scope 下没有任何 CTest 用例，跳过。")
-            set(${_rc_var} 0 PARENT_SCOPE)
+            message(NOTICE "[FAIL] 标签 '${_label}' 在当前 Scope 下有 0 个 CTest 用例；"
+                            "显式测试阶段不得把 SKIP 计作 PASS。")
+            set(${_rc_var} 1 PARENT_SCOPE)
             return()
         endif()
         huayan_kv("ctest -L ${_label}" "${_n_tests} 个用例")
@@ -185,12 +197,23 @@ function(huayan_ctest_label _label _rc_var)
     huayan_exec(
         WORKING_DIRECTORY "${HUAYAN_ROOT}"
         RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _ctest_out
         COMMAND "${_ctest}"
                 --preset "${HUAYAN_PRESET}"
                 --label-regex "^${_label}$"
                 --no-tests=ignore
                 --output-on-failure
                 ${_unattended_args})
+    if(NOT "${_ctest_out}" STREQUAL "")
+        message(NOTICE "${_ctest_out}")
+    endif()
+
+    huayan_ctest_has_skipped("${_ctest_out}" _has_skipped)
+    if(_has_skipped OR "${_ctest_out}" MATCHES "No tests were found")
+        message(NOTICE "[FAIL] 标签 '${_label}' 含 SKIP/Not Run 或零匹配；不得计作 PASS。")
+        set(${_rc_var} 1 PARENT_SCOPE)
+        return()
+    endif()
 
     set(${_rc_var} "${_rc}" PARENT_SCOPE)
 endfunction()

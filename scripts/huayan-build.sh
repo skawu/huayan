@@ -300,6 +300,34 @@ if [ -n "$HY_NINJA" ]; then
     export PATH
 fi
 
+# Qt 工具 bin（qmllint 等源码门禁）注入：显式 Kit > QTDIR > Qt6_DIR > SDK 6.8 LTS 默认。
+# 干净 PATH 下缺失 qmllint 会让 qml-lint 误报“未找到工具”，与 QML 源码无关。
+HY_QT_BIN=
+if [ -n "${HY_QT_PREFIX:-}" ] && [ -x "$HY_QT_PREFIX/bin/qmllint$EXE" ]; then
+    HY_QT_BIN="$HY_QT_PREFIX/bin"
+elif [ -n "${QTDIR:-}" ] && [ -x "$QTDIR/bin/qmllint$EXE" ]; then
+    HY_QT_BIN="$QTDIR/bin"
+elif [ -n "${Qt6_DIR:-}" ]; then
+    _q6root=$(CDPATH= cd -- "$Qt6_DIR/../../.." 2>/dev/null && pwd)
+    if [ -n "$_q6root" ] && [ -x "$_q6root/bin/qmllint$EXE" ]; then
+        HY_QT_BIN="$_q6root/bin"
+    fi
+fi
+if [ -z "$HY_QT_BIN" ] && [ -n "$HY_QT_SDK_ROOT" ]; then
+    for _qb in \
+        "$HY_QT_SDK_ROOT"/6.8*/msvc*/bin \
+        "$HY_QT_SDK_ROOT"/6.8*/mingw*/bin \
+        "$HY_QT_SDK_ROOT"/*/msvc*/bin \
+        "$HY_QT_SDK_ROOT"/*/mingw*/bin \
+        "$HY_QT_SDK_ROOT"/*/gcc_*/bin ; do
+        if [ -x "$_qb/qmllint$EXE" ]; then HY_QT_BIN=$_qb; break; fi
+    done
+fi
+if [ -n "$HY_QT_BIN" ]; then
+    PATH="$(CDPATH= cd -- "$HY_QT_BIN" && pwd):$PATH"
+    export PATH
+fi
+
 ################################################################################
 ### invoke CMake Script Mode（唯一引擎；构建逻辑在 HuayanBuild.cmake）
 ################################################################################
