@@ -2,6 +2,8 @@
 #include <QTest>
 #include <QSignalSpy>
 
+#include <cmath>
+
 #include "core/services/impl/mockprotocoladapter.h"
 
 /// @brief MockProtocolAdapter 单元测试
@@ -43,6 +45,9 @@ private slots:
 
     /// @brief 通过 configure() 配置参数
     void testConfigure();
+
+    /// @brief 非法 cyclePeriodMs=0 必须在配置边界收敛，不得在取模时崩溃
+    void testConfigureZeroCyclePeriodDoesNotCrash();
 
 private:
     MockProtocolAdapter *m_adapter = nullptr;
@@ -357,6 +362,31 @@ void TestMockAdapter::testConfigure()
             QCOMPARE(args.at(1).toString(), QStringLiteral("running"));
         }
     }
+}
+
+void TestMockAdapter::testConfigureZeroCyclePeriodDoesNotCrash()
+{
+    QVariantMap tag;
+    tag[QStringLiteral("name")] = QStringLiteral("zero-period");
+    tag[QStringLiteral("value")] = QVariant(0.0);
+    tag[QStringLiteral("dataType")] = QStringLiteral("double");
+    tag[QStringLiteral("mode")] = QStringLiteral("cyclic");
+    tag[QStringLiteral("minValue")] = QVariant(0.0);
+    tag[QStringLiteral("maxValue")] = QVariant(100.0);
+    tag[QStringLiteral("cyclePeriodMs")] = 0;
+
+    QVariantMap config;
+    config[QStringLiteral("tags")] = QVariantList{tag};
+    m_adapter->configure(config);
+
+    QVERIFY(m_adapter->connect());
+    QSignalSpy valueSpy(m_adapter, &IProtocolAdapter::tagValueReceived);
+    m_adapter->stepSimulation();
+    QCOMPARE(valueSpy.count(), 1);
+
+    const double value = valueSpy.at(0).at(1).toDouble();
+    QVERIFY(std::isfinite(value));
+    QVERIFY(value >= 0.0 && value <= 100.0);
 }
 
 QTEST_MAIN(TestMockAdapter)

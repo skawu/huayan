@@ -260,11 +260,23 @@ void TestHistoryService::testExportToCsv()
     m_tagService->updateTagValue("trend.temp", 60.0);
     m_service->sampleTick();
 
+    const QString formulaTag = QStringLiteral("=SUM(1+1)");
+    m_tagService->registerTag(formulaTag, QStringLiteral("double"));
+    TrendConfig formulaCfg;
+    formulaCfg.id = QStringLiteral("cfg-formula");
+    formulaCfg.tagName = formulaTag;
+    formulaCfg.sampleIntervalMs = 0;
+    formulaCfg.maxSamples = 10;
+    formulaCfg.enabled = true;
+    m_service->addTrendConfig(formulaCfg);
+    m_tagService->updateTagValue(formulaTag, -7.5);
+    m_service->sampleTick();
+
     const auto before = QDateTime::currentDateTime().addDays(-1);
     const auto after = QDateTime::currentDateTime().addDays(1);
 
     bool ok = m_service->exportToCsv(tmpFile.fileName(),
-        QStringList{"trend.temp"}, before, after);
+        QStringList{"trend.temp", formulaTag}, before, after);
     QVERIFY(ok);
 
     tmpFile.seek(0);
@@ -272,6 +284,8 @@ void TestHistoryService::testExportToCsv()
     QVERIFY(content.contains("timestamp,tagName,value,quality"));
     QVERIFY(content.contains("trend.temp,50"));
     QVERIFY(content.contains("trend.temp,60"));
+    QVERIFY(content.contains("\"'=SUM(1+1)\""));
+    QVERIFY(content.contains(",-7.5,"));
 
     bool failResult = m_service->exportToCsv(
         "/nonexistent/dir/out.csv", {"trend.temp"}, before, after);

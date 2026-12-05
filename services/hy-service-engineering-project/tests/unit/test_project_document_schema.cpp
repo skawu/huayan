@@ -579,6 +579,35 @@ int main()
             }
         }
 #endif
+
+        // S2 regression: a draft-2020-12 schema using $defs/$ref cannot be
+        // validated by rapidjson(draft-04). Returning Valid after only a
+        // top-level required check used to let type-invalid documents pass.
+        {
+            using namespace huayan::foundation::schema;
+            const auto probeRoot = std::filesystem::temp_directory_path()
+                / ("huayan_schema_failclosed_" + stamp + "_" + std::to_string(HUAYAN_GETPID()));
+            std::filesystem::create_directories(probeRoot);
+            {
+                std::ofstream out(probeRoot / "unsupported.schema.json", std::ios::binary);
+                out << R"({"$schema":"https://json-schema.org/draft/2020-12/schema",)"
+                       R"("type":"object","properties":{"name":{"$ref":"#/$defs/name"}},)"
+                       R"("required":["name"],"$defs":{"name":{"type":"string"}}})";
+            }
+            const std::string probeEnv = std::string("HUAYAN_SCHEMA_DIR=") + probeRoot.string();
+#ifdef _WIN32
+            _putenv(probeEnv.c_str());
+#else
+            putenv(const_cast<char*>(probeEnv.c_str()));
+#endif
+            std::string detail;
+            const auto st = validateDocument(
+                "unsupported.schema.json", R"({"name":42})", detail);
+            CONTRACT(st == SchemaCheckStatus::SchemaLoadError
+                     && detail.find("$defs") != std::string::npos,
+                     "$defs/$ref schema fails closed instead of returning Valid");
+            try { std::filesystem::remove_all(probeRoot); } catch (...) {}
+        }
     }
 
     if (g_fail != 0) {

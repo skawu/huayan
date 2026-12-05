@@ -654,7 +654,14 @@ bool TagServiceAdapter::loadFromVariantList(const QVariantList& tags, QString* e
                                 : huayan::domain::tag::TagConnectivity::Unknown;
         snap.timestamp = toChrono(QDateTime::currentDateTimeUtc());
 
-        m_command.updateSnapshot(snap);
+        // Fail closed: if the authoritative store rejects the snapshot, do not
+        // register the tag in local lookup tables or announce it as loaded.
+        if (!m_command.updateSnapshot(snap)) {
+            if (errorMessage) {
+                *errorMessage = QString("Failed to persist tag '%1'.").arg(entry.name);
+            }
+            return false;
+        }
         m_dataType[entry.name] = entry.dataType;
         m_legacyQuality[entry.name] = entry.quality;
         m_sequence[entry.name] = entry.sequence;

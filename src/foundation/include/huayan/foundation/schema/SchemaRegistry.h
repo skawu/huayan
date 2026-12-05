@@ -21,9 +21,10 @@ namespace huayan::foundation::schema {
 //     schemas/ 下的契约多为 draft-2020-12，其中使用 `$defs` / `$ref`（含跨文件
 //     `$ref`）的 schema 无法被 rapidjson 校验，且 SchemaDocument 构造遇到不支持
 //     的关键字会走 RAPIDJSON_ASSERT 直接 abort()，而非抛异常。
-//   * 因此这里采用“探测降级”策略：若 schema 含 `$defs` / `$ref`，则仅做顶层
-//     required 字段存在性检查（纯 DOM，绝不构造 SchemaDocument，避免进程崩溃）；
-//     否则走完整 rapidjson SchemaDocument 校验。
+//   * 因此这里采用 fail-closed 策略：若 schema 含 `$defs` / `$ref`，绝不明知
+//     无法完整校验却返回 Valid（那会让垃圾文档通过 schema 门禁），而是返回
+//     SchemaLoadError 并说明原因；调用方必须按“无法校验”处理。
+//     其余 schema 走完整 rapidjson SchemaDocument 校验。
 //   * 运行时通过环境变量 HUAYAN_SCHEMA_DIR 定位 schema 根目录；未设置时所有校验
 //     自动跳过（Skipped），不影响服务启动。
 
@@ -82,19 +83,6 @@ inline bool usesUnsupportedRefs(const rapidjson::Value& v)
     return false;
 }
 
-// 从 schema 根对象收集顶层 "required" 字符串键列表。
-inline std::vector<std::string> topLevelRequired(const rapidjson::Value& schema)
-{
-    std::vector<std::string> out;
-    if (!schema.IsObject()) return out;
-    const auto it = schema.FindMember("required");
-    if (it == schema.MemberEnd() || !it->value.IsArray()) return out;
-    for (const auto& e : it->value.GetArray()) {
-        if (e.IsString()) out.emplace_back(e.GetString(), e.GetStringLength());
-    }
-    return out;
-}
-
 // 用 schema 文件校验 JSON 文档。
 //   schemaRelPath : 相对 HUAYAN_SCHEMA_DIR 的 schema 路径
 //   docJson       : 待校验文档文本
@@ -135,19 +123,14 @@ inline SchemaCheckStatus validateDocument(
         return SchemaCheckStatus::DocParseError;
     }
 
-    // 降级分支：rapidjson 无法处理 $defs/$ref，仅做顶层 required 存在性检查。
+    // fail-closed：含 $defs/$ref 的 schema 无法由 rapidjson(draft-04) 完整校验。
+    // 只检查顶层 required 就返回 Valid 会让类型错误/嵌套垃圾通过门禁，等同
+    // 关闭校验。明确报告“无法校验”，由调用方决定拒绝或改用支持 draft-2020-12
+    // 的校验器；绝不把部分检查伪装成通过。
     if (usesUnsupportedRefs(schemaDoc)) {
-        if (!doc.IsObject()) {
-            detail = "待校验文档根必须是对象";
-            return SchemaCheckStatus::Invalid;
-        }
-        for (const auto& key : topLevelRequired(schemaDoc)) {
-            if (!doc.HasMember(key.c_str())) {
-                detail = "缺少必需字段: " + key;
-                return SchemaCheckStatus::Invalid;
-            }
-        }
-        return SchemaCheckStatus::Valid;
+        detail = "schema 使用 rapidjson 不支持的 $defs/$ref，无法执行完整校验: "
+            + schemaPath.string();
+        return SchemaCheckStatus::SchemaLoadError;
     }
 
     // 完整分支：rapidjson SchemaDocument 校验（已排除 $defs/$ref，不会 abort）。

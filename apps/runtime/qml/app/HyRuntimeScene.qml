@@ -376,6 +376,166 @@ Item {
         return tagServiceRef.getTagValue(bindingSpec.tag)
     }
 
+    // RuntimePackage projection already rejects transformExpression outside
+    // the approved subset (FormalRuntimeProjection.h). The QML evaluator must
+    // enforce the SAME grammar: value / literals / arithmetic / comparisons /
+    // ternary / Number(value).toFixed(n), and nothing else. Otherwise a
+    // crafted project document could use `new Function` to reach QML context
+    // properties (tag service, action executor, ...).
+    function isApprovedTransformExpression(expression) {
+        if (typeof expression !== "string" || expression.length === 0 || expression.length > 512) {
+            return false
+        }
+
+        var tokens = []
+        var i = 0
+        function isDigit(ch) { return ch >= "0" && ch <= "9" }
+        function isIdentStart(ch) { return /[A-Za-z_$]/.test(ch) }
+        function isIdentPart(ch) { return /[A-Za-z0-9_$]/.test(ch) }
+        function isSpace(ch) { return /\s/.test(ch) }
+
+        while (i < expression.length) {
+            if (tokens.length >= 128) return false
+            const c = expression.charAt(i)
+            if (isSpace(c)) { i++; continue }
+            if (isIdentStart(c)) {
+                const start = i++
+                while (i < expression.length && isIdentPart(expression.charAt(i))) i++
+                tokens.push({kind: "id", text: expression.slice(start, i)})
+                continue
+            }
+            if (isDigit(c) || (c === "." && i + 1 < expression.length && isDigit(expression.charAt(i + 1)))) {
+                const start = i
+                if (c === ".") i++
+                while (i < expression.length && isDigit(expression.charAt(i))) i++
+                if (i < expression.length && expression.charAt(i) === ".") {
+                    i++
+                    if (i >= expression.length || !isDigit(expression.charAt(i))) return false
+                    while (i < expression.length && isDigit(expression.charAt(i))) i++
+                }
+                if (i < expression.length && (expression.charAt(i) === "e" || expression.charAt(i) === "E")) {
+                    i++
+                    if (i < expression.length && (expression.charAt(i) === "+" || expression.charAt(i) === "-")) i++
+                    if (i >= expression.length || !isDigit(expression.charAt(i))) return false
+                    while (i < expression.length && isDigit(expression.charAt(i))) i++
+                }
+                tokens.push({kind: "num", text: expression.slice(start, i)})
+                continue
+            }
+            if (c === "\"" || c === "'") {
+                const quote = c
+                i++
+                let closed = false
+                while (i < expression.length) {
+                    const ch = expression.charAt(i++)
+                    if (ch === "\\") {
+                        if (i >= expression.length) return false
+                        i++
+                        continue
+                    }
+                    if (ch === "\n" || ch === "\r") return false
+                    if (ch === quote) { closed = true; break }
+                }
+                if (!closed) return false
+                tokens.push({kind: "str"})
+                continue
+            }
+            const three = expression.substr(i, 3)
+            if (three === "===" || three === "!==") {
+                tokens.push({kind: "op", text: three})
+                i += 3
+                continue
+            }
+            const two = expression.substr(i, 2)
+            if (two === "==" || two === "!=") {
+                tokens.push({kind: "op", text: two})
+                i += 2
+                continue
+            }
+            if ("?:+-*/!().".indexOf(c) !== -1) {
+                tokens.push({kind: "op", text: c})
+                i++
+                continue
+            }
+            return false
+        }
+        tokens.push({kind: "end"})
+
+        let pos = 0
+        function current() { return tokens[pos] }
+        function isOp(op) { return current().kind === "op" && current().text === op }
+        function isIdent(id) { return current().kind === "id" && current().text === id }
+        function next() { if (current().kind !== "end") pos++ }
+        function take(op) { if (!isOp(op)) return false; next(); return true }
+        function parseExpression() { return parseTernary() }
+        function parseTernary() {
+            if (!parseEquality()) return false
+            if (!take("?")) return true
+            if (!parseExpression()) return false
+            if (!take(":")) return false
+            return parseExpression()
+        }
+        function parseEquality() {
+            if (!parseAdditive()) return false
+            while (isOp("===") || isOp("!==") || isOp("==") || isOp("!=")) {
+                next()
+                if (!parseAdditive()) return false
+            }
+            return true
+        }
+        function parseAdditive() {
+            if (!parseMultiplicative()) return false
+            while (isOp("+") || isOp("-")) {
+                next()
+                if (!parseMultiplicative()) return false
+            }
+            return true
+        }
+        function parseMultiplicative() {
+            if (!parseUnary()) return false
+            while (isOp("*") || isOp("/")) {
+                next()
+                if (!parseUnary()) return false
+            }
+            return true
+        }
+        function parseUnary() {
+            if (isOp("!") || isOp("-")) { next(); return parseUnary() }
+            return parsePrimary()
+        }
+        function parseToFixed() {
+            if (!isIdent("Number")) return false
+            next()
+            if (!take("(") || !isIdent("value")) return false
+            next()
+            if (!take(")") || !take(".") || !isIdent("toFixed")) return false
+            next()
+            if (!take("(") || current().kind !== "num") return false
+            const digits = current().text
+            if (digits.length === 0 || digits.length > 3 || !/^[0-9]+$/.test(digits)) return false
+            if (parseInt(digits, 10) > 100) return false
+            next()
+            return take(")")
+        }
+        function parsePrimary() {
+            if (take("(")) {
+                if (!parseExpression()) return false
+                return take(")")
+            }
+            if (isIdent("value") || isIdent("true") || isIdent("false") || isIdent("null")) {
+                next()
+                return true
+            }
+            if (isIdent("Number")) return parseToFixed()
+            if (current().kind === "num" || current().kind === "str") {
+                next()
+                return true
+            }
+            return false
+        }
+        return parseExpression() && current().kind === "end"
+    }
+
     function applyBindingValue(target, propertyName, bindingSpec, rawValue) {
         if (!target || !(propertyName in target)) {
             return
@@ -383,10 +543,15 @@ Item {
 
         let value = rawValue
         if (bindingSpec && bindingSpec.transformExpression) {
-            try {
-                value = (new Function("value", "return (" + bindingSpec.transformExpression + ");"))(rawValue)
-            } catch (e) {
-                console.warn("transformExpression failed", bindingSpec.transformExpression, e)
+            const expr = String(bindingSpec.transformExpression)
+            if (isApprovedTransformExpression(expr)) {
+                try {
+                    value = (new Function("value", "return (" + expr + ");"))(rawValue)
+                } catch (e) {
+                    console.warn("transformExpression failed", expr, e)
+                }
+            } else {
+                console.warn("transformExpression rejected: outside the approved expression subset", expr)
             }
         }
         if ((value === undefined || value === null) && bindingSpec && bindingSpec.fallback !== undefined) {

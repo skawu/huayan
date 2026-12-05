@@ -282,10 +282,14 @@ void MqttConnectionManager::onSocketConnected()
 void MqttConnectionManager::onSocketDisconnected()
 {
     qCDebug(lcMqtt) << "Socket disconnected";
+    const bool wasConnected = (m_state == Connected);
     setConnectionState(Disconnected);
     emit disconnected();
 
-    if (m_autoReconnect && m_state != Disconnected) {
+    // A broker may close the TCP connection normally (FIN) without emitting a
+    // socket error. Reconnect based on whether we were connected, not on the
+    // state we just assigned (which is always Disconnected here).
+    if (m_autoReconnect && wasConnected) {
         scheduleReconnect();
     }
 }

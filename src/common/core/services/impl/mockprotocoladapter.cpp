@@ -139,7 +139,9 @@ void MockProtocolAdapter::configure(const QVariantMap &config)
 
         cfg.minValue = tm.value(QStringLiteral("minValue"), 0.0).toDouble();
         cfg.maxValue = tm.value(QStringLiteral("maxValue"), 100.0).toDouble();
-        cfg.cyclePeriodMs = tm.value(QStringLiteral("cyclePeriodMs"), 1000).toInt();
+        // Clamp at the configuration boundary: a zero/negative period is an
+        // invalid cyclic mode setting and must not reach the modulo below.
+        cfg.cyclePeriodMs = qMax(1, tm.value(QStringLiteral("cyclePeriodMs"), 1000).toInt());
 
         addTag(cfg);
     }
@@ -222,8 +224,11 @@ void MockProtocolAdapter::pollCycle()
 
 QVariant MockProtocolAdapter::generateCyclicValue(const MockTagConfig &cfg, qint64 elapsedMs)
 {
-    const double period = qMax(1, cfg.cyclePeriodMs);
-    const double phase = (static_cast<double>(elapsedMs % cfg.cyclePeriodMs)) / period;
+    // Use the same guarded value for both the modulo and the divisor.
+    // % 0 is undefined behaviour (SIGFPE); the guard must cover both operands.
+    const int periodMs = qMax(1, cfg.cyclePeriodMs);
+    const double period = static_cast<double>(periodMs);
+    const double phase = (static_cast<double>(elapsedMs % periodMs)) / period;
     const double sine = qSin(2.0 * M_PI * phase);            // [-1, 1]
     const double range = cfg.maxValue - cfg.minValue;
     const double result = cfg.minValue + (sine + 1.0) * 0.5 * range;

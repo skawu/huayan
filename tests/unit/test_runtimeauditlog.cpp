@@ -251,28 +251,21 @@ private slots:
         executor.emitExecuting(QStringLiteral("exec-3"), QStringLiteral("writeTag"));
         executor.emitFailed(QStringLiteral("exec-3"), QStringLiteral("timeout"));
 
-        // Should have recorded 4 entries: executing, executed, executing, failed
-        QCOMPARE(log->count(), 4);
+        // Executing/Submitted are not terminal outcomes: only executed/failed
+        // entries are recorded. exec-1 and the first exec-3 signal must not
+        // create a false success=true audit row.
+        QCOMPARE(log->count(), 2);
 
         const auto all = log->queryAll();
-        QCOMPARE(all[0].actionId, QStringLiteral("exec-1"));
-        QCOMPARE(all[0].actionType, QStringLiteral("writeTag"));
+        QCOMPARE(all[0].actionId, QStringLiteral("exec-2"));
+        QCOMPARE(all[0].actionType, QStringLiteral("setProperty"));
         QCOMPARE(all[0].success, true);
         QCOMPARE(all[0].sourceComponent, QStringLiteral("dataflow"));
 
-        QCOMPARE(all[1].actionId, QStringLiteral("exec-2"));
-        QCOMPARE(all[1].actionType, QStringLiteral("setProperty"));
-        QCOMPARE(all[1].success, true);
-
-        QCOMPARE(all[2].actionId, QStringLiteral("exec-3"));
-        QCOMPARE(all[2].actionType, QStringLiteral("writeTag"));
-        QCOMPARE(all[2].success, true);
-        QCOMPARE(all[2].sourceComponent, QStringLiteral("dataflow"));
-
-        QCOMPARE(all[3].actionId, QStringLiteral("exec-3"));
-        QCOMPARE(all[3].actionType, QStringLiteral("writeTag"));  // resolved from typeCache
-        QCOMPARE(all[3].success, false);
-        QCOMPARE(all[3].sourceComponent, QStringLiteral("control"));
+        QCOMPARE(all[1].actionId, QStringLiteral("exec-3"));
+        QCOMPARE(all[1].actionType, QStringLiteral("writeTag"));  // resolved from typeCache
+        QCOMPARE(all[1].success, false);
+        QCOMPARE(all[1].sourceComponent, QStringLiteral("control"));
 
         delete log;
     }
@@ -287,23 +280,33 @@ private slots:
         executor.emitSubmitted(QStringLiteral("rt-1"), QStringLiteral("toggle"), QStringLiteral("area/dev/tag"));
         executor.emitCompleted(QStringLiteral("rt-2"), true, QStringLiteral("ok"));
         executor.emitFailed(QStringLiteral("rt-3"), QStringLiteral("timeout"));
+        executor.emitSubmitted(QStringLiteral("rt-4"), QStringLiteral("toggle"), QStringLiteral("area/dev/tag"));
+        executor.emitFailed(QStringLiteral("rt-4"), QStringLiteral("timeout"));
+        executor.emitSubmitted(QStringLiteral("rt-5"), QStringLiteral("setpoint"), QStringLiteral("area/dev/tag"));
+        executor.emitCompleted(QStringLiteral("rt-5"), true, QStringLiteral("ok"));
 
-        QCOMPARE(log->count(), 3);
+        // Submitted only caches the type; terminal completed/failed rows carry
+        // the real outcome. rt-1 alone must not create a success=true row.
+        QCOMPARE(log->count(), 4);
 
         const auto all = log->queryAll();
-        QCOMPARE(all[0].actionId, QStringLiteral("rt-1"));
-        QCOMPARE(all[0].actionType, QStringLiteral("toggle"));
+        // rt-2/3 have no preceding submitted signal, so the type is empty.
+        QCOMPARE(all[0].actionId, QStringLiteral("rt-2"));
         QCOMPARE(all[0].success, true);
-        QCOMPARE(all[0].sourceComponent, QStringLiteral("control"));
+        QCOMPARE(all[0].actionType, QString());
 
-        // rt-2 was completed with success=true but no preceding submitted —
-        // typeCache will be empty so actionType will be empty
-        QCOMPARE(all[1].actionId, QStringLiteral("rt-2"));
-        QCOMPARE(all[1].success, true);
+        QCOMPARE(all[1].actionId, QStringLiteral("rt-3"));
+        QCOMPARE(all[1].success, false);
+        QCOMPARE(all[1].actionType, QString());
 
-        // rt-3 failed — typeCache is empty (no preceding submitted/executing signal)
-        QCOMPARE(all[2].actionId, QStringLiteral("rt-3"));
+        QCOMPARE(all[2].actionId, QStringLiteral("rt-4"));
+        QCOMPARE(all[2].actionType, QStringLiteral("toggle"));
         QCOMPARE(all[2].success, false);
+        QCOMPARE(all[2].sourceComponent, QStringLiteral("control"));
+
+        QCOMPARE(all[3].actionId, QStringLiteral("rt-5"));
+        QCOMPARE(all[3].actionType, QStringLiteral("setpoint"));
+        QCOMPARE(all[3].success, true);
 
         delete log;
     }

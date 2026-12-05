@@ -141,22 +141,29 @@ file(WRITE "${HUAYAN_TRUST_ANCHOR_DIR}/release-trust-anchors.json"
 # Install-tree gate: no private key material may ever be packaged.
 # Deferred install-time scanner. A bracket argument preserves the *runtime*
 # CMAKE_INSTALL_PREFIX expression in install(CODE), avoiding configure-time
-# expansion and quoting errors. Skip binary DLL/font/image payloads, but fail
-# closed on secret containers and inspect every shipped text/PEM sidecar.
+# expansion and quoting errors.
+# Fail closed on secret containers by extension, and inspect the CONTENT of
+# every shipped file regardless of extension: a private key renamed to
+# "id_rsa" or embedded in a ".bin" sidecar must not bypass the gate. Archives
+# also fail closed because a compressed PEM cannot be inspected reliably here.
+# Other known binary payloads are skipped (they cannot carry a PEM text
+# marker); oversized non-binary assets are rejected rather than ignored.
 set(_huayan_install_scan [=[
 file(GLOB_RECURSE _huayan_delivery_files LIST_DIRECTORIES FALSE "${CMAKE_INSTALL_PREFIX}/*")
 foreach(_p IN LISTS _huayan_delivery_files)
   get_filename_component(_ext "${_p}" EXT)
   string(TOLOWER "${_ext}" _ext)
-  if(_ext MATCHES "^(\\.key|\\.p12|\\.pfx|\\.jks|\\.keystore)$")
-    message(FATAL_ERROR "Refusing to package private-key container: ${_p}")
+  if(_ext MATCHES "^(\\.key|\\.p12|\\.pfx|\\.jks|\\.keystore|\\.zip|\\.7z|\\.gz)$")
+    message(FATAL_ERROR "Refusing to package private-key or opaque container: ${_p}")
   endif()
-  if(NOT _ext MATCHES "^(\\.pem|\\.txt|\\.json|\\.yaml|\\.yml|\\.cfg|\\.ini|\\.conf|\\.env|\\.md)$")
+  # Binary payloads cannot contain a textual PEM marker; skip by content class,
+  # never by "unknown extension" (that was the bypass).
+  if(_ext MATCHES "^(\\.dll|\\.exe|\\.pdb|\\.lib|\\.obj|\\.o|\\.a|\\.so|\\.dylib|\\.png|\\.jpg|\\.jpeg|\\.gif|\\.bmp|\\.ico|\\.ttf|\\.otf|\\.woff|\\.woff2|\\.qmlc|\\.wasm)$")
     continue()
   endif()
   file(SIZE "${_p}" _sz)
   if(_sz GREATER 2000000)
-    message(FATAL_ERROR "Security scan cannot safely inspect oversized text asset: ${_p}")
+    message(FATAL_ERROR "Security scan cannot safely inspect oversized asset: ${_p}")
   endif()
   file(READ "${_p}" _c)
   if(_c MATCHES "-----BEGIN (EC |RSA |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")

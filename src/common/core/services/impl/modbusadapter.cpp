@@ -310,9 +310,9 @@ bool ModbusAdapter::readTagInternal(const QString &tagName)
     ModbusErrorType lastErrType = ModbusErrorType::NoError;
 
     for (int attempt = 0; attempt <= m_retryCount; ++attempt) {
-        if (attempt > 0) {
-            QThread::msleep(50);
-        }
+        // No msleep here: this adapter and its poll timer live on the GUI
+        // thread, and each failed device can stall the UI for retryCount*50ms.
+        // libmodbus already applies its own response timeout per attempt.
 
         if (point.registerType == QStringLiteral("coil")) {
             std::vector<uint8_t> coilBuf(static_cast<size_t>(point.quantity));
@@ -387,7 +387,7 @@ bool ModbusAdapter::writeTagInternal(const QString &tagName, const QVariant &val
     ModbusErrorType lastErrType = ModbusErrorType::NoError;
 
     for (int attempt = 0; attempt <= m_retryCount; ++attempt) {
-        if (attempt > 0) QThread::msleep(50);
+        // No msleep on the GUI thread; see readTagInternal.
 
         if (point.registerType == QStringLiteral("coil"))
             ok = m_client.writeCoil(point.address, value.toBool());

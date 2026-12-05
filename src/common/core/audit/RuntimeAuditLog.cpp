@@ -121,34 +121,53 @@ void RuntimeAuditLog::onActionSubmitted(const QString &actionId, const QString &
                                         const QString &tagPath)
 {
     Q_UNUSED(tagPath);
-    m_typeCache[actionId] = type;
-    recordEntry(actionId, type, true, QStringLiteral("control"));
+    // Submitted is not a successful completion. Recording success=true here
+    // left a false audit trail for actions that later failed. Only cache the
+    // type; the terminal completed/failed signal records the outcome.
+    {
+        const QMutexLocker lock(&m_mutex);
+        m_typeCache[actionId] = type;
+    }
 }
 
 void RuntimeAuditLog::onActionCompleted(const QString &actionId, bool success,
                                         const QString &message)
 {
     Q_UNUSED(message);
-    const QString type = m_typeCache.value(actionId);
+    QString type;
+    {
+        const QMutexLocker lock(&m_mutex);
+        type = m_typeCache.value(actionId);
+        m_typeCache.remove(actionId);
+    }
     recordEntry(actionId, type, success, QStringLiteral("control"));
 }
 
 void RuntimeAuditLog::onActionExecuted(const QString &actionId, const QString &type)
 {
-    m_typeCache[actionId] = type;
+    {
+        const QMutexLocker lock(&m_mutex);
+        m_typeCache[actionId] = type;
+    }
     recordEntry(actionId, type, true, QStringLiteral("dataflow"));
 }
 
 void RuntimeAuditLog::onActionExecuting(const QString &actionId, const QString &type)
 {
+    // Executing is not a terminal success either; cache only.
+    const QMutexLocker lock(&m_mutex);
     m_typeCache[actionId] = type;
-    recordEntry(actionId, type, true, QStringLiteral("dataflow"));
 }
 
 void RuntimeAuditLog::onActionFailed(const QString &actionId, const QString &errorMessage)
 {
     Q_UNUSED(errorMessage);
-    const QString type = m_typeCache.value(actionId);
+    QString type;
+    {
+        const QMutexLocker lock(&m_mutex);
+        type = m_typeCache.value(actionId);
+        m_typeCache.remove(actionId);
+    }
     recordEntry(actionId, type, false, QStringLiteral("control"));
 }
 
