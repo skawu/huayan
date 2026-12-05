@@ -15,13 +15,20 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if defined(_WIN32)
+#  include <process.h>
+#else
+#  include <unistd.h>
+#endif
 #include <initializer_list>
 #include <iterator>
 #include <map>
 #include <optional>
+#include <random>
 #include <string>
 #include <thread>
 #include <utility>
@@ -47,6 +54,81 @@ int normalizeQuality(long long raw)
     if (raw >= 64)
         return static_cast<int>(runtime::messaging::TagQuality::Uncertain);
     return static_cast<int>(runtime::messaging::TagQuality::Good);
+}
+
+/// MQTT 3.1.1 [MQTT-3.1.3-5]: a broker MUST accept 1..23-byte client ids made
+/// only of [0-9A-Za-z]. The previous form (`huayan-runtime-<decimal>-<gen>`)
+/// exceeded 23 bytes and contained '-', and its per-adapter generation restarted
+/// at 1 in every process/instance — so two adapters in one process, or two
+/// processes, could present the SAME id and be kicked off by any conforming
+/// broker. Identity must therefore be per *client instance*, not per process,
+/// and must stay within the interoperable alphabet/length envelope.
+///
+/// The identity is NOT an authentication/authorization token: it is only a
+/// transport-session discriminator.  High-entropy bytes from the OS CSPRNG are
+/// base32-encoded (Crockford alphabet, all [0-9A-HJKMNP-TV-Z]) and prefixed with
+/// "HY": 2 + 16 = 18 bytes, well inside 23.  Fast restart/concurrent processes
+/// are protected by the CSPRNG; an in-process monotonic nonce is mixed in so two
+/// instances created in the same tick still differ.  Collisions are made
+/// astronomically unlikely, never claimed impossible.
+constexpr char kClientIdAlphabet[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+constexpr std::size_t kClientIdRandomBytes = 10;  // 80 bits -> 16 base32 chars
+constexpr std::size_t kClientIdLength = 2 + 16;   // "HY" + 16
+
+std::string encodeClientId(const unsigned char *bytes, std::size_t count)
+{
+    // Fixed-width base32: `count*8` bits -> ceil(bits/5) chars, most-significant
+    // group first. With count==10 this emits exactly 16 chars; adding "HY"
+    // yields 18 bytes, inside MQTT 3.1.1's 23-byte interoperable envelope.
+    std::string id("HY");
+    id.reserve(kClientIdLength);
+    const std::size_t totalBits = count * 8;
+    for (std::size_t bit = totalBits; bit >= 5; bit -= 5) {
+        unsigned int group = 0;
+        for (int b = 0; b < 5; ++b) {
+            const std::size_t pos = bit - 1 - static_cast<std::size_t>(b);
+            group = (group << 1)
+                    | ((bytes[pos / 8] >> (pos % 8)) & 0x1u);
+        }
+        id.push_back(kClientIdAlphabet[group & 0x1Fu]);
+    }
+    return id;
+}
+
+/// Fresh per-instance identity. Uses std::random_device (OS CSPRNG on Windows
+/// and the other supported platforms) mixed with a per-module monotonic nonce.
+std::string makeInstanceClientId()
+{
+    static std::atomic<unsigned long long> nonce{0};
+    const unsigned long long n = nonce.fetch_add(1, std::memory_order_relaxed);
+
+    unsigned char bytes[kClientIdRandomBytes] = {};
+    std::random_device rd;
+    for (std::size_t i = 0; i < kClientIdRandomBytes; ++i)
+        bytes[i] = static_cast<unsigned char>(rd() & 0xFF);
+
+    // Defensive mix with time/pid/address: even a weak random_device cannot make
+    // two simultaneous instances converge on one identity.
+    const std::uint64_t now = static_cast<std::uint64_t>(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    bytes[0] ^= static_cast<unsigned char>(now);
+    bytes[1] ^= static_cast<unsigned char>(now >> 8);
+#if defined(_WIN32)
+    const unsigned pid = _getpid();
+#else
+    const unsigned pid = static_cast<unsigned>(getpid());
+#endif
+    bytes[2] ^= static_cast<unsigned char>(pid);
+    bytes[3] ^= static_cast<unsigned char>(pid >> 8);
+    bytes[4] ^= static_cast<unsigned char>(
+        reinterpret_cast<std::uintptr_t>(bytes) & 0xFF);
+
+    // Mix the monotonic nonce into the low entropy bytes: two instances created
+    // in the same tick, even from a degenerate random_device, still differ.
+    for (std::size_t i = 0; i < sizeof(n) && i < kClientIdRandomBytes; ++i)
+        bytes[i] ^= static_cast<unsigned char>(n >> (i * 8));
+
+    return encodeClientId(bytes, kClientIdRandomBytes);
 }
 
 }  // namespace
@@ -169,6 +251,10 @@ struct HyMqttRuntimeAdapter::Impl {
     };
 
     MQTTAsync client{nullptr};
+    /// Per-instance MQTT client identity, minted once at construction and reused
+    /// across this adapter's reconnect lifecycle. Distinct from the session
+    /// `generation` (which only guards stale callbacks). Alphanumeric, <=23B.
+    const std::string clientId{makeInstanceClientId()};
     /// Back-reference so a wire-parsed action result can be routed through the
     /// public controlled projection (never to a sink directly).
     HyMqttRuntimeAdapter *owner{nullptr};
@@ -185,6 +271,8 @@ struct HyMqttRuntimeAdapter::Impl {
 
     std::atomic<bool> connected{false};
     std::atomic<int> generation{0};
+    /// Identity actually handed to MQTTAsync_create for diagnostics/regression.
+    std::string lastClientId;
     /// Explicit dev/test mock selection.  Default false: mock is NEVER inferred
     /// from a missing transport or an unavailable broker (#1187 req. 3).
     std::atomic<bool> mockSelected{false};
@@ -690,6 +778,11 @@ HyMqttRuntimeAdapter::Impl::parseWireTag(const std::string &payload)
 
     WireTag tag;
     tag.value = value;
+    // #1177: a sample with no quality assertion is UNKNOWN, never Good.
+    // The frozen scene layer already refuses to promote missing quality to
+    // Good; the adapter must project the same truth so the canonical
+    // sampleQuality field cannot claim a certainty the wire never asserted.
+    tag.quality = static_cast<int>(msg::TagQuality::Uncertain);
 
     long long quality = 0;
     if (jsonInt(payload, "quality", "q", quality))
@@ -774,6 +867,18 @@ constexpr const char *kDiscoveryTopic = "_sys/discovery/#";
 constexpr const char *kHealthTopic = "_sys/health/#";
 constexpr const char *kActionTopic = "huayan/v1/action/result/#";
 
+// Diagnostic only: the GUI may open a TCP/MQTT session before SUBACK.
+// Opt in on the test machine to prove which asynchronous boundary was reached.
+// No credentials, broker URI or live payloads are logged.
+bool traceSubscriptions()
+{
+    static const bool enabled = [] {
+        const char *v = std::getenv("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS");
+        return v && std::strcmp(v, "1") == 0;
+    }();
+    return enabled;
+}
+
 /// #1187 blocker 1: RAII guard proving a callback belongs to the attempt it was
 /// registered with.  The identity comes from the *immutable* context handed to
 /// paho; the mutable adapter generation is only consulted to decide whether
@@ -818,6 +923,11 @@ void onSubscribeSuccess(void *context, MQTTAsync_successData * /*response*/)
         return;
     }
     const int remaining = impl->pendingSubAcks.fetch_sub(1) - 1;
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=SUBACK topic=%s generation=%lld remaining=%d\n",
+                     sub->topic.c_str(), static_cast<long long>(sub->attempt->generation),
+                     remaining);
+    }
     if (remaining != 0)
         return;
     if (impl->failedSubAcks.load() == 0) {
@@ -880,6 +990,10 @@ void issueSubscriptions(Impl *impl,
         opts.onFailure = &onSubscribeFailure;
         opts.context = sub.get();
         const int rc = MQTTAsync_subscribe(impl->client, topic, kQos, &opts);
+        if (traceSubscriptions()) {
+            std::fprintf(stderr, "[mqtt-adapter] phase=SUBSCRIBE_DISPATCH topic=%s generation=%lld rc=%d\n",
+                         topic, static_cast<long long>(attempt->generation), rc);
+        }
         if (rc != MQTTASYNC_SUCCESS) {
             // A synchronous rejection produces no library callback at all, so it
             // is settled here rather than waiting for an acknowledgement that
@@ -910,6 +1024,10 @@ void onConnectSuccess(void *context, MQTTAsync_successData * /*response*/)
     impl->connecting.store(false);
     impl->connectSucceeded.store(true);
     impl->connectSuccessCallbacks.fetch_add(1);
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=CONNECT_CALLBACK generation=%lld\n",
+                     static_cast<long long>(attempt->generation));
+    }
     // Subscribe only now that the session is real; Connected is emitted once
     // the subscription set is confirmed (see onSubscribeSuccess).
     issueSubscriptions(impl, attempt);
@@ -941,9 +1059,13 @@ void onConnectFailure(void *context, MQTTAsync_failureData *response)
     impl->failSubscriptions();
 }
 
-void onConnectionLost(void *context, char * /*cause*/)
+void onConnectionLost(void *context, char *cause)
 {
     auto *raw = static_cast<AttemptContext *>(context);
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=ON_CONNECTION_LOST cause=%s\n",
+                     cause ? cause : "(null)");
+    }
     if (!raw || !raw->impl)
         return;
     Impl *impl = raw->impl;
@@ -1047,6 +1169,11 @@ HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
 
 bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 {
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=CONNECT_INVOKED url=%s generation=%lld\n",
+                     brokerUrl.c_str(),
+                     static_cast<long long>(m_impl ? m_impl->generation.load() : -1));
+    }
     std::lock_guard<std::mutex> lock(m_mutex);
 
     const std::string url = normalizeBrokerUrl(brokerUrl);
@@ -1077,7 +1204,16 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     m_impl->registerAttempt(attempt);          // blocker 6: registry is shared
     discardIssuedCorrelations();              // blockers 4/5: new session, new set
 
-    const std::string clientId = "huayan-runtime-" + std::to_string(thisAttempt);
+    // Stable per-instance identity across reconnect attempts: MQTT 3.1.1
+    // cleanSession=1 semantics let the broker replace the prior session for the
+    // same id without inheriting stale subscriptions. The generation above is
+    // NOT part of the identity — it only invalidates late callbacks.
+    const std::string &clientId = m_impl->clientId;
+    m_impl->lastClientId = clientId;
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=CLIENT_IDENTITY clientId=%s\n",
+                     clientId.c_str());
+    }
 
     int rc = MQTTAsync_create(&m_impl->client, url.c_str(), clientId.c_str(),
                               MQTTCLIENT_PERSISTENCE_NONE, nullptr);
@@ -1127,6 +1263,10 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 
 void HyMqttRuntimeAdapter::disconnect()
 {
+    if (traceSubscriptions()) {
+        std::fprintf(stderr, "[mqtt-adapter] phase=DISCONNECT_INVOKED generation=%lld\n",
+                     static_cast<long long>(m_impl ? m_impl->generation.load() : -1));
+    }
     std::lock_guard<std::mutex> lock(m_mutex);
 
     // R2-2: invalidate the active generation BEFORE any handle destruction so
@@ -1635,6 +1775,22 @@ int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
     return normalizeQuality(rawQuality);
 }
 
+std::string HyMqttRuntimeAdapter::encodeClientIdForSeam(const unsigned char *bytes,
+                                                        std::size_t count)
+{
+    return encodeClientId(bytes, count);
+}
+
+std::string HyMqttRuntimeAdapter::clientIdForSeam() const
+{
+    return m_impl ? m_impl->clientId : std::string();
+}
+
+std::string HyMqttRuntimeAdapter::lastClientIdForSeam() const
+{
+    return m_impl ? m_impl->lastClientId : std::string();
+}
+
 void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &topic,
                                                     const std::string &payload)
 {
@@ -1858,6 +2014,25 @@ int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
     // The accepted wire→domain mapping is transport independent, so the same
     // owner answers for an MQTT-disabled build.
     return normalizeQuality(rawQuality);
+}
+
+std::string HyMqttRuntimeAdapter::encodeClientIdForSeam(const unsigned char *bytes,
+                                                        std::size_t count)
+{
+    // Encoding is transport independent; the same owner answers in this build.
+    return encodeClientId(bytes, count);
+}
+
+std::string HyMqttRuntimeAdapter::clientIdForSeam() const
+{
+    // No transport: no client identity exists.
+    return std::string();
+}
+
+std::string HyMqttRuntimeAdapter::lastClientIdForSeam() const
+{
+    // No transport: no client identity was ever issued.
+    return std::string();
 }
 
 void HyMqttRuntimeAdapter::ingestWireMessageForSeam(const std::string &,

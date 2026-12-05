@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 
 // P13 数据源管理（#1177 第一阶段：目的建设页面）
 // 职责：配置外部数据源连接定义——Designer 不直接控制现场设备（IA 基线）。
-// 参考泵工程贯穿：北翼中央泵房监控工程的 MQTT Broker + 模拟驱动两个数据源。
-// 交互：列表选择、新增、删除、连接测试（模拟）、只读切换、状态目录演示。
+// 交互：真实工程数据源的新增、编辑、删除，保存后重开可恢复。
+// Designer 只编辑连接定义，不进行现场连接或管理设备凭据。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -13,10 +13,14 @@ Rectangle {
     id: root
     color: HyPrototypeTheme.bgLight
 
-    // ── 真实工程数据源：由壳层注入 projectDataSources（来自唯一权威控制器），
-    //    不再使用固定演示源。本地 sources 为可读写投影（原型编辑不回写 canonical，
-    //    与 #1177 U4 模拟/真实边界一致）；无数据源时如实显示空状态。
+    // Display projection of the active ProjectDocument editing authority.
+    // Mutations are dispatched to the shell; this page owns no durable source list.
+    property var hostShell: null
     property var projectDataSources: []
+    property string feedback: ""
+    property string pendingDeleteSourceId: ""
+    readonly property bool hasProject: !!(hostShell && hostShell.projectReady)
+    readonly property bool canEdit: hasProject && !readOnly
     property var sources: []
     readonly property var normalizedSources: (root.projectDataSources || []).map(function (d) {
         const cfg = (d && d.config) || {}
@@ -29,9 +33,9 @@ Rectangle {
             id: (d && d.id) || "",
             name: (d && d.label) || (d && d.id) || "数据源",
             protocol: protoLabel[type] || (type || "未知"),
-            host: cfg.host || cfg.endpoint || "—",
+            host: (cfg.host !== undefined ? cfg.host : (cfg.endpoint !== undefined ? cfg.endpoint : "")),
             port: (typeof cfg.port === "number") ? cfg.port : 0,
-            credential: "—",
+            credential: "由 Adapter 安全管理",
             // #1177 U4 边界：enabled 仅表示数据源已启用，不等于已建立真实连接；
             // 真实连接态须由 Adapter 验证后才可标“已连接”，原型不模拟连接测试。
             status: (d && d.enabled) ? "enabled" : "disabled",
@@ -43,11 +47,21 @@ Rectangle {
     Component.onCompleted: root.sources = root.normalizedSources
     property string selectedId: sources.length > 0 ? sources[0].id : ""
     property bool readOnly: false
-    // #1177 U4 边界：「连接测试（模拟）」只在全局「模拟预览」模式下可用；
-    // REAL 模式下连接由 Adapter 真实建立，原型不模拟测试（与 P20 一致）。
     property bool simulationPreviewEnabled: true
-    property string testResult: ""      // "" | "testing" | "ok" | "fail"
-    property int testProgress: 0
+    function protocolType(value) {
+        const mapping = {
+            "MQTT": "mqtt", "Modbus TCP": "modbusTcp",
+            "Modbus RTU": "modbusRtu", "OPC UA": "opcua",
+            "模拟": "mock", "静态": "static"
+        }
+        return mapping[String(value).trim()] || String(value).trim()
+    }
+    function updateField(id, field, value) {
+        if (!canEdit || !hostShell) return false
+        const ok = hostShell.updateProjectDataSource(id, field, value)
+        feedback = ok ? "数据源已修改，请保存工程" : (hostShell.statusMessage || "数据源修改被拒绝")
+        return ok
+    }
 
     readonly property var statusMeta: ({
         "connected": { label: "已连接", color: HyPrototypeTheme.success },
@@ -63,22 +77,28 @@ Rectangle {
         }
         return null
     }
+    function addSource() {
+        if (!canEdit || !hostShell) return ""
+        const source = hostShell.createProjectDataSource()
+        if (source && source.id) {
+            selectedId = source.id
+            feedback = "已新增连接定义，请配置后保存工程"
+            return source.id
+        }
+        feedback = hostShell.statusMessage || "新增数据源失败"
+        return ""
+    }
+    function removeSource(sourceId) {
+        if (!canEdit || !hostShell) return false
+        const removed = hostShell.deleteProjectDataSource(sourceId)
+        feedback = removed ? "已删除连接定义，请保存工程"
+            : (hostShell.statusMessage || "删除数据源失败")
+        if (removed && selectedId === sourceId)
+            selectedId = sources.length ? sources[0].id : ""
+        return removed
+    }
     function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
     function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyPrototypeTheme.textSecondary }
-
-    Timer {
-        id: testTimer
-        interval: 60
-        repeat: true
-        onTriggered: {
-            root.testProgress += 1
-            if (root.testProgress >= 12) {
-                testTimer.stop()
-                const src = root.selectedSource()
-                root.testResult = (src && src.status === "error") ? "fail" : "ok"
-            }
-        }
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -118,14 +138,22 @@ Rectangle {
                 Text {
                     id: stateChipText
                     anchors.centerIn: parent
-                    text: root.readOnly ? "只读" : "可编辑"
-                    color: root.readOnly ? HyPrototypeTheme.textSecondary : HyPrototypeTheme.primaryBlue
+                    text: !root.hasProject ? "未打开工程" : (root.readOnly ? "只读" : "可编辑")
+                    color: !root.canEdit ? HyPrototypeTheme.textSecondary : HyPrototypeTheme.primaryBlue
                     font.family: HyPrototypeTheme.bodyFont
                     font.pixelSize: 12
                 }
             }
         }
 
+        Text {
+            Layout.fillWidth: true
+            visible: root.feedback.length > 0
+            text: root.feedback
+            color: HyPrototypeTheme.textSecondary
+            wrapMode: Text.WordWrap
+            font.pixelSize: 12
+        }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -159,7 +187,7 @@ Rectangle {
                             implicitWidth: 64
                             implicitHeight: 26
                             radius: HyPrototypeTheme.radiusSm
-                            color: root.readOnly ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
+                            color: !root.canEdit ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
                             Text {
                                 anchors.centerIn: parent
                                 text: "新增"
@@ -169,26 +197,9 @@ Rectangle {
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: !root.readOnly
-                                cursorShape: !root.readOnly ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
-                                    const n = root.sources.length + 1
-                                    const src = {
-                                        id: "ds-new-" + n,
-                                        name: "新数据源 " + n,
-                                        protocol: "MQTT",
-                                        host: "192.168.10." + (50 + n),
-                                        port: 1883,
-                                        credential: "—",
-                                        status: "disconnected",
-                                        description: "待配置"
-                                    }
-                                    const next = root.sources.slice()
-                                    next.push(src)
-                                    root.sources = next
-                                    root.selectedId = src.id
-                                    root.testResult = ""
-                                }
+                                enabled: root.canEdit
+                                cursorShape: root.canEdit ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: root.addSource()
                             }
                         }
                     }
@@ -212,6 +223,11 @@ Rectangle {
                                 ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
                             border.width: 1
 
+                            // Row selection is behind its Delete control, not over it.
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: root.selectedId = modelData.id
+                            }
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: 10
@@ -247,7 +263,7 @@ Rectangle {
                                     }
                                 }
                                 Text {
-                                    visible: !root.readOnly
+                                    visible: root.canEdit
                                     text: "删除"
                                     color: HyPrototypeTheme.dangerRed
                                     font.family: HyPrototypeTheme.bodyFont
@@ -255,23 +271,13 @@ Rectangle {
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
+                                        enabled: root.canEdit
                                         onClicked: {
-                                            const next = []
-                                            for (let i = 0; i < root.sources.length; ++i) {
-                                                if (root.sources[i].id !== modelData.id) next.push(root.sources[i])
-                                            }
-                                            root.sources = next
-                                            if (root.selectedId === modelData.id) {
-                                                root.selectedId = next.length > 0 ? next[0].id : ""
-                                            }
-                                            root.testResult = ""
+                                            root.pendingDeleteSourceId = modelData.id
+                                            deleteSourceDialog.open()
                                         }
                                     }
                                 }
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.selectedId = modelData.id
                             }
                         }
                     }
@@ -281,7 +287,9 @@ Rectangle {
                         Layout.fillWidth: true
                         Layout.topMargin: 20
                         visible: root.sources.length === 0
-                        text: "暂无数据源。点击「新增」创建第一个连接定义。"
+                        text: root.hasProject
+                            ? "暂无数据源。点击「新增」创建第一个连接定义。"
+                            : "请先新建或打开工程，再配置数据源。"
                         color: HyPrototypeTheme.textSecondary
                         font.family: HyPrototypeTheme.bodyFont
                         font.pixelSize: 12
@@ -357,25 +365,31 @@ Rectangle {
                                                 const src = root.selectedSource()
                                                 return src ? String(src[modelData.key]) : ""
                                             }
-                                            readOnly: root.readOnly
+                                            readOnly: !root.canEdit || modelData.key === "credential"
+                                                || modelData.key === "description"
                                             color: HyPrototypeTheme.textPrimary
                                             font.family: modelData.key === "host" || modelData.key === "port"
                                                 ? HyPrototypeTheme.monoFont : HyPrototypeTheme.bodyFont
                                             font.pixelSize: 12
                                             selectByMouse: true
-                                            onTextEdited: {
-                                                const src = root.selectedSource()
-                                                if (!src || root.readOnly) return
-                                                const next = root.sources.slice()
-                                                for (let i = 0; i < next.length; ++i) {
-                                                    if (next[i].id === src.id) {
-                                                        const patch = {}
-                                                        patch[modelData.key] = text
-                                                        next[i] = Object.assign({}, next[i], patch)
-                                                        break
-                                                    }
-                                                }
-                                                root.sources = next
+                                            property string editingSourceId: ""
+                                            onActiveFocusChanged: {
+                                                if (activeFocus) editingSourceId = root.selectedId
+                                            }
+                                            onEditingFinished: {
+                                                const src = root.sources.find(function(d) {
+                                                    return d.id === editingSourceId
+                                                })
+                                                if (!src || !root.canEdit) return
+                                                const key = modelData.key
+                                                const field = key === "name" ? "label"
+                                                    : key === "host" ? "config.host"
+                                                    : key === "port" ? "config.port"
+                                                    : key === "protocol" ? "type" : ""
+                                                if (!field) return
+                                                const value = key === "protocol" ? root.protocolType(text) : text
+                                                if (!root.updateField(src.id, field, value))
+                                                    text = String(src[key])
                                             }
                                         }
                                     }
@@ -389,31 +403,26 @@ Rectangle {
                                 spacing: HyPrototypeTheme.spacingSm
 
                                 Rectangle {
-                                    implicitWidth: testBtnText.implicitWidth + 24
+                                    implicitWidth: enabledText.implicitWidth + 24
                                     implicitHeight: 30
                                     radius: HyPrototypeTheme.radiusSm
-                                    color: (root.readOnly || !root.simulationPreviewEnabled || root.testResult === "testing" || !root.selectedSource())
-                                        ? HyPrototypeTheme.borderLight : HyPrototypeTheme.primaryBlue
+                                    color: root.canEdit && root.selectedSource()
+                                        ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
                                     Text {
-                                        id: testBtnText
+                                        id: enabledText
                                         anchors.centerIn: parent
-                                        text: !root.simulationPreviewEnabled
-                                            ? "测试连接（模拟禁用）"
-                                            : (root.testResult === "testing"
-                                                ? "测试中 " + Math.round(root.testProgress / 12 * 100) + "%"
-                                                : "测试连接")
+                                        text: root.selectedSource() && root.selectedSource().status === "enabled"
+                                            ? "停用定义" : "启用定义"
                                         color: HyPrototypeTheme.onAccentText
                                         font.family: HyPrototypeTheme.bodyFont
                                         font.pixelSize: 12
                                     }
                                     MouseArea {
                                         anchors.fill: parent
-                                        enabled: !root.readOnly && root.simulationPreviewEnabled && root.testResult !== "testing" && !!root.selectedSource()
-                                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        enabled: root.canEdit && !!root.selectedSource()
                                         onClicked: {
-                                            root.testResult = "testing"
-                                            root.testProgress = 0
-                                            testTimer.start()
+                                            const src = root.selectedSource()
+                                            if (src) root.updateField(src.id, "enabled", src.status !== "enabled")
                                         }
                                     }
                                 }
@@ -442,12 +451,8 @@ Rectangle {
 
                                 Text {
                                     Layout.fillWidth: true
-                                    visible: root.testResult === "ok" || root.testResult === "fail"
-                                    text: root.testResult === "ok"
-                                        ? "连接成功（模拟）： broker 可达，TLS 关闭。"
-                                        : "连接失败（模拟）： 网关不可达——错误沿数据质量传播，不伪造 Good。"
-                                    color: root.testResult === "ok"
-                                        ? HyPrototypeTheme.success : HyPrototypeTheme.dangerRed
+                                    text: "仅保存连接定义；实际连接与凭据由 Runtime Adapter 管理。"
+                                    color: HyPrototypeTheme.textSecondary
                                     font.family: HyPrototypeTheme.bodyFont
                                     font.pixelSize: 12
                                     wrapMode: Text.WordWrap
@@ -456,8 +461,8 @@ Rectangle {
 
                             Text {
                                 Layout.fillWidth: true
-                                visible: !root.simulationPreviewEnabled
-                                text: "真实接入模式：连接由 Adapter 真实建立，原型不执行模拟连接测试。"
+                                visible: true
+                                text: "未执行真实连接测试；启用定义不代表设备在线。"
                                 color: HyPrototypeTheme.textSecondary
                                 font.family: HyPrototypeTheme.bodyFont
                                 font.pixelSize: 11
@@ -512,5 +517,36 @@ Rectangle {
                 }
             }
         }
+    }
+
+    Dialog {
+        id: deleteSourceDialog
+        title: "确认删除数据源"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.Yes | Dialog.No
+        Text {
+            text: {
+                let affected = 0
+                const all = root.sources || []
+                for (let i = 0; i < all.length; ++i) {
+                    if (all[i] && all[i].id === root.pendingDeleteSourceId)
+                        affected = (all[i].tagMappings || []).length
+                }
+                return affected > 0
+                    ? ("删除当前连接定义？该源配置了 " + affected + " 个 tag 映射；"
+                       + "若有图元绑定依赖这些点位，删除将被拒绝并提示先解除绑定。"
+                       + "保存工程后才会写入文件。")
+                    : "删除当前连接定义？保存工程后才会写入文件。"
+            }
+            color: HyPrototypeTheme.textPrimary
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: {
+            const id = root.pendingDeleteSourceId
+            root.pendingDeleteSourceId = ""
+            if (id.length > 0) root.removeSource(id)
+        }
+        onRejected: root.pendingDeleteSourceId = ""
     }
 }

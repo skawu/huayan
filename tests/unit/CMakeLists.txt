@@ -210,6 +210,83 @@ set_tests_properties(test_runtime_mqtt_live_link PROPERTIES
 )
 set(HUAYAN_TEST_LABEL "${_huayan_saved_test_label}")
 
+# P0-D (D.9) — accepted formal RuntimePackage -> independent Runtime -> local test
+# MQTT broker vertical. Compiles the ONE conforming Producer + the native #2966
+# RuntimePackageAdmission (single authority) and drives the REAL paho adapter
+# against an in-process MQTT 3.1.1 broker (no external mosquitto). Deterministic
+# and required (its broker is in-process). See apps/runtime/src/project/
+# AdmittedPackageRuntime.{h,cpp}.
+if(HUAYAN_BUILD_MQTT)
+    set(_hy_pkg_src "${CMAKE_SOURCE_DIR}/services/hy-service-engineering-package/src")
+    add_executable(test_runtime_package_vertical
+        test_runtime_package_vertical.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/project/AdmittedPackageRuntime.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/project/AdmittedPackageRuntime.h
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/dashboard/MqttDataBridge.h
+        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp
+        ${CMAKE_SOURCE_DIR}/src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.h
+        ${_hy_pkg_src}/ReleaseBaselineFreeze.cpp
+        ${_hy_pkg_src}/FormalRuntimePackageProducer.cpp
+        ${_hy_pkg_src}/ReleaseAuthority.cpp
+    )
+    target_link_libraries(test_runtime_package_vertical
+        PRIVATE
+        HuayanShared
+        Qt6::Test
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::Network
+        hy_messaging
+        hy_tagstore
+        hy_foundation
+        hy_runtime_package_native
+    )
+    target_include_directories(test_runtime_package_vertical
+        PRIVATE
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src
+        ${CMAKE_SOURCE_DIR}/src/common
+        ${CMAKE_SOURCE_DIR}/src/adapters
+        ${_hy_pkg_src}
+        ${CMAKE_SOURCE_DIR}/depends/rapidjson/include
+    )
+    include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
+    huayan_resolve_paho_mqtt(PAHO_PKG_VERTICAL_TEST_TARGET)
+    target_link_libraries(test_runtime_package_vertical PRIVATE ${PAHO_PKG_VERTICAL_TEST_TARGET})
+    target_compile_definitions(test_runtime_package_vertical
+        PRIVATE
+        HUAYAN_MQTT_ADAPTER=1
+        HUAYAN_EXAMPLES_DIR="${CMAKE_SOURCE_DIR}/examples/projects"
+        HUAYAN_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
+        HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
+    )
+    # E3.9: real Runtime executable process-level evidence (headless selftest). Only
+    # when the Runtime product is in this scope; otherwise the slot QSKIPs.
+    if(TARGET HuayanRuntime)
+        target_compile_definitions(test_runtime_package_vertical PRIVATE
+            HUAYAN_RUNTIME_EXE="$<TARGET_FILE:HuayanRuntime>"
+            HUAYAN_RUNTIME_BIN_DIR="$<TARGET_FILE_DIR:HuayanRuntime>"
+            HUAYAN_QT_BIN_DIR="$<TARGET_FILE_DIR:Qt6::Core>")
+        add_dependencies(test_runtime_package_vertical HuayanRuntime)
+    endif()
+    set_target_properties(test_runtime_package_vertical PROPERTIES AUTOMOC ON)
+    add_test(NAME test_runtime_package_vertical COMMAND test_runtime_package_vertical)
+    set_tests_properties(test_runtime_package_vertical PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # B1 (P0-G): copy OpenSSL DLL next to the test exe for release-authority EC verify.
+    if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+        add_custom_command(TARGET test_runtime_package_vertical POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                    "$<TARGET_FILE_DIR:test_runtime_package_vertical>/libcrypto-3-x64.dll"
+            COMMENT "Copying OpenSSL libcrypto DLL next to test_runtime_package_vertical")
+    endif()
+else()
+    message(NOTICE
+        "  [SKIP] test_runtime_package_vertical：Scope '${HUAYAN_SCOPE}' 未启用 MQTT。")
+endif()
+
 huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
 target_link_libraries(test_statictagservice PRIVATE hy_tagstore)
 huayan_add_unit_test(test_actionexecutor test_actionexecutor.cpp)

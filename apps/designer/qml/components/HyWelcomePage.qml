@@ -13,6 +13,7 @@ Rectangle {
     id: root
 
     property string currentProjectName: ""
+    property bool projectReady: false
     property bool prototypeMode: false
     property var publishBoundary: ({})
     property var recentProjects: []
@@ -25,28 +26,50 @@ Rectangle {
 
     color: HyTokens.surfaceCanvas
 
-    component EntryButton: Rectangle {
+    // Use a genuine Qt Quick Controls Button. A Rectangle + TapHandler may be
+    // visually clickable but was not enumerated by Windows UI Automation on
+    // the P01 landing page (only the ScrollBar appeared). Keep the same UX
+    // styling while exposing the native Button/Invoke accessibility provider.
+    component EntryButton: Button {
         id: entry
         required property string title
         required property string summary
         required property string glyph
         property bool primary: false
+        property bool available: true
         signal entryClicked()
 
         Layout.fillWidth: true
         implicitHeight: 64
-        radius: HyTokens.radiusMd
-        color: entry.primary ? HyTokens.brandPrimary
-               : entryHover.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
-        border.width: 1
-        border.color: entry.primary ? HyTokens.brandPrimary : HyTokens.borderSubtle
+        padding: 0
+        leftPadding: HyTokens.spaceMd
+        rightPadding: HyTokens.spaceMd
+        hoverEnabled: true
+        enabled: entry.available
+        Accessible.role: Accessible.Button
+        Accessible.name: entry.title
+        Accessible.description: entry.summary
+        Accessible.id: "p01-" + entry.title
+        Accessible.focusable: entry.enabled
+        // Stable Qt-side anchor for real synthetic mouse input (same Button
+        // provider UIA invokes); maps a title to a predictable objectName.
+        objectName: "p01Entry-" + ({ "新建工程": "new", "打开工程": "open",
+                                      "打开样例工程": "sample", "预览当前工程": "run" })[entry.title] || title
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: HyTokens.spaceMd
-            anchors.rightMargin: HyTokens.spaceMd
+        // Both mouse clicks and UIA Invoke use the same actual Button command.
+        onClicked: {
+            if (entry.enabled) entry.entryClicked()
+        }
+        background: Rectangle {
+            radius: HyTokens.radiusMd
+            color: !entry.enabled ? HyTokens.fillReadOnly
+                   : entry.primary ? HyTokens.brandPrimary
+                   : entry.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
+            border.width: 1
+            border.color: entry.primary ? HyTokens.brandPrimary : HyTokens.borderSubtle
+        }
+        contentItem: RowLayout {
             spacing: HyTokens.spaceSm
-
             Rectangle {
                 Layout.preferredWidth: 30
                 Layout.preferredHeight: 30
@@ -60,13 +83,13 @@ Rectangle {
                     font.family: HyTokens.fontFamily
                 }
             }
-
             ColumnLayout {
                 spacing: 2
                 Layout.fillWidth: true
                 Text {
                     text: entry.title
-                    color: entry.primary ? HyTokens.textOnAccent : HyTokens.textPrimary
+                    color: !entry.enabled ? HyTokens.textDisabled
+                           : entry.primary ? HyTokens.textOnAccent : HyTokens.textPrimary
                     font.pixelSize: HyTokens.fontSizePanelTitle
                     font.weight: HyTokens.fontWeightTitle
                     font.family: HyTokens.fontFamily
@@ -74,7 +97,8 @@ Rectangle {
                 }
                 Text {
                     text: entry.summary
-                    color: entry.primary ? HyTokens.brandSoft : HyTokens.textSecondary
+                    color: !entry.enabled ? HyTokens.textDisabled
+                           : entry.primary ? HyTokens.brandSoft : HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily
                     elide: Text.ElideRight
@@ -82,9 +106,6 @@ Rectangle {
                 }
             }
         }
-
-        HoverHandler { id: entryHover }
-        TapHandler { onTapped: entry.entryClicked() }
     }
 
     component PanelTitle: Text {
@@ -127,13 +148,13 @@ Rectangle {
                     font.family: HyTokens.fontFamily
                 }
                 Text {
-                    text: "模型驱动工业应用工程 IDE"
+                    text: "构建、配置与运行工业应用"
                     color: HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeBody
                     font.family: HyTokens.fontFamily
                 }
                 Text {
-                    text: "选择一种方式开始。工程由 ProjectDocument 权威管理，启动时不自动打开最近工程，也不自动创建演示工程。"
+                    text: "创建新工程、打开已有工程，或从工业示例开始。"
                     color: HyTokens.textSecondary
                     font.pixelSize: HyTokens.fontSizeControl
                     font.family: HyTokens.fontFamily
@@ -156,8 +177,8 @@ Rectangle {
                     anchors.rightMargin: HyTokens.spaceMd
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.currentProjectName.length > 0
-                          ? "当前工程：" + root.currentProjectName + " · 打开工程后默认进入画面编辑器（P11）"
-                          : "未打开工程 · 请从下列入口显式选择"
+                          ? "当前工程：" + root.currentProjectName
+                          : "尚未打开工程"
                     color: HyTokens.textPrimary
                     font.pixelSize: HyTokens.fontSizeCaption
                     font.family: HyTokens.fontFamily
@@ -173,27 +194,30 @@ Rectangle {
 
                 EntryButton {
                     title: "新建工程"
-                    summary: "从空白、模板或导入创建新的用户工程身份"
+                    summary: "从空白工程或模板开始设计"
                     glyph: "＋"
                     primary: true
                     onEntryClicked: root.newProjectRequested()
                 }
                 EntryButton {
                     title: "打开工程"
-                    summary: "经标准文件对话框显式选择 .hy 工程文件"
+                    summary: "选择已有 Huayan 工程文件"
                     glyph: "▤"
                     onEntryClicked: root.openProjectRequested()
                 }
                 EntryButton {
                     title: "打开样例工程"
-                    summary: "复制随程序提供的只读样例为可编辑用户副本"
+                    summary: "从工业示例创建自己的工程"
                     glyph: "◇"
                     onEntryClicked: root.openSampleRequested()
                 }
                 EntryButton {
-                    title: "运行当前工程"
-                    summary: "进入预览与仿真（P20），明确标注模拟/离线边界"
+                    title: "预览当前工程"
+                    summary: root.projectReady && root.currentProjectName.trim().length > 0
+                             ? "隔离模拟预览，不连接现场设备"
+                             : "请先创建或打开工程"
                     glyph: "▶"
+                    available: root.projectReady && root.currentProjectName.trim().length > 0
                     onEntryClicked: root.runProjectRequested()
                 }
             }
@@ -218,9 +242,9 @@ Rectangle {
                         anchors.margins: HyTokens.spaceMd
                         spacing: HyTokens.spaceXs
 
-                        PanelTitle { label: "继续开发 · 最近工程" }
+                        PanelTitle { label: "最近工程" }
                         Text {
-                            text: "列表来自工程控制器 listProjects 的真实工程文件；点击才打开。"
+                            text: "选择最近编辑的工程，继续上次工作。"
                             color: HyTokens.textSecondary
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
@@ -246,7 +270,9 @@ Rectangle {
                                     anchors.rightMargin: HyTokens.spaceSm
                                     spacing: 1
                                     Text {
-                                        text: modelData.name || modelData.path || "未命名工程"
+                                        text: modelData.name || (modelData.path
+                                              ? String(modelData.path).replace(/\\/g, "/").split("/").pop()
+                                              : "未命名工程")
                                         color: HyTokens.textPrimary
                                         font.pixelSize: HyTokens.fontSizeCaption
                                         font.weight: HyTokens.fontWeightControl
@@ -255,7 +281,12 @@ Rectangle {
                                         Layout.fillWidth: true
                                     }
                                     Text {
-                                        text: modelData.path || ""
+                                        // Avoid exposing absolute user profile/customer paths on
+                                        // the first-look screen. The authoritative full
+                                        // path is still passed to openRecentRequested.
+                                        text: modelData.path
+                                            ? String(modelData.path).replace(/\\/g, "/").split("/").pop()
+                                            : "本地工程"
                                         color: HyTokens.textSecondary
                                         font.pixelSize: 10
                                         font.family: HyTokens.fontFamily
@@ -272,7 +303,7 @@ Rectangle {
 
                         Text {
                             visible: root.recentProjects.length === 0
-                            text: "暂无最近工程。使用「新建工程」或「打开工程」创建第一条记录。"
+                            text: "尚无最近工程。创建或打开工程后，会显示在这里。"
                             color: HyTokens.textDisabled
                             font.pixelSize: HyTokens.fontSizeCaption
                             font.family: HyTokens.fontFamily
@@ -296,9 +327,9 @@ Rectangle {
                         anchors.margins: HyTokens.spaceMd
                         spacing: HyTokens.spaceXs
 
-                        PanelTitle { label: "能力边界 · 真实 / 模拟" }
+                        PanelTitle { label: "工程与运行说明" }
                         Text {
-                            text: "✓ 已接真实工程"
+                            text: "目前可以使用"
                             color: HyTokens.stateGood
                             font.pixelSize: HyTokens.fontSizeControl
                             font.family: HyTokens.fontFamily
@@ -317,7 +348,7 @@ Rectangle {
                             }
                         }
                         Text {
-                            text: "◐ 演示 / 未验证"
+                            text: "模拟及需验证的功能"
                             color: HyTokens.stateWarning
                             font.pixelSize: HyTokens.fontSizeControl
                             font.family: HyTokens.fontFamily

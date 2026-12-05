@@ -155,7 +155,37 @@ int main(int argc, char** argv)
         std::cout.flush();
     }
 
-    // ── 证据 5：显式记录完整 shell 实例化的诚实边界 ──
+    // ── 证据 5：R26/R27/R28 源码契约（防止诊断/假值回流）──
+    {
+        auto readQrc = [](const char* path) -> QString {
+            QFile file(QString::fromLatin1(path));
+            if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+                return QString();
+            return QString::fromUtf8(file.readAll());
+        };
+        const QString pump = readQrc(
+            ":/apps/common/qml/components/equipment/HyPump.qml");
+        check(!pump.contains(QStringLiteral("text: root.flowRate.toFixed"))
+                  && pump.contains(QStringLiteral("__valueText"))
+                  && pump.contains(QStringLiteral("boundProperties")),
+              "pump display uses binding-aware value text, not unconditional design defaults");
+        const QString runtimeWindow = readQrc(
+            ":/apps/runtime/qml/app/HyRuntimeWindow.qml");
+        check(!runtimeWindow.contains(QStringLiteral("tagName: \"temperature\""))
+                  && runtimeWindow.contains(QStringLiteral("runtimeConnectionSettingsButton"))
+                  && runtimeWindow.contains(QStringLiteral("runtimeConnectionSettingsDialog"))
+                  && runtimeWindow.contains(QStringLiteral("selectedDiagnosticTag")),
+              "runtime diagnostics are on-demand and broker settings remain reachable");
+        const QString runtimeApp = readQrc(
+            ":/apps/runtime/qml/app/HyRuntimeApp.qml");
+        check(runtimeApp.contains(QStringLiteral(
+                  "width: Math.min(1920, Math.max(1366, Screen.width))"))
+                  && runtimeApp.contains(QStringLiteral(
+                      "height: Math.min(1080, Math.max(768, Screen.height))")),
+              "runtime normal startup follows screen size, not a fixed screenshot size");
+    }
+
+    // ── 证据 6：显式记录完整 shell 实例化的诚实边界 ──
     // 不做 HyRuntimeApp.qml 的**实例化**：它需要 main.cpp 的 11 个 C++ context
     // property + MockTagService/StaticTagService 注册 + flowRuntime 等，其构建链
     // 依赖仓库中缺失的 paho.mqtt.cpp（#1187 域）。此处以 NOTE 记录，

@@ -1,0 +1,85 @@
+# #1177 D1: exercise the real release install(CODE) security gate with CMake.
+# Requires CMake >= 3.22. No VS/Qt toolchain needed; test runs on Windows/Linux.
+cmake_minimum_required(VERSION 3.22)
+if(NOT HUAYAN_ROOT)
+    message(FATAL_ERROR "Set -DHUAYAN_ROOT=<repository root>")
+endif()
+# Windows callers pass a native path (F:\workspace\...). It is written into the
+# generated fixture CMakeLists, where "\w" / "\t" are invalid CMake escapes, so
+# normalise to forward slashes before interpolation.
+file(TO_CMAKE_PATH "${HUAYAN_ROOT}" HUAYAN_ROOT)
+
+set(_tmp "$ENV{TEMP}")
+if(NOT _tmp)
+    set(_tmp "$ENV{TMPDIR}")
+endif()
+if(NOT _tmp)
+    set(_tmp "/tmp")
+endif()
+# Same escape hazard for the temp root: C:\Users\... would be parsed as "\U".
+file(TO_CMAKE_PATH "${_tmp}" _tmp)
+set(_tmp "${_tmp}/huayan_release_secret_gate_test")
+set(_src "${_tmp}/source")
+set(_build "${_tmp}/build")
+set(_stage "${_tmp}/stage")
+file(REMOVE_RECURSE "${_tmp}")
+file(MAKE_DIRECTORY "${_src}")
+file(WRITE "${_src}/safe.json" "{\"test\":\"public-only\"}\n")
+
+# A minimal real CMake install graph: install a safe resource first, register
+# the existing HuayanReleaseTrustAnchors module's scanner LAST, then validate
+# that it scans the merged destination after regular file installation.
+file(WRITE "${_src}/CMakeLists.txt"
+"cmake_minimum_required(VERSION 3.22)\n"
+"project(HuayanReleaseInstallSecretGate NONE)\n"
+"set(HUAYAN_RELEASE_TRUST_DOMAIN DEV)\n"
+"include(\"${HUAYAN_ROOT}/cmake/HuayanReleaseTrustAnchors.cmake\")\n"
+"install(FILES \"${_src}/safe.json\" DESTINATION resources)\n"
+"huayan_register_release_install_guard()\n")
+
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_src}" -B "${_build}"
+                RESULT_VARIABLE _configured OUTPUT_VARIABLE _cout ERROR_VARIABLE _cerr)
+if(NOT _configured EQUAL 0)
+    message(FATAL_ERROR "Release install scanner cannot configure:\n${_cout}\n${_cerr}")
+endif()
+
+function(_expect_install label mustPass)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --install "${_build}" --prefix "${_stage}"
+        RESULT_VARIABLE _rc OUTPUT_VARIABLE _stdout ERROR_VARIABLE _stderr)
+    if(mustPass AND NOT _rc EQUAL 0)
+        message(FATAL_ERROR "${label}: expected clean install PASS; rc=${_rc}\n${_stderr}")
+    endif()
+    if(NOT mustPass AND _rc EQUAL 0)
+        message(FATAL_ERROR "${label}: private key was accepted (false-green)")
+    endif()
+    message(STATUS "${label}: rc=${_rc} as expected")
+endfunction()
+
+_expect_install("clean-install" TRUE)
+if(NOT EXISTS "${_stage}/resources/safe.json")
+    message(FATAL_ERROR "Safe install was not performed before scanner")
+endif()
+
+file(MAKE_DIRECTORY "${_stage}/secrets")
+file(WRITE "${_stage}/secrets/secret.pem"
+    "-----BEGIN EC PRIVATE KEY-----\nforbidden\n-----END EC PRIVATE KEY-----\n")
+_expect_install("pem-injection" FALSE)
+file(REMOVE "${_stage}/secrets/secret.pem")
+
+file(WRITE "${_stage}/secrets/secret.key" "even an opaque key container is forbidden")
+_expect_install("key-container-injection" FALSE)
+file(REMOVE "${_stage}/secrets/secret.key")
+
+file(WRITE "${_stage}/secrets/secret.p12" "opaque key store")
+_expect_install("p12-container-injection" FALSE)
+file(REMOVE "${_stage}/secrets/secret.p12")
+
+file(WRITE "${_stage}/secrets/config.json"
+    "{\"credential\":\"-----BEGIN PRIVATE KEY-----\"}\n")
+_expect_install("hidden-private-key-in-json" FALSE)
+file(REMOVE "${_stage}/secrets/config.json")
+
+_expect_install("clean-again" TRUE)
+file(REMOVE_RECURSE "${_tmp}")
+message(STATUS "HUAYAN-RELEASE-INSTALL-SECRET-GATE PASS")

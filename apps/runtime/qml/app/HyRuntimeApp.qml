@@ -25,8 +25,11 @@ ApplicationWindow {
     property var tokens: Theme.HyDesignTokens
     id: root
     title: "Huayan Runtime"
-    width: 1280
-    height: 800
+    // Normal desktop startup follows the actual screen; 1366x768 remains the
+    // smallest eligible floor and 1920x1080 the design ceiling. This is not a
+    // screenshot aid: no CLI geometry override participates in real startup.
+    width: Math.min(1920, Math.max(1366, Screen.width))
+    height: Math.min(1080, Math.max(768, Screen.height))
     visible: true
     color: tokens.pageSurfaceDeep
     flags: Qt.Window
@@ -38,8 +41,10 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.margins: 8
         z: 1000
-        model: i18n.availableLocales
-        currentIndex: model.indexOf(i18n.language)
+        // availableLocales() is a Q_INVOKABLE method, not a property: invoke it and
+        // guard the model so an empty/undefined locale list cannot throw here.
+        model: i18n.availableLocales()
+        currentIndex: model && model.indexOf ? Math.max(0, model.indexOf(i18n.language)) : 0
         onActivated: i18n.loadLanguage(model[index])
         ToolTip.text: { i18n.translationVersion; return i18n.translate("label.language"); }
         ToolTip.visible: hovered
@@ -54,6 +59,10 @@ ApplicationWindow {
 
     property int appState: 0
     property string errorMessage: ""
+    // True only for an explicitly isolated development build (C++ authority).
+    // No user or formally admitted package should see development trial UI.
+    readonly property bool trialUiAllowed: (typeof runtimeTrialUiEnabled !== "undefined")
+                                           ? runtimeTrialUiEnabled : false
 
     readonly property var assetPreviewProjectDocument: ({
         project: {
@@ -446,6 +455,10 @@ ApplicationWindow {
         anchors.fill: parent
         visible: root.appState === 2
         projectDocument: root.projectDocument
+        // A built-in demonstration project has example/fallback values.
+        // A loaded canonical .hy or admitted formal package does not become
+        // "simulated" merely because its authorized broker is offline.
+        assetPreviewMode: root.projectDocument === root.assetPreviewProjectDocument
     }
 
     Rectangle {
@@ -513,27 +526,38 @@ ApplicationWindow {
     Loader {
         id: s0TrialBundleLoader
         anchors.fill: parent
+        // Do not instantiate the experimental monitor merely because this
+        // QML component exists in a product package.
         visible: false
+        active: root.trialUiAllowed && visible
         source: "qrc:/apps/runtime/qml/trialbundle/HyTrialBundleMonitorPage.qml"
     }
 
-    // #2908 步骤②：模拟数据醒目标记——原型阶段无真实 MQTT/设备，所有数据为模拟，不得冒充真实运行。
+    // #1177 运行端数据来源：只展示实际状态，不将离线错写为模拟，
+    // 也不将单纯的 Broker 连接误写成所有 Tag 都健康。
     Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.margins: 12
         z: 100
+        visible: root.appState === 2
         radius: 4
-        color: "#78350f"
-        border.color: "#f59e0b"
+        readonly property string mode: runtimeWindow.dataSourceMode
+        readonly property bool simulated: mode === "simulated"
+        readonly property bool connected: mode === "online-readonly"
+        color: simulated ? tokens.pageSurfaceWarnDeep : connected ? tokens.pageSurfacePanelRaised : tokens.pageSurfaceDeep
+        border.color: simulated ? tokens.pageWarning : connected ? tokens.pageSuccess : tokens.pageTextMuted
         border.width: 1
         implicitWidth: simBadgeTxt.implicitWidth + 12
         implicitHeight: 20
         Text {
             id: simBadgeTxt
             anchors.centerIn: parent
-            text: "模拟数据 SIMULATED · 原型 PROTOTYPE"
-            color: "#fde68a"
+            text: parent.simulated ? "模拟数据 SIMULATED · 示例预览"
+                  : parent.connected ? "已连接 ONLINE · 点位质量独立判定"
+                  : "离线 OFFLINE · 未连接实时数据"
+            color: parent.simulated ? tokens.pageWarningSoft
+                   : parent.connected ? tokens.pageSuccessSoft : tokens.pageTextPrimary
             font.pixelSize: 11
             font.bold: true
         }
@@ -544,7 +568,12 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.margins: 12
         z: 100
+        visible: root.trialUiAllowed
+        enabled: root.trialUiAllowed
         text: "S0 Trial Bundle"
-        onClicked: s0TrialBundleLoader.visible = !s0TrialBundleLoader.visible
+        onClicked: {
+            if (root.trialUiAllowed)
+                s0TrialBundleLoader.visible = !s0TrialBundleLoader.visible
+        }
     }
 }

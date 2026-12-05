@@ -101,6 +101,16 @@ endif()
 set_tests_properties(Designer.Shell.Evidence PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
 
+# ── 首次使用闭环专项（任务 A-D）：落 P04 + 概览事实 + 验证失效 + 复制画面 + 重开保真 ──
+huayan_designer_add_qml_test(FirstuseFlow firstuse_flow_main.cpp)
+target_compile_definitions(HuayanDesignerFirstuseFlow PRIVATE
+    PUMP_SAMPLE_PATH="${HUAYAN_DESIGNER_DIR}/../../examples/projects/pump-station-monitoring-canonical.hy")
+
+# ── 领域导航：用真实业务流证明设备复用/定位/绑定不靠 Pxx 页面跳转串联 ──
+huayan_designer_add_qml_test(DomainNavigation domain_navigation_main.cpp)
+target_compile_definitions(HuayanDesignerDomainNavigation PRIVATE
+    PUMP_SAMPLE_PATH="${HUAYAN_DESIGNER_DIR}/../../examples/projects/pump-station-monitoring-canonical.hy")
+
 # ── 2d) #1177/#2991 闭环真实运行证据：加载生产壳 → 建工程 → 加图元+绑定 → 保存 → 重开 → 断言恢复 ──
 huayan_designer_add_qml_test(ClosedLoop closed_loop_main.cpp)
 
@@ -122,8 +132,17 @@ huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)
 # ── 2j) #1177：画布放置（P12→P11）保存 → 整进程退出 → 重开核对 ──
 huayan_designer_add_qml_test(PlacementRoundtrip placement_roundtrip_main.cpp)
 
+# #1177 UX-P0: chosen widget identity, failed drop, canonical kit geometry/undo.
+# QML METHOD-LEVEL regression; does not certify actual Windows GUI UX.
+huayan_designer_add_qml_test(CanvasInsertContract canvas_insert_contract_main.cpp)
+
 # ── 2k) #1177：Inspector / P15 Binding 真实合成输入事件验证（SYNTHETIC-INPUT 等级） ──
 huayan_designer_add_qml_test(InspectorSyntheticInput inspector_synthetic_input_main.cpp)
+
+# ── 2k2) #1177 云端复审 6909509364：真实控件事件驱动的用户旅程 ──
+# P04 上下文 → P11 画布选中 + Inspector 键入 → P19 真实校验按钮 → P15 真实绑定按钮
+# → 真实保存按钮 → P23 真实发布按钮拒绝；仅文件选择用 openProjectAt 替身。
+huayan_designer_add_qml_test(RealUIJourney real_ui_journey_main.cpp)
 
 # ── 2l) #1177 P0-B 数据安全：保存 → 全新实例重开，字段级保真（跨实例等价） ──
 huayan_designer_add_qml_test(SaveRestore save_restore_main.cpp)
@@ -146,6 +165,7 @@ endforeach()
 add_executable(HuayanDesignerSessionContamination
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_session_contamination.cpp"
     ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+    ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
 )
 huayan_designer_test_common(HuayanDesignerSessionContamination)
 target_compile_definitions(HuayanDesignerSessionContamination PRIVATE
@@ -162,6 +182,7 @@ set_tests_properties(Designer.Persistence.SessionContamination PROPERTIES
 add_executable(HuayanDesignerShellAuthoritySession
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_shell_authority_session.cpp"
     ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+    ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
 )
 huayan_designer_test_common(HuayanDesignerShellAuthoritySession)
 target_compile_definitions(HuayanDesignerShellAuthoritySession PRIVATE
@@ -176,6 +197,9 @@ huayan_designer_add_unit_test(StateContract tst_persistence_state.cpp TIMEOUT 60
 
 # #3073 / #1177 ENG-P0：C++ 合并器字段保真反例
 huayan_designer_add_unit_test(BindingMergeFidelity tst_binding_merge_fidelity.cpp TIMEOUT 60)
+
+# #1177 (review 7009338326)：P06 工程设置数据契约负例（target 枚举/缺失事实/theme 保型）
+huayan_designer_add_unit_test(ProjectSettingsContract tst_project_settings_contract.cpp TIMEOUT 60)
 
 # #1222 R7：17 项 mandatory regression matrix 的可执行证据
 huayan_designer_add_unit_test(MatrixEvidence tst_matrix_evidence.cpp TIMEOUT 60)

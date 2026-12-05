@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QStringList>
 #include <memory>
 #include <string>
 
@@ -73,6 +74,21 @@ public:
     /// 返回 { ok, size, contentHash, error }；解析失败/写入失败一律 fail-closed。
     Q_INVOKABLE QVariantMap exportRuntimePackage(const QString &sourcePath,
                                                  const QString &outPath);
+    /// P0-F1: 正式发布（目录包）。以真实 P19 blocker 阻断，调用唯一 FormalRuntimePackageProducer
+    /// 生成正式 ReleaseBaseline + manifest + runtime-snapshot 目录包。返回
+    /// { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode, blockers }。
+    Q_INVOKABLE QVariantMap publishFormalPackage(const QString &sourcePath,
+                                                 const QString &outDir,
+                                                 const QString &publishedBy);
+    /// #1177 / PR #3097 B3: P23 正式发布（目录包）的真实正向链路。
+    /// Designer 只消费由「受控签名器」在审批票验证后产出的已签名 release bundle，
+    /// 用内嵌 PUBLIC key 独立验签并绑定到当前工程源（防重放），再交给同一
+    /// FormalRuntimePackageProducer 冻结 #2966 目录包，最后由原生
+    /// RuntimePackageAdmission 独立再接纳。Designer 全程不加载任何签名私钥。
+    /// 返回 { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode }。
+    Q_INVOKABLE QVariantMap publishSignedRuntimePackage(const QString &sourcePath,
+                                                        const QString &outDir,
+                                                        const QString &bundlePath);
     // loadProject：确定性分类输入；canonical-shaped 但损坏/缺 envelope/版本不支持的文档
     // fail-closed 返回空 map，绝不回退到 legacy 重解释。调用方须检查返回值与 persistenceState。
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);
@@ -99,6 +115,31 @@ public:
     /// expectedRevision 与当前修订不符时拒绝（陈旧投影 / 并发编辑冲突，fail-closed）。
     Q_INVOKABLE bool syncEditingPageItems(const QString &pageId, const QVariantList &items,
                                           int expectedRevision);
+    /// Explicit user deletion of the final item on a page. A generic empty
+    /// canvas projection must still be rejected by syncEditingPageItems.
+    Q_INVOKABLE bool clearEditingPageItems(const QString &pageId, int expectedRevision);
+    /// Canonical page lifecycle. Page identity and page list mutations are
+    /// owned by the editing authority, not by temporary QML tab projections.
+    /// A failed/stale operation leaves the editing document unchanged.
+    Q_INVOKABLE QVariantMap addEditingPage(const QString &title, int expectedRevision);
+    /// 复制一个画面为新的稳定页面：保留尺寸/图元配置与 Binding 来源，重新分配页面与图元
+    /// 身份以避免冲突；不改变 entryPageId（不自动覆盖默认画面）。失败返回空 map。
+    Q_INVOKABLE QVariantMap duplicateEditingPage(const QString &sourcePageId, int expectedRevision);
+    Q_INVOKABLE bool removeEditingPage(const QString &pageId, int expectedRevision);
+    Q_INVOKABLE bool renameEditingPage(const QString &pageId, const QString &title,
+                                      int expectedRevision);
+    Q_INVOKABLE bool setEditingEntryPage(const QString &pageId, int expectedRevision);
+    // P13: data source definitions are Designer-owned content.data facts.
+    // Updates target one stable source ID under the editing revision; connection
+    // state and credentials are NOT created by Designer.
+    Q_INVOKABLE QVariantMap addEditingDataSource(int expectedRevision);
+    Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
+                                            const QVariant &value, int expectedRevision);
+    Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
+    // P14: tag definitions are Designer-owned content.data facts. QML may only
+    // request a mutation through the editing authority; projectTags in QML is a
+    // read-only projection refreshed from editingDocument, never written back.
+    Q_INVOKABLE QVariantMap addEditingTag(const QVariantMap &definition, int expectedRevision);
     /// 保存前把 QML 独有的编辑投影（尤其 objectBindings 合并出的 bindings/bindingModels）
     /// 作为受控补丁按 pageId/objectId 合并进权威；权威中 QML 未提供的页面、根字段、
     /// 对象未知扩展一律保留。expectedRevision 不符则拒绝，保存方须 fail-closed。
@@ -231,6 +272,11 @@ private:
     // #1177 组态编辑：当前编辑工程的唯一内存权威（project.pages[].items 形状）。
     QVariantMap m_editingDocument;
     int m_editingRevision = 0;
+    // Explicit page deletion is a structural user command, unlike a stale
+    // UI page projection missing a page. Only a save of THIS editing authority
+    // may apply these tombstones to the canonical presentation.
+    QStringList m_deletedEditingPageIds;
+    bool m_authorizedEditingSave = false;
 
     // #1177 模型创作：本工程正式拥有的本地可复用类型（content.definitions 内存权威）。
     QVariantList m_userComponentTypes;

@@ -16,6 +16,7 @@
 #include <QSignalSpy>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <thread>
@@ -311,6 +312,96 @@ private slots:
 
         QCOMPARE(port->connectCalls.size(), std::size_t(1));
         QVERIFY(bridge.isConnected());
+    }
+
+    void unit_diagnostics_changed_allows_reentrant_qml_style_readback()
+    {
+        // QML's diagnostics binding immediately calls diagnostics() when the
+        // notify signal fires. A previous implementation emitted that signal
+        // while m_diagMutex was locked, which could deadlock the UI event
+        // thread and prevent MQTT state/sample projection.
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        int notifications = 0;
+        bool sawConnecting = false;
+        bool sawConnected = false;
+        QObject::connect(&bridge, &huayan::dashboard::MqttDataBridge::diagnosticsChanged,
+                         &bridge, [&]() {
+            const QVariantList items = bridge.diagnostics();
+            ++notifications;
+            for (const auto &value : items) {
+                const auto item = value.toMap();
+                if (item.value(QStringLiteral("name")).toString()
+                    != QStringLiteral("MQTT Broker"))
+                    continue;
+                const int status = item.value(QStringLiteral("status")).toInt();
+                // Actual enum mapping is a product implementation detail;
+                // the invariant is that synchronous readback observes the
+                // published entry without blocking on a held mutex.
+                if (status != -1)
+                    sawConnecting = true;
+                if (bridge.isConnected())
+                    sawConnected = true;
+            }
+        });
+        bridge.connectToBroker();
+        QVERIFY(notifications >= 2);
+        QVERIFY(sawConnecting);
+        QVERIFY(sawConnected);
+        QVERIFY(bridge.isConnected());
+    }
+
+    void unit_formal_package_without_binding_cannot_connect_via_gui()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.enforcePackageBrokerAuthorization(QString());
+
+        QVERIFY(bridge.packageBrokerGuardEnabled());
+        QVERIFY(!bridge.approvedBrokerConfigured());
+        QCOMPARE(bridge.brokerUrl(), QString());
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        // A QML TextField writes the same Q_PROPERTY setter; it cannot turn
+        // CandidateReadyInactive into an authorized live site session.
+        bridge.setBrokerUrl(QStringLiteral("tcp://unapproved:1883"));
+        QCOMPARE(bridge.brokerUrl(), QString());
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        bridge.setMockMode(true);
+        QVERIFY(!bridge.mockMode());
+    }
+
+    void unit_formal_package_pins_authorized_endpoint_across_reconnect()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.enforcePackageBrokerAuthorization(QStringLiteral("tcp://site-a:1883"));
+
+        QVERIFY(bridge.packageBrokerGuardEnabled());
+        QVERIFY(bridge.approvedBrokerConfigured());
+        QCOMPARE(bridge.brokerUrl(), QStringLiteral("tcp://site-a:1883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QCOMPARE(port->connectCalls.back(), std::string("tcp://site-a:1883"));
+        QVERIFY(bridge.isConnected());
+
+        // Editing a live broker URL must not disconnect/reconnect to site B.
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-b:1883"));
+        QCOMPARE(bridge.brokerUrl(), QStringLiteral("tcp://site-a:1883"));
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QVERIFY(bridge.isConnected());
+
+        bridge.disconnectFromBroker();
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-b:1883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(2));
+        QCOMPARE(port->connectCalls.back(), std::string("tcp://site-a:1883"));
+
+        bridge.setMockMode(true);
+        QVERIFY(!bridge.mockMode());
     }
 
     void unit_publish_refused_without_session()
@@ -863,6 +954,63 @@ private slots:
                  static_cast<int>(msg::TagQuality::Bad));
         QCOMPARE(HyMqttRuntimeAdapter::acceptedQualityForSeam(255),
                  static_cast<int>(msg::TagQuality::Bad));
+    }
+
+    // ── MQTT 3.1.1 [MQTT-3.1.3-5] client identity (cloud review 6905441672) ─
+    // OLD implementation (retained here as a failure record, not code):
+    //   "huayan-runtime-" + decimal(processToken) + "-" + decimal(generation)
+    // Two defects: (1) 33+ bytes and '-' → outside the 1..23-byte alphanumeric
+    // envelope a conforming broker MUST accept; (2) generation restarted at 1 in
+    // every adapter instance, so two adapters in one process (same processToken)
+    // presented the SAME id and were kicked by any broker enforcing uniqueness.
+    void client_id_is_mqtt311_interoperable_and_instance_unique()
+    {
+        using huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+
+        const std::string validAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+        auto assertValid = [&](const std::string &id) {
+            QVERIFY2(id.size() >= 1 && id.size() <= 23,
+                     "clientId must be 1..23 bytes");
+            for (unsigned char c : id) {
+                const bool alnum = (c >= '0' && c <= '9')
+                                   || (c >= 'A' && c <= 'Z')
+                                   || (c >= 'a' && c <= 'z');
+                QVERIFY2(alnum, "clientId must be ASCII alphanumeric only");
+                QVERIFY2(validAlphabet.find(static_cast<char>(c))
+                             != std::string::npos,
+                         "clientId uses the interoperable base32 alphabet");
+            }
+        };
+
+        // Encode arbitrary entropy through the pure seam: fixed envelope +
+        // injective for distinct entropy buffers.
+        unsigned char e1[10] = {1,2,3,4,5,6,7,8,9,10};
+        unsigned char e2[10] = {10,9,8,7,6,5,4,3,2,1};
+        const std::string c1 = HyMqttRuntimeAdapter::encodeClientIdForSeam(e1, 10);
+        const std::string c2 = HyMqttRuntimeAdapter::encodeClientIdForSeam(e2, 10);
+        assertValid(c1);
+        assertValid(c2);
+        QVERIFY2(c1 != c2, "distinct entropy must yield distinct clientId");
+        QCOMPARE(c1, HyMqttRuntimeAdapter::encodeClientIdForSeam(e1, 10));
+        QVERIFY2(c1.rfind("HY", 0) == 0, "stable Huayan identity namespace");
+
+        // Two real adapter instances in THIS process must never share an id —
+        // the exact same-process collision the old generation scheme had.
+        HyMqttRuntimeAdapter a;
+        HyMqttRuntimeAdapter b;
+        const std::string ia = a.clientIdForSeam();
+        const std::string ib = b.clientIdForSeam();
+        assertValid(ia);
+        assertValid(ib);
+        QVERIFY2(ia != ib, "two adapter instances in one process must differ");
+        QCOMPARE(ia, a.clientIdForSeam());
+        QVERIFY2(!ia.empty(), "instance identity must be minted at construction");
+
+        // A reconnect reuses the same instance identity (correct cleanSession=1
+        // lifecycle); the id is NOT tied to the transient session generation.
+        const std::int64_t g0 = a.sessionGeneration();
+        QCOMPARE(a.clientIdForSeam(), ia);
+        QCOMPARE(g0, a.sessionGeneration());
     }
 
     void accepted_wire_semantics_are_normalised_in_the_adapter()

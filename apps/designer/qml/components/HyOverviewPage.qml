@@ -15,6 +15,13 @@ Rectangle {
     // 真实工程上下文（由 HyDesignerShell 注入）
     property string projectName: ""
     property string projectFilePath: ""
+    // Show just the filename in the default workbench: absolute user / customer
+    // directories should not be projected on a shared-screen review capture.
+    // File operations still use the unchanged full projectFilePath authority.
+    readonly property string projectFileName: {
+        const normalized = String(root.projectFilePath || "").replace(/\\/g, "/")
+        return normalized.split("/").pop() || "未保存"
+    }
     property bool projectReady: false
     property bool projectDirty: false
     property bool validationRan: false
@@ -23,6 +30,16 @@ Rectangle {
     property var validationWarnings: []
     property int pageCount: -1
     property int elementCount: -1
+    // 任务 B/C：壳层把验证时效与工程统计聚合为单一 var 事实投影；本页只读派生，
+    // 避免逐属性注入对 qmllint（无类型信息）产生 missing-property 伪报。
+    property var overviewFacts: ({})
+    readonly property bool validationStale: !!(root.overviewFacts && root.overviewFacts.validationStale)
+    readonly property string validationTime: (root.overviewFacts && root.overviewFacts.validationTime) || ""
+    readonly property int tagCount: (root.overviewFacts && root.overviewFacts.tagCount) >= 0
+        ? root.overviewFacts.tagCount : -1
+    readonly property string entryPageId: (root.overviewFacts && root.overviewFacts.entryPageId) || ""
+    readonly property string entryPageTitle: (root.overviewFacts && root.overviewFacts.entryPageTitle) || ""
+    readonly property string savedAt: (root.overviewFacts && root.overviewFacts.savedAt) || ""
 
     readonly property int errorCount: Array.isArray(root.validationErrors) ? root.validationErrors.length : 0
     readonly property int warningCount: Array.isArray(root.validationWarnings) ? root.validationWarnings.length : 0
@@ -155,7 +172,7 @@ Rectangle {
                     Text { text: root.hasProject ? root.projectName : "（未打开工程）"; color: root.ink; font.pixelSize: 18; font.bold: true }
                     Text {
                         Layout.fillWidth: true
-                        text: root.hasProject ? ("路径：" + root.projectFilePath) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
+                        text: root.hasProject ? ("工程文件：" + root.projectFileName) : "从欢迎页新建 / 打开工程后，此处显示当前工程上下文"
                         color: root.muted; font.pixelSize: 11; elide: Text.ElideMiddle
                     }
                     RowLayout {
@@ -177,10 +194,12 @@ Rectangle {
                 spacing: 12
                 Repeater {
                     model: [
-                        { label: "画面页", value: root.pageCount >= 0 ? String(root.pageCount) : "—", hint: "工程画面" },
-                        { label: "图元", value: root.elementCount >= 0 ? String(root.elementCount) : "—", hint: "画布图元" },
-                        { label: "校验错误", value: root.validationRan ? String(root.errorCount) : "未校验", hint: "阻断项", bad: root.validationRan && root.errorCount > 0 },
-                        { label: "校验警告", value: root.validationRan ? String(root.warningCount) : "未校验", hint: "建议项", warn: root.validationRan && root.warningCount > 0 }
+                        { label: "画面页", value: root.pageCount >= 0 ? String(root.pageCount) : "—", hint: "工程画面总数" },
+                        { label: "图元", value: root.elementCount >= 0 ? String(root.elementCount) : "—", hint: "全工程图元总数" },
+                        { label: "点位", value: root.tagCount >= 0 ? String(root.tagCount) : "—", hint: "工程点位定义" },
+                        { label: "默认画面", value: root.entryPageTitle || "—", hint: root.entryPageId || "未设置起始画面" },
+                        { label: "校验错误", value: !root.validationRan ? "未校验" : (root.validationStale ? "已过期" : String(root.errorCount)), hint: "阻断项", bad: root.validationRan && !root.validationStale && root.errorCount > 0 },
+                        { label: "校验警告", value: !root.validationRan ? "未校验" : (root.validationStale ? "已过期" : String(root.warningCount)), hint: "建议项", warn: root.validationRan && !root.validationStale && root.warningCount > 0 }
                     ]
                     delegate: Rectangle {
                         required property var modelData
@@ -221,11 +240,12 @@ Rectangle {
                         wrapMode: Text.WordWrap
                         color: root.ink; font.pixelSize: 12
                         text: {
-                            if (!root.hasProject) return "尚未打开工程。请先在欢迎页（P01）新建 / 打开工程。"
+                            if (!root.hasProject) return "尚未打开工程。请先在欢迎页新建 / 打开工程。"
                             if (!root.validationRan) return "尚未校验。建议先『运行校验』确认绑定与点位引用无误，再进入运行预览。"
+                            if (root.validationStale) return "工程自上次校验后已修改，原结果已过期，请重新『运行校验』后再发布运行。"
                             if (root.errorCount > 0) return "存在 " + root.errorCount + " 项阻断校验错误，请先修复（数据 / 绑定）再发布运行。"
-                            if (root.warningCount > 0) return "校验通过（含 " + root.warningCount + " 项警告）。可进入画面编辑（P11）完善画面，或运行时预览（P20）。"
-                            return "校验通过。可进入画面编辑（P11）完善画面，或运行时预览（P20）。"
+                            if (root.warningCount > 0) return "校验通过（含 " + root.warningCount + " 项警告）。可进入画面编辑完善画面，或运行时预览。"
+                            return "校验通过。可进入画面编辑完善画面，或运行时预览。"
                         }
                     }
                 }
@@ -262,9 +282,15 @@ Rectangle {
 
                         Text { text: "工程文件"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         Text {
-                            text: root.projectFilePath.length > 0 ? root.projectFilePath : "（未打开工程）"
+                            text: root.projectFilePath.length > 0 ? root.projectFileName : "（未打开工程）"
                             color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
                             elide: Text.ElideMiddle; Layout.fillWidth: true
+                        }
+                        Text { text: "默认画面"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text {
+                            text: root.entryPageTitle || (root.entryPageId || "未设置")
+                            color: root.ink; font.pixelSize: 11; font.family: HyTokens.fontFamily
+                            Layout.fillWidth: true; elide: Text.ElideMiddle
                         }
                         Text { text: "会话状态"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         Text { text: root.stateText; color: root.stateColor; font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true }
@@ -273,6 +299,21 @@ Rectangle {
                             text: root.projectDirty ? "是 · 请先保存工程" : "否"
                             color: root.projectDirty ? root.warnColor : root.ink
                             font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                        }
+                        Text { text: "最近保存"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text {
+                            text: root.savedAt || "未记录"
+                            color: root.savedAt ? root.ink : root.muted
+                            font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                            elide: Text.ElideMiddle
+                        }
+                        Text { text: "最近校验"; color: root.muted; font.pixelSize: 11; font.family: HyTokens.fontFamily }
+                        Text {
+                            text: !root.validationRan ? "未校验"
+                                : (root.validationStale ? ("已过期 · " + root.validationTime) : root.validationTime)
+                            color: (!root.validationRan || root.validationStale) ? root.muted : root.okColor
+                            font.pixelSize: 11; font.family: HyTokens.fontFamily; Layout.fillWidth: true
+                            elide: Text.ElideMiddle
                         }
                     }
 

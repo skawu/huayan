@@ -47,6 +47,7 @@ QString fidelityFixture(const QString& id)
         "        { \"id\": \"page-1\", \"title\": \"主画面\", \"items\": [\n"
         "          { \"id\": \"m-0\", \"type\": \"IndustrialMetricCard\", \"x\": 96, \"y\": 90,\n"
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"压力\" },\n"
+        "            \"sourceVersion\": \"2.4.1\", \"inherit\": true,\n"
         "            \"bindingModels\": [ { \"id\": \"bm.m-0\", \"sourceType\": \"tag\", \"sourceRef\": \"pressure\", \"targetProperty\": \"value\" } ] },\n"
         "          { \"id\": \"m-1\", \"type\": \"IndustrialMetricCard\", \"x\": 360, \"y\": 90,\n"
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"流量\" },\n"
@@ -55,7 +56,7 @@ QString fidelityFixture(const QString& id)
         "            \"width\": 240, \"height\": 120, \"properties\": { \"title\": \"液位\" },\n"
         "            \"bindingModels\": [ { \"id\": \"bm.m-2\", \"sourceType\": \"tag\", \"sourceRef\": \"level\", \"targetProperty\": \"value\" } ],\n"
         "            \"z_custom_ext\": \"keep-me\" }\n"
-        "        ] },\n"
+        "        ], \"x_page_ext\": 17 },\n"
         "        { \"id\": \"page-2\", \"title\": \"趋势\", \"x_page_ext\": 42, \"items\": [\n"
         "          { \"id\": \"t-0\", \"type\": \"TrendChart\", \"x\": 96, \"y\": 90,\n"
         "            \"width\": 480, \"height\": 240, \"properties\": { \"title\": \"趋势图\" }, \"bindingModels\": [] }\n"
@@ -122,6 +123,10 @@ int main(int argc, char* argv[])
         QVariantList ws = p11->property("canvasWidgets").value<QVariantList>();
         QVariantMap w0 = ws.at(0).toMap();
         w0[QStringLiteral("w")] = 320.0;
+        // Change both fields from the original disk baseline before saving.
+        // Otherwise a no-op baseline copy could falsely pass this regression.
+        w0[QStringLiteral("sourceVersion")] = QStringLiteral("2.5.0");
+        w0[QStringLiteral("inherit")] = false;
         ws[0] = w0;
         p11->setProperty("canvasWidgets", ws);
         QTest::qWait(50);
@@ -145,12 +150,17 @@ int main(int argc, char* argv[])
         int totalItems = 0; for (const QVariant& pg : pages) totalItems += pg.toMap().value(QStringLiteral("items")).toList().size();
         // 编辑几何与 bindingModels 保留；未编辑对象不丢；item 级未知字段保留。
         bool geomOk = false, bindingsOk = false, unknownItemOk = false, uneditedOk = true;
+        bool versionPinOk = false;
         for (const QVariant& pg : pages) {
             for (const QVariant& it : pg.toMap().value(QStringLiteral("items")).toList()) {
                 const QVariantMap m = it.toMap();
                 if (m.value(QStringLiteral("id")).toString() == QStringLiteral("m-0")) {
                     geomOk = (m.value(QStringLiteral("width")).toDouble() == 320.0);
                     bindingsOk = !m.value(QStringLiteral("bindingModels")).toList().isEmpty();
+                    versionPinOk = m.value(QStringLiteral("sourceVersion")).toString()
+                        == QStringLiteral("2.5.0")
+                        && m.contains(QStringLiteral("inherit"))
+                        && !m.value(QStringLiteral("inherit")).toBool();
                 }
                 if (m.value(QStringLiteral("id")).toString() == QStringLiteral("m-2"))
                     unknownItemOk = m.value(QStringLiteral("z_custom_ext")).toString() == QStringLiteral("keep-me");
@@ -160,19 +170,26 @@ int main(int argc, char* argv[])
             }
         }
         // page 级未知字段保留。
-        bool unknownPageOk = false;
-        for (const QVariant& pg : pages)
-            if (pg.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("page-2")
-                    && pg.toMap().value(QStringLiteral("x_page_ext")).toDouble() == 42.0)
+        bool unknownPageOk = false, unknownEditedPageOk = false;
+        for (const QVariant& pg : pages) {
+            const QVariantMap page = pg.toMap();
+            if (page.value(QStringLiteral("id")).toString() == QStringLiteral("page-2")
+                    && page.value(QStringLiteral("x_page_ext")).toDouble() == 42.0)
                 unknownPageOk = true;
+            if (page.value(QStringLiteral("id")).toString() == QStringLiteral("page-1")
+                    && page.value(QStringLiteral("x_page_ext")).toDouble() == 17.0)
+                unknownEditedPageOk = true;
+        }
         // revision sequence 推进（0 → 1）。
         const int seq = rev.value(QStringLiteral("sequence")).toInt();
         // 合法扩展保真：item/page 级未知字段（z_custom_ext / x_page_ext）保留；metadata 等核心字段
         // 不允许未知字段（遵循现有 ProjectDocument Schema）。
         (void)meta;
-        eng::check(twoPages && totalItems == 4 && geomOk && bindingsOk && unknownItemOk && uneditedOk && unknownPageOk && seq == 1,
-            QStringLiteral("file fidelity: twoPages=%1 items=%2 geom=%3 binds=%4 unknownItem=%5 unedited=%6 unknownPage=%7 sequence=%8")
-                .arg(twoPages).arg(totalItems).arg(geomOk).arg(bindingsOk).arg(unknownItemOk).arg(uneditedOk).arg(unknownPageOk).arg(seq).toLocal8Bit().constData());
+        eng::check(twoPages && totalItems == 4 && geomOk && bindingsOk && unknownItemOk && uneditedOk
+                && unknownPageOk && unknownEditedPageOk && versionPinOk && seq == 1,
+            QStringLiteral("file fidelity: twoPages=%1 items=%2 geom=%3 binds=%4 unknownItem=%5 unedited=%6 unknownPage=%7 editedPage=%8 versionPin=%9 sequence=%10")
+                .arg(twoPages).arg(totalItems).arg(geomOk).arg(bindingsOk).arg(unknownItemOk)
+                .arg(uneditedOk).arg(unknownPageOk).arg(unknownEditedPageOk).arg(versionPinOk).arg(seq).toLocal8Bit().constData());
     }
 
     // ── 重开（模拟退出后新进程打开）验证可恢复 ──
@@ -181,16 +198,21 @@ int main(int argc, char* argv[])
     {
         const int n = eng::canvasWidgets(window).size();
         const QVariantList ws = eng::canvasWidgets(window);
-        double w0 = -1; bool bm0 = false;
+        double w0 = -1; bool bm0 = false, pinRestored = false;
         for (const QVariant& w : ws) {
             const QVariantMap m = w.toMap();
             if (m.value(QStringLiteral("id")).toString() == QStringLiteral("m-0")) {
                 w0 = m.value(QStringLiteral("w")).toDouble();
                 bm0 = !m.value(QStringLiteral("bindingModels")).toList().isEmpty();
+                pinRestored = m.value(QStringLiteral("sourceVersion")).toString()
+                    == QStringLiteral("2.5.0")
+                    && m.contains(QStringLiteral("inherit"))
+                    && !m.value(QStringLiteral("inherit")).toBool();
             }
         }
-        eng::check(n == 3 && w0 == 320.0 && bm0,
-            QStringLiteral("reopen recoverable: widgets=%1 w0=%2 bindings=%3").arg(n).arg(w0).arg(bm0).toLocal8Bit().constData());
+        eng::check(n == 3 && w0 == 320.0 && bm0 && pinRestored,
+            QStringLiteral("reopen recoverable: widgets=%1 w0=%2 bindings=%3 versionPin=%4")
+                .arg(n).arg(w0).arg(bm0).arg(pinRestored).toLocal8Bit().constData());
     }
 
     // ── 写入失败不得显示成功 ──
@@ -202,6 +224,162 @@ int main(int argc, char* argv[])
         const int seqBefore = eng::readRaw(path).value(QStringLiteral("revision")).toMap().value(QStringLiteral("sequence")).toInt();
         eng::check(!saveOk.toBool() && seqBefore == 1,
             QStringLiteral("write-failure not success: saveOk=%1 sequenceUnchanged=%2").arg(!saveOk.toBool()).arg(seqBefore == 1).toLocal8Bit().constData());
+    }
+
+    // #1177 UX-P0: actual page lifecycle against the ONE editing authority.
+    // Former P11 buttons modified only pageModel; such fake tabs were lost
+    // by every save because canonical _loadedPages never changed.
+    {
+        QObject* p11 = eng::canvasItem(window);
+        if (!p11) {
+            eng::check(false, "P11 available for page lifecycle");
+        } else {
+            p11->setProperty("projectSourcePath", path);
+            const int baselineRevision = controller.editingRevision();
+            const QVariantMap stalePage = controller.addEditingPage(
+                QStringLiteral("不应出现"), baselineRevision - 1);
+            eng::check(stalePage.isEmpty()
+                    && controller.editingRevision() == baselineRevision
+                    && controller.editingDocument().value(QStringLiteral("project"))
+                       .toMap().value(QStringLiteral("pages")).toList().size() == 2,
+                "stale revision cannot create a phantom canonical page");
+            QVariant created;
+            const bool invoked = QMetaObject::invokeMethod(
+                p11, "createCanvasPage", Q_RETURN_ARG(QVariant, created));
+            const QVariantList tabs = p11->property("pageModel").toList();
+            const QVariantList authorityPages = controller.editingDocument()
+                .value(QStringLiteral("project")).toMap()
+                .value(QStringLiteral("pages")).toList();
+            eng::check(invoked && created.toBool() && tabs.size() == 3
+                    && authorityPages.size() == 3,
+                "new P11 page exists in tabs AND authoritative editing document");
+            if (created.toBool()) {
+                QVariant inserted;
+                const QVariantMap component{
+                    {QStringLiteral("type"), QStringLiteral("Text")},
+                    {QStringLiteral("displayName"), QStringLiteral("新页面说明")}};
+                const bool dispatched = QMetaObject::invokeMethod(p11, "insertCanvasComponent",
+                    Q_RETURN_ARG(QVariant, inserted),
+                    Q_ARG(QVariant, QVariant(component)),
+                    Q_ARG(QVariant, QVariant(40)),
+                    Q_ARG(QVariant, QVariant(60)));
+                eng::check(dispatched && inserted.toBool()
+                        && p11->property("canvasWidgets").toList().size() == 1,
+                    "new canonical page accepts a real canvas component");
+                // Clicking an already selected tab must be a no-op, especially
+                // for Undo/Redo. Previously applyPageIndex unconditionally
+                // reset history, losing the user's last editing action.
+                const bool undoBefore = p11->property("canUndo").toBool();
+                const bool samePageInvoked = QMetaObject::invokeMethod(
+                    p11, "applyPageIndex", Q_ARG(QVariant, QVariant(2)));
+                eng::check(samePageInvoked && undoBefore
+                        && p11->property("canUndo").toBool(),
+                    "reselecting the active page preserves Undo history");
+                eng::invokeVoid0(window, "saveActivePage");
+                QTest::qWait(150);
+                QVariantList saved = eng::readRaw(path)
+                    .value(QStringLiteral("content")).toMap()
+                    .value(QStringLiteral("presentation")).toMap()
+                    .value(QStringLiteral("pages")).toList();
+                bool savedPage = false;
+                if (saved.size() == 3) {
+                    const QVariantMap last = saved.last().toMap();
+                    const QVariantList items = last.value(QStringLiteral("items")).toList();
+                    savedPage = !last.value(QStringLiteral("id")).toString().isEmpty()
+                        && items.size() == 1
+                        && items.first().toMap().value(QStringLiteral("type")).toString()
+                            == QStringLiteral("Text");
+                }
+                eng::check(savedPage, "new page and its widget persist in canonical .hy");
+
+                eng::invokeBool(window, "openProjectAt", QVariant(path));
+                QTest::qWait(250);
+                p11 = eng::canvasItem(window);
+                QVariant selected;
+                if (p11) QMetaObject::invokeMethod(p11, "applyPageIndex",
+                    Q_ARG(QVariant, QVariant(2)));
+                const QVariantList restored = p11
+                    ? p11->property("canvasWidgets").toList() : QVariantList{};
+                eng::check(restored.size() == 1
+                        && restored.first().toMap().value(QStringLiteral("type")).toString()
+                            == QStringLiteral("Text"),
+                    "P11 reload and tab switch restore added page's actual widget");
+
+                QVariant removed;
+                const bool deleted = p11 && QMetaObject::invokeMethod(
+                    p11, "deleteCanvasPage", Q_RETURN_ARG(QVariant, removed));
+                eng::check(deleted && removed.toBool()
+                        && controller.editingDocument().value(QStringLiteral("project"))
+                            .toMap().value(QStringLiteral("pages")).toList().size() == 2,
+                    "delete changes canonical page list, not only visible tabs");
+                eng::invokeVoid0(window, "saveActivePage");
+                QTest::qWait(150);
+                saved = eng::readRaw(path)
+                    .value(QStringLiteral("content")).toMap()
+                    .value(QStringLiteral("presentation")).toMap()
+                    .value(QStringLiteral("pages")).toList();
+                bool removedIdAbsent = saved.size() == 2;
+                bool originalPagesIntact = saved.size() == 2;
+                for (const QVariant &pv : saved) {
+                    const QVariantMap page = pv.toMap();
+                    const QString id = page.value(QStringLiteral("id")).toString();
+                    if (id != QStringLiteral("page-1") && id != QStringLiteral("page-2"))
+                        removedIdAbsent = false;
+                    if (id == QStringLiteral("page-1") &&
+                            page.value(QStringLiteral("x_page_ext")).toInt() != 17)
+                        originalPagesIntact = false;
+                    if (id == QStringLiteral("page-2") &&
+                            page.value(QStringLiteral("x_page_ext")).toInt() != 42)
+                        originalPagesIntact = false;
+                }
+                eng::check(removedIdAbsent && originalPagesIntact,
+                    "explicitly removed page stays deleted, untouched canonical pages remain intact");
+                eng::invokeBool(window, "openProjectAt", QVariant(path));
+                QTest::qWait(250);
+                QObject* reopenedCanvas = eng::canvasItem(window);
+                const QVariantList reloadedPages = reopenedCanvas
+                    ? reopenedCanvas->property("pageModel").toList() : QVariantList{};
+                const QStringList expectedIds{QStringLiteral("page-1"),
+                                              QStringLiteral("page-2")};
+                QStringList actualIds;
+                for (const QVariant &tab : reloadedPages)
+                    actualIds.append(tab.toMap().value(QStringLiteral("templateName")).toString());
+                eng::check(actualIds == expectedIds,
+                    "freshly reloaded P11 tabs match the two surviving canonical page IDs");
+            }
+        }
+    }
+
+    // Page deletion must update the entry reference and cannot delete the
+    // final remaining screen. These are controller-owned structural facts,
+    // never inferred from the visible tab count.
+    {
+        const QVariantMap before = controller.editingDocument()
+            .value(QStringLiteral("project")).toMap();
+        const QVariantList pages = before.value(QStringLiteral("pages")).toList();
+        eng::check(pages.size() == 2, "page deletion guard fixture has two canonical pages");
+        if (pages.size() == 2) {
+            const QString firstId = pages.first().toMap().value(QStringLiteral("id")).toString();
+            const QString secondId = pages.last().toMap().value(QStringLiteral("id")).toString();
+            const int revision = controller.editingRevision();
+            eng::check(!controller.removeEditingPage(firstId, revision - 1),
+                "stale page deletion rejected before authority mutation");
+            eng::check(controller.editingRevision() == revision,
+                "rejected stale deletion leaves revision unchanged");
+            eng::check(controller.removeEditingPage(firstId, revision),
+                "current entry page removed by canonical authority");
+            const QVariantMap after = controller.editingDocument()
+                .value(QStringLiteral("project")).toMap();
+            eng::check(after.value(QStringLiteral("pages")).toList().size() == 1
+                    && after.value(QStringLiteral("entryPageId")).toString() == secondId,
+                "entryPageId reassigns to surviving canonical page");
+            const int finalRevision = controller.editingRevision();
+            eng::check(!controller.removeEditingPage(secondId, finalRevision)
+                    && controller.editingRevision() == finalRevision
+                    && controller.editingDocument().value(QStringLiteral("project"))
+                        .toMap().value(QStringLiteral("pages")).toList().size() == 1,
+                "last remaining engineering page cannot be deleted");
+        }
     }
 
     std::printf(eng::g_failures == 0

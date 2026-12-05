@@ -57,6 +57,8 @@ class MqttDataBridge : public QObject {
     Q_PROPERTY(bool mockMode READ mockMode WRITE setMockMode NOTIFY mockModeChanged)
     Q_PROPERTY(bool connected READ isConnected NOTIFY connectionChanged)
     Q_PROPERTY(QString brokerUrl READ brokerUrl WRITE setBrokerUrl NOTIFY brokerUrlChanged)
+    Q_PROPERTY(bool packageBrokerGuardEnabled READ packageBrokerGuardEnabled NOTIFY brokerAuthorizationChanged)
+    Q_PROPERTY(bool approvedBrokerConfigured READ approvedBrokerConfigured NOTIFY brokerAuthorizationChanged)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
 
 public:
@@ -90,6 +92,14 @@ public:
     bool isConnected() const { return m_connected; }
     QString brokerUrl() const { return QString::fromStdString(m_brokerUri); }
     void setBrokerUrl(const QString &url);
+    // C++-only composition-root gate. A formally admitted package may connect
+    // only to the broker already authorized by the EnvironmentBindingSet.
+    // Empty means CandidateReadyInactive; QML cannot install authorization.
+    void enforcePackageBrokerAuthorization(const QString &authorizedBrokerUri);
+    bool packageBrokerGuardEnabled() const { return m_packageBrokerGuard; }
+    bool approvedBrokerConfigured() const {
+        return !m_packageBrokerGuard || !m_authorizedBrokerUri.empty();
+    }
     QVariantList diagnostics() const;
 
 signals:
@@ -104,6 +114,7 @@ signals:
 
     void mockModeChanged();
     void brokerUrlChanged();
+    void brokerAuthorizationChanged();
     void diagnosticsChanged();
 
     /// Retained for explicit Mock-mode compatibility only. Real-mode product
@@ -131,6 +142,9 @@ private:
     void clearMockTagData();
 
     std::string m_brokerUri;
+    // Mandatory for formal package sessions; never writable from QML.
+    bool m_packageBrokerGuard = false;
+    std::string m_authorizedBrokerUri;
     bool m_mockMode = false;
     bool m_connected = false;
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;

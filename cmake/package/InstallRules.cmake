@@ -32,6 +32,10 @@
 
 set(_huayan_install_libraries
     HuayanShared
+    # HuayanI18n is a direct runtime dependency of HuayanRuntime (i18n context
+    # property). Without an install rule the exe shipped in the delivery package
+    # failed to start with 0xC0000135 (DLL not found) on a clean machine.
+    HuayanI18n
     HuayanUiBridge
     huayan_iec61499_model
     huayan_rustfs_interface
@@ -81,6 +85,17 @@ endforeach()
 # 底层 windeployqt 按实际依赖收集 QuickControls2* 风格插件 DLL）。
 # 原手工点名清单 HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES 已随部署现代化移除。
 
+# Canonical schemas used by the Designer editor and independent Runtime package
+# validation must ship with the installed products. This is packaging only:
+# original schema files and their normative contracts remain unchanged.
+if(EXISTS "${CMAKE_SOURCE_DIR}/schemas")
+    install(
+        DIRECTORY "${CMAKE_SOURCE_DIR}/schemas/"
+        DESTINATION "schemas"
+        FILES_MATCHING PATTERN "*.json"
+    )
+endif()
+
 # ── V1 example projects ────────────────────────────────────────────────────
 # Authored in the repo; guarded so a minimal checkout without examples still
 # installs cleanly.
@@ -91,14 +106,20 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/v1")
     )
 endif()
 
-# ── Reference pump project (canonical, shipped as read-only template) ──────────
-# P01「样例」一键打开此工程；首次打开时由程序安全复制为用户副本，绝不写回安装文件。
-if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy")
-    install(
-        FILES "${CMAKE_SOURCE_DIR}/examples/projects/pump-station-monitoring-canonical.hy"
-        DESTINATION "examples/projects"
-    )
-endif()
+# ── Canonical reference projects (shipped as read-only templates) ──────────
+# Designer P01/P02 exposes both pump and tank. Ship both from the SAME install
+# rules instead of relying on the developer source tree to supply the tank.
+# Opening a template still creates a user-writable copy; originals stay intact.
+foreach(_huayan_reference_project
+        pump-station-monitoring-canonical.hy
+        tank-level-monitoring-canonical.hy)
+    if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/${_huayan_reference_project}")
+        install(
+            FILES "${CMAKE_SOURCE_DIR}/examples/projects/${_huayan_reference_project}"
+            DESTINATION "examples/projects"
+        )
+    endif()
+endforeach()
 # 离线工业资产包（catalog + 构件定义 + 预览/运行态 QML 依赖）。
 if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets")
     install(

@@ -16,6 +16,10 @@ Item {
     readonly property var activeProjectModel: projectDocument && projectDocument.project ? projectDocument.project : projectDocument
     property bool validationMode: false
     property var currentPage: null
+    // Stable native proof field: reading a QML "var" object as QVariantMap
+    // depends on JS conversion, so expose the actually displayed page ID.
+    readonly property string currentPageId: currentPage && currentPage.id
+                                            ? String(currentPage.id) : ""
     property string currentPageTitle: currentPage && currentPage.title ? currentPage.title : ""
     property int widgetCount: currentPage && currentPage.items ? currentPage.items.length : 0
     readonly property bool hasProjectPages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
@@ -89,7 +93,13 @@ Item {
 
     property var runtimeWidgets: []
     property var bindingTargetsByTag: ({})
+    // Derived (non-persistent) sourceRef -> widget quality/freshness links.
+    property var boundQualityTagsByWidget: ({})
     property var widgetById: ({})
+    // GUI proof records the canonical observation sequence that was actually
+    // applied to an instantiated visual binding. Backend-only sample arrival
+    // is NOT evidence that the UI ever displayed the new value.
+    property var lastAppliedLiveSequenceByTag: ({})
     property string selectedPageId: ""
 
     function updateCurrentPage() {
@@ -142,11 +152,15 @@ Item {
     function selectPage(pageId) {
         if (!pageId || !findPageById(pageId)) {
             console.warn("Unknown runtime page", pageId)
-            return
+            return false
         }
 
         selectedPageId = pageId
         updateCurrentPage()
+        // The renderer must actually have the requested page. This return
+        // value is also consumed by the native screenshot/visual-proof path:
+        // invoking a method is not proof that navigation succeeded.
+        return !!(currentPage && currentPage.id === pageId)
     }
 
     function clearScene() {
@@ -161,7 +175,9 @@ Item {
         }
         runtimeWidgets = []
         bindingTargetsByTag = ({})
+        boundQualityTagsByWidget = ({})
         widgetById = ({})
+        lastAppliedLiveSequenceByTag = ({})
     }
 
     function zoomIn() {
@@ -210,16 +226,30 @@ Item {
     }
 
     function applyPropertyMap(target, propertyMap) {
-        if (!propertyMap) {
+        if (!propertyMap || !target) {
             return
         }
 
+        // B3 (PR #3097): a canonical .hy widget may carry design-time-only fields
+        // (e.g. title / unitName) that a given Runtime component does not declare.
+        // Blind assignment throws once per field per repaint and floods the log,
+        // while pretending the value was rendered. Apply ONLY declared properties
+        // and surface unconsumed fields as ONE honest, non-spamming diagnostic.
+        const unconsumed = []
         for (let key in propertyMap) {
+            if (!(key in target)) {
+                unconsumed.push(key)
+                continue
+            }
             try {
                 target[key] = propertyMap[key]
             } catch (error) {
                 console.warn("Failed to apply widget property", key, error)
             }
+        }
+        if (unconsumed.length > 0) {
+            console.warn("Runtime widget has no declared property for design-time field(s):",
+                         unconsumed.join(", "))
         }
     }
 
@@ -262,14 +292,64 @@ Item {
         }
         if ("tagQuality" in target) {
             const sq = (info.sampleQuality || "").toString().toLowerCase()
-            // unknown 不得冒充 Good：归入 Uncertain(2)，避免空/未知质量被读成实时 Good。
-            target.tagQuality = (sq === "bad") ? 1
-                              : (sq === "uncertain" || sq === "unknown") ? 2 : 0
+            // Explicit Good is the ONLY value allowed to light a Good indicator.
+            // Missing / malformed / never-observed sample quality is Unknown,
+            // not Good. Preserve a genuine Bad as Bad, all other unknowns as
+            // Uncertain, independent of the freshness/connection axis.
+            target.tagQuality = sq === "good" ? 0 : sq === "bad" ? 1 : 2
+        }
+        // 连接轴独立传递（TagConnectivity 字符串），不得与质量/新鲜度互相代替。
+        // 图元据此区分「离线」「重连后尚未取得新样本」。
+        if ("tagConnectivity" in target) {
+            target.tagConnectivity = (info.connectivity || "unknown").toString().toLowerCase()
+        }
+    }
+
+    // Widgets bind by bindingModels.sourceRef, often without a tagName property.
+    // Aggregate all bound sources conservatively: missing/stale/Bad must not
+    // turn a derived widget into an apparently live Good reading.
+    function refreshBoundTagState(target) {
+        if (!target) return
+        const tags = boundQualityTagsByWidget[target.objectName] || []
+        if (tags.length === 0) {
+            applyTagState(target)
+            return
+        }
+        if (!("tagFreshness" in target) && !("tagQuality" in target)) return
+        let neverObserved = false
+        let stale = false
+        let anyBad = false
+        let uncertain = false
+        let anyOffline = false
+        let anyConnected = false
+        for (const tagName of tags) {
+            const info = tagSignalSourceRef
+                && typeof tagSignalSourceRef.getTagInfo === "function"
+                ? tagSignalSourceRef.getTagInfo(tagName) : null
+            const freshness = info && info.freshness ? String(info.freshness) : "never-observed"
+            if (freshness === "never-observed") neverObserved = true
+            else if (freshness !== "fresh") stale = true
+            const quality = info && info.sampleQuality
+                ? String(info.sampleQuality).toLowerCase() : ""
+            if (quality === "bad") anyBad = true
+            else if (quality !== "good") uncertain = true
+            const conn = info && info.connectivity ? String(info.connectivity).toLowerCase() : "unknown"
+            if (conn === "disconnected" || conn === "error") anyOffline = true
+            else if (conn === "connected" || conn === "connecting") anyConnected = true
+        }
+        if ("tagFreshness" in target)
+            target.tagFreshness = neverObserved ? "never-observed" : stale ? "stale" : "fresh"
+        if ("tagQuality" in target)
+            target.tagQuality = anyBad ? 1 : uncertain ? 2 : 0
+        // 连接轴独立投影；「重连后尚未取得新样本」= stale + connected，靠双轴区分而非伪造 Good。
+        if ("tagConnectivity" in target) {
+            target.tagConnectivity = anyOffline ? "disconnected"
+                : anyConnected ? "connected" : "unknown"
         }
     }
 
     function syncTagValue(target) {
-        applyTagState(target)
+        refreshBoundTagState(target)
         if (!target || !target.tagName || !tagServiceRef || !("tagValue" in target)) {
             return
         }
@@ -318,9 +398,45 @@ Item {
             if (bindingSpec && bindingSpec.fromStructuredModel) {
                 console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
             }
+            return true
         } catch (error) {
             console.warn("Failed to apply binding", propertyName, error)
+            return false
         }
+    }
+
+    function noteLiveBindingApplied(tagName) {
+        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
+            return
+        const info = tagSignalSourceRef.getTagInfo(tagName)
+        if (!info || info.source !== "mqtt" || info.observation !== "observed"
+            || info.freshness !== "fresh")
+            return
+        const sequence = Number(info.sequence)
+        if (Number.isFinite(sequence) && sequence > 0)
+            lastAppliedLiveSequenceByTag[tagName] = sequence
+    }
+
+    // Invoked only by the opt-in native live-screenshot evidence gate.
+    // Proves the SAME observed sequence reached a visible, instantiated
+    // property on this actual page. Static project fallbacks and prior
+    // page bindings cannot satisfy this predicate.
+    function renderedLiveTagMatches(tagName, expectedValue, observedSequence) {
+        const sequence = Number(observedSequence)
+        if (!hasCurrentPage || !Number.isFinite(sequence) || sequence <= 0
+            || lastAppliedLiveSequenceByTag[tagName] !== sequence)
+            return false
+        const targets = bindingTargetsByTag[tagName] || []
+        for (let i = 0; i < targets.length; ++i) {
+            const b = targets[i]
+            if (!b || !b.target || runtimeWidgets.indexOf(b.target) < 0
+                || !(b.propertyName in b.target) || !b.target.visible)
+                continue
+            const actual = Number(b.target[b.propertyName])
+            if (Number.isFinite(actual) && Math.abs(actual - Number(expectedValue)) <= 0.000001)
+                return true
+        }
+        return false
     }
 
     function registerBindings(target, itemData, componentMeta) {
@@ -339,6 +455,15 @@ Item {
                 continue
             }
 
+            // Record which properties are genuinely bound by this project.
+            // Components such as HyPump use this to distinguish an unbound
+            // configured default from an actual device measurement.
+            if ("boundProperties" in target) {
+                const bound = Object.assign({}, target.boundProperties || ({}))
+                bound[propertyName] = true
+                target.boundProperties = bound
+            }
+
             if (!bindingTargetsByTag[bindingSpec.tag]) {
                 bindingTargetsByTag[bindingSpec.tag] = []
             }
@@ -348,6 +473,12 @@ Item {
                 propertyName: propertyName,
                 bindingSpec: bindingSpec
             })
+            if ((("tagFreshness" in target) || ("tagQuality" in target))
+                    && target.objectName) {
+                const sources = boundQualityTagsByWidget[target.objectName] || []
+                if (sources.indexOf(bindingSpec.tag) < 0) sources.push(bindingSpec.tag)
+                boundQualityTagsByWidget[target.objectName] = sources
+            }
 
             // ── 注册到 C++ BindingEngine（带 transform 的绑定由场景侧 JS 求值，跳过 C++ 引擎以免重复/竞态）──
             if (sceneRoot.bindingEngineRef && !bindingSpec.transformExpression) {
@@ -365,11 +496,13 @@ Item {
 
             const runtimeValue = resolveRuntimeBindingValue(bindingSpec)
             if (runtimeValue !== undefined) {
-                applyBindingValue(target, propertyName, bindingSpec, runtimeValue)
+                if (applyBindingValue(target, propertyName, bindingSpec, runtimeValue))
+                    noteLiveBindingApplied(bindingSpec.tag)
             } else if (bindingSpec.fallback !== undefined) {
                 applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
             }
         }
+        refreshBoundTagState(target)
     }
 
     function createRuntimeWidget(itemData) {
@@ -416,6 +549,11 @@ Item {
             widget.theme = sceneRoot
         }
         applyPropertyMap(widget, resolvedProperties)
+        // Even a widget with ZERO bindingModels is a Runtime widget, not a
+        // Designer preview. Seed an explicit empty binding context so unbound
+        // configured values cannot masquerade as observed measurements.
+        if ("boundProperties" in widget)
+            widget.boundProperties = ({})
         if (itemData.id) {
             widgetById[itemData.id] = widget
         }
@@ -614,7 +752,10 @@ Item {
                 return
             }
             actionSpec.pageId = pageId
-            selectPage(actionSpec.pageId)
+            if (!selectPage(actionSpec.pageId)) {
+                console.warn("[ActionDispatcher] switchPage rejected unknown page", actionSpec.pageId)
+                return
+            }
             if (actionSpec.__fromStructuredModel) {
                 console.log("Structured action executed", actionSpec.type, actionSpec.pageId)
             }
@@ -706,18 +847,22 @@ Item {
 
         function onTagValueChanged(name, newValue) {
             const boundTargets = sceneRoot.bindingTargetsByTag[name] || []
+            let appliedToVisual = false
             for (let i = 0; i < boundTargets.length; ++i) {
                 const bindingTarget = boundTargets[i]
                 if (bindingTarget && bindingTarget.target) {
                     const resolvedValue = sceneRoot.resolveRuntimeBindingValue(bindingTarget.bindingSpec)
-                    sceneRoot.applyBindingValue(
-                        bindingTarget.target,
-                        bindingTarget.propertyName,
-                        bindingTarget.bindingSpec,
-                        resolvedValue !== undefined ? resolvedValue : newValue
-                    )
+                    if (sceneRoot.applyBindingValue(
+                            bindingTarget.target,
+                            bindingTarget.propertyName,
+                            bindingTarget.bindingSpec,
+                            resolvedValue !== undefined ? resolvedValue : newValue))
+                        appliedToVisual = true
+                    sceneRoot.refreshBoundTagState(bindingTarget.target)
                 }
             }
+            if (appliedToVisual)
+                sceneRoot.noteLiveBindingApplied(name)
 
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]
@@ -735,7 +880,7 @@ Item {
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]
                 if (widget) {
-                    sceneRoot.applyTagState(widget)
+                    sceneRoot.refreshBoundTagState(widget)
                 }
             }
         }

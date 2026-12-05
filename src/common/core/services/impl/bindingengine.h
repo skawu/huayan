@@ -5,6 +5,7 @@
 
 #include "contracts/services/ibindingengine.h"
 #include <QMap>
+#include <QPointer>
 #include <QSet>
 
 class RuntimeDataBridge;
@@ -65,8 +66,10 @@ private:
 
     /// @brief 绑定条目
     struct BindingEntry {
-        QVariantMap binding;   ///< 绑定模型数据
-        QObject    *target;    ///< 目标控件指针
+        QVariantMap binding;        ///< 绑定模型数据
+        QPointer<QObject> target;   ///< 目标控件指针；QML 场景重建后旧控件会被销毁，
+                                    ///< 用 QPointer 自动置空，避免 tag 更新刷新绑定时
+                                    ///< 对悬空指针 setProperty 触发 0xC0000005
     };
 
     RuntimeDataBridge *m_dataBridge = nullptr; ///< 数据桥接（非拥有）

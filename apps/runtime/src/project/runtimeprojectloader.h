@@ -26,7 +26,10 @@ class RuntimeProjectLoader : public QObject
     Q_PROPERTY(bool ok READ ok NOTIFY stateChanged)
 
 public:
-    explicit RuntimeProjectLoader(QObject* parent = nullptr);
+    // In a PRODUCTION Runtime caller passes false: QML cannot load unsigned .hy
+    // through FileDialog while the CLI --project/--package paths are blocked.
+    explicit RuntimeProjectLoader(QObject* parent = nullptr,
+                                  bool allowCanonicalPreview = true);
 
     /// 从指定路径加载 committed canonical 工程并投影为 Runtime 视图。
     /// 失败时返回空 map 且 ok()==false（fail-closed，绝不回落 legacy）。
@@ -50,6 +53,7 @@ private:
     QString m_loadMessage;
     QString m_loadDetail;
     bool m_ok = false;
+    const bool m_allowCanonicalPreview = true;
 };
 
 }  // namespace huayan::runtime

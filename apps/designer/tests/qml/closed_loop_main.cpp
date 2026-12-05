@@ -285,16 +285,48 @@ int main(int argc, char* argv[])
             app.exit(1); return;
         }
 
-        // 阶段 B 绑定：走真实生产路径 bindTagToSelectedObject（会 syncWidgetBindingsToCanvas
-        // 把绑定同步进画布 widget 模型，保存才能落盘）。直接 set objectBindings 是非生产捷径，
-        // 会导致绑定不进入画布 widget 而不落盘（测试桩缺陷，已修正）。
+        // 阶段 B 绑定：先经生产路径 addProjectTag 建立点位，再走 bindTagToSelectedObject。
+        // bindTagToSelectedObject 有守卫：绑定源必须是当前工程的已定义点位；新建工程默认无点位，
+        // 若跳过建点直接绑定会被正确拒绝，导致「保存后无绑定可落盘、重开断言失败」的假断点。
+        // 建点与绑定后用属性快照断言两处真实状态，任一步失败都让该步骤 FAIL，
+        // 避免无条件报成功掩盖真实缺陷。
+        QVariantMap tagDef;
+        tagDef[QStringLiteral("name")] = QStringLiteral("pump.current");
+        tagDef[QStringLiteral("dataType")] = QStringLiteral("double");
+        tagDef[QStringLiteral("unit")] = QStringLiteral("A");
+        QMetaObject::invokeMethod(root, "addProjectTag",
+                                  Q_ARG(QVariant, QVariant(tagDef)));
+        // QML JS 函数的 bool 返回值经 Q_RETURN_ARG 不可靠；按既有模式用属性快照断言真实状态。
+        const auto hasTag = [&]() {
+            const QVariantList tags = root->property("projectTags").value<QVariantList>();
+            for (const QVariant& t : tags)
+                if (t.toMap().value(QStringLiteral("name")).toString()
+                        == QStringLiteral("pump.current"))
+                    return true;
+            return false;
+        };
+        const bool tagAdded = hasTag();
         root->setProperty("selectedObjectId", QStringLiteral("obj-loop-1"));
         QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
             Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("tag(pump).current"))),
             Q_ARG(QVariant, QVariant()));
-        record(QStringLiteral("add-widget"), true, QStringLiteral("已加图元 obj-loop-1 与绑定 pump.current→value"));
+        const auto hasBinding = [&]() {
+            const QVariantMap ob = root->property("objectBindings").toMap();
+            const QVariantList entries = ob.value(QStringLiteral("obj-loop-1")).toList();
+            for (const QVariant& e : entries)
+                if (e.toMap().value(QStringLiteral("sourceRef")).toString()
+                        == QStringLiteral("pump.current"))
+                    return true;
+            return false;
+        };
+        const bool bound = hasBinding();
+        record(QStringLiteral("add-widget"), tagAdded && bound,
+               tagAdded && bound
+                   ? QStringLiteral("已建点位 pump.current 并绑定到图元 obj-loop-1.value")
+                   : QStringLiteral("建点或绑定失败：tagAdded=%1 bound=%2")
+                         .arg(tagAdded).arg(bound));
 
         // 阶段 C：保存（经画布 saveCanvasLayout 落盘 .hy）。
         invokeVoid(root, "saveActivePage");
@@ -350,8 +382,9 @@ int main(int argc, char* argv[])
             }
         }
 
-        // 阶段 D：重新打开（经 loadProject + 进入 P11 触发 ensureCanvasLoaded 重载）。
+        // 阶段 D：重新打开（loadProject 在打开层敲定会话并落 P04，显式进主画面投影画布）。
         invoke1(root, "openProjectAt", QVariant(projectPath));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
         QTimer::singleShot(800, &app, [&, projectPath]() {
             QObject* canvas2 = findCanvas(root);
             if (canvas2 == nullptr) {
@@ -468,6 +501,9 @@ int main(int argc, char* argv[])
                                 const int before = p11->property("canvasWidgets").value<QVariantList>().size();
                                 QVariantMap info;
                                 info[QStringLiteral("fromAssetCatalog")] = false;
+                                 // Double-click must supply the selected canonical type.
+                                 // Omitting it is invalid under the real insertion contract.
+                                 info[QStringLiteral("type")] = QStringLiteral("Button");
                                 const bool dbl = QMetaObject::invokeMethod(
                                     panel, "doubleClicked",
                                     Q_ARG(QString, QStringLiteral("Button")),

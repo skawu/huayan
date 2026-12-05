@@ -10,6 +10,8 @@
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
+#include <QFontDatabase>
+#include <QFont>
 #include <QQmlApplicationEngine>
 #include <QQmlError>
 #include <QQmlContext>
@@ -81,6 +83,30 @@ int main(int argc, char *argv[]) {
     }
     QGuiApplication app(argc, argv);
 
+    // Portable Windows deployment must validate against schemas shipped NEXT TO
+    // HuayanDesigner.exe, not only the absolute build-machine CMAKE_SOURCE_DIR.
+    // Respect an explicit operator-selected schema root, otherwise prefer the
+    // bundled immutable reference schema; the release gate still fails closed
+    // when the schema is missing or invalid.
+    if (qEnvironmentVariableIsEmpty("HUAYAN_SCHEMA_DIR")) {
+        // CMake install places executables in <prefix>/bin and canonical
+        // schemas in <prefix>/schemas. Also accept bin/schemas for standalone
+        // developer bundles; never guess that an absent schema is valid.
+        const QDir executableDir(QCoreApplication::applicationDirPath());
+        const QStringList candidates = {
+            executableDir.filePath(QStringLiteral("../schemas")),
+            executableDir.filePath(QStringLiteral("schemas"))
+        };
+        for (const QString &candidate : candidates) {
+            const QString schemaDir = QDir::cleanPath(candidate);
+            if (QFileInfo::exists(QDir(schemaDir).filePath(
+                    QStringLiteral("project-document.schema.json")))) {
+                qputenv("HUAYAN_SCHEMA_DIR", QDir::toNativeSeparators(schemaDir).toUtf8());
+                break;
+            }
+        }
+    }
+
     const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-designer-startup.log"));
     auto appendStartupLog = [&startupLogPath](const QString &message) {
         QFile file(startupLogPath);
@@ -92,6 +118,24 @@ int main(int argc, char *argv[]) {
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("designer startup"));
     installStartupCrashDiagnostics(startupLogPath);
+
+    // #3102 视觉证据：offscreen 平台在 Windows 上不会自动回退到系统 CJK 字体，
+    // 导致真实 Qt 帧里的中文全部是方框。只在证据模式（QT_QPA_PLATFORM=offscreen）
+    // 显式装载系统 Microsoft YaHei，并把默认 UI 字体设为它；不改变正常桌面启动。
+    if (QString::fromLocal8Bit(qgetenv("QT_QPA_PLATFORM")) == QStringLiteral("offscreen")) {
+        const QString cjkFont = QDir::toNativeSeparators(
+            QDir::rootPath() + QStringLiteral("/Windows/Fonts/msyh.ttc"));
+        const int fontId = QFontDatabase::addApplicationFont(cjkFont);
+        const QStringList families = QFontDatabase::applicationFontFamilies(fontId);
+        if (!families.isEmpty()) {
+            QFont uiFont = app.font();
+            uiFont.setFamily(families.first());
+            app.setFont(uiFont);
+            appendStartupLog(QStringLiteral("offscreen CJK font loaded: ") + families.first());
+        } else {
+            appendStartupLog(QStringLiteral("offscreen CJK font load FAILED: ") + cjkFont);
+        }
+    }
 
     app.setApplicationName("Huayan Designer");
     app.setApplicationVersion(QStringLiteral(HUAYAN_PRODUCT_VERSION));
@@ -232,6 +276,14 @@ int main(int argc, char *argv[]) {
         QStringLiteral("Set window geometry WxH (e.g. 1280x720) for low-resolution evidence "
                       "capture. Hidden, no product behavior change."),
         QStringLiteral("WxH")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("scroll-p06-y"),
+        QStringLiteral("Evidence-capture aid: scroll the P06 settings page by the given pixels "
+                      "before the screenshot, to prove small-screen content is reachable. "
+                      "Hidden, no product behavior change."),
+        QStringLiteral("px"),
+        QStringLiteral("0")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("select-widget"),
@@ -691,6 +743,16 @@ int main(int argc, char *argv[]) {
         // Try to cast to QWindow and show it
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
+            // Screenshot mode may run on a developer's real Windows profile.
+            // Hide the recent-project list in the *rendered* welcome page
+            // without touching its stored project history. A genuine product
+            // screenshot must not leak customer/user project identities.
+            if (parser.isSet(QStringLiteral("screenshot-path"))) {
+                if (!rootObject->setProperty("captureReviewMode", true)) {
+                    qCritical() << "Screenshot failed: review privacy mode unavailable";
+                    return 3;
+                }
+            }
             window->show();
             appendStartupLog(QStringLiteral("designer window shown"));
             qInfo() << "Designer window shown successfully";
@@ -719,34 +781,116 @@ int main(int argc, char *argv[]) {
                     int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
                     if (delayMs < 100) delayMs = 100;
                     qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
-                    QTimer::singleShot(delayMs, [qw, screenshotPath, &app]() {
-                        // 离屏渲染抓取：grabWindow() 直接渲染窗口内容到 QImage，
-                        // 不依赖物理显示器，能在无头/服务会话中产出真实 QML 像素
-                        // （真实运行的 Qt/QML 渲染结果，非伪造）。失败再回退 contentItem 抓图。
-                        QImage img = qw->grabWindow();
-                        if (img.isNull()) {
-                            qWarning() << "grabWindow() returned null, falling back to contentItem grab";
-                            auto grabResult = qw->contentItem()->grabToImage();
-                            if (grabResult) {
-                                QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                    [grabResult, screenshotPath, &app]() {
-                                        grabResult->image().save(screenshotPath);
-                                        qInfo() << "Screenshot saved to" << screenshotPath;
-                                        app.quit();
-                                    });
+                    // A valid PNG on the WRONG page is not real product
+                    // evidence. Assert the live QML state before the grab:
+                    // page identity, authoritative project readiness, selected
+                    // Inspector widget, and requested P19 validation.
+                    const QString expectedPage = parser.value(QStringLiteral("open-page"));
+                    const QString expectedWidget = parser.value(QStringLiteral("select-widget"));
+                    const bool requireProject = parser.isSet(QStringLiteral("open"))
+                                             || parser.isSet(QStringLiteral("open-sample"));
+                    const bool requireValidation = parser.isSet(QStringLiteral("run-validation"));
+                    const int p06ScrollY = parser.value(QStringLiteral("scroll-p06-y")).toInt();
+                    QTimer::singleShot(delayMs, qw,
+                        [qw, rootObject, screenshotPath, expectedPage, expectedWidget,
+                         requireProject, requireValidation, p06ScrollY, &app]() {
+                        const QString actualPage =
+                            rootObject->property("activePageId").toString();
+                        if (!expectedPage.isEmpty() && actualPage != expectedPage) {
+                            qCritical() << "Screenshot failed: wrong Designer page"
+                                        << "expected" << expectedPage << "actual" << actualPage;
+                            app.exit(3);
+                            return;
+                        }
+                        if (requireProject) {
+                            const QVariantMap project =
+                                rootObject->property("currentProject").toMap();
+                            if (!rootObject->property("projectReady").toBool()
+                                || project.value(QStringLiteral("projectId")).toString().isEmpty()) {
+                                qCritical() << "Screenshot failed: Designer project not ready";
+                                app.exit(3);
+                                return;
+                            }
+                        }
+                        if (!expectedWidget.isEmpty()
+                            && rootObject->property("selectedObjectId").toString() != expectedWidget) {
+                            qCritical() << "Screenshot failed: Inspector selection missing"
+                                        << expectedWidget;
+                            app.exit(3);
+                            return;
+                        }
+                        if (requireValidation
+                            && !rootObject->property("validationRan").toBool()) {
+                            qCritical() << "Screenshot failed: requested P19 validation not completed";
+                            app.exit(3);
+                            return;
+                        }
+                        if (p06ScrollY > 0) {
+                            QQuickItem *flick = rootObject->findChild<QQuickItem*>(
+                                QStringLiteral("projectSettingsFlickable"));
+                            if (!flick) {
+                                qCritical() << "Screenshot failed: P06 scroll view not found";
+                                app.exit(3);
+                                return;
+                            }
+                            flick->setProperty("contentY", p06ScrollY);
+                        }
+                        // Actual Qt pixels are evidence only if the image was
+                        // captured AND successfully written. Never exit 0 on a
+                        // null grab, an unwritable path, or a stalled fallback.
+                        const QImage image = qw->grabWindow();
+                        if (!image.isNull()) {
+                            if (image.save(screenshotPath)) {
+                                qInfo() << "Screenshot saved to" << screenshotPath
+                                        << "size" << image.size();
+                                app.exit(0);
                             } else {
-                                qWarning() << "Failed to grab window content";
-                                app.quit();
+                                qCritical() << "Screenshot write failed:" << screenshotPath;
+                                app.exit(3);
                             }
                             return;
                         }
-                        if (img.save(screenshotPath)) {
-                            qInfo() << "Screenshot saved to" << screenshotPath << "size" << img.size();
-                        } else {
-                            qWarning() << "Failed to save screenshot to" << screenshotPath;
+                        qWarning() << "grabWindow() returned null; trying contentItem grab";
+                        QQuickItem *item = qw->contentItem();
+                        if (!item) {
+                            qCritical() << "Screenshot failed: no contentItem";
+                            app.exit(3);
+                            return;
                         }
-                        app.quit();
+                        auto grabResult = item->grabToImage();
+                        if (!grabResult) {
+                            qCritical() << "Screenshot failed: grabToImage unavailable";
+                            app.exit(3);
+                            return;
+                        }
+                        // A failed/never-emitted ready signal must not make
+                        // screenshot automation hang indefinitely.
+                        auto completed = std::make_shared<bool>(false);
+                        QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                            &app, [grabResult, screenshotPath, &app, completed]() {
+                                *completed = true;
+                                const QImage captured = grabResult->image();
+                                if (captured.isNull() || !captured.save(screenshotPath)) {
+                                    qCritical() << "Screenshot fallback capture/write failed:"
+                                                << screenshotPath;
+                                    app.exit(3);
+                                    return;
+                                }
+                                qInfo() << "Screenshot fallback saved to" << screenshotPath
+                                        << "size" << captured.size();
+                                app.exit(0);
+                            });
+                        QTimer::singleShot(5000, &app, [&app, completed]() {
+                            if (!*completed) {
+                                qCritical() << "Screenshot fallback timed out";
+                                app.exit(3);
+                            }
+                        });
                     });
+                } else {
+                    qCritical() << "Screenshot requested but Designer root is not a QQuickWindow";
+                    appendStartupLog(QStringLiteral("screenshot failed: no QQuickWindow root"));
+                    return 3;
                 }
             }
         } else {
@@ -802,14 +946,43 @@ int main(int argc, char *argv[]) {
     if (parser.isSet(QStringLiteral("open-page"))) {
         const QString pageId = parser.value(QStringLiteral("open-page"));
         if (rootObject) {
-            QTimer::singleShot(0, rootObject, [rootObject, pageId, &appendStartupLog]() {
-                const bool ok = QMetaObject::invokeMethod(
-                    rootObject, "activatePage", Q_ARG(QVariant, QVariant(pageId)));
-                appendStartupLog(QStringLiteral("open-page-requested: %1 ok=%2")
-                                     .arg(pageId).arg(ok));
-                if (!ok)
-                    qWarning() << "Failed to invoke activatePage for" << pageId;
-            });
+            // The --open action initially activates P11 to load the canonical
+            // engineering document. Routing immediately to P04/P19/P23 from
+            // another 0-ms timer may destroy P11 before its first onLoaded,
+            // leaving the real project unready while the page looks populated.
+            // For screenshots, route only after actual project readiness.
+            const bool waitForProject = parser.isSet(QStringLiteral("open"))
+                                     || parser.isSet(QStringLiteral("open-sample"));
+            auto *routeTimer = new QTimer(rootObject);
+            int attempts = 0;
+            QObject::connect(routeTimer, &QTimer::timeout, rootObject,
+                [rootObject, pageId, waitForProject, routeTimer, attempts,
+                 &appendStartupLog]() mutable {
+                    ++attempts;
+                    if (waitForProject
+                        && !rootObject->property("projectReady").toBool()) {
+                        if (attempts < 50)
+                            return;
+                        appendStartupLog(QStringLiteral(
+                            "open-page-aborted: project not ready for %1").arg(pageId));
+                        qWarning() << "Not routing screenshot to" << pageId
+                                   << "because canonical project did not become ready";
+                        routeTimer->stop();
+                        routeTimer->deleteLater();
+                        return;
+                    }
+                    const bool ok = QMetaObject::invokeMethod(
+                        rootObject, "activatePage", Q_ARG(QVariant, QVariant(pageId)));
+                    const QString actualPage =
+                        rootObject->property("activePageId").toString();
+                    appendStartupLog(QStringLiteral("open-page-requested: %1 ok=%2 actual=%3")
+                                         .arg(pageId).arg(ok).arg(actualPage));
+                    if (!ok || actualPage != pageId)
+                        qWarning() << "Failed to activate requested page" << pageId;
+                    routeTimer->stop();
+                    routeTimer->deleteLater();
+                });
+            routeTimer->start(100);
         }
     }
     // 证据采集辅助：启动后于 P11 画布真实选中指定 id 的图元（等同鼠标点选），

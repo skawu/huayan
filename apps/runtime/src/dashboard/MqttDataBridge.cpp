@@ -111,6 +111,10 @@ void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
     // real-data path into the canonical Runtime authority.
     const QString tagPath = QString::fromStdString(update.tagPath);
     emit tagUpdated(tagPath, update.value, update.quality, update.timestamp);
+    if (qEnvironmentVariable("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS") == QStringLiteral("1"))
+        qInfo() << "[mqtt-bridge] phase=TAG_PROJECTED"
+                << "quality=" << update.quality
+                << "sampleTimestamp=" << update.timestamp;
 }
 
 void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
@@ -136,10 +140,42 @@ void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"), s);
     emit runtimeConnectionStateChanged(static_cast<int>(state));
     emit connectionChanged();
+    if (qEnvironmentVariable("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS") == QStringLiteral("1"))
+        qInfo() << "[mqtt-bridge] phase=STATE_PROJECTED"
+                << "state=" << static_cast<int>(state)
+                << "connected=" << m_connected;
+}
+
+void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorizedBrokerUri)
+{
+    // Never inherit a session established before the admission/activation gate.
+    // Called from the C++ composition root before the QML engine loads.
+    if (m_port && m_port->isConnected())
+        disconnectFromBroker();
+    m_packageBrokerGuard = true;
+    m_authorizedBrokerUri = authorizedBrokerUri.toStdString();
+    if (m_brokerUri != m_authorizedBrokerUri) {
+        m_brokerUri = m_authorizedBrokerUri;
+        emit brokerUrlChanged();
+    }
+    emit brokerAuthorizationChanged();
 }
 
 void MqttDataBridge::connectToBroker()
 {
+    // A QML click, property write, or mock-mode transition must never bypass
+    // the EnvironmentBindingSet check that main.cpp applies to --broker.
+    if (m_packageBrokerGuard
+        && (m_authorizedBrokerUri.empty() || m_brokerUri != m_authorizedBrokerUri)) {
+        qWarning() << "MqttDataBridge: formal package broker authorization missing/mismatched;"
+                      " refusing connection";
+        updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
+                               QStringLiteral("mqtt"), SourceStatus::Error);
+        emit runtimeConnectionStateChanged(
+            static_cast<int>(msg::ConnectionState::Error));
+        emit connectionChanged();
+        return;
+    }
     if (m_mockMode) {
         qInfo() << "MqttDataBridge: in mock mode, not connecting to broker";
         return;
@@ -187,28 +223,34 @@ void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
                                              const QString &type,
                                              SourceStatus status)
 {
-    QMutexLocker lock(&m_diagMutex);
-    for (auto &diag : m_diagnostics) {
-        if (diag.name == sourceName) {
+    // Property listeners (including QML bindings) can synchronously read
+    // diagnostics() when notified. That getter locks m_diagMutex too, so
+    // emitting while holding this non-recursive mutex can deadlock the
+    // GUI event thread. Publish the change only AFTER releasing the lock.
+    {
+        QMutexLocker lock(&m_diagMutex);
+        bool found = false;
+        for (auto &diag : m_diagnostics) {
+            if (diag.name != sourceName)
+                continue;
             diag.status = status;
             diag.messageCount++;
-            if (status == SourceStatus::Connected) {
+            if (status == SourceStatus::Connected)
                 diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
-            }
-            emit diagnosticsChanged();
-            return;
+            found = true;
+            break;
+        }
+        if (!found) {
+            SourceDiagnostic diag;
+            diag.name = sourceName;
+            diag.type = type;
+            diag.status = status;
+            diag.messageCount = 1;
+            if (status == SourceStatus::Connected)
+                diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
+            m_diagnostics.append(diag);
         }
     }
-
-    SourceDiagnostic diag;
-    diag.name = sourceName;
-    diag.type = type;
-    diag.status = status;
-    diag.messageCount = 1;
-    if (status == SourceStatus::Connected) {
-        diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
-    }
-    m_diagnostics.append(diag);
     emit diagnosticsChanged();
 }
 
@@ -413,6 +455,10 @@ void MqttDataBridge::onMockTimerTick()
 
 void MqttDataBridge::setMockMode(bool enabled)
 {
+    if (m_packageBrokerGuard && enabled) {
+        qWarning() << "MqttDataBridge: mock mode forbidden for admitted formal package";
+        return;
+    }
     if (m_mockMode == enabled) return;
     m_mockMode = enabled;
 
@@ -433,6 +479,10 @@ void MqttDataBridge::setMockMode(bool enabled)
 
 void MqttDataBridge::setBrokerUrl(const QString &url)
 {
+    if (m_packageBrokerGuard && url.toStdString() != m_authorizedBrokerUri) {
+        qWarning() << "MqttDataBridge: GUI attempted to override authorized package broker";
+        return;
+    }
     if (m_brokerUri == url.toStdString()) return;
     m_brokerUri = url.toStdString();
 

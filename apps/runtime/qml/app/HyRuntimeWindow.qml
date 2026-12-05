@@ -11,8 +11,8 @@ import "../theme" as Theme
 Item {
     property var tokens: Theme.HyDesignTokens
     id: runtimeWindow
-    width: 1280
-    height: 800
+    width: parent ? parent.width : 1366
+    height: parent ? parent.height : 768
 
     property string runtimeState: "welcome"
     property string runtimeStatus: "normal"
@@ -20,10 +20,21 @@ Item {
     // #1177 Runtime 贯通：顶栏/诊断的「连线态」随真实 broker 连接翻转（诚实合规，不冒充），
     // 与 dataSourceMode 的 online-readonly/simulated 呼应；默认 fail-closed（无连线即离线）。
     property bool dataConnected: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.connected : false
-    // #1177 阶段② / AGENTS.md 硬规则：数据来源诚实声明。原型默认 "simulated"
-    // （未接入现场数据源）；接入真实 adapter/MQTT 后翻为 "online-readonly"（诚实合规，不编造）。
-    // #1177 Runtime 贯通：连线真实 broker 时即翻为 online-readonly，断开保持 simulated/设计态。
-    readonly property string dataSourceMode: (typeof mqttDataBridge !== "undefined" && mqttDataBridge && mqttDataBridge.connected) ? "online-readonly" : "simulated"
+    // Data provenance is independent from connectivity and is never inferred
+    // merely from a disconnected broker. A real project with zero authorized
+    // sessions is OFFLINE, not SIMULATED; only the explicitly selected builtin
+    // preview or actual mock mode may present invented/example values as mock.
+    // Connection alone does not establish that every individual tag is Good.
+    property bool assetPreviewMode: false
+    readonly property bool explicitMockMode: (typeof mqttDataBridge !== "undefined"
+                                               && mqttDataBridge) ? mqttDataBridge.mockMode : false
+    // The C++ composition root reports actual MockTagStore selection; CLI
+    // defaults are not a source of truth when a real canonical tag set won.
+    readonly property bool mockTagStoreActive:
+        (typeof runtimeMockTagBackendActive !== "undefined") ? runtimeMockTagBackendActive : false
+    readonly property string dataSourceMode:
+        (assetPreviewMode || previewMode || explicitMockMode || mockTagStoreActive) ? "simulated"
+        : dataConnected ? "online-readonly" : "offline"
     property string errorTitle: ""
     property string errorPath: ""
     property string errorReason: ""
@@ -186,7 +197,8 @@ Item {
             id: welcomePage
 
             RuntimeComponents.HyRuntimeWelcomePage {
-                anchors.fill: parent
+                // StackView owns this page's size and transition positioning.
+                // Anchoring the root conflicts with StackView positioning.
                 onOpenProjectRequested: {
                     var filePath = automationArgumentValue("--project")
                     if (filePath.length > 0) {
@@ -217,7 +229,8 @@ Item {
             id: runningPage
 
             Item {
-                anchors.fill: parent
+                // StackView sizes the page; its child scene fills this Item.
+                // Do not anchor the StackView-managed page root.
 
                 HyRuntimeScene {
                     id: runtimeScene
@@ -268,89 +281,137 @@ Item {
                     currentPage: runtimeScene.currentPageTitle
                 }
 
-                RuntimeComponents.HyTagMetadataDisplay {
-                    id: tagMetaDisplay
+                // 正常运行画面以工程画布为主：连接入口只保留一个明确、可操作的
+                // 工具按钮；Broker URL/授权细节放进按需打开的设置对话框。
+                Button {
+                    id: connectionSettingsButton
+                    objectName: "runtimeConnectionSettingsButton"
+                    anchors.top: parent.top
                     anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.rightMargin: 12
-                    anchors.bottomMargin: 40
-                    width: 280
-                    height: 120
+                    anchors.topMargin: 12
+                    anchors.rightMargin: 128
+                    z: 50
                     visible: runtimeState === "running"
-                    dataBridge: typeof runtimeDataBridge !== "undefined" ? runtimeDataBridge : null
-                    tagName: "temperature"
+                    text: runtimeWindow.dataConnected ? "连接 · 已建立" : "连接设置"
+                    font.pixelSize: 11
+                    onClicked: brokerSettingsDialog.open()
                 }
 
-                // #1177 Runtime 贯通：真实参考泵纵向链路的可操作 + 可见入口。
-                // 连线真实 broker 即让「broker → RTDB 单一状态 → 控件绑定 → 质量/新鲜度可视化」
-                // 全链路落位；默认 fail-closed（不自动连接、不编造数据），断开即回退离线/设计态。
-                Rectangle {
-                    id: brokerLinkPanel
-                    anchors.right: tagMetaDisplay.left
-                    anchors.rightMargin: 12
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 40
-                    width: 336; height: 168
-                    radius: 8
-                    color: tokens.colorBgBase
-                    border.width: 1; border.color: tokens.pageSurfaceRaised
-                    visible: runtimeState === "running"
-                    readonly property bool __linked: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.connected : false
+                Dialog {
+                    id: brokerSettingsDialog
+                    objectName: "runtimeConnectionSettingsDialog"
+                    modal: true
+                    x: (parent.width - width) / 2
+                    y: (parent.height - height) / 2
+                    width: 380
+                    height: contentItem ? contentItem.implicitHeight + 32 : 300
+                    padding: 0
+                    closePolicy: Popup.CloseOnEscape
+                    readonly property bool linked:
+                        (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                        ? mqttDataBridge.connected : false
+                    readonly property bool packageRestricted:
+                        (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                        ? mqttDataBridge.packageBrokerGuardEnabled : false
+                    readonly property bool brokerAuthorized:
+                        (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                        ? mqttDataBridge.approvedBrokerConfigured : false
 
-                    Text {
-                        anchors.top: parent.top; anchors.left: parent.left
-                        anchors.topMargin: 10; anchors.leftMargin: 10
-                        text: "数据源连接（真实参考泵纵向贯通）"
-                        font.pixelSize: 11; font.bold: true; color: tokens.colorTextPrimary
+                    background: Rectangle {
+                        color: tokens.pageSurfaceRaised
+                        radius: 12
+                        border.width: 1
+                        border.color: tokens.colorBorder
                     }
-                    Text {
-                        id: stateText
-                        anchors.left: parent.left; anchors.leftMargin: 10
-                        y: 48
-                        text: brokerLinkPanel.__linked ? "已连接 · 在线只读" : "离线（fail-closed）"
-                        color: brokerLinkPanel.__linked ? tokens.colorSuccess : tokens.pageDanger
-                        font.pixelSize: 11; font.family: "Consolas"
-                    }
-                    Button {
-                        anchors.right: parent.right; anchors.rightMargin: 10
-                        y: 40
-                        text: brokerLinkPanel.__linked ? "断开" : "连接 Broker"
-                        font.pixelSize: 10
-                        onClicked: {
-                            if (!brokerLinkPanel.__linked) mqttDataBridge.connectToBroker()
-                            else mqttDataBridge.disconnectFromBroker()
+
+                    contentItem: Column {
+                        x: 16
+                        y: 16
+                        width: brokerSettingsDialog.availableWidth - 32
+                        spacing: 10
+
+                        Text {
+                            text: "数据源连接"
+                            color: tokens.pageTextPrimary
+                            font.pixelSize: 15
+                            font.bold: true
                         }
-                    }
-                    Text {
-                        anchors.left: parent.left; anchors.leftMargin: 10
-                        y: 64
-                        text: "Broker URL（参考泵 MQTT 代理）"
-                        color: tokens.pageTextMuted; font.pixelSize: 9
-                    }
-                    TextField {
-                        id: brokerUrlField
-                        anchors.left: parent.left; anchors.right: parent.right
-                        anchors.leftMargin: 10; anchors.rightMargin: 10
-                        y: 78
-                        height: 26
-                        font.pixelSize: 10; font.family: "Consolas"
-                        selectByMouse: true
-                        placeholderText: "tcp://localhost:1883"
-                        text: (typeof mqttDataBridge !== "undefined" && mqttDataBridge) ? mqttDataBridge.brokerUrl : ""
-                        onAccepted: {
-                            if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
-                                mqttDataBridge.brokerUrl = brokerUrlField.text
+                        Text {
+                            id: stateText
+                            text: brokerSettingsDialog.linked ? "已连接 · 在线只读"
+                                  : (brokerSettingsDialog.packageRestricted
+                                     && !brokerSettingsDialog.brokerAuthorized)
+                                    ? "正式包待环境绑定 · 禁止连接" : "离线（fail-closed）"
+                            color: brokerSettingsDialog.linked
+                                   ? tokens.pageSuccess : tokens.pageDangerSoft
+                            font.pixelSize: 11
+                            font.family: "Consolas"
                         }
-                        onEditingFinished: {
-                            if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
-                                mqttDataBridge.brokerUrl = brokerUrlField.text
+                        Text {
+                            text: brokerSettingsDialog.packageRestricted
+                                  ? "Broker URL（受控环境绑定，不可手工覆盖）"
+                                  : "Broker URL（开发/参考工程）"
+                            color: tokens.pageTextMuted
+                            font.pixelSize: 10
                         }
-                    }
-                    Text {
-                        anchors.bottom: parent.bottom; anchors.left: parent.left; anchors.right: parent.right
-                        anchors.bottomMargin: 10; anchors.leftMargin: 10; anchors.rightMargin: 10
-                        text: "订阅命名空间 huayan/v1/tags/# · 参考泵标签：pressure / flow_rate / motor_status"
-                        color: tokens.pageTextMuted; font.pixelSize: 9; wrapMode: Text.Wrap
+                        TextField {
+                            id: brokerUrlField
+                            objectName: "runtimeBrokerUrlField"
+                            width: parent.width
+                            height: 30
+                            font.pixelSize: 11
+                            font.family: "Consolas"
+                            selectByMouse: true
+                            readOnly: brokerSettingsDialog.packageRestricted
+                            placeholderText: brokerSettingsDialog.packageRestricted
+                                             ? "待环境绑定，禁止手工指定" : "tcp://localhost:1883"
+                            text: (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                                  ? mqttDataBridge.brokerUrl : ""
+                            onAccepted: {
+                                if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                                    mqttDataBridge.brokerUrl = brokerUrlField.text
+                            }
+                            onEditingFinished: {
+                                if (typeof mqttDataBridge !== "undefined" && mqttDataBridge)
+                                    mqttDataBridge.brokerUrl = brokerUrlField.text
+                            }
+                        }
+                        Text {
+                            text: brokerSettingsDialog.packageRestricted
+                                  ? "正式运行包只接受已批准的 Broker 环境绑定；本入口不会绕过授权。"
+                                  : "连接后仅展示在线只读数据；无样本时保持无数据，不生成模拟值。"
+                            color: tokens.pageTextMuted
+                            font.pixelSize: 10
+                            wrapMode: Text.Wrap
+                            width: parent.width
+                        }
+                        Row {
+                            width: parent.width
+                            spacing: 8
+                            Button {
+                                objectName: "runtimeBrokerConnectButton"
+                                text: brokerSettingsDialog.linked ? "断开"
+                                      : (brokerSettingsDialog.packageRestricted
+                                         && !brokerSettingsDialog.brokerAuthorized)
+                                        ? "待授权" : "连接 Broker"
+                                enabled: brokerSettingsDialog.brokerAuthorized
+                                font.pixelSize: 11
+                                onClicked: {
+                                    if (typeof mqttDataBridge === "undefined" || !mqttDataBridge)
+                                        return
+                                    if (!brokerSettingsDialog.linked)
+                                        mqttDataBridge.connectToBroker()
+                                    else
+                                        mqttDataBridge.disconnectFromBroker()
+                                }
+                            }
+                            Item { width: parent.width - 180; height: 1 }
+                            Button {
+                                text: "关闭"
+                                font.pixelSize: 11
+                                onClicked: brokerSettingsDialog.close()
+                            }
+                        }
                     }
                 }
             }
@@ -370,7 +431,7 @@ Item {
             id: errorPage
 
             RuntimeComponents.HyRuntimeErrorPage {
-                anchors.fill: parent
+                // Root sizing is managed by StackView, not by anchors.
                 errorTitle: runtimeWindow.errorTitle
                 errorPath: runtimeWindow.errorPath
                 errorReason: runtimeWindow.errorReason
@@ -488,6 +549,7 @@ Item {
             : (tagManager.getAllTags ? tagManager.getAllTags().length : 0)
         readonly property var allTagNames: typeof tagManager === "undefined" ? []
             : (tagManager.getAllTags ? tagManager.getAllTags() : [])
+        property string selectedDiagnosticTag: allTagNames.length > 0 ? allTagNames[0] : ""
         property int goodCount: 0
         property int staleCount: 0
         property int badCount: 0
@@ -508,12 +570,17 @@ Item {
             goodCount = 0; staleCount = 0; badCount = 0; unknownCount = 0; offlineCount = 0
             const names = allTagNames
             for (var i = 0; i < names.length; i++) {
-                var info = tagManager.getTagInfo(names[i])
-                var q = info && info.quality ? info.quality : ""
-                if (q === "good") goodCount++
-                else if (q === "stale") staleCount++
-                else if (q === "bad") badCount++
-                else if (q === "disconnected") offlineCount++
+                const info = tagManager.getTagInfo(names[i])
+                if (!info || Object.keys(info).length === 0) { unknownCount++; continue }
+                // Canonical 三轴分类，不用 legacy int quality 与字符串比较（那样恒落 unknown）。
+                const conn = (info.connectivity || "unknown").toString()
+                const fresh = (info.freshness || "never-observed").toString()
+                const sq = (info.sampleQuality || "unknown").toString()
+                if (conn === "disconnected" || conn === "error") { offlineCount++; continue }
+                if (fresh === "never-observed") { unknownCount++; continue }
+                if (fresh === "stale") { staleCount++; continue }
+                if (sq === "good") goodCount++
+                else if (sq === "bad") badCount++
                 else unknownCount++
             }
         }
@@ -613,6 +680,31 @@ Item {
                 }
 
                 Rectangle { width: parent.width; height: 1; color: tokens.pageSurfacePanelRaised }
+
+                // ── Selected tag metadata (diagnostic mode only) ──
+                Text {
+                    text: "Tag metadata (diagnostic)"
+                    color: tokens.pageAccentSoft
+                    font.pixelSize: 11
+                }
+                ComboBox {
+                    objectName: "runtimeDiagnosticTagSelector"
+                    width: parent.width
+                    model: diagnosticsOverlay.allTagNames
+                    visible: diagnosticsOverlay.allTagNames.length > 0
+                    onActivated: function(index) {
+                        diagnosticsOverlay.selectedDiagnosticTag =
+                            diagnosticsOverlay.allTagNames[index] || ""
+                    }
+                }
+                RuntimeComponents.HyTagMetadataDisplay {
+                    objectName: "runtimeDiagnosticTagMetadata"
+                    width: parent.width
+                    height: 168
+                    visible: diagnosticsOverlay.selectedDiagnosticTag !== ""
+                    dataBridge: typeof runtimeDataBridge !== "undefined" ? runtimeDataBridge : null
+                    tagName: diagnosticsOverlay.selectedDiagnosticTag
+                }
 
                 // ── Binding stats ──
                 Row {

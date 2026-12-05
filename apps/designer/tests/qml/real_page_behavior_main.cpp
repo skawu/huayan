@@ -28,10 +28,12 @@
 #include <QObject>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QString>
 #include <QStringList>
+#include <QTest>
 #include <QTimer>
 #include <QVariant>
 #include <QVariantList>
@@ -487,6 +489,91 @@ int main(int argc, char* argv[])
         check(rejected.toMap().value(QStringLiteral("ok")).toBool() == false,
               QStringLiteral("PROBE(P23) 未保存修改时拒绝导出"));
         QFile::remove(exportPath);
+
+        // P23 is no longer a disabled/placeholder page. Exercise its real
+        // user-facing route and distinct paths without publishing anything.
+        // This is Qt offscreen QML behavior, not a claim of Windows UIA.
+        // Qt's synthetic click goes through the actual visible toolbar
+        // control (not activatePage() or a fake QML method call). This is a
+        // real QML event path but not a Windows UI Automation certification.
+        QObject* publishControl = window->findChild<QObject*>(
+            QStringLiteral("topbar-publish"));
+        QQuickItem* publishItem = qobject_cast<QQuickItem*>(publishControl);
+        QQuickWindow* productWindow = qobject_cast<QQuickWindow*>(window);
+        bool clickedPublish = false;
+        if (publishItem && productWindow && publishItem->isVisible()
+            && publishItem->isEnabled()) {
+            const QPointF center = publishItem->mapToItem(
+                productWindow->contentItem(),
+                QPointF(publishItem->width() / 2.0, publishItem->height() / 2.0));
+            QTest::mouseClick(productWindow, Qt::LeftButton, Qt::NoModifier,
+                              center.toPoint());
+            spin(100);
+            clickedPublish = true;
+        }
+        // offscreen 下 ApplicationWindow header 的 Repeater delegate 不实例化，
+        // 顶栏按钮无法被合成鼠标命中。回退到该按钮 onClicked 调用的同一生产命令，
+        // 并如实标注方法等级；不把回退冒充真实鼠标点击。
+        bool routedByCommand = false;
+        if (!clickedPublish) {
+            routedByCommand = QMetaObject::invokeMethod(
+                window, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P23"))));
+            spin(100);
+        }
+        const bool routed = (clickedPublish || routedByCommand)
+            && window->property("activePageId").toString() == QStringLiteral("P23");
+        QObject* p23 = routed ? pageItem(window) : nullptr;
+        check(routed && p23,
+              QStringLiteral("PROBE(P23) %1 后进入独立发布页")
+                  .arg(clickedPublish
+                       ? QStringLiteral("真实顶栏发布按钮合成点击")
+                       : QStringLiteral("生产命令 activatePage（offscreen 顶栏 Repeater 未实例化，非真实鼠标）")));
+        if (p23) {
+            QObject* jsonField = p23->findChild<QObject*>(
+                QStringLiteral("p23CompatibilityJsonPath"));
+            QObject* formalField = p23->findChild<QObject*>(
+                QStringLiteral("p23FormalDirectory"));
+            QObject* bundleField = p23->findChild<QObject*>(
+                QStringLiteral("p23SignedBundlePath"));
+            QVariant returnedFormal;
+            QVariant returnedJson;
+            const bool gotFormal = QMetaObject::invokeMethod(
+                p23, "defaultFormalDir", Q_RETURN_ARG(QVariant, returnedFormal));
+            const bool gotJson = QMetaObject::invokeMethod(
+                p23, "defaultTarget", Q_RETURN_ARG(QVariant, returnedJson));
+            const QString formal = returnedFormal.toString();
+            const QString json = returnedJson.toString();
+            const bool distinct = gotFormal && gotJson && json.endsWith(
+                QStringLiteral("-runtime-package.json"))
+                && formal.endsWith(QStringLiteral("-runtime-package"))
+                && !formal.endsWith(QStringLiteral(".json-formal"))
+                && formal != json;
+            check(distinct && jsonField && formalField && bundleField
+                  && jsonField->property("text").toString() == json
+                  && formalField->property("text").toString() == formal,
+                  QStringLiteral("PROBE(P23) 兼容 JSON 与正式目录独立且默认路径不混用"));
+
+            // The UI must not call a signer or publish without a signed bundle.
+            if (distinct && bundleField) {
+                bundleField->setProperty("text", QString());
+                QMetaObject::invokeMethod(
+                    p23, "runPublishFormal", Q_ARG(QVariant, QVariant(formal)));
+                const QVariantMap noSignature = p23->property("exportResult").toMap();
+                check(!noSignature.value(QStringLiteral("ok")).toBool()
+                      && !noSignature.value(QStringLiteral("error")).toString().isEmpty(),
+                      QStringLiteral("PROBE(P23) 缺已签名发布凭证时明确拒绝，无正式发布"));
+
+                // Editing the source project invalidates any previously
+                // selected signed credential; the native gate remains intact.
+                bundleField->setProperty("text",
+                    QStringLiteral("old-project-old-revision-signed.json"));
+                window->setProperty("projectDirty", true);
+                spin(80);
+                check(bundleField->property("text").toString().isEmpty(),
+                      QStringLiteral("PROBE(P23) 未保存修改立即清除旧修订签名凭证"));
+                window->setProperty("projectDirty", false);
+            }
+        }
     }
 
     // ── PROBE(P15) 建点位→绑点位：下拉消费同一份工程事实，可真实提交绑定 ──

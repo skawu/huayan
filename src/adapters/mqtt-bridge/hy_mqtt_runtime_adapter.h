@@ -114,6 +114,17 @@ public:
     /// semantics are provable behaviourally in both build configurations.
     static int acceptedQualityForSeam(long long rawQuality);
 
+    /// Test seam (MQTT 3.1.1 identity): encode an arbitrary entropy byte buffer
+    /// into an interoperable client id. The result is always 1..23 bytes of
+    /// [0-9A-HJKMNP-TV-Z]; distinct buffers must produce distinct ids. Exposed
+    /// so length/charset/uniqueness are provable without a live broker.
+    static std::string encodeClientIdForSeam(const unsigned char *bytes,
+                                             std::size_t count);
+    /// Test seam: this instance's fixed identity, reused across reconnects.
+    std::string clientIdForSeam() const;
+    /// Test seam: the client id used by the most recent connect() attempt.
+    std::string lastClientIdForSeam() const;
+
     /// Test seam (#1187 packet 005): drive the library's MessageArrived path
     /// with a raw topic/payload, exactly as the trampoline would.
     void ingestWireMessageForSeam(const std::string &topic,

@@ -1,4 +1,6 @@
 #include <QGuiApplication>
+#include <QStandardPaths>
+#include <QQuickStyle>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QFile>
@@ -10,6 +12,8 @@
 #include <QQuickWindow>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
+#include <QImage>
+#include <memory>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
@@ -19,8 +23,11 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QCryptographicHash>
 #include <QtGui/QWindow>
+#include <QFontDatabase>
+#include <QFont>
 
 #include "core/services/itagservice.h"
 #include "core/services/runtimedatabridge.h"
@@ -46,9 +53,17 @@
 #include "project/runtimecanonicalload.h"
 #include "project/runtimeprojectview.h"
 #include "project/runtimeprojectloader.h"
+#include "project/AdmittedPackageRuntime.h"
+// G2: reused Draft (#2966) durable activation store + candidate builder, compiled into
+// the single native boundary. Persists active packageId/digest/profile across restarts.
+#include "runtime_native/RuntimeActivation.h"
+#include "runtime_native/RuntimePackageRetention.h"
+#include "runtime_native/RuntimeStoreLock.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
 #include <QTemporaryFile>
+#include <QEventLoop>
+#include <cmath>
 #include "huayan/infrastructure/engineering/CanonicalProjectReader.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/metadata/componentmetadata.h"
@@ -57,6 +72,11 @@
 #include "dashboard/MqttDataBridge.h"
 // #1187: concrete MQTT session boundary (owns paho.mqtt.c; not visible to QML).
 #include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
+// #2966 / B2: resolve an authorized EnvironmentBindingSet before activating a broker
+// connection (replaces the built-in TEST-only selection with real, signed authorization).
+#include "runtime_native/EnvironmentBindingResolver.h"
+// B1 (P0-G): which release-authority PUBLIC trust root this binary embedded.
+#include "runtime_native/ReleaseAuthorityCrypto.h"
 // #4 国际化：I18nManager 接线为 QML 上下文属性 `i18n`。
 #include "I18nManager.h"
 
@@ -64,6 +84,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -100,6 +121,15 @@ static std::filesystem::path filesystemPathFromQString(const QString &path)
 #endif
 }
 
+static QString qStringFromFilesystemPath(const std::filesystem::path &path)
+{
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(path.wstring());
+#else
+    return QString::fromUtf8(path.string().c_str());
+#endif
+}
+
 int main(int argc, char *argv[])
 {
     // ── --datasource headless CLI mode ────────────────────────
@@ -112,6 +142,13 @@ int main(int argc, char *argv[])
 
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    // The Runtime's branded industrial controls customize backgrounds,
+    // indicators and content. The Windows native Qt Quick Controls style
+    // does not support those overrides consistently. Qt recommends Basic
+    // for customized controls; set it before loading ANY Controls QML.
+    // Preserve an explicit environment override for compatibility testing.
+    if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE"))
+        QQuickStyle::setStyle(QStringLiteral("Basic"));
     QGuiApplication app(argc, argv);
     const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-runtime-startup.log"));
 
@@ -126,6 +163,50 @@ int main(int argc, char *argv[])
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
     installStartupCrashDiagnostics(startupLogPath);
+
+    // #3102 视觉证据：offscreen 平台在 Windows 上不会自动回退到系统 CJK 字体，
+    // 导致真实 Runtime 帧中文是方框。仅在证据模式装载 Microsoft YaHei。
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("offscreen"))) {
+        const QString cjkFont = QDir::toNativeSeparators(
+            QDir::rootPath() + QStringLiteral("/Windows/Fonts/msyh.ttc"));
+        const int fontId = QFontDatabase::addApplicationFont(cjkFont);
+        const QStringList families = QFontDatabase::applicationFontFamilies(fontId);
+        if (!families.isEmpty()) {
+            QFont uiFont = app.font();
+            uiFont.setFamily(families.first());
+            app.setFont(uiFont);
+            appendStartupLog(QStringLiteral("offscreen CJK font loaded: ") + families.first());
+        } else {
+            appendStartupLog(QStringLiteral("offscreen CJK font load FAILED: ") + cjkFont);
+        }
+    }
+
+    // ── B1 (P0-G): release-authority trust-root identity ──────────────────
+    // A package is only admitted if its signatures verify against the PUBLIC
+    // anchors compiled into THIS binary. State the domain so operators can tell a
+    // production build from an isolated test build, and make the DEV trust root
+    // refuse to masquerade as production when the deployment demands otherwise.
+    {
+        using namespace huayan::infrastructure::runtime;
+        const QString trustDomain = QString::fromLatin1(kReleaseTrustDomainName());
+        const bool productionTrust = isProductionTrustDomain();
+        const QString releaseFp =
+            QString::fromStdString(publicAnchorFingerprint(kReleaseAuthorityPublicKeyPem())).left(16);
+        qInfo().noquote() << "[trust] domain=" << trustDomain
+                          << "releaseAnchorSha256=" << releaseFp;
+        appendStartupLog(QStringLiteral("release trust domain=%1 releaseAnchorSha256=%2")
+                             .arg(trustDomain, releaseFp));
+        if (qEnvironmentVariableIsSet("HUAYAN_REQUIRE_PRODUCTION_TRUST")
+            && qEnvironmentVariableIntValue("HUAYAN_REQUIRE_PRODUCTION_TRUST") == 1
+            && !productionTrust) {
+            qCritical().noquote()
+                << "[trust] refusing to run: HUAYAN_REQUIRE_PRODUCTION_TRUST=1 but this "
+                   "binary embeds the DEV release trust root (domain=DEV). Rebuild with "
+                   "-DHUAYAN_RELEASE_TRUST_DOMAIN=PRODUCTION and provisioned public anchors.";
+            appendStartupLog(QStringLiteral("refused: production trust required but DEV anchors embedded"));
+            return 3;
+        }
+    }
 
     // 应用身份：名称 / 版本 / 组织（#2291 身份收敛）
     app.setApplicationName("Huayan Runtime");
@@ -146,6 +227,37 @@ int main(int argc, char *argv[])
         QStringLiteral("Load a packaged RuntimePackage artifact (JSON with modelBundleJson = frozen canonical project document). "
                       "Consumed through the same canonical ingestion chain as --project (real tag/alarm/datasource ingestion, fail-closed)."),
         QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("package-dir"),
+        QStringLiteral("Admit a formal RuntimePackage DIRECTORY (manifest.json + runtime-snapshot.json + resources) "
+                      "through the native #2966 admission. Raw .hy / S0 / legacy inputs are rejected (fail-closed). "
+                      "Tag types come from resources/tag-catalog.json."),
+        QStringLiteral("dir")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("runtime-store"),
+        QStringLiteral("Stable durable runtime store root (retained signed packages + "
+                      "activation-state.json). Defaults to the application data location; "
+                      "pass the SAME root after restarts or when the distribution moves."),
+        QStringLiteral("dir"),
+        QStringLiteral("")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("rollback"),
+        QStringLiteral("Explicitly re-admit and activate the previously selected retained "
+                      "package. Requires --runtime-store state with a previous identity.")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("recover-stored"),
+        QStringLiteral("Restart from the retained ACTIVE package in --runtime-store without "
+                      "the original distribution directory. Re-admits the retained bytes.")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("switch"),
+        QStringLiteral("Explicitly commit a new selection for --package-dir even when its "
+                      "identity matches ACTIVE (e.g. a changed environment binding revision). "
+                      "Ordinary restarts must omit this flag.")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("tag-backend"),
@@ -179,6 +291,24 @@ int main(int argc, char *argv[])
         QStringLiteral("page")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-live-tag"),
+        QStringLiteral("LIVE GUI evidence only: wait for an authorized, connected formal "
+                       "package to receive a fresh MQTT sample for this canonical tag "
+                       "before the screenshot. Never a mock/preview proof."),
+        QStringLiteral("tag")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-live-value"),
+        QStringLiteral("Expected live MQTT tag value; required with --screenshot-live-tag."),
+        QStringLiteral("value")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-live-timeout-ms"),
+        QStringLiteral("Maximum time to wait for confirmed MQTT subscription/sample "
+                       "before failing the screenshot (default 15000ms)."),
+        QStringLiteral("ms"), QStringLiteral("15000")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("record"),
         QStringLiteral("Record a screencast video of the running app (captures sequential frames, then ffmpeg stitch)."),
         QStringLiteral("file")
@@ -198,9 +328,45 @@ int main(int argc, char *argv[])
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("broker"),
         QStringLiteral("MQTT broker URI to auto-connect on startup (e.g. tcp://localhost:1883). "
-                      "Enables the real-data vertical without a manual connect click."),
+                      "Enables the real-data vertical without a manual connect click. "
+                      "Requires an authorized environment binding set (--binding-set); absent "
+                      "bindings fail-closed instead of starting an unauthorized connection."),
         QStringLiteral("uri")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("binding-set"),
+        QStringLiteral("Path to an authorized EnvironmentBindingSet JSON. When --broker is set, the "
+                      "admitted package's environment requirements are resolved against this set via "
+                      "the #2966 EnvironmentBindingResolver; resolution failure fails closed."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("runtime-profile"),
+        QStringLiteral("Expected runtime profile id that the --binding-set must declare."),
+        QStringLiteral("id")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("allow-test-active"),
+        QStringLiteral("DEV ONLY: authorize --broker activation with the built-in TEST binding set "
+                      "(bindingSetId=test). Never use for a site-authorized connection; clearly "
+                      "marked and rejected unless explicitly opted in.")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("package-selftest"),
+        QStringLiteral("Headless process-level self-check: admit --package-dir, connect --broker, "
+                      "wait for --expect-tag/--expect-value, print SELFTEST PASS|FAIL, exit 0|1. "
+                      "No window is created.")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("expect-tag"),
+        QStringLiteral("Tag path(s) expected by --package-selftest; comma-separated for "
+                       "independent channels (e.g. pressure,flow_rate)."), QStringLiteral("tag")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("expect-value"),
+        QStringLiteral("Value(s) expected by --package-selftest; comma-separated and paired "
+                       "with --expect-tag."), QStringLiteral("value")));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("selftest-timeout-ms"),
+        QStringLiteral("--package-selftest timeout in milliseconds."), QStringLiteral("ms"),
+        QStringLiteral("15000")));
     parser.process(app);
     
     // ????QML??
@@ -235,6 +401,18 @@ int main(int argc, char *argv[])
     QString projectLoadState = QStringLiteral("no-project-requested");
     QString projectLoadMessage;
     QString projectLoadDetail;
+    // P0-E3: state for the formal directory-package entry (--package-dir).
+    bool packageAdmitted = false;
+    QString admittedPackageDir;
+    huayan::runtime::package::AdmittedPackageInfo admittedPackage;
+    // WP05: one stable store root, guarded by one live writer. Selection changes are
+    // explicit; an ordinary restart only re-admits the already selected retained bytes.
+    namespace rt = huayan::infrastructure::runtime;
+    enum class FormalSelectionMode { None, Recovered, FirstEnable, Switch, Rollback };
+    FormalSelectionMode formalSelection = FormalSelectionMode::None;
+    std::optional<rt::RuntimeStoreLock> runtimeStoreLock;
+    std::optional<rt::RuntimeActivationStore> activationStore;
+    std::optional<rt::RuntimePackageRetention> packageRetention;
 
     // #1177 纵向贯通（正式 RuntimePackage 接纳）：封装 canonical 文档摄取，
     // --project 与 --package 共用同一真实摄取链（标签/告警/数据源/MQTT），fail-closed。
@@ -260,7 +438,7 @@ int main(int argc, char *argv[])
         projectLoaded = true;
         canonicalProject = load.document;
         projectDocument = huayan::runtime::runtimeProjectView(load.document);
-        projectPath = QString::fromStdString(path.string());
+        projectPath = qStringFromFilesystemPath(path);
         qInfo().noquote()
             << QStringLiteral("Loaded canonical project document (%1) with %2 page(s)")
                    .arg(label)
@@ -269,6 +447,14 @@ int main(int argc, char *argv[])
     };
 
     if (parser.isSet(QStringLiteral("project"))) {
+        // A raw canonical .hy is a DEV preview input, not a released RuntimePackage.
+        // PRODUCTION must use the native --package-dir admission boundary.
+        if (huayan::infrastructure::runtime::isProductionTrustDomain()) {
+            qCritical().noquote()
+                << QStringLiteral("--project is DEV preview only; PRODUCTION must use "
+                                  "--package-dir native signed admission");
+            return 3;
+        }
         const QString p = parser.value(QStringLiteral("project"));
         if (ingestCanonical(filesystemPathFromQString(p), QStringLiteral("project=") + p)) {
             // IEC61499：canonical 工程不携带 device model（#960 矩阵中非空 deviceModel
@@ -279,8 +465,16 @@ int main(int argc, char *argv[])
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
         }
     } else if (parser.isSet(QStringLiteral("package"))) {
-        // #1177 纵向贯通：正式 RuntimePackage 接纳——读取包制品，抽取 modelBundleJson
-        // （冻结的 canonical 工程文档），经同一 canonical 摄取链消费（fail-closed）。
+        // #3102 R01：--package 是 DEV 兼容预览入口，不是正式签名接纳。
+        // 生产信任域二进制必须走 --package-dir 的原生 Admission，不能由此绕过。
+        if (huayan::infrastructure::runtime::isProductionTrustDomain()) {
+            qCritical().noquote()
+                << QStringLiteral("--package is a DEV compatibility preview only; a PRODUCTION "
+                                  "trust-domain binary must use --package-dir native admission");
+            return 3;
+        }
+        // 读取兼容 JSON，抽取 modelBundleJson（冻结的 canonical 工程文档），
+        // 经同一 canonical 摄取链消费（fail-closed）。
         const QString pkgPath = parser.value(QStringLiteral("package"));
         QFile pkgFile(pkgPath);
         if (!pkgFile.open(QIODevice::ReadOnly)) {
@@ -298,39 +492,213 @@ int main(int argc, char *argv[])
             qCritical().noquote() << QStringLiteral("Package has no modelBundleJson: ") << pkgPath;
             return 1;
         }
-        // 内容完整性校验（fail-closed）：若制品声明 contentHash，则重算 SHA-256 比对；
-        // 不一致（篡改/损坏）即拒绝接纳，绝不运行未校验内容。
+        // #3102 R01 内容完整性校验（fail-closed）：兼容预览也必须声明 64 位十六进制
+        // SHA-256。缺失、格式错误或与 modelBundleJson 不一致一律拒绝；
+        // 此入口不做签名验签，绝不冒充正式 AdmittedPackage。
         const QString declaredHash = pkg.value(QStringLiteral("contentHash")).toString();
-        if (!declaredHash.isEmpty()) {
-            const QString actualHash = QString::fromLatin1(
-                QCryptographicHash::hash(modelBundleJson.toUtf8(), QCryptographicHash::Sha256).toHex());
-            if (actualHash.compare(declaredHash, Qt::CaseInsensitive) != 0) {
-                qCritical().noquote()
-                    << QStringLiteral("RuntimePackage contentHash mismatch (tampered/corrupted): "
-                                      "declared=%1 actual=%2").arg(declaredHash, actualHash);
-                return 1;
-            }
-            qInfo().noquote() << QStringLiteral("RuntimePackage contentHash verified: ")
-                              << actualHash;
-        } else {
-            qWarning().noquote()
-                << QStringLiteral("RuntimePackage has no contentHash (legacy artifact); "
-                                  "accepting without integrity check: ") << pkgPath;
+        static const QRegularExpression kSha256Hex(QStringLiteral("^[0-9a-fA-F]{64}$"));
+        if (!declaredHash.contains(kSha256Hex)) {
+            qCritical().noquote()
+                << QStringLiteral("Compatibility package rejected: missing or invalid contentHash: ")
+                << pkgPath;
+            return 1;
         }
+        const QString actualHash = QString::fromLatin1(
+            QCryptographicHash::hash(modelBundleJson.toUtf8(), QCryptographicHash::Sha256).toHex());
+        if (actualHash.compare(declaredHash, Qt::CaseInsensitive) != 0) {
+            qCritical().noquote()
+                << QStringLiteral("Compatibility package contentHash mismatch (tampered/corrupted): "
+                                  "declared=%1 actual=%2").arg(declaredHash, actualHash);
+            return 1;
+        }
+        qInfo().noquote() << QStringLiteral("Compatibility preview contentHash verified: ")
+                          << actualHash;
         QTemporaryFile tmpModel;
-        tmpModel.setAutoRemove(false);
+        // The compatibility JSON is consumed synchronously; never leave its canonical
+        // project source behind as a plaintext temporary file.
+        tmpModel.setAutoRemove(true);
         if (!tmpModel.open()) {
             qCritical() << "Cannot create temp file for package model bundle";
             return 1;
         }
-        tmpModel.write(modelBundleJson.toUtf8());
+        const QByteArray modelBytes = modelBundleJson.toUtf8();
+        if (tmpModel.write(modelBytes) != modelBytes.size() || !tmpModel.flush()) {
+            qCritical() << "Cannot write complete temporary model bundle";
+            return 1;
+        }
         tmpModel.close();
         const QString packageId = pkg.value(QStringLiteral("packageId")).toString();
         if (ingestCanonical(filesystemPathFromQString(tmpModel.fileName()),
                             QStringLiteral("package=") + packageId)) {
             auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
             engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
-            qInfo().noquote() << QStringLiteral("RuntimePackage accepted: packageId=") << packageId;
+            qInfo().noquote()
+                << QStringLiteral("COMPAT PREVIEW accepted (not formal signed admission): packageId=")
+                << packageId;
+        } else {
+            qCritical().noquote() << QStringLiteral("Compatibility package canonical ingest rejected: ") << pkgPath;
+            return 1;
+        }
+    } else if (parser.isSet(QStringLiteral("package-dir"))
+               || parser.isSet(QStringLiteral("rollback"))
+               || parser.isSet(QStringLiteral("recover-stored"))) {
+        // P0-E3 / WP05: establish the stable store root and its single writer BEFORE
+        // selecting package bytes. Qt project/tag consumption below uses only the
+        // re-admitted retained copy, never the mutable distribution directory.
+        const QString configuredStore = parser.value(QStringLiteral("runtime-store"));
+        const std::filesystem::path storeRoot = !configuredStore.isEmpty()
+            ? filesystemPathFromQString(configuredStore)
+            : filesystemPathFromQString(QStandardPaths::writableLocation(
+                  QStandardPaths::AppLocalDataLocation)) / "runtime-state";
+        runtimeStoreLock.emplace(storeRoot);
+        if (!runtimeStoreLock->locked()) {
+            const QString message = QStringLiteral("Runtime store root is not exclusively owned: %1")
+                                        .arg(QString::fromStdString(runtimeStoreLock->error()));
+            qCritical().noquote() << message;
+            appendStartupLog(message);
+            return 1;
+        }
+        activationStore.emplace(storeRoot);
+        std::string activationDiag;
+        if (!activationStore->recover(&activationDiag) && activationStore->recoveryRequired()) {
+            const QString message = QStringLiteral("Runtime activation state requires recovery: %1")
+                                        .arg(QString::fromStdString(activationDiag));
+            qCritical().noquote() << message;
+            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
+            return 1;
+        }
+        packageRetention.emplace(storeRoot);
+
+        const auto useRetained = [&](const rt::RetainedPackageResult& retained) -> bool {
+            auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+                retained.packageRoot);
+            if (!info.ok) {
+                qCritical().noquote() << QStringLiteral("Retained package re-admission rejected: ")
+                                             << info.error;
+                appendStartupLog(QStringLiteral("retained package re-admission rejected: ") + info.error);
+                return false;
+            }
+            if (info.packageId.toStdString() != retained.packageId
+                || info.packageDigest.toStdString() != retained.packageDigest) {
+                qCritical() << "Retained package identity changed during Qt re-admission";
+                appendStartupLog(QStringLiteral("retained package identity mismatch after re-admission"));
+                return false;
+            }
+            admittedPackage = std::move(info);
+            admittedPackageDir = qStringFromFilesystemPath(retained.packageRoot);
+            return true;
+        };
+
+        if (parser.isSet(QStringLiteral("rollback"))) {
+            const auto& previous = activationStore->state().previous;
+            if (!previous) {
+                qCritical() << "Runtime rollback rejected: no previous retained package identity";
+                appendStartupLog(QStringLiteral("runtime rollback: no previous selection"));
+                return 1;
+            }
+            const auto rolled = packageRetention->recover(previous->packageId, previous->packageDigest);
+            if (!rolled.ok) {
+                qCritical().noquote() << QStringLiteral("Runtime rollback recovery rejected: ")
+                                             << QString::fromStdString(rolled.error);
+                appendStartupLog(QStringLiteral("runtime rollback: retained identity rejected"));
+                return 1;
+            }
+            if (!useRetained(rolled)) {
+                return 1;
+            }
+            formalSelection = FormalSelectionMode::Rollback;
+        } else if (parser.isSet(QStringLiteral("recover-stored"))) {
+            const auto& active = activationStore->state().active;
+            if (!active) {
+                qCritical() << "Runtime recovery rejected: no active retained package identity";
+                appendStartupLog(QStringLiteral("runtime recovery: no active selection"));
+                return 1;
+            }
+            const auto recovered = packageRetention->recover(active->packageId, active->packageDigest);
+            if (!recovered.ok) {
+                qCritical().noquote() << QStringLiteral("Runtime retained recovery rejected: ")
+                                             << QString::fromStdString(recovered.error);
+                appendStartupLog(QStringLiteral("runtime recovery: retained identity rejected"));
+                return 1;
+            }
+            if (!useRetained(recovered)) {
+                return 1;
+            }
+            formalSelection = FormalSelectionMode::Recovered;
+        } else {
+            const QString packageDir = parser.value(QStringLiteral("package-dir"));
+            const auto source = huayan::runtime::package::AdmittedPackageRuntime::admit(
+                filesystemPathFromQString(packageDir));
+            if (!source.ok) {
+                qCritical().noquote()
+                    << QStringLiteral("Runtime package-dir admission rejected: ") << source.error;
+                appendStartupLog(
+                    QStringLiteral("package-dir admission rejected: %1").arg(source.error));
+                return 1;
+            }
+            const auto retained = packageRetention->retain(
+                filesystemPathFromQString(packageDir),
+                source.packageId.toStdString(),
+                source.packageDigest.toStdString());
+            if (!retained.ok) {
+                qCritical().noquote() << QStringLiteral("Runtime package retention rejected: ")
+                                             << QString::fromStdString(retained.error);
+                appendStartupLog(QStringLiteral("package retention rejected"));
+                return 1;
+            }
+            if (!useRetained(retained)) {
+                return 1;
+            }
+            const auto& active = activationStore->state().active;
+            if (!active) {
+                formalSelection = FormalSelectionMode::FirstEnable;
+            } else if (parser.isSet(QStringLiteral("switch"))) {
+                // Explicit same-package environment/authorization revision change.
+                formalSelection = FormalSelectionMode::Switch;
+            } else if (active->packageId == retained.packageId
+                       && active->packageDigest == retained.packageDigest) {
+                formalSelection = FormalSelectionMode::Recovered;
+            } else {
+                formalSelection = FormalSelectionMode::Switch;
+            }
+        }
+
+        packageAdmitted = true;
+        projectLoadState = QStringLiteral("package-dir-admitted");
+        projectLoadMessage = QStringLiteral("formal runtime package admitted from retained store");
+        qInfo().noquote()
+            << QStringLiteral("Admitted retained formal package: packageId=%1 baseline=%2 typedTags=%3 root=%4 mode=%5")
+                   .arg(admittedPackage.packageId, admittedPackage.releaseBaselineId)
+                   .arg(admittedPackage.tagDefinitions.size())
+                   .arg(admittedPackageDir)
+                   .arg(static_cast<int>(formalSelection));
+        appendStartupLog(QStringLiteral("retained package admitted: %1").arg(admittedPackage.packageId));
+
+        // F2: render the admitted package's OWN pages through the SAME canonical ingest
+        // chain (no fabricated UI / preview substitution). resources/project.json is an
+        // integrity-covered package resource read back inside admit().
+        if (admittedPackage.projectSourceJson.isEmpty()) {
+            qCritical() << "Admitted package carries no canonical project source; refusing to run";
+            return 1;
+        }
+        QTemporaryFile pkgSource;
+        pkgSource.setAutoRemove(true);
+        if (!pkgSource.open()) {
+            qCritical() << "Cannot materialize admitted package canonical source";
+            return 1;
+        }
+        const QByteArray canonicalBytes = admittedPackage.projectSourceJson.toUtf8();
+        if (pkgSource.write(canonicalBytes) != canonicalBytes.size() || !pkgSource.flush()) {
+            qCritical() << "Failed to write admitted package canonical source";
+            return 1;
+        }
+        pkgSource.close();
+        const std::filesystem::path pkgSourcePath =
+            filesystemPathFromQString(pkgSource.fileName());
+        if (!ingestCanonical(pkgSourcePath,
+                             QStringLiteral("package-dir=") + admittedPackage.packageId)) {
+            qCritical() << "Admitted package canonical project failed to ingest; refusing to run";
+            return 1;
         }
     }
 
@@ -340,7 +708,10 @@ int main(int argc, char *argv[])
     // Canonical tag authority (G3 anti-corruption adapter wraps it as ITagService).
     huayan::runtime::session::RuntimeSession session;
 
-    if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend"))) {
+    // G0.3: a formal package's typed tag authority MUST be the Admission-verified,
+    // binding-aligned catalog — never the canonical content.data.tags branch (which
+    // could otherwise register first and bypass the typed-catalog validation).
+    if (projectLoaded && !packageAdmitted && !parser.isSet(QStringLiteral("tag-backend"))) {
         const auto canonicalTags = huayan::infrastructure::engineering::extractTags(canonicalProject);
         if (!canonicalTags.empty()) {
             auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
@@ -376,6 +747,192 @@ int main(int argc, char *argv[])
         }
     }
 
+    // P0-E3: register the admitted package's TYPED tag catalog (real dataTypes from
+    // resources/tag-catalog.json) — never a blanket "double" default.
+    if (!tagService && packageAdmitted) {
+        if (admittedPackage.tagDefinitions.isEmpty()) {
+            qCritical() << "Admitted package carries no typed tag catalog; refusing to guess types.";
+            return 1;
+        }
+        // Every binding tag must have a typed catalog definition (no silent gaps).
+        for (const QString &bindingTag : admittedPackage.tagPaths) {
+            bool covered = false;
+            for (const auto &tag : admittedPackage.tagDefinitions) {
+                if (tag.name == bindingTag && !tag.dataType.isEmpty()) {
+                    covered = true;
+                    break;
+                }
+            }
+            if (!covered) {
+                qCritical() << "Admitted binding tag has no typed catalog definition:" << bindingTag;
+                return 1;
+            }
+        }
+        auto *adapter = new TagServiceAdapter(session.tagRegistry(), session.tagRegistry(), &app);
+        QVariantList packageTags;
+        for (const auto &tag : admittedPackage.tagDefinitions) {
+            QVariantMap m;
+            m.insert(QStringLiteral("name"), tag.name);
+            m.insert(QStringLiteral("dataType"), tag.dataType);
+            m.insert(QStringLiteral("description"), tag.description);
+            m.insert(QStringLiteral("isValid"), true);
+            packageTags.append(m);
+        }
+        if (adapter->loadFromVariantList(packageTags, &tagServiceError)) {
+            tagService = adapter;
+            qInfo() << "Using admitted package typed tag catalog with" << packageTags.size()
+                    << "tag(s)";
+        } else {
+            delete adapter;
+        }
+    }
+
+    // An admitted formal package must NEVER fall through to the demo/mock backend
+    // when its typed catalog cannot be installed. Fail closed instead of silently
+    // showing unrelated simulated data as if it belonged to the admitted package.
+    if (packageAdmitted && !tagService) {
+        appendStartupLog(QStringLiteral("package-dir typed tag initialization failed: %1")
+                             .arg(tagServiceError));
+        qCritical().noquote()
+            << QStringLiteral("Admitted package typed tag initialization failed: %1")
+                   .arg(tagServiceError);
+        return 1;
+    }
+
+    // Activation runs only AFTER canonical ingest and typed-tag registry succeed.
+    // Never publish a durable ACTIVE marker for an unusable runtime project.
+    if (packageAdmitted) {
+        // G2: durable activation + recovery (reused Draft lifecycle store). A package is a
+        // CandidateReadyInactive until a resolved EnvironmentBindingSet authorizes production.
+        // Today --broker selects only a TEST profile; it is NOT site authorization.
+        // WP05: the selection was recovered from the stable store before any package
+        // bytes were consumed. A normal restart with the same retained identity is
+        // Recovered mode and MUST NOT call activate() (that would invent a new
+        // generation and overwrite previous). Explicit switch/rollback call it below.
+        if (!activationStore || activationStore->recoveryRequired()) {
+            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery");
+            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
+            return 1;  // A corrupt durable state must not start the MQTT network.
+        }
+        huayan::infrastructure::runtime::RuntimeCandidate candidate;
+        candidate.packageId = admittedPackage.packageId.toStdString();
+        candidate.packageDigest = admittedPackage.packageDigest.toStdString();
+        candidate.runtimeMarker = "huayan.runtime-package/1";
+        const QString broker = parser.value(QStringLiteral("broker"));
+        if (!broker.isEmpty()) {
+            const std::string bindingSetPath = parser.value(QStringLiteral("binding-set")).toStdString();
+            const bool allowTest = parser.isSet(QStringLiteral("allow-test-active"));
+            const std::string expectedProfile = parser.value(QStringLiteral("runtime-profile")).toStdString();
+            huayan::infrastructure::runtime::RuntimeEnvironmentSelection selection;
+            if (allowTest) {
+                // Test activation is never a normal Runtime GUI or production release
+                // capability. It is used exclusively by the isolated package-selftest
+                // harness in a non-Release build; this check precedes activation and
+                // the MQTT connection. Do not treat it as a site approval mechanism.
+#if defined(NDEBUG)
+                qCritical() << "Runtime activation: TEST_ACTIVE is disabled in Release builds";
+                appendStartupLog(QStringLiteral("runtime activation: TestModeUnavailable"));
+                return 1;
+#else
+                if (!parser.isSet(QStringLiteral("package-selftest"))) {
+                    qCritical() << "Runtime activation: TEST_ACTIVE requires package-selftest";
+                    appendStartupLog(QStringLiteral("runtime activation: TestModeRequiresSelftest"));
+                    return 1;
+                }
+#endif
+                // DEV ONLY: built-in TEST binding set. Never a site authorization.
+                selection.bindingSetId = "test";
+                selection.revision = 1;
+                selection.runtimeProfileId = "test";
+                selection.nonSecretDigest = admittedPackage.packageDigest.toStdString();
+                appendStartupLog(QStringLiteral("runtime package TEST_ACTIVE (dev; not site-authorized)"));
+            } else if (!bindingSetPath.empty()) {
+                // Resolve the authorized EnvironmentBindingSet against the admitted package's
+                // environment requirements; resolution failure fails closed (no broker).
+                huayan::infrastructure::runtime::EnvironmentBindingResolver resolver;
+                const auto resolution = resolver.resolveFile(
+                    admittedPackage.environmentRequirements, std::filesystem::path(bindingSetPath), expectedProfile);
+                if (!resolution.resolved || !resolution.bindingSet) {
+                    for (const auto &d : resolution.diagnostics) {
+                        qCritical().noquote() << QStringLiteral("BINDING RESOLUTION: ")
+                                             << QString::fromStdString(d.message);
+                    }
+                    appendStartupLog(QStringLiteral("runtime activation: EnvironmentBindingUnresolved"));
+                    return 1;
+                }
+                // Use the EXACT predicate exercised by the Qt-free native
+                // B2 tests. Do not duplicate or reinterpret the binding format:
+                // formal packages declare mqtt / huayan.mqtt/1 + endpoint.
+                if (!huayan::infrastructure::runtime::EnvironmentBindingResolver::
+                        authorizesSingleMqttBroker(*resolution.bindingSet, broker.toStdString())) {
+                    qCritical() << "Runtime activation: broker is not the single authorized MQTT endpoint";
+                    appendStartupLog(QStringLiteral("runtime activation: BrokerBindingMismatch"));
+                    return 1;
+                }
+                selection.bindingSetId = resolution.bindingSet->bindingSetId;
+                selection.revision = resolution.bindingSet->revision;
+                selection.runtimeProfileId = resolution.bindingSet->runtimeProfileId;
+                selection.nonSecretDigest = resolution.bindingSet->nonSecretDigest;
+            } else {
+                // --broker without an authorized binding set is an unauthorized connection.
+                qCritical().noquote() << QStringLiteral(
+                    "Runtime activation: --broker requires --binding-set or --allow-test-active; "
+                    "refusing unauthorized connection");
+                appendStartupLog(QStringLiteral("runtime activation: UnauthorizedBrokerRejected"));
+                return 1;
+            }
+            candidate.environment = selection;
+            const auto& persisted = activationStore->state();
+            if (formalSelection == FormalSelectionMode::Recovered) {
+                // Ordinary restart: same retained identity only restores the existing
+                // selection. No activate(), no generation bump, no previous rewrite.
+                if (!persisted.active
+                    || persisted.active->packageId != candidate.packageId
+                    || persisted.active->packageDigest != candidate.packageDigest
+                    || (persisted.environment && *persisted.environment != selection)) {
+                    qCritical().noquote() << QStringLiteral(
+                        "Runtime activation recovery: persisted identity/binding drift");
+                    appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (identity/binding drift)"));
+                    return 1;
+                }
+                appendStartupLog(QStringLiteral("runtime package ACTIVE-RECOVERED: %1 (bindingSetId=%2 rev=%3 profile=%4)")
+                                     .arg(admittedPackage.packageId)
+                                     .arg(QString::fromStdString(selection.bindingSetId))
+                                     .arg(selection.revision)
+                                     .arg(QString::fromStdString(selection.runtimeProfileId)));
+            } else {
+                if (formalSelection == FormalSelectionMode::Rollback
+                    && (!persisted.previous
+                        || persisted.previous->packageId != candidate.packageId
+                        || persisted.previous->packageDigest != candidate.packageDigest)) {
+                    qCritical() << "Runtime rollback rejected: retained identity is not the previous selection";
+                    appendStartupLog(QStringLiteral("runtime rollback: identity mismatch"));
+                    return 1;
+                }
+                const auto commit = activationStore->activate(candidate, selection.runtimeProfileId);
+                if (commit.status == rt::ActivationCommitStatus::Committed) {
+                    appendStartupLog(QStringLiteral("runtime package ACTIVE: %1 (bindingSetId=%2 rev=%3 profile=%4 mode=%5)")
+                                         .arg(admittedPackage.packageId)
+                                         .arg(QString::fromStdString(selection.bindingSetId))
+                                         .arg(selection.revision)
+                                         .arg(QString::fromStdString(selection.runtimeProfileId))
+                                         .arg(static_cast<int>(formalSelection)));
+                } else {
+                    appendStartupLog(QStringLiteral("runtime package activation deferred: ")
+                                     + QString::fromStdString(commit.diagnostic));
+                    return 1;  // Do not connect to a broker when activation did not commit.
+                }
+            }
+        } else {
+                appendStartupLog(QStringLiteral(
+                    "runtime package CandidateReadyInactive (no broker; inactive)"));
+        }
+    }
+
+    // Actual data-source provenance: a default/explicit mock tag store is
+    // simulated even when the transport is offline. A canonical or admitted
+    // typed tag authority is not mock merely because the broker is offline.
+    bool mockTagBackendActive = false;
     if (!tagService) {
         const QString backend = parser.value(QStringLiteral("tag-backend"));
         if (backend == QStringLiteral("mock")) {
@@ -426,6 +983,7 @@ int main(int argc, char *argv[])
                 adapter = nullptr;
             } else {
                 tagService = adapter;
+                mockTagBackendActive = true;
 
                 // Drive live simulation through the canonical store.
                 auto pushOne = [](huayan::tagstore::MockTagStore *store,
@@ -583,12 +1141,30 @@ int main(int argc, char *argv[])
     // （外部 publisher → huayan/v1/tags/# → 权威 tag 库 → 看板实时值）在 D0/D1/CI 一键贯通，
     // 无需手动点击连接。缺省（无 --broker）保持原行为：真实模式但不自动连接。
     const QString brokerUri = parser.value(QStringLiteral("broker"));
+    // Runtime startup has already evaluated the EnvironmentBindingSet. Persist
+    // the result in the C++-owned bridge so a QML button, brokerUrl property
+    // write or reconnect cannot bypass startup admission. An admitted formal
+    // package with no approved broker is CandidateReadyInactive and may NEVER
+    // establish a new site session from the GUI.
+    if (packageAdmitted) {
+        mqttDataBridge->enforcePackageBrokerAuthorization(brokerUri);
+    }
     if (!brokerUri.isEmpty()) {
         mqttDataBridge->setBrokerUrl(brokerUri);
         QTimer::singleShot(0, mqttDataBridge, [mqttDataBridge]() {
             mqttDataBridge->connectToBroker();
         });
         qInfo() << "Runtime will auto-connect to broker" << brokerUri << "on startup";
+    }
+
+    // P0-E3 (#2966 environment isolation): a package is NOT an authorization to
+    // connect to a site. Package dataConnections endpoints are candidates only.
+    if (packageAdmitted && brokerUri.isEmpty()) {
+        qWarning().noquote()
+            << "Package admitted but no approved --broker provided; environment is "
+               "CandidateReadyInactive (no site connection; package endpoints are not auto-used).";
+        appendStartupLog(
+            QStringLiteral("environment: CandidateReadyInactive (no approved broker)"));
     }
 
     // #1438 finding 3：将 MQTT 会话/连接态投影进同一 Runtime authority。
@@ -612,6 +1188,97 @@ int main(int argc, char *argv[])
             runtimeDataBridge->applySourceConnectivity(connectivity);
         });
 
+    // P0-E3 process-level evidence: headless admitted-package + real MQTT session.
+    // No QML window is created (returns before engine.load), so it never steals the
+    // operator desktop; used by the vertical process test.
+    if (parser.isSet(QStringLiteral("package-selftest"))) {
+        // --expect-tag / --expect-value accept comma-separated parallel specs:
+        //   --expect-tag pressure,flow_rate --expect-value 42.5,86.5
+        // A single spec remains backward compatible. Each path must reach the
+        // authoritative state independently with its own expected value.
+        const QStringList expectTags = parser.value(QStringLiteral("expect-tag"))
+            .split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const QStringList expectTexts = parser.value(QStringLiteral("expect-value"))
+            .split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const int timeoutMs = parser.value(QStringLiteral("selftest-timeout-ms")).toInt();
+        if (!packageAdmitted || brokerUri.isEmpty() || expectTags.isEmpty()
+            || expectTexts.size() != expectTags.size()) {
+            qCritical() << "package-selftest requires --package-dir, --broker and "
+                           "matching --expect-tag/--expect-value lists";
+            return 2;
+        }
+        struct Expect { QString tag; double value; };
+        QList<Expect> expects;
+        for (int i = 0; i < expectTags.size(); ++i) {
+            bool ok = false;
+            const double v = expectTexts.at(i).trimmed().toDouble(&ok);
+            if (!ok) {
+                qCritical() << "package-selftest invalid expected value for" << expectTags.at(i);
+                return 2;
+            }
+            expects.append({expectTags.at(i).trimmed(), v});
+        }
+        bool passed = false;
+        QEventLoop loop;
+        QTimer poll;
+        poll.setInterval(50);
+        QObject::connect(&poll, &QTimer::timeout, &loop, [&]() {
+            for (const Expect& e : expects) {
+                const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
+                const double value = runtimeDataBridge->getTagValue(e.tag).toDouble();
+                // A selftest channel only counts as proven when the value reaches
+                // authoritative state with good sample quality, fresh timestamp,
+                // and a live connection. Bad/unknown quality or a disconnected
+                // source must never print SELFTEST PASS.
+                if (std::abs(value - e.value) > 1e-6
+                    || info.value(QStringLiteral("sampleQuality")).toString()
+                           != QStringLiteral("good")
+                    || info.value(QStringLiteral("freshness")).toString()
+                           != QStringLiteral("fresh")
+                    || info.value(QStringLiteral("connectivity")).toString()
+                           != QStringLiteral("connected"))
+                    return;
+            }
+            passed = true;
+            int index = 0;
+            for (const Expect& e : expects) {
+                const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
+                qInfo().noquote()
+                    << QStringLiteral("SELFTEST PASS channel=%1 tag=%2 value=%3 dataType=%4 "
+                                      "sampleQuality=%5 freshness=%6 connectivity=%7")
+                           .arg(++index).arg(e.tag)
+                           .arg(runtimeDataBridge->getTagValue(e.tag).toDouble())
+                           .arg(info.value(QStringLiteral("dataType")).toString())
+                           .arg(info.value(QStringLiteral("sampleQuality")).toString())
+                           .arg(info.value(QStringLiteral("freshness")).toString())
+                           .arg(info.value(QStringLiteral("connectivity")).toString());
+            }
+            loop.quit();
+        });
+        QTimer::singleShot(timeoutMs, &loop, [&]() {
+            QStringList pending;
+            for (const Expect& e : expects)
+                pending << e.tag;
+            qCritical().noquote()
+                << QStringLiteral("SELFTEST FAIL timeout waiting for tags=%1")
+                       .arg(pending.join(QLatin1Char(',')));
+            loop.quit();
+        });
+        poll.start();
+        loop.exec();
+        const QVariantList pages = projectDocument.value(QStringLiteral("pages")).toList();
+        if (!passed || pages.isEmpty()) {
+            qInfo().noquote() << QStringLiteral("SELFTEST FAIL passed=%1 channels=%2 pages=%3")
+                                     .arg(passed)
+                                     .arg(expects.size())
+                                     .arg(pages.size());
+            return 1;
+        }
+        qInfo().noquote() << QStringLiteral("SELFTEST VISUAL channels=%1 pages=%2")
+                                 .arg(expects.size()).arg(pages.size());
+        return 0;
+    }
+
     // ── #2917 S0 Trial Bundle：将监测引擎接入运行时受控投影 ──
     // 消费 MqttDataBridge 的公开 Qt 信号（多消费者投影），不占用端口唯一 sink，
     // 因此不破坏既有数据流。样本携自身质量入监测（三轴分离，#3029：非 Good 记录质量而非丢弃）、连接态驱动 stale。
@@ -621,7 +1288,8 @@ int main(int argc, char *argv[])
         QFile s0Res(QStringLiteral(":/apps/runtime/qml/trialbundle/reference-pump.json"));
         if (s0Res.open(QIODevice::ReadOnly)) {
             QTemporaryFile s0Tmp;
-            s0Tmp.setAutoRemove(false);
+            // loadReferencePump consumes the canonical sample synchronously.
+            s0Tmp.setAutoRemove(true);
             if (s0Tmp.open()) {
                 s0Tmp.write(s0Res.readAll());
                 s0Tmp.close();
@@ -681,6 +1349,23 @@ int main(int argc, char *argv[])
     // #2836 D91-a=A：QML `alarmService` 改指**端口外观**（原名不变；acknowledgeAlarm 经端口，其余走既有）。
     engine.rootContext()->setContextProperty("alarmService", alarmServiceFacade);
     engine.rootContext()->setContextProperty("mqttDataBridge", mqttDataBridge);
+    engine.rootContext()->setContextProperty(
+        "runtimeMockTagBackendActive", mockTagBackendActive);
+    // The S0 Trial Bundle is an engineering aid, NOT a product Runtime page.
+    // Do not expose its entrance on a loaded project, formally admitted
+    // package, PRODUCTION trust binary or Release configuration. Hiding this
+    // UI is not a substitute for the existing native package-admission gate.
+    bool runtimeTrialUiEnabled = false;
+#if !defined(NDEBUG)
+    runtimeTrialUiEnabled =
+        !huayan::infrastructure::runtime::isProductionTrustDomain()
+        && !projectLoaded && !packageAdmitted
+        && !parser.isSet(QStringLiteral("project"))
+        && !parser.isSet(QStringLiteral("package"))
+        && !parser.isSet(QStringLiteral("package-dir"));
+#endif
+    engine.rootContext()->setContextProperty(
+        "runtimeTrialUiEnabled", runtimeTrialUiEnabled);
     engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
@@ -692,7 +1377,11 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("runtimeProjectLoadDetail", projectLoadDetail);
     // #1177 阶段②：暴露 canonical 加载器给 QML，使「打开工程」流程真正摄取 .hy
     // （复用 #983 唯一 canonical 加载链，fail-closed，绝不回落 legacy）。
-    auto* runtimeProjectLoader = new huayan::runtime::RuntimeProjectLoader(&engine);
+    // QML FileDialog cannot bypass the same PRODUCTION trust-domain guard.
+    const bool previewAllowed =
+        !huayan::infrastructure::runtime::isProductionTrustDomain();
+    auto* runtimeProjectLoader =
+        new huayan::runtime::RuntimeProjectLoader(&engine, previewAllowed);
     engine.rootContext()->setContextProperty(
         QStringLiteral("runtimeProjectLoader"), runtimeProjectLoader);
     // #2727：产品版本唯一权威（构建期 HUAYAN_PRODUCT_VERSION）交给 QML，
@@ -749,6 +1438,60 @@ int main(int argc, char *argv[])
     }
     QObject *rootObject = engine.rootObjects().constFirst();
     const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
+    // A colorful welcome/error frame is not proof of an explicitly requested
+    // engineering project or formally admitted package. Never save such a
+    // frame as successful Runtime visual evidence.
+    if (!screenshotPath.isEmpty()
+        && (parser.isSet(QStringLiteral("project"))
+            || parser.isSet(QStringLiteral("package"))
+            || parser.isSet(QStringLiteral("package-dir")))
+        && !projectLoaded) {
+        qCritical() << "Screenshot failed: requested Runtime input did not load";
+        return 3;
+    }
+    const QString screenshotLiveTag = parser.value(QStringLiteral("screenshot-live-tag")).trimmed();
+    const bool proveLiveGui = parser.isSet(QStringLiteral("screenshot-live-tag"));
+    // Partial live-proof arguments must fail, never silently downgrade into
+    // the ordinary offline screenshot path with a successful PNG.
+    const bool anyLiveProofOption =
+        proveLiveGui || parser.isSet(QStringLiteral("screenshot-live-value"))
+        || parser.isSet(QStringLiteral("screenshot-live-timeout-ms"));
+    if (anyLiveProofOption && !proveLiveGui) {
+        qCritical() << "LIVE_GUI_PROOF_DENIED: live evidence options require a tag";
+        return 3;
+    }
+    double screenshotLiveValue = 0.0;
+    int screenshotLiveTimeoutMs = 15000;
+    if (proveLiveGui) {
+        // The broker session, subscription ACK and first accepted sample are
+        // three distinct facts. Fixed sleep followed by a valid PNG proves
+        // NONE of them. This opt-in evidence mode may not be used for mock,
+        // raw projects or an unactivated/unapproved formal directory.
+        if (screenshotPath.isEmpty() || !parser.isSet(QStringLiteral("screenshot-live-value"))
+            || screenshotLiveTag.isEmpty() || !packageAdmitted
+            || brokerUri.isEmpty() || mockTagBackendActive) {
+            qCritical() << "LIVE_GUI_PROOF_DENIED: require screenshot, admitted formal "
+                           "package, approved broker and explicit expected tag/value";
+            return 3;
+        }
+        if (!admittedPackage.tagPaths.contains(screenshotLiveTag)) {
+            qCritical() << "LIVE_GUI_PROOF_DENIED: tag outside admitted binding catalog"
+                        << screenshotLiveTag;
+            return 3;
+        }
+        bool validValue = false;
+        screenshotLiveValue =
+            parser.value(QStringLiteral("screenshot-live-value")).toDouble(&validValue);
+        bool validTimeout = false;
+        screenshotLiveTimeoutMs =
+            parser.value(QStringLiteral("screenshot-live-timeout-ms")).toInt(&validTimeout);
+        if (!validValue || !std::isfinite(screenshotLiveValue)
+            || !validTimeout || screenshotLiveTimeoutMs < 1000
+            || screenshotLiveTimeoutMs > 120000) {
+            qCritical() << "LIVE_GUI_PROOF_DENIED: invalid expected value or timeout";
+            return 3;
+        }
+    }
     if (rootObject) {
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
@@ -758,64 +1501,190 @@ int main(int argc, char *argv[])
 
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
-                if (qw) {
-                    int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
-                    if (delayMs < 100) delayMs = 100;
-                    const bool showDiag = parser.isSet(QStringLiteral("screenshot-show-diag"));
-                    if (showDiag) {
-                        // Find the runtime window child that has diagnosticsVisible property
-                        QObject *runtimeWin = nullptr;
-                        const auto children = rootObject->children();
-                        for (QObject *child : children) {
-                            if (child->property("diagnosticsVisible").isValid()) {
-                                runtimeWin = child;
-                                break;
-                            }
-                        }
-                        if (runtimeWin) {
-                            runtimeWin->setProperty("diagnosticsVisible", true);
-                            qInfo() << "Diagnostics panel toggled on via property set";
-                        } else {
-                            qWarning() << "Could not find runtimeWindow for diagnostics toggle";
+                if (!qw || !qw->contentItem()) {
+                    qCritical() << "Screenshot failed: Runtime root has no QQuickWindow/contentItem";
+                    return 3;
+                }
+                int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
+                if (delayMs < 100) delayMs = 100;
+                const bool showDiag = parser.isSet(QStringLiteral("screenshot-show-diag"));
+                if (showDiag) {
+                    QObject *runtimeWin = nullptr;
+                    for (QObject *child : rootObject->children()) {
+                        if (child->property("diagnosticsVisible").isValid()) {
+                            runtimeWin = child;
+                            break;
                         }
                     }
-                    const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
-                    if (!screenshotPage.isEmpty()) {
-                        qInfo() << "Page navigation requested:" << screenshotPage;
+                    if (!runtimeWin || !runtimeWin->setProperty("diagnosticsVisible", true)) {
+                        qCritical() << "Screenshot failed: diagnostics panel unavailable";
+                        return 3;
                     }
-                    auto captureFunc = [qw, screenshotPath, &app]() {
-                        auto grabResult = qw->contentItem()->grabToImage();
-                        if (grabResult) {
-                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                [grabResult, screenshotPath, &app]() {
-                                    grabResult->image().save(screenshotPath);
-                                    qInfo() << "Screenshot saved to" << screenshotPath;
-                                    app.quit();
-                                });
-                        } else {
-                            qWarning() << "Failed to grab window content";
-                            app.quit();
+                }
+                const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
+                const bool requiresRealScene =
+                    parser.isSet(QStringLiteral("project"))
+                    || parser.isSet(QStringLiteral("package"))
+                    || parser.isSet(QStringLiteral("package-dir"));
+                const auto captureFunc = [qw, rootObject, requiresRealScene,
+                                          screenshotPath, &app]() {
+                    // If a real project/package was explicitly requested,
+                    // the welcome screen, blank preview or error page is not
+                    // a legitimate Runtime screenshot evidence artifact.
+                    if (requiresRealScene) {
+                        QObject *scene = rootObject->findChild<QObject*>(
+                            QStringLiteral("runtimeScene"));
+                        if (!scene || !scene->property("hasCurrentPage").toBool()
+                            || scene->property("currentPageId").toString().isEmpty()) {
+                            qCritical() << "Screenshot failed: no loaded Runtime scene/page";
+                            app.exit(3);
+                            return;
                         }
-                    };
-                    qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
-                    if (!screenshotPage.isEmpty()) {
-                        QTimer::singleShot(delayMs, [qw, screenshotPath, screenshotPage, rootObject, captureFunc]() {
-                            QObject *scene = rootObject->findChild<QObject*>(QStringLiteral("runtimeScene"));
-                            if (scene) {
-                                QMetaObject::invokeMethod(scene, "selectPage",
-                                    Q_ARG(QVariant, QVariant(screenshotPage)));
-                                qInfo() << "Page navigated, capturing after 500ms settle";
-                                QTimer::singleShot(500, captureFunc);
-                            } else {
-                                qWarning() << "Could not find runtimeScene for page navigation";
-                                captureFunc();
-                            }
+                    }
+                    // Capture the QML root item so the hidden --geometry aid is
+                    // honored even when the root declares its own fixed size.
+                    QQuickItem *item = qw->contentItem();
+                    if (!item) {
+                        qCritical() << "Screenshot failed: no capturable root/contentItem";
+                        app.exit(3);
+                        return;
+                    }
+                    auto grabResult = item->grabToImage();
+                    if (!grabResult) {
+                        qCritical() << "Screenshot failed: grabToImage unavailable";
+                        app.exit(3);
+                        return;
+                    }
+                    auto finished = std::make_shared<bool>(false);
+                    QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                     &app, [grabResult, screenshotPath, &app, finished]() {
+                        if (*finished) return;
+                        *finished = true;
+                        const QImage image = grabResult->image();
+                        if (image.isNull() || !image.save(screenshotPath, "PNG")) {
+                            qCritical() << "Screenshot failed: empty image or PNG write error"
+                                        << screenshotPath;
+                            app.exit(3);
+                            return;
+                        }
+                        qInfo() << "Screenshot saved to" << screenshotPath
+                                << "size" << image.size();
+                        app.exit(0);
+                    });
+                    QTimer::singleShot(5000, &app, [&app, finished]() {
+                        if (!*finished) {
+                            *finished = true;
+                            qCritical() << "Screenshot failed: grabToImage timeout";
+                            app.exit(3);
+                        }
+                    });
+                };
+                // Only the opt-in live screenshot waits for the SAME
+                // authoritative sample that actual runtime bindings consume.
+                // A TCP connection alone is insufficient: the adapter becomes
+                // Connected only after all four SUBACKs, and we then require
+                // an observed, fresh sample whose provenance is "mqtt".
+                const auto captureWhenReady =
+                    [rootObject, proveLiveGui, screenshotLiveTag, screenshotLiveValue,
+                     screenshotLiveTimeoutMs, mqttDataBridge, runtimeDataBridge,
+                     captureFunc, &app]() {
+                    if (!proveLiveGui) {
+                        captureFunc();
+                        return;
+                    }
+                    auto *poll = new QTimer(&app);
+                    poll->setInterval(100);
+                    QObject::connect(poll, &QTimer::timeout, &app,
+                        [poll, rootObject, mqttDataBridge, runtimeDataBridge, screenshotLiveTag,
+                         screenshotLiveValue, captureFunc, &app]() {
+                            if (!mqttDataBridge->isConnected())
+                                return;
+                            const QVariantMap info =
+                                runtimeDataBridge->getTagInfo(screenshotLiveTag);
+                            bool numeric = false;
+                            const double actual =
+                                runtimeDataBridge->getTagValue(screenshotLiveTag).toDouble(&numeric);
+                            const bool isLive =
+                                info.value(QStringLiteral("observation")).toString()
+                                    == QStringLiteral("observed")
+                                && info.value(QStringLiteral("freshness")).toString()
+                                    == QStringLiteral("fresh")
+                                && info.value(QStringLiteral("source")).toString()
+                                    == QStringLiteral("mqtt");
+                            if (!isLive || !numeric || !std::isfinite(actual)
+                                || std::abs(actual - screenshotLiveValue) > 1e-6)
+                                return;
+                            // A sample in the canonical store proves transport,
+                            // not the user-visible Qt Quick view. The current
+                            // page must have an instantiated binding updated
+                            // for the identical observed sample sequence.
+                            QObject *scene = rootObject->findChild<QObject*>(
+                                QStringLiteral("runtimeScene"));
+                            QVariant rendered;
+                            const bool invoked = scene && QMetaObject::invokeMethod(
+                                scene, "renderedLiveTagMatches",
+                                Q_RETURN_ARG(QVariant, rendered),
+                                Q_ARG(QVariant, QVariant(screenshotLiveTag)),
+                                Q_ARG(QVariant, QVariant(screenshotLiveValue)),
+                                Q_ARG(QVariant, info.value(QStringLiteral("sequence"))));
+                            if (!invoked || !rendered.toBool())
+                                return;
+                            poll->stop();
+                            qInfo().noquote()
+                                << QStringLiteral("LIVE_GUI_PROOF_READY tag=%1 value=%2 "
+                                                  "source=mqtt freshness=fresh "
+                                                  "connected=true renderedBinding=true")
+                                       .arg(screenshotLiveTag).arg(actual);
+                            // Give Qt Quick bindings one render-frame opportunity
+                            // after authoritative acceptance; no fabricated data.
+                            QTimer::singleShot(250, &app, captureFunc);
+                            // Poll is parented to QGuiApplication. Keep it
+                            // alive until process exit because the independent
+                            // deadline callback still holds its pointer.
                         });
-                    } else {
-                        QTimer::singleShot(delayMs, captureFunc);
-                    }
+                    QTimer::singleShot(screenshotLiveTimeoutMs, &app,
+                        [poll, mqttDataBridge, screenshotLiveTag, &app]() {
+                            if (!poll->isActive())
+                                return;
+                            poll->stop();
+                            qCritical() << "LIVE_GUI_PROOF_TIMEOUT: no verified fresh MQTT "
+                                           "sample on a rendered binding"
+                                        << "tag" << screenshotLiveTag
+                                        << "subscribedConnection" << mqttDataBridge->isConnected();
+                            app.exit(3);
+                        });
+                    poll->start();
+                };
+                qInfo() << "Screenshot requested after" << delayMs << "ms";
+                if (!screenshotPage.isEmpty()) {
+                    QTimer::singleShot(delayMs, &app,
+                        [rootObject, screenshotPage, captureWhenReady, &app]() {
+                            QObject *scene = rootObject->findChild<QObject*>(
+                                QStringLiteral("runtimeScene"));
+                            QVariant selected;
+                            const bool invoked = scene && QMetaObject::invokeMethod(
+                                scene, "selectPage",
+                                Q_RETURN_ARG(QVariant, selected),
+                                Q_ARG(QVariant, QVariant(screenshotPage)));
+                            const QString actualPage = scene
+                                ? scene->property("selectedPageId").toString()
+                                : QString();
+                            const QString displayedPage = scene
+                                ? scene->property("currentPageId").toString()
+                                : QString();
+                            if (!invoked || !selected.toBool()
+                                || actualPage != screenshotPage
+                                || displayedPage != screenshotPage) {
+                                qCritical() << "Screenshot failed: Runtime page not selected/rendered"
+                                            << "requested" << screenshotPage
+                                            << "selected" << actualPage;
+                                app.exit(3);
+                                return;
+                            }
+                            QTimer::singleShot(500, &app, captureWhenReady);
+                        });
                 } else {
-                    qWarning() << "Root object is not a QQuickWindow, cannot take screenshot";
+                    QTimer::singleShot(delayMs, &app, captureWhenReady);
                 }
             }
 

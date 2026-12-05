@@ -3,13 +3,14 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import Huayan.DesignSystem 1.0
 
 Rectangle {
     id: root
 
     // #1177 配色收敛：本组件原先直接引用 Runtime 深色令牌层
-    // HySharedDesignTokens（#1A1A2E 深蓝），与已冻结的浅色 DesignSystem 割裂。
+    // HySharedDesignTokens 的深色层，与已冻结的浅色 DesignSystem 割裂。
     // Runtime 主令牌层不可改（D107-b=A 已接受其视觉变化，且被多处消费），
     // 因此在组件内做一层浅色门面：保留既有键名，值全部来自唯一事实源 HyTokens。
     property var tokens: ({
@@ -79,6 +80,116 @@ Rectangle {
     // #1177：可绑定点位来自工程事实（canonical content.data.tags 的投影），由宿主壳注入。
     // 不再从进程内 tagManager 或 demo 兜底数组取——那会与工程内实际点位不一致。
     property var projectTags: []
+    // 当前对象上下文：只展示用户可读名称/类型与绑定分布，不把 objectId/sourceRef 当主操作语言。
+    property string tagSearch: ""
+    property string bindingStatusMessage: ""
+    property string newTagName: ""
+    property string newTagDataType: "double"
+    property string newTagUnit: ""
+
+    readonly property var filteredTags: (function () {
+        const all = root.projectTags || []
+        const needle = root.tagSearch.trim().toLowerCase()
+        const out = []
+        for (let i = 0; i < all.length; ++i) {
+            const t = all[i]
+            const name = String((t && t.name) || "")
+            if (!needle || name.toLowerCase().indexOf(needle) >= 0) out.push(t)
+        }
+        return out
+    })()
+
+    readonly property string objectDisplayName: {
+        const w = hostShell && hostShell.activeInspectorWidget
+        if (w && w.displayLabel && String(w.displayLabel).length > 0) return String(w.displayLabel)
+        return hostShell && hostShell.selectedObjectLabel ? String(hostShell.selectedObjectLabel) : "未选中对象"
+    }
+
+    readonly property string objectTypeName: {
+        const w = hostShell && hostShell.activeInspectorWidget
+        if (!w) return ""
+        if (w.componentType && String(w.componentType).length > 0) return String(w.componentType)
+        return w.type ? String(w.type) : ""
+    }
+
+    function currentSourceRefs() {
+        const out = []
+        const add = function (ref) {
+            if (!ref) return
+            const s = String(ref)
+            if (out.indexOf(s) < 0) out.push(s)
+        }
+        const list = root.bindingEntries()
+        for (let i = 0; i < list.length; ++i) add(list[i].tag)
+        const w = hostShell && hostShell.activeInspectorWidget
+        const bms = w && w.bindingModels ? w.bindingModels : []
+        for (let j = 0; j < bms.length; ++j) add(bms[j] && bms[j].sourceRef)
+        return out
+    }
+
+    // 复制图元后最危险的场景：第二台泵仍读取第一台泵的点位。用用户语言明示共用点位。
+    function sharedSourceRefs() {
+        if (!hostShell || !hostShell.selectedObjectId) return []
+        const mine = root.currentSourceRefs()
+        if (mine.length === 0) return []
+        const shared = []
+        const scan = function (refs) {
+            for (let k = 0; k < refs.length; ++k) {
+                if (mine.indexOf(String(refs[k])) >= 0 && shared.indexOf(String(refs[k])) < 0)
+                    shared.push(String(refs[k]))
+            }
+        }
+        const obs = hostShell.objectBindings || {}
+        for (const oid in obs) {
+            if (oid === hostShell.selectedObjectId) continue
+            const binds = obs[oid] || []
+            for (let i = 0; i < binds.length; ++i) scan([binds[i] && binds[i].sourceRef])
+        }
+        const widgets = hostShell.lastCanvasWidgets || []
+        for (let i = 0; i < widgets.length; ++i) {
+            const item = widgets[i]
+            if (!item || item.id === hostShell.selectedObjectId) continue
+            const bms = item.bindingModels || []
+            for (let j = 0; j < bms.length; ++j) scan([bms[j] && bms[j].sourceRef])
+        }
+        return shared
+    }
+
+    function boundPropertyCount() { return root.bindingEntries().length }
+
+    function tagIndexInFiltered(name) {
+        for (let i = 0; i < root.filteredTags.length; ++i) {
+            if (String((root.filteredTags[i] && root.filteredTags[i].name) || "") === String(name)) return i
+        }
+        return -1
+    }
+
+    function createTagHere() {
+        if (!hostShell || typeof hostShell.addProjectTag !== "function") return
+        const ok = hostShell.addProjectTag({
+            name: root.newTagName, dataType: root.newTagDataType, unit: root.newTagUnit, description: ""
+        })
+        if (!ok) {
+            root.bindingStatusMessage = hostShell.statusMessage || "点位创建失败"
+            newTagDialog.open()
+            return
+        }
+        root.bindingTag = String(root.newTagName).trim()
+        root.tagSearch = ""
+        root.bindingStatusMessage = "已新增点位 " + root.bindingTag + "，可直接选择并更新绑定（保存工程后生效）。"
+        root.newTagName = ""
+        root.newTagUnit = ""
+    }
+
+    function validateHere() {
+        if (!hostShell || typeof hostShell.runValidation !== "function") return
+        hostShell.runValidation()
+        const errs = hostShell.validationErrors || []
+        const warns = hostShell.validationWarnings || []
+        root.bindingStatusMessage = "就地校验：" + errs.length + " 个阻断，" + warns.length + " 个警告"
+            + (hostShell.validationStale ? "（结果已过期，请重新校验）" : "")
+    }
+
     property color panelColor: tokens.colorBgPanel
     property color panelAltColor: tokens.colorBgPanelAlt
     property color borderColor: tokens.colorBorder
@@ -124,6 +235,49 @@ Rectangle {
             font.pixelSize: tokens.fontMd
             font.bold: true
             font.family: headingFontFamily
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            radius: tokens.radiusMd
+            color: root.panelColor
+            border.width: tokens.borderThin
+            border.color: root.borderColor
+            implicitHeight: 56
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: tokens.spaceSm
+                spacing: 2
+
+                Text {
+                    Layout.fillWidth: true
+                    text: root.objectDisplayName + (root.objectTypeName ? (" · " + root.objectTypeName) : "")
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontSm
+                    font.bold: true
+                    font.family: root.bodyFontFamily
+                    elide: Text.ElideRight
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: "已绑定 " + root.boundPropertyCount() + " 项；其余属性使用图元静态值。点选属性即可改绑或解绑。"
+                    color: root.mutedInkColor
+                    font.pixelSize: tokens.fontXs
+                    font.family: root.bodyFontFamily
+                    wrapMode: Text.WordWrap
+                }
+                Text {
+                    Layout.fillWidth: true
+                    visible: root.sharedSourceRefs().length > 0
+                    text: "注意：与另一对象共用点位 " + root.sharedSourceRefs().join("、")
+                        + "。若这是第二台设备，请逐项改绑到本设备的点位。"
+                    color: HyTokens.stateWarning
+                    font.pixelSize: tokens.fontXs
+                    font.family: root.bodyFontFamily
+                    wrapMode: Text.WordWrap
+                }
+            }
         }
 
         Rectangle {
@@ -210,6 +364,30 @@ Rectangle {
                     }
 
                     Label {
+                        text: "点位搜索"
+                        color: root.mutedInkColor
+                        font.pixelSize: tokens.fontXs
+                        font.family: root.bodyFontFamily
+                    }
+
+                    TextField {
+                        Layout.fillWidth: true
+                        enabled: root.hasSelectedObject
+                        placeholderText: "按点位名称过滤"
+                        text: root.tagSearch
+                        onTextChanged: root.tagSearch = text
+                        color: root.inkColor
+                        font.pixelSize: tokens.fontXs
+                        font.family: root.bodyFontFamily
+                        background: Rectangle {
+                            radius: tokens.radiusSm
+                            color: root.panelAltColor
+                            border.width: tokens.borderThin
+                            border.color: root.borderColor
+                        }
+                    }
+
+                    Label {
                         text: "标签"
                         color: root.mutedInkColor
                         font.pixelSize: tokens.fontXs
@@ -219,18 +397,34 @@ Rectangle {
                     ComboBox {
                         id: bindingTagCombo
                         Layout.fillWidth: true
-                        enabled: root.hasSelectedObject && root.projectTags.length > 0
-                        model: root.projectTags
-                        currentIndex: Math.max(0, root.projectTags.indexOf(root.bindingTag))
+                        enabled: root.hasSelectedObject && root.filteredTags.length > 0
+                        model: root.filteredTags
+                        currentIndex: Math.max(0, root.tagIndexInFiltered(root.bindingTag))
                         onActivated: {
-                            root.bindingTag = currentText
-                            root.bindingTagChangedByUser(currentText)
+                            const picked = root.filteredTags[currentIndex]
+                            root.bindingTag = String((picked && picked.name) || currentText)
+                            root.bindingTagChangedByUser(root.bindingTag)
                         }
                         background: Rectangle {
                             radius: tokens.radiusSm
                             color: root.panelAltColor
                             border.width: tokens.borderThin
                             border.color: root.borderColor
+                        }
+                    }
+
+                    Item { Layout.columnSpan: 2; Layout.preferredHeight: 2 }
+
+                    Button {
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        text: "新建点位（留在当前对象）"
+                        enabled: root.hasSelectedObject
+                        onClicked: {
+                            root.newTagName = ""
+                            root.newTagUnit = ""
+                            root.newTagDataType = "double"
+                            newTagDialog.open()
                         }
                     }
 
@@ -365,6 +559,23 @@ Rectangle {
                     enabled: root.hasSelectedObject && root.bindingProperty.length > 0 && root.bindingTag.length > 0
                     text: root.bindingProperty.length > 0 && root.bindingTag.length > 0 ? "更新绑定" : "添加绑定"
                     onClicked: root.commitBinding()
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: root.bindingStatusMessage
+                    color: root.mutedInkColor
+                    font.pixelSize: tokens.fontXs
+                    font.family: root.bodyFontFamily
+                    visible: root.bindingStatusMessage.length > 0
+                    wrapMode: Text.WordWrap
+                }
+
+                Button {
+                    Layout.fillWidth: true
+                    text: "在当前对象重新校验"
+                    enabled: root.hasSelectedObject
+                    onClicked: root.validateHere()
                 }
 
                 Label {
@@ -961,7 +1172,10 @@ Rectangle {
             fb = parsed.value
         }
         if (hostShell) {
-            hostShell.bindTagToSelectedObject(tag, prop, sp, fb)
+            if (!hostShell.bindTagToSelectedObject(tag, prop, sp, fb)) {
+                root.bindingFallbackError = hostShell.statusMessage || "绑定失败：点位不属于当前工程"
+                return
+            }
         } else if (root.selectedItem && root.selectedItem.nodeData) {
             if (!root.selectedItem.nodeData.bindings) root.selectedItem.nodeData.bindings = {}
             const local = { tag: tag, sourcePath: root.bindingSourcePath }
@@ -1003,5 +1217,47 @@ Rectangle {
         delete target.nodeData.actions[triggerName]
         root.refreshLists()
         root.removeActionRequested(triggerName)
+    }
+
+    Dialog {
+        id: newTagDialog
+        title: "新建工程点位"
+        modal: true
+        width: 380
+        height: 280
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: root.createTagHere()
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: tokens.spaceMd
+            spacing: tokens.spaceSm
+
+            Label {
+                text: "点位会加入当前工程定义；创建后直接返回当前绑定操作。"
+                color: root.mutedInkColor
+                font.pixelSize: tokens.fontXs
+                font.family: root.bodyFontFamily
+                wrapMode: Text.WordWrap
+            }
+            TextField {
+                Layout.fillWidth: true
+                placeholderText: "点位名称，如 pump2_pressure"
+                text: root.newTagName
+                onTextChanged: root.newTagName = text
+            }
+            ComboBox {
+                Layout.fillWidth: true
+                model: ["double", "int", "bool", "string"]
+                currentIndex: 0
+                onActivated: root.newTagDataType = currentText
+            }
+            TextField {
+                Layout.fillWidth: true
+                placeholderText: "单位（可选）"
+                text: root.newTagUnit
+                onTextChanged: root.newTagUnit = text
+            }
+        }
     }
 }

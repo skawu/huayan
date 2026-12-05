@@ -5,7 +5,12 @@
 
 #include "projectdocumentcontroller.h"
 #include "runtimepackageexporter.h"
+#include "FormalRuntimePackageProducer.h"
+#include "ReleaseAuthority.h"
+#include "runtime_native/RuntimePackageAdmission.h"
 #include "core/metadata/componentmetadata.h"
+
+#include <filesystem>
 
 // 标准 C++ 后台服务依赖
 #include <huayan/application/engineering/IProjectRepository.h>
@@ -45,6 +50,8 @@
 #include <QVariant>
 #include <QString>
 #include <QUrl>
+#include <QUuid>
+#include <algorithm>
 #include <map>
 
 #include <chrono>
@@ -52,6 +59,61 @@
 namespace {
 
 using huayan::application::engineering::ProjectWriteOutcome;
+
+// #1177 P06 部署目标：唯一合法的三个选项（与 HyProjectPanel.targetOptions 对齐）。
+// 严格 fail-closed：仅接受 QString 且精确匹配其一；整数/空串/未知枚举一律不合法，
+// 绝不用 toString() 把非字符串隐式转换成合法值，也不把未知字符串写进 canonical。
+bool isValidDesignerTarget(const QVariant &value)
+{
+    if (value.metaType().id() != QMetaType::QString)
+        return false;
+    static const QStringList kAllowed{
+        QStringLiteral("Designer"),
+        QStringLiteral("Runtime Preview"),
+        QStringLiteral("Touch HMI")};
+    return kAllowed.contains(value.toString());
+}
+
+// #1177 旧工程 Theme 数据兼容：UI 只有在用户明确改过 Theme 时才提交
+// {designerThemeIndex: 0..2}。索引必须是整型且在 P06 三个选项范围内；
+// 字符串/浮点/越界一律不构成合法编辑，禁止写入 canonical。
+bool isThemePatchObject(const QVariant &value)
+{
+    if (value.metaType().id() != QMetaType::QVariantMap)
+        return false;
+    const QVariantMap patch = value.toMap();
+    // UI 的受控补丁只含 designerThemeIndex 一个键；含 designerTarget 等的完整
+    // theme 对象是工程事实而非补丁，二者必须区分，否则首次保存会被误判为补丁。
+    return patch.size() == 1 && patch.contains(QStringLiteral("designerThemeIndex"));
+}
+
+// 索引本身合法（对象可含 designerTarget 等其它字段，editing 权威里就是完整对象）。
+bool hasValidDesignerThemeIndex(const QVariant &value)
+{
+    if (value.metaType().id() != QMetaType::QVariantMap)
+        return false;
+    const QVariantMap theme = value.toMap();
+    if (!theme.contains(QStringLiteral("designerThemeIndex")))
+        return false;
+    const QVariant index = theme.value(QStringLiteral("designerThemeIndex"));
+    switch (index.metaType().id()) {
+    case QMetaType::Int:
+    case QMetaType::LongLong:
+    case QMetaType::UInt:
+    case QMetaType::ULongLong:
+        break;
+    default:
+        return false;
+    }
+    bool ok = false;
+    const qlonglong n = index.toLongLong(&ok);
+    return ok && n >= 0 && n <= 2;
+}
+
+bool isValidDesignerThemePatch(const QVariant &value)
+{
+    return isThemePatchObject(value) && hasValidDesignerThemeIndex(value);
+}
 
 // B3（ADR-HY-012）：优先从安装目录下的 builtin 工业资产包离线解析目录快照，
 // 多包加载（ADR-HY-012 / 路线图①「加载用户/行业资产包」）：扫描安装布局下
@@ -143,6 +205,19 @@ std::string qs(const QVariant& v)
 QString qf(const std::string& s)
 {
     return QString::fromStdString(s);
+}
+
+// Windows 上 std::filesystem::path(std::string) 按 ANSI 代码页解释字节，
+// 而 QString::toStdString() 是 UTF-8：中文路径会变成乱码导致工程打不开。
+// 统一用宽字符构造路径；非 Windows 平台用 UTF-8 字节。
+std::filesystem::path toFsPath(const QString& q)
+{
+#ifdef _WIN32
+    return std::filesystem::path(q.toStdWString());
+#else
+    const QByteArray utf8 = q.toUtf8();
+    return std::filesystem::path(std::string(utf8.constData(), utf8.size()));
+#endif
 }
 
 std::vector<std::string> stringList(const QVariant& v)
@@ -530,6 +605,9 @@ QVariantMap canonicalDocumentToQt(
         }
         if (presentationFacts.contains(QStringLiteral("theme"))) {
             project["theme"] = presentationFacts.value(QStringLiteral("theme"));
+        }
+        if (presentationFacts.contains(QStringLiteral("target"))) {
+            project["target"] = presentationFacts.value(QStringLiteral("target"));
         }
     }
 
@@ -1033,7 +1111,8 @@ void mergeUiPageIntoCanonicalPage(rapidjson::Value& page,
 }
 
 std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJson,
-                                                  const QVariantMap& projectMap)
+                                                  const QVariantMap& projectMap,
+                                                  const QStringList& explicitlyDeletedPageIds)
 {
     rapidjson::Document base;
     const bool parsed = !base.Parse(canonicalJson.c_str(), canonicalJson.size()).HasParseError()
@@ -1049,7 +1128,12 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
     rapidjson::Document::AllocatorType& alloc = base.GetAllocator();
 
     // 1) 项目级 Designer-owned 事实：仅当 UI 显式携带且非空时才覆盖。
-    static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme"};
+    // `target`（部署目标：Designer / Runtime Preview / Touch HMI）与 theme/resolution
+    // 同为 presentation slot 的项目级事实，走同一受控写入链，不新建事实源。
+    static const char* kProjectFacts[] = {"entryPageId", "designResolution", "theme", "target"};
+    // 瞬态 UI 意图标记：用户在 P06 真正改过 Theme 才为 true；不进入 canonical。
+    const bool themeExplicit = projectMap.contains(QStringLiteral("themeEdited"))
+        && projectMap.value(QStringLiteral("themeEdited")).toBool();
     const QVariantList uiPages = projectMap.value(QStringLiteral("pages")).toList();
 
     // 2) page 级合并：以 canonical 基底为准；同 id 的 UI page 合并进去，
@@ -1058,6 +1142,17 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
         base.AddMember("pages", rapidjson::Value(rapidjson::kArrayType), alloc);
     }
     rapidjson::Value& pages = base["pages"];
+    // A partial UI projection is never a deletion command. Only page IDs
+    // removed via the current editing authority may be deleted from disk.
+    for (rapidjson::SizeType i = pages.Size(); i > 0; --i) {
+        const auto& page = pages[i - 1];
+        if (!page.IsObject() || !page.HasMember("id") || !page["id"].IsString())
+            continue;
+        const QString pageId = QString::fromUtf8(page["id"].GetString(),
+            static_cast<int>(page["id"].GetStringLength()));
+        if (explicitlyDeletedPageIds.contains(pageId))
+            pages.Erase(pages.Begin() + (i - 1));
+    }
     if (!uiPages.isEmpty()) {
         for (const QVariant& entry : uiPages) {
             const QVariantMap uiPage = entry.toMap();
@@ -1101,6 +1196,41 @@ std::string mergeUiEditsIntoCanonicalPresentation(const std::string& canonicalJs
         if (uiValue.metaType().id() == QMetaType::QString
             && uiValue.toString().isEmpty()) {
             continue;   // 空串不构成 UI 事实 ⇒ 保留 canonical
+        }
+        // target 是受枚举约束的项目事实：非字符串/未知枚举不得写入 canonical，
+        // 防止经 saveProject 直写路径绕过 applyUiProjectionPatch 的校验。
+        if (key == QStringLiteral("target") && !isValidDesignerTarget(uiValue)) {
+            continue;
+        }
+        // theme 保型：只有【用户明确编辑过 Theme 的合法补丁】才可能写入。
+        // 历史工程 theme 可能是字符串/数组/null，普通保存必须原样保留，
+        // 不得被 {designerThemeIndex:0} 暗中整值替换成对象（受控迁移另议）。
+        if (key == QStringLiteral("theme")) {
+            if (base.HasMember("theme")) {
+                // legacy 字符串/数组/null：忠实保留原类型与原值，普通保存不得迁移。
+                if (!base["theme"].IsObject()) {
+                    continue;
+                }
+                // 已有结构化对象：只有【用户显式编辑 + 合法索引】才逐字段合并。
+                // 此处 uiValue 可能是 editing 权威里已合并的完整 theme 对象。
+                if (!themeExplicit || !hasValidDesignerThemeIndex(uiValue)) {
+                    continue;
+                }
+                QVariantMap merged = jsonValueToVariant(base["theme"]).toMap();
+                const QVariantMap uiTheme = uiValue.toMap();
+                for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
+                    merged.insert(it.key(), it.value());
+                rapidjson::Value mergedMember;
+                variantToJsonValue(QVariant(merged), mergedMember, alloc);
+                base["theme"] = mergedMember;
+                continue;
+            }
+            // canonical 尚无 theme：首次保存可忠实建立工程事实（字符串/数组/完整对象）。
+            // 单字段补丁形态则必须有显式用户编辑意图，否则无关保存会凭空发明 theme。
+            if (isThemePatchObject(uiValue)
+                && (!themeExplicit || !isValidDesignerThemePatch(uiValue))) {
+                continue;
+            }
         }
         rapidjson::Value member;
         variantToJsonValue(uiValue, member, alloc);
@@ -1268,7 +1398,7 @@ QVariantMap parseOwnedSlotFacts(const QString& slotJson,
     return out;
 }
 
-/// 提取 presentation 层的项目级事实：entryPageId / designResolution / theme。
+/// 提取 presentation 层的项目级事实：entryPageId / designResolution / theme / target。
 /// 这些键与 `pages` 并列位于同一 slot；缺失则不出现在返回 map 中（不发明默认值）。
 QVariantMap parsePresentationFacts(const QString& presentationJson)
 {
@@ -1303,6 +1433,15 @@ QVariantMap parsePresentationFacts(const QString& presentationJson)
         // 忠实投影：字符串主题名保持字符串，结构化主题（对象/数组）保持结构化，
         // 使真实 QML canvas 拿到与权威 presentation 同形的主题事实。
         out["theme"] = jsonValueToVariant(d["theme"]);
+    }
+    if (d.HasMember("target") && d["target"].IsString()) {
+        // 部署目标为受枚举约束的字符串项目事实。缺失/非字符串/未知枚举一律不出现，
+        // 不发明默认值；UI 侧据此保持"未显式选择"状态，不静默重写 canonical。
+        const QString target = QString::fromUtf8(
+            d["target"].GetString(),
+            static_cast<int>(d["target"].GetStringLength()));
+        if (isValidDesignerTarget(QVariant(target)))
+            out["target"] = target;
     }
     return out;
 }
@@ -1353,13 +1492,16 @@ void ProjectDocumentController::setRepositoryForTesting(
 
 void ProjectDocumentController::initService()
 {
-    // 存储根目录：默认 ~/.huayan/
-    std::filesystem::path homeRoot = std::filesystem::path(
-#ifdef _WIN32
-        std::getenv("USERPROFILE") ? std::getenv("USERPROFILE") :
-#endif
-        std::getenv("HOME") ? std::getenv("HOME") : "."
-    ) / ".huayan";
+    // 存储根目录：默认 ~/.huayan/。Qt 返回 Unicode 用户主目录，
+    // 统一经 toFsPath() 转换；不能把 Windows 窄字节 USERPROFILE
+    // 直接交给 std::filesystem::path（非 ASCII 用户名会损坏）。
+    // HUAYAN_HOME_DIR 是隔离测试/profiles 的显式存储根覆写（普通用户不设置），
+    // 不改变任何工程事实或canonical契约。
+    const QByteArray homeOverride = qgetenv("HUAYAN_HOME_DIR");
+    const QString homeDir = homeOverride.isEmpty()
+        ? QDir::homePath()
+        : QString::fromUtf8(homeOverride.constData());
+    const std::filesystem::path homeRoot = toFsPath(homeDir) / ".huayan";
 
     // 初始化工程 repository
     auto projectRoot = homeRoot / "engineering-projects";
@@ -1404,7 +1546,7 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     //     canonical 内容（pages/items/theme/designResolution/entryPageId +
     //     data/monitoring owning-domain 键），不退化为 lossy ProjectModel-only。
     using huayan::infrastructure::engineering::ProjectRepository;
-    const auto targetPath = std::filesystem::path(toStd(filePath));
+    const auto targetPath = toFsPath(filePath);
 
     ::huayan::domain::engineering::ProjectDocument canonical;
     canonical.model = toCanonicalModel(projectMap);   // 兼容镜像（非持久化权威）
@@ -1460,7 +1602,8 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     // data：tags/dataSources；monitoring：alarmRules/trendConfigs），同 slot 内
     // 未知/opaque 键与全部非拥有 slot、root canonical facts 逐字保留。
     canonical.content.presentation = mergeUiEditsIntoCanonicalPresentation(
-        canonical.content.presentation, projectMap);
+        canonical.content.presentation, projectMap,
+        m_authorizedEditingSave ? m_deletedEditingPageIds : QStringList{});
     canonical.content.data =
         mergeDesignerOwnedDataFromUi(canonical.content.data, projectMap);
     canonical.content.monitoring =
@@ -1628,7 +1771,7 @@ QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sour
 
     // fail-closed：源必须是唯一 canonical reader 认可的工程文档。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
-        readDocumentFromPath(std::filesystem::path(toStd(sourcePath)));
+        readDocumentFromPath(toFsPath(sourcePath));
     if (!canonical.has_value()) {
         const QString err = QStringLiteral("源工程不是有效 canonical 文档，拒绝导出");
         result.insert(QStringLiteral("error"), err);
@@ -1712,6 +1855,155 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
     return result;
 }
 
+QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourcePath,
+                                                           const QString &outDir,
+                                                           const QString &publishedBy)
+{
+    // P0-B1: the current UI has only an unverified local actor label, not an
+    // independent ReleaseApproval. Deny signing until a trusted approval source
+    // is integrated; never convert publishedBy into decision=approved.
+    Q_UNUSED(sourcePath);
+    Q_UNUSED(publishedBy);
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("packageDir"), outDir);
+    result.insert(QStringLiteral("errorCode"), QStringLiteral("RELEASE_APPROVAL_REQUIRED"));
+    const QString error = QStringLiteral(
+        "正式发布等待经核验的批准记录；本地操作者名称不能作为发布授权");
+    result.insert(QStringLiteral("error"), error);
+    setLastError(error);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
+    const QString &sourcePath, const QString &outDir, const QString &bundlePath)
+{
+    // B3 (PR #3097): real P23 publish. Designer is VERIFY-ONLY: it consumes a
+    // release bundle minted by the separate controlled signer (--sign-release),
+    // never loads a signing private key, and never treats a local operator label
+    // as an approval. All trust comes from signatures verifiable with the embedded
+    // PUBLIC keys plus the independent native RuntimePackageAdmission.
+    QVariantMap result;
+    result.insert(QStringLiteral("ok"), false);
+    result.insert(QStringLiteral("packageDir"), outDir);
+
+    const auto fail = [&](const QString &code, const QString &message) {
+        result.insert(QStringLiteral("errorCode"), code);
+        result.insert(QStringLiteral("error"), message);
+        setLastError(message);
+        return result;
+    };
+
+    QFile sourceFile(sourcePath);
+    if (!sourceFile.open(QIODevice::ReadOnly)) {
+        return fail(QStringLiteral("PACKAGE_PARAM_ERROR"),
+                    QStringLiteral("无法读取源工程文件：") + sourcePath);
+    }
+    const std::string source = sourceFile.readAll().toStdString();
+    sourceFile.close();
+
+    QFile bundleFile(bundlePath);
+    if (!bundleFile.open(QIODevice::ReadOnly)) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("无法读取已签名发布 bundle：") + bundlePath);
+    }
+    const QJsonDocument doc = QJsonDocument::fromJson(bundleFile.readAll());
+    bundleFile.close();
+    if (doc.isNull() || !doc.isObject()) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("发布 bundle JSON 格式无效"));
+    }
+    const QJsonObject root = doc.object();
+    const QJsonObject rev = root.value(QStringLiteral("revision")).toObject();
+    const QJsonObject app = root.value(QStringLiteral("approval")).toObject();
+    if (rev.isEmpty() || app.isEmpty()) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("发布 bundle 缺少 revision/approval 事实"));
+    }
+    const auto s = [](const QJsonObject &o, const QString &k) {
+        return o.value(k).toString().toStdString();
+    };
+
+    huayan::service::engineeringpackage::ReleaseAuthorityBundle bundle;
+    bundle.revision.projectId = s(rev, QStringLiteral("projectId"));
+    bundle.revision.revisionId = s(rev, QStringLiteral("revisionId"));
+    bundle.revision.sequence =
+        static_cast<std::uint64_t>(rev.value(QStringLiteral("sequence")).toDouble());
+    bundle.revision.committedAt = s(rev, QStringLiteral("committedAt"));
+    bundle.revision.committedBy = s(rev, QStringLiteral("committedBy"));
+    bundle.revision.sourceDigest = s(rev, QStringLiteral("sourceDigest"));
+    bundle.revisionSignature = s(root, QStringLiteral("revisionSignature"));
+    bundle.approval.projectId = s(app, QStringLiteral("projectId"));
+    bundle.approval.revisionId = s(app, QStringLiteral("revisionId"));
+    bundle.approval.sourceDigest = s(app, QStringLiteral("sourceDigest"));
+    bundle.approval.approver = s(app, QStringLiteral("approver"));
+    bundle.approval.decision = s(app, QStringLiteral("decision"));
+    bundle.approval.authorityId = s(app, QStringLiteral("authorityId"));
+    bundle.approvalSignature = s(root, QStringLiteral("approvalSignature"));
+
+    // (1) Independent verify-only: PUBLIC key, no signing key loaded anywhere here.
+    if (!huayan::service::engineeringpackage::ReleaseAuthority::verify(bundle)) {
+        return fail(QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
+                    QStringLiteral("发布 bundle 签名无效或修订/审批未绑定同一工程"));
+    }
+    // (2) Bind signed facts to the ACTUAL source being published (replay guard).
+    const std::string sourceDigest =
+        huayan::service::engineeringpackage::ReleaseAuthority::canonicalSourceDigest(source);
+    rapidjson::Document srcDoc;
+    srcDoc.Parse(source.data(), source.size());
+    if (srcDoc.HasParseError() || !srcDoc.IsObject()
+        || !srcDoc.HasMember("metadata") || !srcDoc["metadata"].IsObject()
+        || !srcDoc.HasMember("revision") || !srcDoc["revision"].IsObject()
+        || !srcDoc["metadata"].HasMember("id") || !srcDoc["metadata"]["id"].IsString()
+        || !srcDoc["revision"].HasMember("revisionId")
+        || !srcDoc["revision"]["revisionId"].IsString()) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_REPLAY"),
+                    QStringLiteral("无法从工程源派生身份，拒绝发布"));
+    }
+    const std::string projectId = srcDoc["metadata"]["id"].GetString();
+    const std::string revisionId = srcDoc["revision"]["revisionId"].GetString();
+    if (bundle.revision.projectId != projectId || bundle.revision.revisionId != revisionId
+        || bundle.revision.sourceDigest != sourceDigest) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_REPLAY"),
+                    QStringLiteral("签名 bundle 与当前工程修订/内容不一致，拒绝发布"));
+    }
+
+    // (3) Producer freezes the signed facts into the formal #2966 directory package.
+    huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
+    const auto produced = producer.produceFromSource(
+        source, toFsPath(outDir), QStringLiteral("designer-p23").toStdString(),
+        bundle);
+    if (!produced.ok) {
+        return fail(QString::fromStdString(
+                        produced.errorCode.empty() ? "PACKAGE_FORMAL_BUILD_FAILED"
+                                                    : produced.errorCode),
+                    QString::fromStdString(produced.error));
+    }
+
+    // (4) Independent native admission re-verifies the embedded signed baseline.
+    const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
+        std::filesystem::path(produced.packageDir));
+    if (!admitted.admitted) {
+        QString diag;
+        for (const auto &d : admitted.diagnostics) {
+            if (!diag.isEmpty()) diag += QStringLiteral("; ");
+            diag += QString::fromStdString(d.code) + QStringLiteral(": ")
+                    + QString::fromStdString(d.message);
+        }
+        return fail(QStringLiteral("PACKAGE_NOT_ADMITTED"),
+                    QStringLiteral("独立 Runtime 拒绝该发布包：") + diag);
+    }
+
+    result.insert(QStringLiteral("ok"), true);
+    result.insert(QStringLiteral("packageDir"), QString::fromStdString(produced.packageDir));
+    result.insert(QStringLiteral("packageId"), QString::fromStdString(produced.packageId));
+    result.insert(QStringLiteral("packageDigest"), QString::fromStdString(produced.packageDigest));
+    result.insert(QStringLiteral("releaseBaselineId"),
+                  QString::fromStdString(produced.releaseBaselineId));
+    setLastError(QString());
+    return result;
+}
+
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
 {
     // #1222 F2/F4：ordinary open 收敛到 canonical seam，且**确定性分类**——
@@ -1727,7 +2019,11 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
                                           .toMap()
                                           .value(QStringLiteral("projectId"))
                                           .toString();
-            if (!editingId.isEmpty() && filePath.contains(editingId)) {
+            // Only the exact, not-yet-persisted new-project path may read
+            // from the editing session. A missing or unreadable unrelated
+            // path containing the project ID must remain a failed open.
+            if (!editingId.isEmpty() && !source.exists()
+                && QDir::cleanPath(filePath) == QDir::cleanPath(projectFilePath(editingId))) {
                 setLastError(QString());
                 return m_editingDocument;
             }
@@ -1752,7 +2048,7 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath)
     //    #1222 R6：canonical 有效性由 **contract（schemaVersion/revision/metadata）
     //    判定**，**不再**用「模型非空」当有效性或防丢失代理——空工程是合法项目。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
-        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+        readDocumentFromPath(toFsPath(filePath));
     if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
@@ -1898,6 +2194,7 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
         setLastError(QStringLiteral("编辑会话需要有效的工程文档"));
         return false;
     }
+    m_deletedEditingPageIds.clear();
     m_editingDocument = document;
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -1908,6 +2205,7 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
 bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &document)
 {
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
+    m_deletedEditingPageIds.clear();
     m_editingDocument = document;
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -1917,6 +2215,7 @@ bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &docume
 void ProjectDocumentController::endEditing()
 {
     if (m_editingDocument.isEmpty()) return;
+    m_deletedEditingPageIds.clear();
     m_editingDocument.clear();
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -1990,8 +2289,10 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
             break;
         }
     }
-    if (target < 0 && pages.size() == 1) target = 0;
-    if (target < 0) return false;
+    if (target < 0) {
+        setLastError(QStringLiteral("工程画面标识不匹配，拒绝写入"));
+        return false;
+    }
     QVariantMap page = pages.at(target).toMap();
     const QVariantList baselineItems = page.value(QStringLiteral("items")).toList();
     // fail-closed：权威页有对象但投影为空时，通常是画布尚未加载/被 Loader 卸载，
@@ -2011,6 +2312,506 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
     emit editingRevisionChanged();
     emit editingDocumentChanged();
     return true;
+}
+
+bool ProjectDocumentController::clearEditingPageItems(const QString &pageId, int expectedRevision)
+{
+    if (!hasEditingSession() || pageId.isEmpty()) {
+        setLastError(QStringLiteral("没有可编辑的工程画面"));
+        return false;
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画布投影已过期，拒绝删除组件"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    for (int i = 0; i < pages.size(); ++i) {
+        QVariantMap page = pages.at(i).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        if (page.value(QStringLiteral("items")).toList().isEmpty())
+            return true;
+        page.insert(QStringLiteral("items"), QVariantList{});
+        pages[i] = page;
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        setLastError(QString());
+        return true;
+    }
+    setLastError(QStringLiteral("待清空的工程画面不存在"));
+    return false;
+}
+
+QVariantMap ProjectDocumentController::addEditingPage(const QString &title, int expectedRevision)
+{
+    if (!hasEditingSession()) {
+        setLastError(QStringLiteral("请先打开工程，才能新增画面"));
+        return {};
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return {};
+    }
+    const QString label = title.trimmed();
+    if (label.isEmpty()) {
+        setLastError(QStringLiteral("画面名称不能为空"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    QString pageId;
+    do {
+        pageId = QStringLiteral("page-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } while (std::any_of(pages.cbegin(), pages.cend(), [&pageId](const QVariant &item) {
+        return item.toMap().value(QStringLiteral("id")).toString() == pageId;
+    }));
+    const QVariantMap page{{QStringLiteral("id"), pageId},
+                           {QStringLiteral("title"), label},
+                           {QStringLiteral("items"), QVariantList{}}};
+    const bool wasEmpty = pages.isEmpty();
+    pages.append(page);
+    project.insert(QStringLiteral("pages"), pages);
+    // A newly created first screen must be the document's entry page.
+    if (wasEmpty)
+        project.insert(QStringLiteral("entryPageId"), pageId);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return page;
+}
+
+QVariantMap ProjectDocumentController::duplicateEditingPage(const QString &sourcePageId,
+                                                              int expectedRevision)
+{
+    if (!hasEditingSession() || sourcePageId.isEmpty()) {
+        setLastError(QStringLiteral("未选择有效工程画面"));
+        return {};
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    int sourceIndex = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == sourcePageId) {
+            sourceIndex = i;
+            break;
+        }
+    }
+    if (sourceIndex < 0) {
+        setLastError(QStringLiteral("要复制的画面不存在"));
+        return {};
+    }
+    QVariantMap source = pages.at(sourceIndex).toMap();
+
+    // 新页面稳定 ID（避免与现有页面冲突）。
+    QString pageId;
+    do {
+        pageId = QStringLiteral("page-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } while (std::any_of(pages.cbegin(), pages.cend(), [&pageId](const QVariant &item) {
+        return item.toMap().value(QStringLiteral("id")).toString() == pageId;
+    }));
+
+    // 图元整体复制但重新分配对象身份，避免与源画面 id 冲突；Binding 来源（sourceRef/
+    // targetProperty）保持原样——它们指向点位而非对象身份，复制后仍然有效。
+    QVariantList newItems;
+    const QVariantList sourceItems = source.value(QStringLiteral("items")).toList();
+    newItems.reserve(sourceItems.size());
+    for (const QVariant &itemVar : sourceItems) {
+        QVariantMap item = itemVar.toMap();
+        item.insert(QStringLiteral("id"),
+                    QStringLiteral("obj-") + QUuid::createUuid().toString(QUuid::WithoutBraces));
+        newItems.append(item);
+    }
+
+    QVariantMap copy = source;
+    const QString sourceTitle = source.value(QStringLiteral("title")).toString();
+    copy.insert(QStringLiteral("id"), pageId);
+    copy.insert(QStringLiteral("title"), sourceTitle.isEmpty()
+                    ? QStringLiteral("画面副本") : sourceTitle + QStringLiteral(" 副本"));
+    copy.insert(QStringLiteral("items"), newItems);
+
+    pages.insert(sourceIndex + 1, copy);
+    project.insert(QStringLiteral("pages"), pages);
+    // 不改动 entryPageId：复制画面绝不覆盖当前默认画面。
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return copy;
+}
+
+bool ProjectDocumentController::removeEditingPage(const QString &pageId, int expectedRevision)
+{
+    if (!hasEditingSession() || pageId.isEmpty()) {
+        setLastError(QStringLiteral("未选择有效工程画面"));
+        return false;
+    }
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    if (pages.size() <= 1) {
+        setLastError(QStringLiteral("必须保留至少一个画面"));
+        return false;
+    }
+    int index = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() == pageId) {
+            index = i;
+            break;
+        }
+    }
+    if (index < 0) {
+        setLastError(QStringLiteral("待删除画面不存在"));
+        return false;
+    }
+    pages.removeAt(index);
+    if (!m_deletedEditingPageIds.contains(pageId))
+        m_deletedEditingPageIds.append(pageId);
+    project.insert(QStringLiteral("pages"), pages);
+    // Do not leave a dangling presentation entry-page reference.
+    if (project.value(QStringLiteral("entryPageId")).toString() == pageId)
+        project.insert(QStringLiteral("entryPageId"),
+                       pages.first().toMap().value(QStringLiteral("id")));
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+bool ProjectDocumentController::renameEditingPage(const QString &pageId,
+                                                  const QString &title,
+                                                  int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return false;
+    }
+    const QString label = title.trimmed();
+    if (label.isEmpty()) {
+        setLastError(QStringLiteral("画面名称不能为空"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    for (int i = 0; i < pages.size(); ++i) {
+        QVariantMap page = pages.at(i).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        if (page.value(QStringLiteral("title")).toString() == label) return true;
+        page.insert(QStringLiteral("title"), label);
+        pages[i] = page;
+        project.insert(QStringLiteral("pages"), pages);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        return true;
+    }
+    setLastError(QStringLiteral("待重命名画面不存在"));
+    return false;
+}
+
+bool ProjectDocumentController::setEditingEntryPage(const QString &pageId,
+                                                    int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("画面列表已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    bool found = false;
+    for (const QVariant &page : pages) {
+        if (page.toMap().value(QStringLiteral("id")).toString() == pageId) {
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        setLastError(QStringLiteral("起始画面不存在"));
+        return false;
+    }
+    if (project.value(QStringLiteral("entryPageId")).toString() == pageId) return true;
+    project.insert(QStringLiteral("entryPageId"), pageId);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+QVariantMap ProjectDocumentController::addEditingDataSource(int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
+    QString id;
+    do {
+        id = QStringLiteral("ds-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } while (std::any_of(sources.cbegin(), sources.cend(), [&id](const QVariant &v) {
+        return v.toMap().value(QStringLiteral("id")).toString() == id;
+    }));
+    // No network connection or credential is implied by a design-time definition.
+    const QVariantMap created{
+        {QStringLiteral("id"), id},
+        {QStringLiteral("label"), QStringLiteral("新数据源")},
+        {QStringLiteral("type"), QStringLiteral("mqtt")},
+        {QStringLiteral("enabled"), false},
+        {QStringLiteral("config"), QVariantMap{
+            {QStringLiteral("host"), QString()},
+            {QStringLiteral("port"), 1883}}},
+        {QStringLiteral("tagMappings"), QVariantList{}}};
+    sources.append(created);
+    project.insert(QStringLiteral("dataSources"), sources);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return created;
+}
+
+bool ProjectDocumentController::updateEditingDataSource(
+    const QString &sourceId, const QString &field,
+    const QVariant &value, int expectedRevision)
+{
+    if (!hasEditingSession() || sourceId.isEmpty() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
+    for (int i = 0; i < sources.size(); ++i) {
+        QVariantMap source = sources.at(i).toMap();
+        if (source.value(QStringLiteral("id")).toString() != sourceId) continue;
+        if (field == QStringLiteral("label")) {
+            if (value.metaType().id() != QMetaType::QString || value.toString().trimmed().isEmpty()) {
+                setLastError(QStringLiteral("数据源名称不能为空"));
+                return false;
+            }
+            source.insert(QStringLiteral("label"), value.toString().trimmed());
+        } else if (field == QStringLiteral("config.host")) {
+            if (value.metaType().id() != QMetaType::QString) {
+                setLastError(QStringLiteral("数据源地址必须是文本"));
+                return false;
+            }
+            QVariantMap config = source.value(QStringLiteral("config")).toMap();
+            config.insert(QStringLiteral("host"), value.toString().trimmed());
+            source.insert(QStringLiteral("config"), config);
+        } else if (field == QStringLiteral("config.port")) {
+            bool ok = false;
+            const int port = value.toInt(&ok);
+            if (!ok || port < 1 || port > 65535) {
+                setLastError(QStringLiteral("端口必须为 1–65535 的整数"));
+                return false;
+            }
+            QVariantMap config = source.value(QStringLiteral("config")).toMap();
+            config.insert(QStringLiteral("port"), port);
+            source.insert(QStringLiteral("config"), config);
+        } else if (field == QStringLiteral("type")) {
+            const QStringList types{
+                QStringLiteral("mqtt"), QStringLiteral("modbusTcp"),
+                QStringLiteral("modbusRtu"), QStringLiteral("opcua"),
+                QStringLiteral("mock"), QStringLiteral("static")};
+            if (value.metaType().id() != QMetaType::QString || !types.contains(value.toString())) {
+                setLastError(QStringLiteral("未知的数据源协议类型"));
+                return false;
+            }
+            source.insert(QStringLiteral("type"), value);
+        } else if (field == QStringLiteral("enabled")) {
+            if (value.metaType().id() != QMetaType::Bool) {
+                setLastError(QStringLiteral("数据源启用状态必须是布尔值"));
+                return false;
+            }
+            source.insert(QStringLiteral("enabled"), value);
+        } else {
+            setLastError(QStringLiteral("不允许编辑该数据源字段"));
+            return false;
+        }
+        if (source == sources.at(i).toMap()) {
+            setLastError(QString());
+            return true;
+        }
+        sources[i] = source;
+        project.insert(QStringLiteral("dataSources"), sources);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        setLastError(QString());
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        return true;
+    }
+    setLastError(QStringLiteral("数据源标识不存在，拒绝修改"));
+    return false;
+}
+
+namespace {
+
+// 收集已持久化 binding 的 sourceRef；同时识别 bindingModels（对象数组）与
+// bindings（对象数组或 {property: {tag:..}} 映射）两种契约形状。
+QStringList bindingSourceRefs(const QVariantMap &project, const QVariantList &pages)
+{
+    Q_UNUSED(project)
+    QStringList out;
+    auto append = [&out](const QVariant &bv) {
+        const QVariantMap bm = bv.toMap();
+        const QString ref = bm.value(QStringLiteral("sourceRef")).toString();
+        const QString tag = bm.value(QStringLiteral("tag")).toString();
+        const QString value = !ref.isEmpty() ? ref : tag;
+        if (!value.isEmpty() && !out.contains(value)) out.append(value);
+    };
+    for (const QVariant &pv : pages) {
+        const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
+        for (const QVariant &iv : items) {
+            const QVariantMap item = iv.toMap();
+            const QVariantList models = item.value(QStringLiteral("bindingModels")).toList();
+            for (const QVariant &bv : models) append(bv);
+            const QVariant bindings = item.value(QStringLiteral("bindings"));
+            if (bindings.metaType().id() == QMetaType::QVariantList) {
+                const QVariantList list = bindings.toList();
+                for (const QVariant &bv : list) append(bv);
+            } else if (bindings.metaType().id() == QMetaType::QVariantMap) {
+                const QVariantMap map = bindings.toMap();
+                for (auto it = map.cbegin(); it != map.cend(); ++it) append(it.value());
+            }
+        }
+    }
+    return out;
+}
+
+// 数据源 tagMappings 中实际供值的 tag 名（每项为 JSON 对象文本或 QVariantMap）。
+QStringList dataSourceSuppliedTags(const QVariantMap &source)
+{
+    QStringList out;
+    const QVariantList mappings = source.value(QStringLiteral("tagMappings")).toList();
+    for (const QVariant &mv : mappings) {
+        QString tagName;
+        if (mv.metaType().id() == QMetaType::QVariantMap) {
+            tagName = mv.toMap().value(QStringLiteral("tagName")).toString();
+        } else {
+            const QJsonObject obj = QJsonDocument::fromJson(mv.toByteArray()).object();
+            tagName = obj.value(QStringLiteral("tagName")).toString();
+        }
+        if (!tagName.isEmpty() && !out.contains(tagName)) out.append(tagName);
+    }
+    return out;
+}
+
+}  // namespace
+
+bool ProjectDocumentController::removeEditingDataSource(
+    const QString &sourceId, int expectedRevision)
+{
+    if (!hasEditingSession() || sourceId.isEmpty() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
+    for (int i = 0; i < sources.size(); ++i) {
+        const QVariantMap source = sources.at(i).toMap();
+        if (source.value(QStringLiteral("id")).toString() != sourceId) continue;
+        // fail-closed：若该数据源供给的 tag 仍被图元绑定引用，删除会使绑定永远取不到值。
+        const QStringList supplied = dataSourceSuppliedTags(source);
+        const QStringList referenced = bindingSourceRefs(
+            project, project.value(QStringLiteral("pages")).toList());
+        QStringList dangling;
+        for (const QString &tag : supplied) {
+            if (referenced.contains(tag)) dangling.append(tag);
+        }
+        if (!dangling.isEmpty()) {
+            setLastError(QStringLiteral("数据源仍被绑定引用，请先解除相关绑定：")
+                         + dangling.join(QStringLiteral("、")));
+            return false;
+        }
+        sources.removeAt(i);
+        project.insert(QStringLiteral("dataSources"), sources);
+        doc.insert(QStringLiteral("project"), project);
+        m_editingDocument = doc;
+        ++m_editingRevision;
+        setLastError(QString());
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
+        return true;
+    }
+    setLastError(QStringLiteral("待删除的数据源不存在"));
+    return false;
+}
+
+QVariantMap ProjectDocumentController::addEditingTag(const QVariantMap &definition,
+                                                     int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("点位编辑会话已变化，请刷新后重试"));
+        return {};
+    }
+    const QString name = definition.value(QStringLiteral("name")).toString().trimmed();
+    if (name.isEmpty()) {
+        setLastError(QStringLiteral("点位名称不能为空"));
+        return {};
+    }
+    const QString dataType = definition.value(QStringLiteral("dataType")).toString();
+    if (dataType != QStringLiteral("double") && dataType != QStringLiteral("int")
+        && dataType != QStringLiteral("bool") && dataType != QStringLiteral("string")) {
+        setLastError(QStringLiteral("不支持的点位数据类型"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    for (const QVariant &tv : tags) {
+        if (tv.toMap().value(QStringLiteral("name")).toString() == name) {
+            setLastError(QStringLiteral("点位名称已存在：") + name);
+            return {};
+        }
+    }
+    QVariantMap created{
+        {QStringLiteral("name"), name},
+        {QStringLiteral("dataType"), dataType},
+        {QStringLiteral("unit"), definition.value(QStringLiteral("unit")).toString()},
+        {QStringLiteral("description"), definition.value(QStringLiteral("description")).toString()}};
+    // Design-time definitions carry no invented runtime sample value.
+    if (definition.contains(QStringLiteral("value")))
+        created.insert(QStringLiteral("value"), definition.value(QStringLiteral("value")));
+    tags.append(created);
+    project.insert(QStringLiteral("tags"), tags);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return created;
 }
 
 bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocument,
@@ -2047,14 +2848,44 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
         pages[target] = page;
         changed = true;
     }
-    // #1177 新建点位：tags 是 Designer-owned 工程事实（canonical content.data.tags）。
-    // 与 pages 同级，随保存补丁进入编辑文档；saveEditingProject → saveProject 会经
-    // mergeDesignerOwnedDataFromUi 将其合并进 content.data，不另建事实源。
-    // 仅在 UI 显式携带该键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
+    // #1177 点位定义只能通过 addEditingTag 走权威写接口；保存补丁不得整表
+    // 回写 QML 的 projectTags 投影，否则会让缓存分叉静默抹平 canonical 事实。
     const QVariantMap uiProject = uiDocument.value(QStringLiteral("project")).toMap();
-    if (uiProject.contains(QStringLiteral("tags"))) {
-        project.insert(QStringLiteral("tags"), uiProject.value(QStringLiteral("tags")));
+    // 部署目标（presentation slot 项目级事实）：仅当 UI 显式携带【合法枚举的
+    // QString】才写入；整数/空串/未知 target 一律拒绝（保留 canonical，绝不用
+    // toString() 制造合法值）。未携带 target 键时保持权威原值——这样"旧工程无
+    // target、用户只改别的字段"不会发明新事实。
+    if (uiProject.contains(QStringLiteral("target"))
+        && isValidDesignerTarget(uiProject.value(QStringLiteral("target")))) {
+        project.insert(QStringLiteral("target"), uiProject.value(QStringLiteral("target")));
         changed = true;
+    }
+    // theme 保型：只接受用户显式编辑产生的合法 {designerThemeIndex:0..2} 补丁。
+    // 当前 editing 权威里 theme 是字符串/数组时一律拒绝（不把历史数据暗中转成对象）；
+    // 缺失时允许显式补丁新建；本来是对象时字段级合并保留 designerTarget 与未知字段。
+    const bool themeExplicit = uiProject.contains(QStringLiteral("themeEdited"))
+        && uiProject.value(QStringLiteral("themeEdited")).toBool();
+    if (themeExplicit && uiProject.contains(QStringLiteral("theme"))) {
+        const QVariant uiThemeValue = uiProject.value(QStringLiteral("theme"));
+        if (isValidDesignerThemePatch(uiThemeValue)) {
+            const bool hasTheme = project.contains(QStringLiteral("theme"));
+            const QVariant currentTheme = project.value(QStringLiteral("theme"));
+            const bool currentIsObject = hasTheme && currentTheme.isValid()
+                && currentTheme.metaType().id() == QMetaType::QVariantMap;
+            if (!hasTheme || currentIsObject) {
+                QVariantMap mergedTheme = currentIsObject ? currentTheme.toMap() : QVariantMap();
+                const QVariantMap uiTheme = uiThemeValue.toMap();
+                for (auto it = uiTheme.cbegin(); it != uiTheme.cend(); ++it)
+                    mergedTheme.insert(it.key(), it.value());
+                project.insert(QStringLiteral("theme"), mergedTheme);
+                // 把用户意图标记随编辑文档带到 saveEditingProject 的 canonical 合并链，
+                // 该标记是瞬态的，保存成功后由 saveEditingProject 清除。
+                project.insert(QStringLiteral("themeEdited"), true);
+                changed = true;
+            }
+            // legacy 字符串/数组 ⇒ 拒绝写入，权威原值保持不变。
+        }
+        // 无 index / 错类型 / 越界索引 ⇒ 非法补丁，整块忽略。
     }
     if (changed) {
         project.insert(QStringLiteral("pages"), pages);
@@ -2071,8 +2902,21 @@ bool ProjectDocumentController::applyUiProjectionPatch(const QVariantMap &uiDocu
 bool ProjectDocumentController::saveEditingProject(const QString &filePath)
 {
     if (!hasEditingSession() || filePath.isEmpty()) return false;
-    // 直接以本权威落盘，复用 saveProject 的 canonical 合并 / 原子提交 / 三态失败语义。
-    return saveProject(filePath, m_editingDocument);
+    // Only an authority-owned editing save may apply explicit page removals.
+    m_authorizedEditingSave = true;
+    const bool ok = saveProject(filePath, m_editingDocument);
+    m_authorizedEditingSave = false;
+    // Failed/unknown commits retain deletion intent for controlled recovery.
+    if (ok) {
+        m_deletedEditingPageIds.clear();
+        // themeEdited 是瞬态 UI 意图标记：落盘后立即消费，避免后续无关保存再携带它。
+        QVariantMap savedDoc = m_editingDocument;
+        QVariantMap savedProject = savedDoc.value(QStringLiteral("project")).toMap();
+        savedProject.remove(QStringLiteral("themeEdited"));
+        savedDoc.insert(QStringLiteral("project"), savedProject);
+        m_editingDocument = savedDoc;
+    }
+    return ok;
 }
 
 QVariantMap ProjectDocumentController::componentSchemaFor(const QString &type) const
@@ -2279,6 +3123,17 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     const QVariantList pages = project.value(QStringLiteral("pages")).toList();
     const QVariantList tags = project.value(QStringLiteral("tags")).toList();
 
+    // 数据源实际供值的 tag（tagMappings.tagName），用于暴露"点位存在但没有任何
+    // 数据源供值"的静默失效。Designer 新建源默认 tagMappings 为空，故仅警告，
+    // 不作为阻断错误；防止把设计态合法工程误判为发布失败。
+    QStringList suppliedTagNames;
+    const QVariantList dataSources = project.value(QStringLiteral("dataSources")).toList();
+    for (const QVariant &dsv : dataSources) {
+        for (const QString &t : dataSourceSuppliedTags(dsv.toMap())) {
+            if (!suppliedTagNames.contains(t)) suppliedTagNames.append(t);
+        }
+    }
+
     QStringList tagNames;
     for (const QVariant &tv : tags) {
         const QVariantMap tag = tv.toMap();
@@ -2356,21 +3211,39 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                                     QStringLiteral("图元超出画面边界：") + itemId, pageId, itemId));
             }
 
-            const QVariantList bindings = item.value(QStringLiteral("bindingModels")).toList();
-            if (bindings.isEmpty())
+            const QVariantList bindingModels = item.value(QStringLiteral("bindingModels")).toList();
+            if (bindingModels.isEmpty())
                 ++unboundItems;
-            // #1177 P19 真实分级：绑定引用的点位必须在工程点位定义中存在，
-            // 否则该图元在 Runtime 永远取不到值（静默失效 / 能力伪装）；
+            // #1177 P19 真实分级：两种持久化形状（bindingModels / bindings）都
+            // 必须指向工程内存在的点位，否则该图元在 Runtime 永远取不到值。
             // 用户以为已绑定，实则无任何数据源。属阻断级缺陷，不得放行发布。
-            for (const QVariant &bv : bindings) {
+            QVariantList allBindings = bindingModels;
+            const QVariant simpleBindings = item.value(QStringLiteral("bindings"));
+            if (simpleBindings.metaType().id() == QMetaType::QVariantList) {
+                allBindings.append(simpleBindings.toList());
+            } else if (simpleBindings.metaType().id() == QMetaType::QVariantMap) {
+                const QVariantMap sm = simpleBindings.toMap();
+                for (auto it = sm.cbegin(); it != sm.cend(); ++it) allBindings.append(it.value());
+            }
+            for (const QVariant &bv : allBindings) {
                 const QVariantMap bm = bv.toMap();
-                const QString src = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
-                if (!src.isEmpty() && !tagNames.contains(src)) {
+                const QString srcRef = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
+                const QString srcTag = bm.value(QStringLiteral("tag")).toString().trimmed();
+                const QString src = !srcRef.isEmpty() ? srcRef : srcTag;
+                if (src.isEmpty()) continue;
+                if (!tagNames.contains(src)) {
                     errors.append(issue(QStringLiteral("error"),
                                         QStringLiteral("BINDING_SOURCE_NOT_FOUND"),
                                         QStringLiteral("图元 %1 的绑定引用了不存在的点位：%2")
                                             .arg(itemId, src),
                                         pageId, itemId, src));
+                } else if (!dataSources.isEmpty() && !suppliedTagNames.contains(src)) {
+                    warnings.append(issue(QStringLiteral("warning"),
+                                          QStringLiteral("BINDING_TAG_NO_SOURCE"),
+                                          QStringLiteral("图元 %1 绑定的点位 %2 当前没有数据源供值，"
+                                                         "运行时将无法取到真实数据")
+                                              .arg(itemId, src),
+                                          pageId, itemId, src));
                 }
             }
         }
@@ -2531,7 +3404,7 @@ QVariantMap ProjectDocumentController::openProjectCanonical(
     // canonical seam 读取（唯一 reader + 唯一 model 解码）。
     // #1222 R6：canonical 有效性由 contract 判定，空工程合法，不看模型非空。
     const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
-        readDocumentFromPath(std::filesystem::path(toStd(filePath)));
+        readDocumentFromPath(toFsPath(filePath));
     if (canonical.has_value()) {
         setLastError(QString());
         setPersistenceState(PersistenceState::CanonicalOpened);
@@ -2646,7 +3519,7 @@ QVariantMap ProjectDocumentController::confirmLegacyMigration(
             ::huayan::infrastructure::engineering::ProjectRepository::
                 commitDocumentToPath(
                     conversion.document,
-                    std::filesystem::path(toStd(canonicalTarget)));
+                    toFsPath(canonicalTarget));
 
         if (outcome == ProjectWriteOutcome::OutcomeUnknownRecoveryRequired) {
             setLastError(QStringLiteral("PROJECT_COMMIT_OUTCOME_UNKNOWN_RECOVERY_REQUIRED"));
@@ -2661,7 +3534,7 @@ QVariantMap ProjectDocumentController::confirmLegacyMigration(
 
         // 2e) reopen/verify：经同一 seam 重新读取并校验，验证通过才允许进入可编辑态。
         const auto verified = ::huayan::infrastructure::engineering::ProjectRepository::
-            readDocumentFromPath(std::filesystem::path(toStd(canonicalTarget)));
+            readDocumentFromPath(toFsPath(canonicalTarget));
         if (verified.has_value()) {
             loadUserComponentTypesFromCanonical(verified->content.definitions);
         }

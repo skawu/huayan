@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme"
 
 Rectangle {
     id: root
@@ -17,6 +18,12 @@ Rectangle {
     // tagFreshness: never-observed|fresh|stale。质量须诚实呈现，不得冒充实时 Good。
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
+    // 连接轴（TagConnectivity 字符串），由 HyRuntimeScene 独立投影。
+    // stale + connected = 重连后尚未取得新样本；offline = 断线。均不得显示 Fresh Good。
+    property string tagConnectivity: "unknown"
+    readonly property bool __offline: tagConnectivity === "disconnected" || tagConnectivity === "error"
+    readonly property bool __reconnectPending:
+        tagFreshness === "stale" && (tagConnectivity === "connected" || tagConnectivity === "connecting")
     property color toneColor: HyThemeTokens.colorAccent
     property color panelColor: HyThemeTokens.pageSurfaceRaised
     property color lineColor: HyThemeTokens.colorBorder
@@ -43,20 +50,43 @@ Rectangle {
         return mutedTextColor
     }
 
-    // 样本质量诚实呈现（与 HyGauge 同契约）：新鲜度优先于质量。
+    // 样本质量诚实呈现：连接 / 新鲜度 / 质量三轴分别表达，互不替代。
     readonly property string __qualityLabel:
-        tagFreshness === "never-observed" ? "无数据" :
-        tagFreshness === "stale" ? "陈旧" :
-        tagQuality === 0 ? "Good" :
-        tagQuality === 1 ? "BAD" :
+        tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
+        __offline ? "离线·保留值" :
+        __reconnectPending ? "重连待新样本" :
+        tagFreshness === "stale" ? "陈旧·历史" :
+        tagQuality === 0 ? "新鲜·Good" :
+        tagQuality === 1 ? "新鲜·BAD" :
         tagQuality === 2 ? "Uncertain" : ""
     readonly property color __qualityColor:
         tagFreshness === "never-observed" ? HyThemeTokens.colorTextSecondary :
+        __offline ? HyThemeTokens.colorDanger :
+        __reconnectPending ? HyThemeTokens.colorWarning :
         tagFreshness === "stale" ? HyThemeTokens.colorWarning :
         tagQuality === 0 ? HyThemeTokens.colorSuccess :
         tagQuality === 1 ? HyThemeTokens.colorDanger :
         tagQuality === 2 ? HyThemeTokens.colorWarning :
         HyThemeTokens.colorSuccess
+
+    // #3102: no observed sample is not a measured zero; stale/bad data
+    // cannot justify a green NORMAL badge independently of its quality stamp.
+    readonly property bool __hasObservedValue:
+        tagFreshness === "fresh" || tagFreshness === "stale"
+    // 数值只保留 3 位小数，消除 mock/现场 double 的 15 位尾噪；
+    // 陈旧/离线保留值明确加「历史」，绝不当实时读数。
+    function __formatReading(v) {
+        const n = Number(v)
+        if (isNaN(n) || v === "" || v === null || v === undefined) return String(v === null || v === undefined ? "—" : v)
+        return String(Math.round(n * 1000) / 1000)
+    }
+    readonly property string __displayValue:
+        !__hasObservedValue ? "—" :
+        (tagFreshness === "stale" || __offline
+            ? __formatReading(value) + " · 历史"
+            : __formatReading(value))
+    readonly property bool __statusVisible:
+        tagFreshness === "fresh" && tagQuality === 0 && status.length > 0
 
     radius: 12
     color: panelColor
@@ -148,7 +178,7 @@ Rectangle {
             spacing: 8
 
             Text {
-                text: root.value
+                text: root.__displayValue
                 color: root.valueColor
                 font.pixelSize: root.emphasis ? 32 : 24
                 font.bold: true
@@ -172,7 +202,7 @@ Rectangle {
                 text: root.trendArrow
                 color: root.trendColor
                 font.pixelSize: 11
-                visible: root.trend.length > 0
+                visible: root.__statusVisible && root.trend.length > 0
             }
 
             Rectangle {
@@ -180,7 +210,7 @@ Rectangle {
                 width: statusLabel.width + 12
                 radius: 4
                 color: Qt.rgba(root.statusColor.r, root.statusColor.g, root.statusColor.b, 0.1)
-                visible: root.status.length > 0
+                visible: root.__statusVisible
 
                 Text {
                     id: statusLabel

@@ -14,6 +14,9 @@ Item {
     property string assetId: ""
     property string title: "状态灯"
     property string label: ""
+    // Align live-preview API with HyStatusLight and the Designer preview:
+    // this controls the descriptive label, not the operational status line.
+    property bool showLabel: true
     property bool on: true
     property string status: "normal"   // normal | warning | alarm
     // 绑定目标属性：tag 值写入 state，再由 updateFromState 推导 on/status。
@@ -119,6 +122,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: 1
                 Text {
+                    visible: root.showLabel
                     text: (root.label && root.label.length > 0) ? root.label : root.title
                     color: HyTokens.textPrimary
                     font.pixelSize: 12

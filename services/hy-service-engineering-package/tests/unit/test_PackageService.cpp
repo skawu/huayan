@@ -1,19 +1,30 @@
 #include "PackageServiceImpl.h"
+#include "ReleaseAuthority.h"
+#include "runtime_native/RuntimePackageAdmission.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
 
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#if defined(_WIN32)
+#include <process.h>
+#endif
 #include <iostream>
+#include <iterator>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace {
 
 int testCount = 0;
 int passCount = 0;
 
-void check(bool condition, const char* name)
+void check(bool condition, const std::string& name)
 {
     ++testCount;
     if (condition) {
@@ -37,6 +48,53 @@ std::filesystem::path makeTempRoot(const char* suffix)
     std::filesystem::create_directories(root);
     return root;
 }
+
+void writeAll(const std::filesystem::path& p, const std::string& text)
+{
+    std::ofstream out(p, std::ios::binary | std::ios::trunc);
+    out << text;
+}
+
+// DEV/TEST placeholder key pair matching the embedded release-authority PUBLIC key.
+// The real controlled signer loads its PRIVATE key from a secret store at sign time;
+// shipping binaries embed only the PUBLIC verification key. These placeholders let the
+// process-level B1 positive-flow test run without committing a production secret.
+static const char* kDevReleaseSigningKeyPem = R"KEY(
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIOquYhAzGHxKKrbHO7ecpij7qBuOpCnbJWDmy0UzmOaNoAoGCCqGSM49
+AwEHoUQDQgAEgDM4a5eflLGql83eTeQgOtT73+vnxUBwLlYbulsYhi5RPMJ6dmPx
+OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
+-----END EC PRIVATE KEY-----
+)KEY";
+
+// DEV/TEST approver key pair matching the embedded APPROVER PUBLIC key. Held ONLY by
+// the trusted approval source (a separate principal), never by the release signer.
+static const char* kDevApproverSigningKeyPem = R"KEY(
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIJHD1fv1SaNifVGUFubw4ixcpoKC2O0aUEJKvoVQOM0hoAoGCCqGSM49
+AwEHoUQDQgAE+0+dAkHnJoyPjZihAuX/TMv6lcVjYM8nlI84EMlMM+wX6Bb/DP23
+6p+78xvk9Oqj/F6XL1Oaufc4BdE9du2bug==
+-----END EC PRIVATE KEY-----
+)KEY";
+
+// Spawn the PRODUCTION service executable with an explicit argv (no cmd.exe quoting).
+// Each B1 role therefore runs as a separate OS process, exactly as in production.
+#ifdef HUAYAN_PACKAGE_EXE_PATH
+int spawnPackageExe(const std::vector<std::string>& args)
+{
+#if defined(_WIN32)
+    std::vector<const char*> raw;
+    raw.push_back(HUAYAN_PACKAGE_EXE_PATH);
+    for (const auto& a : args) raw.push_back(a.c_str());
+    raw.push_back(nullptr);
+    return static_cast<int>(_spawnv(_P_WAIT, HUAYAN_PACKAGE_EXE_PATH, raw.data()));
+#else
+    std::string cmd = std::string("\"") + HUAYAN_PACKAGE_EXE_PATH + "\"";
+    for (const auto& a : args) cmd += " \"" + a + "\"";
+    return std::system(cmd.c_str());
+#endif
+}
+#endif
 
 // ── 测试替身 ────────────────────────────────────────────
 
@@ -576,6 +634,271 @@ int main()
         svc.buildRuntimePackage("snap-001", "idem-list2", "tester");
         auto pkgs = svc.listRuntimePackages();
         check(pkgs.size() >= 2, "至少有 2 个包");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 16: buildFormalRuntimePackage (production conforming path) ──
+    // 证明生产服务（非 HUAYAN_BUILD_TESTS 专用 Producer）用的就是 #2966 契约：
+    // 产出 native packageDigest、落盘 manifest/runtime-snapshot、并对草稿 fail-closed。
+    {
+        std::cout << "\n[Test 16] buildFormalRuntimePackage (native #2966 contract)\n";
+        const auto root = makeTempRoot("t16");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+
+        const std::filesystem::path fixture =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::string source = ss.str();
+        check(!source.empty(), "可读取 canonical .hy 夹具");
+        // 夹具本身是 draft(sequence==0)；测试显式构造“已提交修订”作为输入，
+        // 而不是把示例 .hy 改成 1 冒充冻结证明（示例 draft 在 Test 17 单独拒绝）。
+        const std::string needle = "\"sequence\": 0";
+        const auto seqPos = source.find(needle);
+        if (seqPos != std::string::npos)
+            source.replace(seqPos, needle.size(), "\"sequence\": 1");
+        check(source.find("\"sequence\": 1") != std::string::npos, "已构造已提交修订输入");
+
+        const auto outDir = root / "formal";
+        huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+        approval.approver = "tester";
+        approval.decision = "approved";
+        approval.policyId = "manual-release";
+        approval.decidedAt = "2026-11-13T00:00:00Z";
+        approval.authorityId = huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
+
+        // B1: a caller-supplied approval LABEL is NOT authorization. The service holds
+        // no signing private key, so this interface path must fail closed.
+        const auto labelResult = svc.buildFormalRuntimePackage(source, outDir.string(), approval);
+        check(labelResult.status == "failed"
+                  && labelResult.errorCode == "RELEASE_APPROVAL_REQUIRED",
+              "B1: 手工 approval 标签不能授权发布 (RELEASE_APPROVAL_REQUIRED)");
+        check(labelResult.packageDigest.empty(), "B1: 未授权路径不产出 digest");
+
+        // B1 positive flow: a bundle minted by the CONTROLLED SIGNER (out-of-process)
+        // is consumed verify-only. Load the DEV signing key to simulate that signer.
+        huayan::service::engineeringpackage::ReleaseAuthority::loadSigningKey(
+            kDevReleaseSigningKeyPem);
+        const auto bundle =
+            huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
+                source, approval);
+        check(!bundle.revisionSignature.empty() && !bundle.approvalSignature.empty(),
+              "B1: 受控签名器产出完整签名 bundle");
+        auto result = svc.buildFormalRuntimePackageFromSignedBundle(
+            source, outDir.string(), bundle);
+        check(result.status == "built", "正式包构建成功（已签名 bundle 正向路径）");
+        check(!result.packageId.empty(), "native packageId 非空");
+        check(result.packageDigest.size() == 64, "packageDigest 为 64 字符 SHA-256");
+
+        auto pkg = svc.getRuntimePackage(result.packageId);
+        check(pkg.has_value(), "正式包已持久化");
+        if (pkg.has_value()) {
+            check(pkg->packageDigest == result.packageDigest, "持久化 digest 一致");
+            check(std::filesystem::exists(outDir / "manifest.json"), "manifest.json 已落盘");
+            check(std::filesystem::exists(outDir / "runtime-snapshot.json"), "runtime-snapshot.json 已落盘");
+            check(std::filesystem::exists(outDir / "resources" / "tag-catalog.json"),
+                  "resources/tag-catalog.json 已落盘");
+
+            // E2: snapshotId/revision/baseline must be persisted or runValidation() fails.
+            check(!pkg->snapshotId.empty(), "snapshotId 已持久化（validate 前提）");
+            check(pkg->projectRevision == 1, "projectRevision 已持久化");
+            check(pkg->releaseBaselineId.rfind("bl-", 0) == 0 && pkg->releaseBaselineId.size() == 67,
+                  "releaseBaselineId 已持久化 (bl-<64hex>)");
+            auto validation = svc.validateRuntimePackage(result.packageId);
+            check(validation.passed, "buildFormal -> validate 通过");
+
+            // E2: export the EXACT directory package and re-admit it independently.
+            {
+                const auto savedCwd = std::filesystem::current_path();
+                std::filesystem::current_path(root);
+                auto exported = svc.exportRuntimePackage(result.packageId, "exported-pkg", "tester");
+                std::filesystem::current_path(savedCwd);
+                check(exported.success, "buildFormal -> export 成功");
+                const auto reAdmit = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
+                    root / "exported-pkg");
+                check(reAdmit.admitted, "导出的目录包可被原生 admit 再次接纳");
+            }
+        }
+
+        // 草稿修订（sequence==0）必须 fail-closed，且不产出 digest（走同一正向重载）。
+        const std::string draft =
+            R"({"metadata":{"id":"x"},"revision":{"revisionId":"r","sequence":0},"content":{}})";
+        const auto draftBundle =
+            huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
+                draft, approval);
+        auto draftResult = svc.buildFormalRuntimePackageFromSignedBundle(
+            draft, (root / "draft").string(), draftBundle);
+        check(draftResult.status == "failed", "草稿修订 fail-closed");
+        check(draftResult.packageDigest.empty(), "失败不产出 digest");
+
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 17: 负向门禁 — 手工 --approver 标签不得授权发布（真实进程） ──
+    {
+        std::cout << "\n[Test 17] service process --produce-formal negative gate\n";
+        const auto root = makeTempRoot("t17");
+        const std::filesystem::path fixture =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::string source = ss.str();
+        const std::string needle = "\"sequence\": 0";
+        const auto seqPos = source.find(needle);
+        if (seqPos != std::string::npos)
+            source.replace(seqPos, needle.size(), "\"sequence\": 1");
+        const auto inputPath = root / "input.hy";
+        writeAll(inputPath, source);
+        const auto outDir = root / "cli-pkg";
+#ifdef HUAYAN_PACKAGE_EXE_PATH
+        const int rc = spawnPackageExe({"--produce-formal", inputPath.string(), "--out",
+                                        outDir.string(), "--approver", "tester"});
+        check(rc == 3, "--produce-formal 返回 RELEASE_APPROVAL_REQUIRED (rc=3, 实际="
+                           + std::to_string(rc) + ")");
+        check(!std::filesystem::exists(outDir / "manifest.json"),
+              "未授权路径不落盘目录包");
+#else
+        check(false, "HUAYAN_PACKAGE_EXE_PATH 未定义（无法做进程级验证）");
+#endif
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 18: B1 正向流程（三角色真实进程） ──
+    // 审批人(approver 私钥) -> 受控签名器(验票 + release 私钥) -> 独立发布验证器
+    // (仅公钥验签 + Producer + 原生 admit)。私钥全部外置，发布器不加载任何私钥。
+    {
+        std::cout << "\n[Test 18] B1 positive publish flow (issue-approval -> sign-release -> publish-signed)\n";
+        const auto root = makeTempRoot("t18");
+        const std::filesystem::path fixture =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy";
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::string source = ss.str();
+        const std::string needle = "\"sequence\": 0";
+        const auto seqPos = source.find(needle);
+        if (seqPos != std::string::npos)
+            source.replace(seqPos, needle.size(), "\"sequence\": 1");
+        const auto inputPath = root / "input.hy";
+        writeAll(inputPath, source);
+        const auto approverKey = root / "approver.pem";
+        const auto releaseKey = root / "release.pem";
+        writeAll(approverKey, kDevApproverSigningKeyPem);
+        writeAll(releaseKey, kDevReleaseSigningKeyPem);
+        const auto ticketPath = root / "ticket.json";
+        const auto bundlePath = root / "bundle.json";
+        const auto outDir = root / "pkg";
+#ifdef HUAYAN_PACKAGE_EXE_PATH
+        const std::string inputArg = inputPath.string();
+        const int rc1 = spawnPackageExe({"--issue-approval", "--project", inputArg,
+                                         "--key", approverKey.string(), "--approver",
+                                         "release-manager", "--policy-id", "manual-release",
+                                         "--decided-at", "2026-11-14T00:00:00Z",
+                                         "--out", ticketPath.string()});
+        check(rc1 == 0, "step1 --issue-approval exit 0 (rc=" + std::to_string(rc1) + ")");
+        check(std::filesystem::exists(ticketPath), "审批票已落盘");
+
+        const int rc2 = spawnPackageExe({"--sign-release", "--project", inputArg,
+                                         "--approval", ticketPath.string(), "--key",
+                                         releaseKey.string(), "--out", bundlePath.string()});
+        check(rc2 == 0, "step2 --sign-release exit 0 (rc=" + std::to_string(rc2) + ")");
+        check(std::filesystem::exists(bundlePath), "已签名 release bundle 已落盘");
+
+        const int rc3 = spawnPackageExe({"--publish-signed", "--project", inputArg,
+                                         "--bundle", bundlePath.string(), "--out",
+                                         outDir.string()});
+        check(rc3 == 0, "step3 --publish-signed exit 0 (rc=" + std::to_string(rc3) + ")");
+        const auto admitRes =
+            huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
+        check(admitRes.admitted, "正向流程产出的目录包可被原生 admit 独立接纳");
+
+        // #3097: the same real CLI path must preserve 2^53+1 exactly; an unsigned
+        // narrowing or double coercion cannot reproduce this source revision.
+        {
+            const std::string oneSeq = "\"sequence\": 1";
+            std::string highSource = source;
+            const auto highPos = highSource.find(oneSeq);
+            check(highPos != std::string::npos, "2^53+1 CLI fixture has a committed sequence");
+            if (highPos != std::string::npos) {
+                highSource.replace(highPos, oneSeq.size(), "\"sequence\": 9007199254740993");
+            }
+            const auto highInput = root / "input-high.hy";
+            writeAll(highInput, highSource);
+            const auto highTicket = root / "ticket-high.json";
+            const auto highBundle = root / "bundle-high.json";
+            const auto highOut = root / "pkg-high";
+            const std::string highInputArg = highInput.string();
+            const int hrc1 = spawnPackageExe({"--issue-approval", "--project", highInputArg,
+                                              "--key", approverKey.string(), "--approver",
+                                              "release-manager", "--policy-id", "manual-release",
+                                              "--decided-at", "2026-11-15T00:00:00Z",
+                                              "--out", highTicket.string()});
+            check(hrc1 == 0, "2^53+1 --issue-approval exit 0 (rc=" + std::to_string(hrc1) + ")");
+            const int hrc2 = spawnPackageExe({"--sign-release", "--project", highInputArg,
+                                              "--approval", highTicket.string(), "--key",
+                                              releaseKey.string(), "--out", highBundle.string()});
+            check(hrc2 == 0, "2^53+1 --sign-release exit 0 (rc=" + std::to_string(hrc2) + ")");
+            const int hrc3 = spawnPackageExe({"--publish-signed", "--project", highInputArg,
+                                              "--bundle", highBundle.string(), "--out",
+                                              highOut.string()});
+            check(hrc3 == 0, "2^53+1 --publish-signed exit 0 (rc=" + std::to_string(hrc3) + ")");
+            const auto highAdmit =
+                huayan::infrastructure::runtime::RuntimePackageAdmission().admit(highOut);
+            check(highAdmit.admitted, "2^53+1 CLI package is admitted by native Runtime");
+        }
+
+        // A trusted approver's signature must bind the policy and decision
+        // timestamp too. Previously both could be rewritten in the unsigned
+        // ticket metadata while retaining a valid approver signature.
+        {
+            std::ifstream ticketFile(ticketPath, std::ios::binary);
+            const std::string ticketText(
+                (std::istreambuf_iterator<char>(ticketFile)),
+                std::istreambuf_iterator<char>());
+            for (const auto &change : std::vector<std::pair<std::string, std::string>>{
+                     {"manual-release", "replaced-policy"},
+                     {"2026-11-14T00:00:00Z", "2035-01-01T00:00:00Z"}}) {
+                auto mutated = ticketText;
+                const auto pos = mutated.find(change.first);
+                check(pos != std::string::npos, "B1: original signed ticket contains field to tamper");
+                if (pos != std::string::npos) {
+                    mutated.replace(pos, change.first.size(), change.second);
+                    const auto alteredTicket = root / (change.first == "manual-release" ? "tampered-policy.json" : "tampered-date.json");
+                    writeAll(alteredTicket, mutated);
+                    const auto rejectedBundle = root / (change.first == "manual-release" ? "tampered-policy.bundle" : "tampered-date.bundle");
+                    const int rcTampered = spawnPackageExe({
+                        "--sign-release", "--project", inputArg,
+                        "--approval", alteredTicket.string(),
+                        "--key", releaseKey.string(), "--out", rejectedBundle.string()});
+                    check(rcTampered == 3 && !std::filesystem::exists(rejectedBundle),
+                          "B1: approval policy/time alteration after signing must be rejected");
+                }
+            }
+        }
+
+        // 负向: 用错的私钥(release key)冒充审批人签票 -> 受控签名器必须拒绝。
+        const auto forgedTicket = root / "forged-ticket.json";
+        const int rcF1 = spawnPackageExe({"--issue-approval", "--project", inputArg,
+                                          "--key", releaseKey.string(), "--approver",
+                                          "mallory", "--policy-id", "manual-release",
+                                          "--decided-at", "2026-11-14T00:00:00Z",
+                                          "--out", forgedTicket.string()});
+        check(rcF1 == 0, "伪造票签发命令本身可产出文件 (rc=" + std::to_string(rcF1) + ")");
+        const int rcF2 = spawnPackageExe({"--sign-release", "--project", inputArg,
+                                          "--approval", forgedTicket.string(), "--key",
+                                          releaseKey.string(), "--out",
+                                          (root / "forged-bundle.json").string()});
+        check(rcF2 == 3, "受控签名器拒绝伪造审批票 (rc=3, 实际=" + std::to_string(rcF2) + ")");
+#else
+        check(false, "HUAYAN_PACKAGE_EXE_PATH 未定义（无法做进程级验证）");
+#endif
         std::filesystem::remove_all(root);
     }
 

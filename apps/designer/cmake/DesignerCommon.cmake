@@ -6,6 +6,16 @@
 
 include_guard(GLOBAL)
 
+# B1 (P0-G): the release-authority EC verifier (ReleaseAuthorityCrypto.h) is
+# header-only OpenSSL. Designer product and test targets compile the SAME
+# Producer/Admission sources as the service, so they all need the OpenSSL include
+# path + import library. Keep one fact source here instead of ad-hoc per-target
+# flags; mirrors src/runtime/CMakeLists.txt.
+if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
+    set(OPENSSL_ROOT_DIR "C:/Qt/Tools/OpenSSLv3/Win_x64" CACHE PATH "OpenSSL root (local DevTools)" FORCE)
+endif()
+find_package(OpenSSL REQUIRED)
+
 # ── 目录事实源 ────────────────────────────────────────────────────────────
 get_filename_component(HUAYAN_DESIGNER_DIR "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 set(HUAYAN_REPO_ROOT "${CMAKE_SOURCE_DIR}")
@@ -57,8 +67,12 @@ set(HUAYAN_DESIGNER_INCLUDE_DIRS
     "${HUAYAN_REPO_ROOT}/src/infrastructure/include"
     # LegacyProjectConverter（#960）经 RapidJSON DOM 解析 legacy 输入
     "${HUAYAN_REPO_ROOT}/depends/rapidjson/include"
+    # B1 (P0-G): publishFormalPackage 直接编入 engineering-package 产物源，测试目标需同路径
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src"
     "${CMAKE_BINARY_DIR}/src/common"
     "${CMAKE_BINARY_DIR}"
+    # B1: header-only EC verifier + Producer/Admission sources need OpenSSL headers.
+    "${OPENSSL_INCLUDE_DIR}"
 )
 
 set(HUAYAN_DESIGNER_QT_COMPONENTS
@@ -75,6 +89,14 @@ set(HUAYAN_DESIGNER_DOMAIN_LIBS
     hy_infrastructure_storage
 )
 
+# B1 (P0-G): publishFormalPackage 直接编入 engineering-package 产物源，测试目标需编入
+# 同一组源（服务以可执行文件形态发布，无独立链接库）。
+set(HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src/ReleaseAuthority.cpp"
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src/FormalRuntimePackageProducer.cpp"
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-package/src/ReleaseBaselineFreeze.cpp"
+)
+
 # ── 测试封装 ──────────────────────────────────────────────────────────────
 
 # huayan_designer_test_common(<target>)
@@ -82,7 +104,9 @@ set(HUAYAN_DESIGNER_DOMAIN_LIBS
 function(huayan_designer_test_common target)
     target_include_directories(${target} PRIVATE ${HUAYAN_DESIGNER_INCLUDE_DIRS})
     target_link_libraries(${target} PRIVATE
-        ${HUAYAN_DESIGNER_QT_COMPONENTS} ${HUAYAN_DESIGNER_DOMAIN_LIBS})
+        ${HUAYAN_DESIGNER_QT_COMPONENTS} ${HUAYAN_DESIGNER_DOMAIN_LIBS}
+        hy_runtime_package_native
+        OpenSSL::Crypto)
     target_compile_features(${target} PRIVATE cxx_std_20)
     target_compile_definitions(${target} PRIVATE
         HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")
@@ -99,6 +123,7 @@ function(huayan_designer_add_qml_test _suffix _main_src)
         "${HUAYAN_DESIGNER_TESTS_QML_DIR}/${_main_src}"
         ${ARGN}
         ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
         ${HUAYAN_DESIGNER_QRC_RESOURCES}
     )
     huayan_designer_test_common(${_target})
@@ -106,8 +131,16 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     add_test(NAME Designer.Shell.${_suffix}
         COMMAND ${_target}
         WORKING_DIRECTORY "${HUAYAN_DESIGNER_TESTS_QML_DIR}")
+    # QML tests that load the production Shell (HyDesignerApp.qml) need the Qt
+    # SDK's QML import tree (QtQuick.Controls/Layouts/Shapes/Dialogs). The test
+    # exe lives in build/.../bin, which has no sibling qml/, so offscreen runs
+    # failed to resolve those modules. Point QML2_IMPORT_PATH at the Qt kit's
+    # qml/ dir derived from Qt6::Core's location — no hardcoded drive/path.
+    # Qt6Test.dll / platform plugins live in the Qt kit's bin dir; make the ctest
+    # environment self-contained so real-event QTest runs don't depend on the
+    # caller's PATH (0xC0000135 otherwise).
     set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])
@@ -120,6 +153,7 @@ function(huayan_designer_add_unit_test _suffix _main_src)
     add_executable(${_target}
         "${HUAYAN_DESIGNER_TESTS_DIR}/${_main_src}"
         ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
     )
     huayan_designer_test_common(${_target})
     add_test(NAME Designer.Persistence.${_suffix} COMMAND ${_target})

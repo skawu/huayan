@@ -9,6 +9,10 @@
 #include <string_view>
 #include <vector>
 
+namespace huayan::service::engineeringpackage {
+struct ReleaseApprovalRecord;  // defined in ReleaseAuthority.h
+}
+
 namespace huayan::application::engineering {
 
 /// 工程模型服务客户端抽象
@@ -47,6 +51,15 @@ public:
         std::string_view snapshotId,
         std::string_view idempotencyKey,
         std::string_view createdBy) = 0;
+
+    // P0-D (B.5): produce a formal RuntimePackage from the canonical project source
+    // in memory, persisting a RuntimePackage record with the native #2966 packageDigest.
+    // B1 (P0-G): the release is authorized only by an explicit, attributable approval
+    // record (approver / decision / policy / timestamp) — never auto-approved.
+    [[nodiscard]] virtual domain::engineering::PackageBuildResult buildFormalRuntimePackage(
+        std::string_view canonicalSourceJson,
+        std::string_view outputDir,
+        const huayan::service::engineeringpackage::ReleaseApprovalRecord& approval) = 0;
 
     [[nodiscard]] virtual std::optional<domain::engineering::RuntimePackage> getRuntimePackage(
         std::string_view packageId) const = 0;

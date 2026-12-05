@@ -14,6 +14,7 @@
 #include <QQmlContext>
 #include <QQmlComponent>
 #include <QObject>
+#include <QQuickItem>
 #include <QVariantMap>
 #include <QVariantList>
 #include <QUrl>
@@ -25,11 +26,47 @@ class MockTagBridge : public QObject {
     Q_OBJECT
 public:
     Q_INVOKABLE bool hasTag(const QString &name) const { Q_UNUSED(name); return true; }
-    Q_INVOKABLE QVariant getTagValue(const QString &name) const { Q_UNUSED(name); return QVariant::fromValue(2.0); }
-    Q_INVOKABLE QVariant readTagValue(const QString &name, const QString &path, const QVariant &fallback) const {
-        Q_UNUSED(name); Q_UNUSED(path); Q_UNUSED(fallback); return QVariant::fromValue(2.0);
+    Q_INVOKABLE QVariant getTagValue(const QString &name) const {
+        return QVariant::fromValue(name == QStringLiteral("T3") ? m_value : 2.0);
     }
-    Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const { Q_UNUSED(name); return QVariantMap(); }
+    Q_INVOKABLE QVariant readTagValue(const QString &name, const QString &path, const QVariant &fallback) const {
+        Q_UNUSED(path); Q_UNUSED(fallback); return getTagValue(name);
+    }
+    Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const {
+        if (!m_live || name != QStringLiteral("T3"))
+            return {};
+        QVariantMap info{
+            {QStringLiteral("observation"), QStringLiteral("observed")},
+            {QStringLiteral("freshness"), QStringLiteral("fresh")},
+            {QStringLiteral("source"), QStringLiteral("mqtt")},
+            {QStringLiteral("sequence"), QVariant::fromValue<qulonglong>(m_sequence)},
+            {QStringLiteral("value"), m_value}
+        };
+        if (!m_sampleQuality.isEmpty())
+            info.insert(QStringLiteral("sampleQuality"), m_sampleQuality);
+        return info;
+    }
+    void setSampleQuality(const QString &quality) { m_sampleQuality = quality; }
+    void stageBackendSampleWithoutUiNotification(double value) {
+        m_value = value;
+        m_live = true;
+        ++m_sequence;
+        // Deliberately no tagValueChanged: this simulates a canonical store
+        // that received MQTT but failed to notify/render its QML binding.
+    }
+    void publishObservedSample(const QString &tag, double value) {
+        m_value = value;
+        m_live = true;
+        ++m_sequence;
+        emit tagValueChanged(tag, QVariant(value));
+    }
+signals:
+    void tagValueChanged(const QString &name, const QVariant &value);
+private:
+    bool m_live = false;
+    qulonglong m_sequence = 0;
+    double m_value = 2.0;
+    QString m_sampleQuality;
 };
 
 // 模拟 bindingEngineRef：记录 C++ BindingEngine.registerBinding 被调用次数（用于验证路由）。
@@ -53,6 +90,33 @@ signals:
     void valueChanged();
 private:
     double m_value = 0.0;
+};
+
+// Actual instantiated Qt Quick item: an ordinary QObject with a value field
+// cannot establish the visual-binding proof.
+class MockQuickTarget : public QQuickItem {
+    Q_OBJECT
+    Q_PROPERTY(double value READ value WRITE setValue NOTIFY valueChanged)
+    Q_PROPERTY(QString tagName READ tagName WRITE setTagName)
+    Q_PROPERTY(QString tagFreshness READ tagFreshness WRITE setTagFreshness)
+    Q_PROPERTY(int tagQuality READ tagQuality WRITE setTagQuality)
+public:
+    explicit MockQuickTarget(QQuickItem *parent = nullptr) : QQuickItem(parent) {}
+    double value() const { return m_value; }
+    void setValue(double v) { m_value = v; emit valueChanged(); }
+    QString tagName() const { return m_tagName; }
+    void setTagName(const QString &tag) { m_tagName = tag; }
+    QString tagFreshness() const { return m_tagFreshness; }
+    void setTagFreshness(const QString &freshness) { m_tagFreshness = freshness; }
+    int tagQuality() const { return m_tagQuality; }
+    void setTagQuality(int q) { m_tagQuality = q; }
+signals:
+    void valueChanged();
+private:
+    double m_value = 0.0;
+    QString m_tagName;
+    QString m_tagFreshness;
+    int m_tagQuality = 2;
 };
 
 int main(int argc, char **argv) {
@@ -182,6 +246,147 @@ int main(int argc, char **argv) {
             std::printf("FAIL: target2.value=%f, expected 2\n", target2.value());
             pass = false;
         }
+    }
+
+    // ── GUI live-value proof: one real QQuickItem and actual scene binding ──
+    // The canonical example embeds 1.28, so visual proof must distinguish a
+    // static fallback from a newly observed MQTT sample (here 1.37).
+    auto *visualItem = new MockQuickTarget(qobject_cast<QQuickItem *>(sceneRoot));
+    visualItem->setObjectName(QStringLiteral("metric-pressure"));
+    visualItem->setWidth(120);
+    visualItem->setHeight(48);
+    QVariantMap liveBinding;
+    liveBinding.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+    liveBinding.insert(QStringLiteral("sourceRef"), QStringLiteral("T3"));
+    liveBinding.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+    liveBinding.insert(QStringLiteral("id"), QStringLiteral("live-pressure-binding"));
+    liveBinding.insert(QStringLiteral("enabled"), true);
+    QVariantMap liveOptions;
+    liveOptions.insert(QStringLiteral("valueType"), QStringLiteral("number"));
+    liveOptions.insert(QStringLiteral("fallback"), 2.0);
+    liveBinding.insert(QStringLiteral("options"), liveOptions);
+    QVariantMap liveItem;
+    liveItem.insert(QStringLiteral("id"), QStringLiteral("metric-pressure"));
+    liveItem.insert(QStringLiteral("bindingModels"), QVariantList{liveBinding});
+    const bool bound = QMetaObject::invokeMethod(
+        sceneRoot, "registerBindings",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(visualItem))),
+        Q_ARG(QVariant, QVariant(liveItem)),
+        Q_ARG(QVariant, QVariant(componentMeta)));
+    QVariantList visualItems;
+    visualItems.append(QVariant::fromValue(static_cast<QObject *>(visualItem)));
+    sceneRoot->setProperty("runtimeWidgets", visualItems);
+    sceneRoot->setProperty("currentPage",
+        QVariantMap{{QStringLiteral("id"), QStringLiteral("live-proof-page")}});
+    if (!bound || qAbs(visualItem->value() - 2.0) > 1e-9) {
+        std::printf("FAIL: actual QQuickItem binding fixture invalid\n");
+        pass = false;
+    }
+
+    if (visualItem->tagFreshness() != QStringLiteral("never-observed")
+        || visualItem->tagQuality() != 2) {
+        std::printf("FAIL: initial sourceRef freshness not projected\n");
+        pass = false;
+    } else {
+        std::printf("PASS: sourceRef binding starts never-observed/Uncertain\n");
+    }
+
+    const auto visualProof = [&](const QString &tag, double value, qulonglong sequence) {
+        QVariant outcome;
+        const bool invoked = QMetaObject::invokeMethod(
+            sceneRoot, "renderedLiveTagMatches",
+            Q_RETURN_ARG(QVariant, outcome),
+            Q_ARG(QVariant, QVariant(tag)),
+            Q_ARG(QVariant, QVariant(value)),
+            Q_ARG(QVariant, QVariant::fromValue<qulonglong>(sequence)));
+        if (!invoked) {
+            std::printf("FAIL: renderedLiveTagMatches QML method unavailable\n");
+            pass = false;
+        }
+        return invoked && outcome.toBool();
+    };
+    if (visualProof(QStringLiteral("T3"), 2.0, 1)) {
+        std::printf("FAIL: static default value incorrectly established live GUI proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: static default does not establish live GUI proof\n");
+    }
+
+    // The backend can observe MQTT without the UI binding ever receiving
+    // a signal. Do not accept that as a successful on-screen live sample.
+    // Use the SAME value as the visible static fallback. Matching pixels or
+    // a matching numeric property alone must still not pass the generation gate.
+    bridge.stageBackendSampleWithoutUiNotification(2.0);
+    if (visualProof(QStringLiteral("T3"), 2.0, 1)) {
+        std::printf("FAIL: backend-only MQTT fact passed visual proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: backend-only MQTT fact rejected until QML notification\n");
+    }
+
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.37);
+    QCoreApplication::processEvents();
+    if (qAbs(visualItem->value() - 1.37) > 1e-9
+        || !visualProof(QStringLiteral("T3"), 1.37, 2)
+        || visualItem->tagFreshness() != QStringLiteral("fresh")
+        || visualItem->tagQuality() != 2) {
+        std::printf("FAIL: real sample not applied to visible QQuickItem with matching sequence\n");
+        pass = false;
+    } else {
+        std::printf("PASS: current MQTT generation projected to visible QQuickItem\n");
+    }
+
+    if (visualProof(QStringLiteral("T3"), 2.0, 2)
+        || visualProof(QStringLiteral("T3"), 1.37, 1)
+        || visualProof(QStringLiteral("WRONG"), 1.37, 2)) {
+        std::printf("FAIL: wrong value/sequence/tag passed live visual proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: wrong value, sequence and tag each rejected\n");
+    }
+    visualItem->setVisible(false);
+    if (visualProof(QStringLiteral("T3"), 1.37, 2)) {
+        std::printf("FAIL: invisible QQuickItem passed live visual proof\n");
+        pass = false;
+    } else {
+        std::printf("PASS: hidden widget rejected\n");
+    }
+
+    // A live tag with missing sample-quality metadata must never be displayed
+    // as Good. This exercises the real scene-level quality projection.
+    visualItem->setVisible(true);
+    visualItem->setTagName(QStringLiteral("T3"));
+    visualItem->setTagQuality(0); // deliberately seed a false Good
+    const bool qualityInvoked = QMetaObject::invokeMethod(
+        sceneRoot, "applyTagState",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(visualItem))));
+    if (!qualityInvoked || visualItem->tagQuality() != 2
+        || visualItem->tagFreshness() != QStringLiteral("fresh")) {
+        std::printf("FAIL: unknown sample quality promoted to Good\n");
+        pass = false;
+    } else {
+        std::printf("PASS: missing sample quality stays Uncertain, not Good\n");
+    }
+
+    bridge.setSampleQuality(QStringLiteral("good"));
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.38);
+    QCoreApplication::processEvents();
+    if (visualItem->tagFreshness() != QStringLiteral("fresh")
+        || visualItem->tagQuality() != 0
+        || qAbs(visualItem->value() - 1.38) > 1e-9) {
+        std::printf("FAIL: fresh Good sourceRef did not restore value/quality\n");
+        pass = false;
+    } else {
+        std::printf("PASS: fresh Good sourceRef restores value and quality\n");
+    }
+    bridge.setSampleQuality(QStringLiteral("bad"));
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.39);
+    QCoreApplication::processEvents();
+    if (visualItem->tagQuality() != 1) {
+        std::printf("FAIL: fresh Bad sourceRef did not revoke Good\n");
+        pass = false;
+    } else {
+        std::printf("PASS: fresh Bad sourceRef stays Bad\n");
     }
 
     delete sceneRoot;

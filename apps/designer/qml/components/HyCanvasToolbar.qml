@@ -55,6 +55,10 @@ Rectangle {
         id: toolButton
         implicitHeight: 32
         padding: 0
+        property bool activeTool: false
+        ToolTip.visible: hovered && toolButton.toolTipText.length > 0
+        ToolTip.text: toolButton.toolTipText
+        property string toolTipText: ""
 
         contentItem: Text {
             text: toolButton.text
@@ -68,9 +72,12 @@ Rectangle {
 
         background: Rectangle {
             radius: tokens.radiusSm
-            color: toolButton.hovered ? Qt.lighter(root.panelAltColor, 1.05) : root.panelColor
+            color: toolButton.activeTool ? HyTokens.selectionBackground
+                   : toolButton.hovered ? root.panelAltColor : root.panelColor
             border.width: tokens.borderThin
-            border.color: toolButton.enabled ? root.borderColor : Qt.darker(root.borderColor, 1.2)
+            border.color: toolButton.activeTool ? root.accentColor
+                          : toolButton.enabled ? root.borderColor
+                          : Qt.darker(root.borderColor, 1.2)
         }
     }
 
@@ -106,7 +113,15 @@ Rectangle {
         Item { Layout.fillWidth: true }
 
         CanvasToolButton { text: "插入"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
-        CanvasToolButton { text: root.currentTool === "select" ? "选择" : "平移"; onClicked: root.toggleToolRequested() }
+        CanvasToolButton {
+            text: root.currentTool === "select" ? "选择 ▾" : "平移 ▾"
+            toolTipText: root.currentTool === "select"
+                         ? "当前为选择工具；点击切换到平移画布"
+                         : "当前为平移工具；点击切换到选择对象"
+            activeTool: true
+            implicitWidth: 62
+            onClicked: root.toggleToolRequested()
+        }
         CanvasToolButton { text: "适应"; implicitWidth: 48; onClicked: root.fitCanvasRequested() }
         CanvasToolButton { text: "复位"; implicitWidth: 48; onClicked: root.resetCanvasRequested() }
         CanvasToolButton { text: "面板"; implicitWidth: 48; checkable: true; checked: root.bottomPanelVisible; onClicked: root.toggleBottomPanelRequested() }
@@ -123,6 +138,13 @@ Rectangle {
         }
 
         CanvasToolButton { text: "+"; implicitWidth: 34; onClicked: root.zoomInRequested() }
+        Label {
+            visible: root.selectionCount > 0 && root.width >= 760
+            text: "已选 " + root.selectionCount
+            color: root.mutedInkColor
+            font.family: root.bodyFontFamily
+            font.pixelSize: tokens.fontXs
+        }
         CanvasToolButton {
             text: "对齐"
             implicitWidth: 52

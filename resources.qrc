@@ -156,6 +156,11 @@
         <file alias="apps/runtime/qml/app/HyRuntimeWindow.qml">apps/runtime/qml/app/HyRuntimeWindow.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeScene.qml">apps/runtime/qml/app/HyRuntimeScene.qml</file>
         <file alias="apps/runtime/qml/app/HyRuntimeOverviewPrototype.qml">apps/runtime/qml/app/HyRuntimeOverviewPrototype.qml</file>
+        <!-- B3 (PR #3097): the qmldir MUST ship alongside the token singleton. Without
+             it `Theme.HyDesignTokens` resolves to a component type instead of the
+             singleton instance, so every `tokens.<color>` lookup is undefined and
+             Runtime scenes emit "Cannot assign [undefined] to QColor". -->
+        <file alias="apps/runtime/qml/theme/qmldir">apps/runtime/qml/theme/qmldir</file>
         <file alias="apps/runtime/qml/theme/HyDesignTokens.qml">apps/runtime/qml/theme/HyDesignTokens.qml</file>
         <!-- dashboard components (V0.5.1.0) -->
         <file alias="apps/runtime/qml/dashboard/HyGauge.qml">apps/runtime/qml/dashboard/HyGauge.qml</file>

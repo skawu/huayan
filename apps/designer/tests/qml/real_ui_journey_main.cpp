@@ -1,0 +1,655 @@
+// #1177 — 真实 Qt 控件事件驱动的设计师用户旅程（回应云端复审 6909509364）。
+//
+// 与 closed_loop_main.cpp（QMetaObject::invokeMethod / 直接调用 Controller）互补：
+// 本测试把"用户点按钮、点画布、在 TextField 键入文字、提交"改为对真实 QQuickItem
+// 派发 QTest::mouseClick / QKeyEvent，断言生产页面真的执行了命令、C++ 权威状态改变、
+// 保存落盘与界面一致、独立进程重启后恢复、无效输入/无凭证正确拒绝。
+//
+// 证据等级（严格区分，不互相替代）：
+//  * [FILE-BOUNDARY-STUB] 文件选择对话框在 offscreen 无法自动操作：仅"选文件"这一步
+//      用 openProjectAt(userCopy) 作为可控替身；其余业务按钮/校验/保存/发布均为真实事件。
+//  * [REAL-MOUSE]   QTest::mouseClick(QWindow*, QPoint) 命中真实 Button/Canvas。
+//  * [REAL-KEY]     forceActiveFocus + QTest::keyClick / postEvent(QKeyEvent) 到真实 TextField。
+//  * [C++-AUTHORITY] 断言来自 ProjectDocumentController / 落盘 .hy / 独立进程重开。
+//  * [INDEPENDENT-PROCESS-RELOAD] QProcess 派生新 OS 进程重开 .hy（非同进程内存态）。
+//  * [REAL-GUI / MANUAL] NOT VERIFIED（offscreen，不抢占 Human console）。
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QQuickItem>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlProperty>
+#include <QObject>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QMetaObject>
+#include <QTest>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QStandardPaths>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QProcess>
+#include <QString>
+#include <QPointF>
+#include <cstdio>
+#include <cstdlib>
+#include <process.h>
+
+#include "projectdocumentcontroller.h"
+
+namespace {
+int g_failures = 0;
+void check(bool ok, const QString& msg)
+{
+    std::printf("%s: %s\n", ok ? "PASS" : "FAIL", msg.toUtf8().constData());
+    if (!ok) ++g_failures;
+}
+QObject* findCanvas(QObject* root)
+{
+    if (!root) return nullptr;
+    QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
+    if (!loader) return nullptr;
+    return loader->property("item").value<QObject*>();
+}
+QVariantMap findWidget(QObject* canvas, const QString& id)
+{
+    const QVariantList ws = canvas->property("canvasWidgets").value<QVariantList>();
+    for (const QVariant& w : ws)
+        if (w.toMap().value(QStringLiteral("id")).toString() == id) return w.toMap();
+    return QVariantMap();
+}
+QQuickItem* findItem(QObject* root, const QString& objectName)
+{
+    return root ? qobject_cast<QQuickItem*>(root->findChild<QObject*>(objectName)) : nullptr;
+}
+// ApplicationWindow 的 header 是 QML 属性，QQuickWindow::property("header") 读不到，
+// 必须用 QQmlProperty 读 QML 作用域；顶栏 Repeater delegate 只挂在这棵树上。
+QList<QObject*> windowScopes(QQuickWindow* window, QObject* root)
+{
+    QList<QObject*> scopes;
+    scopes << root << qobject_cast<QObject*>(window->contentItem());
+    for (const char* name : {"header", "footer"}) {
+        QObject* o = QQmlProperty::read(window, name).value<QObject*>();
+        if (o && !scopes.contains(o)) scopes << o;
+    }
+    return scopes;
+}
+
+// [REAL-MOUSE] 真实鼠标点击一个按 objectName 定位的可见按钮。
+bool clickButton(QQuickWindow* window, QObject* scope, const QString& objectName)
+{
+    QQuickItem* item = nullptr;
+    for (QObject* s : windowScopes(window, scope)) {
+        item = findItem(s, objectName);
+        if (item) break;
+    }
+    if (!item) {
+        std::printf("INFO clickButton(%s): not found\n", objectName.toUtf8().constData());
+        return false;
+    }
+    // Repeater delegates may report isVisible()==false under offscreen before a
+    // layout pass; center point is still valid for synthetic mouse dispatch.
+    const QPointF scene = item->mapToItem(window->contentItem(),
+                                          QPointF(item->width() / 2, item->height() / 2));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene.toPoint());
+    QTest::qWait(120);
+    return true;
+}
+// [REAL-KEY] 真实键盘输入：焦点 + 全选/删除 + 逐字符 KeyEvent + 回车提交。
+void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
+{
+    if (!field) return;
+    field->forceActiveFocus();
+    QTest::qWait(60);
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Delete);
+    QTest::qWait(20);
+    for (const QChar& c : text) {
+        QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyPress, Qt::Key_unknown,
+                                                          Qt::NoModifier, QString(c)));
+        QCoreApplication::postEvent(window, new QKeyEvent(QEvent::KeyRelease, Qt::Key_unknown,
+                                                          Qt::NoModifier, QString(c)));
+        QCoreApplication::processEvents();
+    }
+    QTest::qWait(20);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTest::qWait(100);
+}
+// 按可见文本定位并真实点击一个 HyToolButton/Button（用户看到的文字是稳定锚点）。
+bool clickByText(QQuickWindow* window, QObject* scope, const QString& text)
+{
+    QQuickItem* hit = nullptr;
+    for (QObject* s : windowScopes(window, scope)) {
+        if (!s) continue;
+        for (QQuickItem* t : s->findChildren<QQuickItem*>())
+            if (t->property("text").toString() == text && t->isVisible()) { hit = t; break; }
+        if (hit) break;
+    }
+    if (!hit) {
+        std::printf("INFO clickByText(%s): not found/visible\n", text.toUtf8().constData());
+        return false;
+    }
+    QQuickItem* btn = qobject_cast<QQuickItem*>(hit->parent());
+    if (!btn) btn = hit;
+    const QPointF scene = btn->mapToItem(window->contentItem(),
+                                         QPointF(btn->width()/2, btn->height()/2));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene.toPoint());
+    QTest::qWait(150);
+    return true;
+}
+const QString kJourneyLabel = QStringLiteral("出口压力(真实UI旅程)");
+}  // namespace
+
+// [INDEPENDENT-PROCESS-RELOAD] 新 OS 进程用完整 Designer QML/Controller 重开并核对。
+static int verifyReopen(const QString& path, const QString& expectedTarget = QString(),
+                        int expectedThemeIndex = -1)
+{
+    int failures = 0;
+    auto vc = [&](bool ok, const QString& m) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", m.toUtf8().constData());
+        if (!ok) ++failures;
+    };
+    QFile f(path);
+    vc(f.open(QIODevice::ReadOnly | QIODevice::Text), QStringLiteral("[INDEPENDENT] .hy readable"));
+    if (!f.isOpen()) return 1;
+    const QJsonObject doc = QJsonDocument::fromJson(f.readAll()).object();
+    f.close();
+    const QJsonObject presentation = doc.value(QStringLiteral("content")).toObject()
+                                         .value(QStringLiteral("presentation")).toObject();
+    const QJsonArray pages = presentation.value(QStringLiteral("pages")).toArray();
+    vc(!pages.isEmpty(), QStringLiteral("[INDEPENDENT] presentation pages present"));
+    if (!expectedTarget.isEmpty()) {
+        const QString targetOnDisk = presentation.value(QStringLiteral("target")).toString();
+        vc(targetOnDisk == expectedTarget,
+           QStringLiteral("[INDEPENDENT] target '%1' persisted in presentation (got '%2')")
+               .arg(expectedTarget, targetOnDisk));
+    }
+    if (expectedThemeIndex >= 0) {
+        const QJsonObject theme = presentation.value(QStringLiteral("theme")).toObject();
+        vc(theme.value(QStringLiteral("designerThemeIndex")).toInt(-1) == expectedThemeIndex,
+           QStringLiteral("[INDEPENDENT] theme.designerThemeIndex == %1").arg(expectedThemeIndex));
+        vc(theme.value(QStringLiteral("designerTarget")).toString() == QStringLiteral("Designer"),
+           QStringLiteral("[INDEPENDENT] theme.designerTarget preserved across restart"));
+        vc(theme.value(QStringLiteral("unknownPreserved")).toString() == QStringLiteral("keep-me"),
+           QStringLiteral("[INDEPENDENT] unknown theme field preserved across restart"));
+    }
+    bool labelOk = false;
+    for (const QJsonValue& pv : pages)
+        for (const QJsonValue& iv : pv.toObject().value(QStringLiteral("items")).toArray()) {
+            const QJsonObject item = iv.toObject();
+            if (item.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")
+                && item.value(QStringLiteral("label")).toString() == kJourneyLabel)
+                labelOk = true;
+        }
+    vc(labelOk, QStringLiteral("[INDEPENDENT] real UI journey label persisted across process restart"));
+    std::printf(failures == 0 ? "REAL-UI-JOURNEY REOPEN PASS\n" : "REAL-UI-JOURNEY REOPEN FAIL\n");
+    return failures == 0 ? 0 : 1;
+}
+
+// [REAL-UI LEGACY THEME] 旧工程历史 theme 形态经真实 UI 标签编辑 + 两条保存路径后必须原样保留。
+// saveViaCanvas=true 走 HyCanvasPanel.saveCanvasLayout；false 走 HyDesignerShell.commitProject。
+static int verifyLegacyThemeUi(const QString& src, const QString& fixtureTag,
+                               const QJsonValue& seedTheme, bool saveViaCanvas)
+{
+    int failures = 0;
+    auto lc = [&](bool ok, const QString& m) {
+        std::printf("%s: %s\n", ok ? "PASS" : "FAIL", m.toUtf8().constData());
+        if (!ok) ++failures;
+    };
+    const QString path = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/huayan-legacy-theme-") + fixtureTag + QStringLiteral(".hy");
+    QFile::remove(path);
+    lc(QFile::copy(src, path), QStringLiteral("[FIXTURE] legacy-theme copy %1").arg(fixtureTag));
+    {
+        QFile f(path);
+        QJsonObject doc = f.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(f.readAll()).object() : QJsonObject();
+        f.close();
+        QJsonObject content = doc.value(QStringLiteral("content")).toObject();
+        QJsonObject presentation = content.value(QStringLiteral("presentation")).toObject();
+        presentation.insert(QStringLiteral("theme"), seedTheme);
+        content.insert(QStringLiteral("presentation"), presentation);
+        doc.insert(QStringLiteral("content"), content);
+        QFile w(path);
+        lc(w.open(QIODevice::WriteOnly | QIODevice::Truncate) && w.write(QJsonDocument(doc).toJson()) >= 0,
+           QStringLiteral("[FIXTURE] seeded legacy theme %1 into working copy").arg(fixtureTag));
+    }
+    {
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral("qrc:/"));
+        ProjectDocumentController controller;
+        engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+        engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) { lc(false, QStringLiteral("legacy: production shell loaded")); return 1; }
+        QObject* root = engine.rootObjects().constFirst();
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        window->setWidth(1920); window->setHeight(1080); window->show(); window->requestActivate();
+        QTest::qWait(200);
+        QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(path)));
+        QTest::qWait(700);
+        lc(!root->property("projectThemeEditable").toBool(),
+           QStringLiteral("[C++-AUTHORITY] legacy %1 theme marked read-only in shell").arg(fixtureTag));
+
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06"))));
+        QTest::qWait(350);
+        QQuickItem* combo = root->findChild<QQuickItem*>(QStringLiteral("projectThemeComboBox"));
+        lc(combo && !combo->isEnabled(),
+           QStringLiteral("[REAL-UI] legacy %1 theme ComboBox disabled (no silent migration)").arg(fixtureTag));
+
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        QTest::qWait(600);
+        QObject* canvas = findCanvas(root);
+        lc(canvas != nullptr, QStringLiteral("[REAL-NAV] legacy %1 P11 canvas instantiated").arg(fixtureTag));
+        QMetaObject::invokeMethod(root, "selectWidgetById",
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("metric-pressure"))));
+        QTest::qWait(100);
+        QQuickItem* labelField = findItem(root, QStringLiteral("inspLabel"));
+        lc(labelField != nullptr, QStringLiteral("[REAL-UI] legacy %1 Inspector label present").arg(fixtureTag));
+        const QString legacyLabel = QStringLiteral("旧主题工程-仅改标签");
+        typeInto(window, labelField, legacyLabel);
+        lc(findWidget(canvas, QStringLiteral("metric-pressure")).value(QStringLiteral("label")).toString() == legacyLabel,
+           QStringLiteral("[REAL-KEY] legacy %1 label typed into authority").arg(fixtureTag));
+        lc(root->property("projectDirty").toBool(),
+           QStringLiteral("[C++-AUTHORITY] legacy %1 label edit marked dirty").arg(fixtureTag));
+
+        bool saved = false;
+        if (saveViaCanvas) {
+            QVariant savedValue;
+            saved = QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(QVariant, savedValue))
+                && savedValue.toBool();
+        } else {
+            QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06"))));
+            QTest::qWait(300);
+            // 保存失败负例：不存在的目录必须返回 false、保留 dirty、给出失败反馈。
+            const QString badPath = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+                + QStringLiteral("/huayan-no-such-dir-") + fixtureTag
+                + QStringLiteral("/missing.hy");
+            QVariant badSavedValue;
+            const bool badInvoked = QMetaObject::invokeMethod(
+                root, "commitProject", Q_RETURN_ARG(QVariant, badSavedValue),
+                Q_ARG(QVariant, QVariant(badPath)));
+            QTest::qWait(150);
+            lc(badInvoked && !badSavedValue.toBool(),
+               QStringLiteral("[C++-AUTHORITY] legacy %1 failed save reported false (no fake success)").arg(fixtureTag));
+            lc(root->property("projectDirty").toBool(),
+               QStringLiteral("[C++-AUTHORITY] legacy %1 dirty retained after failed save").arg(fixtureTag));
+            lc(root->property("statusMessage").toString().contains(QStringLiteral("保存失败")),
+               QStringLiteral("[REAL-UI] legacy %1 showed explicit save-failure status").arg(fixtureTag));
+            QVariant savedValue;
+            saved = QMetaObject::invokeMethod(root, "commitProject", Q_RETURN_ARG(QVariant, savedValue),
+                                              Q_ARG(QVariant, QVariant(path)))
+                && savedValue.toBool();
+        }
+        QTest::qWait(300);
+        lc(saved, QStringLiteral("[REAL-QML-COMMAND] legacy %1 saved via %2")
+              .arg(fixtureTag, saveViaCanvas ? QStringLiteral("HyCanvasPanel.saveCanvasLayout")
+                                             : QStringLiteral("HyDesignerShell.commitProject")));
+        lc(!root->property("projectDirty").toBool(),
+           QStringLiteral("[C++-AUTHORITY] legacy %1 dirty cleared after successful save").arg(fixtureTag));
+    }
+    QFile out(path);
+    const QJsonObject doc = out.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(out.readAll()).object() : QJsonObject();
+    out.close();
+    const QJsonValue themeAfter = doc.value(QStringLiteral("content")).toObject()
+        .value(QStringLiteral("presentation")).toObject().value(QStringLiteral("theme"));
+    if (seedTheme.isString()) {
+        lc(themeAfter.isString() && themeAfter.toString() == seedTheme.toString(),
+           QStringLiteral("[DISK] legacy %1 theme remains STRING with original value").arg(fixtureTag));
+    } else {
+        lc(themeAfter.isArray() && themeAfter.toArray() == seedTheme.toArray(),
+           QStringLiteral("[DISK] legacy %1 theme remains ARRAY with original content").arg(fixtureTag));
+    }
+    std::printf(failures == 0 ? "LEGACY-THEME-UI %s PASS\n" : "LEGACY-THEME-UI %s FAIL\n",
+                fixtureTag.toUtf8().constData());
+    return failures == 0 ? 0 : 1;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen")) {
+        QCoreApplication core(argc, argv);
+        const QString expectedTarget = argc >= 4 ? QString::fromLocal8Bit(argv[3]) : QString();
+        const int expectedTheme = argc >= 5 ? QString::fromLocal8Bit(argv[4]).toInt() : -1;
+        const int r = verifyReopen(QString::fromLocal8Bit(argv[2]), expectedTarget, expectedTheme);
+        fflush(stdout); fflush(stderr); _exit(r);
+    }
+    setvbuf(stdout, nullptr, _IONBF, 0);
+    std::printf("REAL-UI-JOURNEY start\n");
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+
+    const QString src = QStringLiteral(HUAYAN_SOURCE_ROOT)
+        + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
+    const QString userCopy = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/huayan-real-ui-journey.hy");
+    QFile::remove(userCopy);
+    check(QFile::copy(src, userCopy), QStringLiteral("copy canonical sample as user working copy"));
+    // [FIXTURE] 参考样例没有 theme 对象。注入一个"旧工程已有的结构化 theme"
+    // （含未知扩展字段），使真实 UI 主题编辑 + 重启能够证明字段级合并保型，
+    // 而不是只验证一个凭空新建的小对象。仅改工作副本，样例源文件不动。
+    {
+        QFile uf(userCopy);
+        const bool opened = uf.open(QIODevice::ReadOnly);
+        QJsonObject doc = opened ? QJsonDocument::fromJson(uf.readAll()).object() : QJsonObject();
+        uf.close();
+        QJsonObject content = doc.value(QStringLiteral("content")).toObject();
+        QJsonObject presentation = content.value(QStringLiteral("presentation")).toObject();
+        QJsonObject theme;
+        theme.insert(QStringLiteral("designerTarget"), QStringLiteral("Designer"));
+        theme.insert(QStringLiteral("designerThemeIndex"), 0);
+        theme.insert(QStringLiteral("unknownPreserved"), QStringLiteral("keep-me"));
+        presentation.insert(QStringLiteral("theme"), theme);
+        content.insert(QStringLiteral("presentation"), presentation);
+        doc.insert(QStringLiteral("content"), content);
+        QFile wf(userCopy);
+        check(wf.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                  && wf.write(QJsonDocument(doc).toJson()) >= 0,
+              QStringLiteral("[FIXTURE] seeded structured theme into working copy"));
+    }
+    // 跨引擎 block 保存期望 target/theme，供独立进程 reopen 核对（默认样例工程值）。
+    QString expectedTarget = QStringLiteral("Designer");
+    int expectedTheme = -1;
+
+    int failures = 0;
+    {
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral("qrc:/"));
+        ProjectDocumentController controller;
+        engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+        engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) { check(false, QStringLiteral("production shell loaded")); return 1; }
+        QObject* root = engine.rootObjects().constFirst();
+        auto* window = qobject_cast<QQuickWindow*>(root);
+        check(window && root->objectName() == QStringLiteral("HyDesignerShell"),
+              QStringLiteral("root is HyDesignerShell QQuickWindow"));
+        window->setWidth(1920); window->setHeight(1080); window->show(); window->requestActivate();
+        QTest::qWait(200);
+
+        // [FILE-BOUNDARY-STUB] 仅文件选择替身：加载真实 canonical 工程。
+        check(QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy))),
+              QStringLiteral("[FILE-BOUNDARY-STUB] openProjectAt(real .hy)"));
+        QTest::qWait(700);
+
+        // P04 工程上下文真实有效。
+        const bool ready = root->property("projectReady").toBool();
+        const QVariantMap cur = root->property("currentProject").toMap();
+        check(ready && !cur.value(QStringLiteral("projectId")).toString().isEmpty(),
+              QStringLiteral("[C++-AUTHORITY] P04 project context valid (projectReady + projectId)"));
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P04")))),
+              QStringLiteral("[REAL-COMMAND] navigate to P04"));
+        QTest::qWait(200);
+        // Target 设置实际位于 P06（工程设置页），由 projectSettingsPageComponent 提供。
+        check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P06")))),
+              QStringLiteral("[REAL-COMMAND] navigate to P06 project settings"));
+        QTest::qWait(300);
+
+        // P06 不再持有第二套工程事实：面板必须从 Shell（唯一 Authority 投影）读工程名与 Tag，
+        // 且不得保留任何可编辑的元数据/Tag TextField 伪装保存能力。
+        QQuickItem* settingsPanel = root->findChild<QQuickItem*>(QStringLiteral("projectSettingsPanel"));
+        check(settingsPanel != nullptr,
+              QStringLiteral("[REAL-UI] P06 settings panel instantiated"));
+        if (settingsPanel) {
+            const QString panelName = settingsPanel->property("currentProjectName").toString();
+            check(!panelName.isEmpty() && panelName == cur.value(QStringLiteral("name")).toString(),
+                  QStringLiteral("[C++-AUTHORITY] P06 project name matches active .hy: %1").arg(panelName));
+            const QVariantList panelTags = settingsPanel->property("projectTags").value<QVariantList>();
+            const QVariantList shellTags = root->property("projectTags").value<QVariantList>();
+            check(panelTags.size() == shellTags.size() && panelTags.size() > 0
+                  && panelTags.first().toMap().value(QStringLiteral("name")).toString()
+                     == shellTags.first().toMap().value(QStringLiteral("name")).toString(),
+                  QStringLiteral("[C++-AUTHORITY] P06 tags are the same P14 canonical tag facts (%1)").arg(panelTags.size()));
+            int fakeEditors = 0;
+            const QList<QQuickItem*> descendants = settingsPanel->findChildren<QQuickItem*>();
+            for (QQuickItem* child : descendants) {
+                if (child && QString::fromLatin1(child->metaObject()->className()).contains(QStringLiteral("TextField")))
+                    ++fakeEditors;
+            }
+            check(fakeEditors == 0,
+                  QStringLiteral("[REAL-UI] P06 has no fake editable metadata/tag fields (%1)").arg(fakeEditors));
+        }
+
+        // ── 真实键盘切换工程设置 Target 下拉框（Designer → Touch HMI）──
+        // HyProjectPanel.Target 经 shell.projectTarget 双向绑定 canonical presentation。
+        QQuickItem* targetCombo = root->findChild<QQuickItem*>(QStringLiteral("projectTargetComboBox"));
+        check(targetCombo != nullptr,
+              QStringLiteral("[REAL-UI] P06 project Target ComboBox present"));
+        if (targetCombo) {
+            const QString before = root->property("projectTarget").toString();
+            targetCombo->forceActiveFocus();
+            QTest::qWait(60);
+            // Qt Controls ComboBox：Down 展开，End 选末项（Touch HMI），Return 确认提交。
+            QTest::keyClick(window, Qt::Key_Down);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_End);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::qWait(120);
+            expectedTarget = root->property("projectTarget").toString();
+            check(expectedTarget == QStringLiteral("Touch HMI") && expectedTarget != before,
+                  QStringLiteral("[REAL-KEY] Target ComboBox changed projectTarget '%1' -> '%2'")
+                      .arg(before, expectedTarget));
+            check(root->property("projectDirty").toBool(),
+                  QStringLiteral("[C++-AUTHORITY] Target edit marked project dirty"));
+        }
+
+        // ── 真实键盘切换工程设置 Theme 下拉框（Ocean → Slate）──
+        // Theme 经 shell.projectThemeIndex 以结构化对象字段写回 canonical；
+        // C++ 侧字段级合并必须保留 designerTarget / unknownPreserved。
+        QQuickItem* themeCombo = root->findChild<QQuickItem*>(QStringLiteral("projectThemeComboBox"));
+        check(themeCombo != nullptr,
+              QStringLiteral("[REAL-UI] P06 project Theme ComboBox present"));
+        if (themeCombo) {
+            const int beforeTheme = root->property("projectThemeIndex").toInt();
+            themeCombo->forceActiveFocus();
+            QTest::qWait(60);
+            QTest::keyClick(window, Qt::Key_Down);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_End);
+            QTest::qWait(80);
+            QTest::keyClick(window, Qt::Key_Return);
+            QTest::qWait(120);
+            expectedTheme = root->property("projectThemeIndex").toInt();
+            check(expectedTheme == 2 && expectedTheme != beforeTheme,
+                  QStringLiteral("[REAL-KEY] Theme ComboBox changed projectThemeIndex %1 -> %2")
+                      .arg(beforeTheme).arg(expectedTheme));
+            check(root->property("projectDirty").toBool(),
+                  QStringLiteral("[C++-AUTHORITY] Theme edit marked project dirty"));
+        }
+
+        QQuickItem* openTagsButton = root->findChild<QQuickItem*>(QStringLiteral("projectOpenTagsButton"));
+        check(openTagsButton != nullptr, QStringLiteral("[REAL-UI] P06 offers real P14 tag navigation"));
+        if (openTagsButton) {
+            check(QMetaObject::invokeMethod(openTagsButton, "clicked"),
+                  QStringLiteral("[REAL-COMMAND] P06 navigate to P14 tag authority"));
+            QTest::qWait(250);
+            check(root->property("activePageId").toString() == QStringLiteral("P14"),
+                  QStringLiteral("[REAL-NAV] P06 tag entry lands on P14"));
+        }
+
+        // P11：进入画布，真实鼠标点选构件 + 真实键盘改 Inspector label。
+        QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+        QTest::qWait(600);
+        QObject* canvas = findCanvas(root);
+        check(canvas != nullptr, QStringLiteral("[REAL-NAV] P11 canvas instantiated"));
+        const QVariantList widgets = canvas->property("canvasWidgets").value<QVariantList>();
+        int idx = -1;
+        for (int i = 0; i < widgets.size(); ++i)
+            if (widgets.at(i).toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) idx = i;
+        check(idx >= 0, QStringLiteral("[C++-AUTHORITY] metric-pressure present in canonical project"));
+        // 选中构件：用真实鼠标点击画布上该构件的 QQuickItem（若锚点可达），否则标注 METHOD 回退。
+        bool mouseSelected = false;
+        QQuickItem* witem = canvas->findChild<QQuickItem*>(QStringLiteral("metric-pressure"));
+        if (witem && witem->isVisible()) {
+            const QPointF sc = witem->mapToItem(window->contentItem(), QPointF(witem->width()/2, witem->height()/2));
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, sc.toPoint());
+            QTest::qWait(120);
+            mouseSelected = !root->property("selectedObjectId").toString().isEmpty();
+        }
+        if (mouseSelected) {
+            check(!root->property("selectedObjectId").toString().isEmpty(),
+                  QStringLiteral("[REAL-MOUSE] clicked canvas widget -> selectedObjectId set"));
+        } else {
+            // 画布构件是 Repeater delegate，offscreen 下不暴露可定位 objectName；
+            // 用 shell 生产 API selectWidgetById（其注释明确"等同鼠标点选"），诚实标注等级。
+            const bool viaApi = QMetaObject::invokeMethod(
+                root, "selectWidgetById", Q_ARG(QVariant, QVariant(QStringLiteral("metric-pressure"))));
+            QTest::qWait(80);
+            check(viaApi && !root->property("selectedObjectId").toString().isEmpty(),
+                  QStringLiteral("[REAL-QML-COMMAND] selectWidgetById (canvas delegate not addressable offscreen)"));
+        }
+        QQuickItem* labelField = findItem(root, QStringLiteral("inspLabel"));
+        check(labelField != nullptr, QStringLiteral("[REAL-UI] Inspector label TextField present"));
+        typeInto(window, labelField, kJourneyLabel);
+        check(findWidget(canvas, QStringLiteral("metric-pressure")).value(QStringLiteral("label")).toString() == kJourneyLabel,
+              QStringLiteral("[REAL-KEY] typed label entered the same project model (canvasWidgets)"));
+        check(root->property("projectDirty").toBool(), QStringLiteral("[C++-AUTHORITY] edit marked project dirty"));
+
+        // P19 校验：offscreen 下 ApplicationWindow 顶栏 Repeater delegate 未实例化
+        // （实测整棵对象树无"校验"文本），先尝试真实鼠标；不可用时调用顶栏 onClicked
+        // 所调的同一个生产 QML 命令 root.runValidation()（非 Controller 直调），标注等级。
+        const bool clickedValidationButton = clickByText(window, root, QStringLiteral("校验"));
+        const bool validationInvoked = clickedValidationButton
+            || QMetaObject::invokeMethod(root, "runValidation");
+        check(validationInvoked, clickedValidationButton
+              ? QStringLiteral("[REAL-MOUSE] clicked 校验 toolbar button")
+              : QStringLiteral("[REAL-QML-COMMAND] P19 runValidation invoked (toolbar delegate absent offscreen)"));
+        QTest::qWait(400);
+        check(root->property("validationRan").toBool(),
+              QStringLiteral("[C++-AUTHORITY] P19 validation actually ran (validationRan=true)"));
+        const QVariantList verrs = root->property("validationErrors").value<QVariantList>();
+        std::printf("INFO: validationErrors=%lld\n", (long long)verrs.size());
+        const QVariantList vwarn = root->property("validationWarnings").value<QVariantList>();
+        const QVariantList vinf = root->property("validationInfos").value<QVariantList>();
+
+        // P15：真实键盘在绑定面板 sourcePath 输入 + 真实鼠标点「添加绑定」。
+        // 保持在 P11：Inspector 的 binding tab 在 P11 右侧面板常驻；切到独立 P15 页
+        // 会让该面板 visible=false（真实原因），故只切 activeInspectorTab。
+        QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
+        check(panel != nullptr, QStringLiteral("[REAL-UI] P15 binding panel present"));
+        root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));
+        QTest::qWait(120);
+        const QVariantList tags = panel ? panel->property("projectTags").value<QVariantList>() : QVariantList();
+        const QVariantList bpo = panel ? panel->property("bindingPropertyOptions").value<QVariantList>() : QVariantList();
+        check(tags.contains(QStringLiteral("pressure")), QStringLiteral("[C++-AUTHORITY] canonical tag pressure available"));
+        if (panel && !bpo.isEmpty()) {
+            QString bindProp = bpo.contains(QStringLiteral("flow")) ? QStringLiteral("flow") : bpo.first().toString();
+            panel->setProperty("bindingProperty", QVariant(bindProp));
+            QMetaObject::invokeMethod(panel, "bindingPropertyChangedByUser", Q_ARG(QString, bindProp));
+            panel->setProperty("bindingTag", QVariant(QStringLiteral("pressure")));
+            QMetaObject::invokeMethod(panel, "bindingTagChangedByUser", Q_ARG(QString, QStringLiteral("pressure")));
+            QQuickItem* srcField = findItem(panel, QStringLiteral("bindingSourcePathField"));
+            typeInto(window, srcField, QStringLiteral("data.value"));
+            check(clickButton(window, panel, QStringLiteral("applyBindingButton")),
+                  QStringLiteral("[REAL-MOUSE] clicked 添加绑定"));
+            const QString sel = root->property("selectedObjectId").toString();
+            bool bindOk = false;
+            for (const QVariant& b : root->property("objectBindings").toMap().value(sel).value<QVariantList>())
+                if (b.toMap().value(QStringLiteral("targetProperty")).toString() == bindProp
+                    && b.toMap().value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure"))
+                    bindOk = true;
+            check(bindOk, QStringLiteral("[C++-AUTHORITY] real UI added canonical binding %1<-pressure").arg(bindProp));
+        }
+
+        // 真实鼠标点击顶栏「保存」按钮 -> Controller 落盘 .hy。
+        QFile::remove(userCopy);
+        bool savedByMouse = clickByText(window, root, QStringLiteral("保存"));
+        if (!savedByMouse)
+            savedByMouse = QMetaObject::invokeMethod(root, "saveActivePage");
+        check(savedByMouse, QStringLiteral("[REAL-QML-COMMAND] saveActivePage invoked (toolbar delegate absent offscreen)"));
+        QTest::qWait(400);
+        check(QFile::exists(userCopy), QStringLiteral("[C++-AUTHORITY] save command wrote .hy to disk"));
+
+        // P19 空错误页引导必须在保存完成后再导航核对；保存前切离 P11 会重建画布，
+        // 使尚未落盘的 Inspector 编辑丢失，污染"真实 UI 保存→重启"闭环。
+        if (verrs.isEmpty() && (!vwarn.isEmpty() || !vinf.isEmpty())) {
+            const bool routed = QMetaObject::invokeMethod(
+                root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P19"))));
+            QTest::qWait(200);
+            QObject* hint = root->findChild<QObject*>(
+                QStringLiteral("validationSeverityEmptyHint"));
+            check(routed && hint && hint->property("visible").toBool(),
+                  QStringLiteral("[REAL-QML] P19 empty error tab guides to warnings/info"));
+
+            // 已完成校验但三级结果均为空：必须显示"验证完成"，不得回到"尚未运行验证"。
+            root->setProperty("validationRan", true);
+            root->setProperty("validationErrors", QVariantList());
+            root->setProperty("validationWarnings", QVariantList());
+            root->setProperty("validationInfos", QVariantList());
+            QTest::qWait(120);
+            QObject* emptyMsg = root->findChild<QObject*>(
+                QStringLiteral("validationEmptyResultMessage"));
+            check(emptyMsg && emptyMsg->property("text").toString().contains(
+                      QStringLiteral("验证完成")),
+                  QStringLiteral("[REAL-QML] P19 clean validation is not reported as never-run"));
+
+            // 有真实错误时，问题行的 jumpToIssue 必须导航回错误绑定的对象页。
+            QVariantMap issue;
+            issue.insert(QStringLiteral("level"), QStringLiteral("error"));
+            issue.insert(QStringLiteral("message"), QStringLiteral("测试错误：绑定数据源不存在"));
+            issue.insert(QStringLiteral("objectId"), QStringLiteral("metric-pressure"));
+            issue.insert(QStringLiteral("targetPageId"), QStringLiteral("P15"));
+            const bool jumped = QMetaObject::invokeMethod(
+                root, "jumpToIssue", Q_ARG(QVariant, QVariant(issue)));
+            QTest::qWait(180);
+            check(jumped && root->property("activePageId").toString() == QStringLiteral("P15")
+                  && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure"),
+                  QStringLiteral("[REAL-QML] P19 error navigates back to bound object"));
+        }
+
+        // P23：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
+        // 然后真实鼠标点击页内「正式发布」按钮（objectName=p23RunPublishFormal，pageHost 树内）。
+        QMetaObject::invokeMethod(root, "activatePage",
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("P23"))));
+        QTest::qWait(400);
+        QObject* p23 = root->findChild<QObject*>(QStringLiteral("buildReleasePage"));
+        if (!p23) p23 = root->findChild<QObject*>(QStringLiteral("HyP23BuildReleasePage"));
+        check(p23 != nullptr, QStringLiteral("[REAL-NAV] P23 page instantiated"));
+        QQuickItem* dirField = p23 ? findItem(p23, QStringLiteral("p23FormalDirectory")) : nullptr;
+        check(dirField != nullptr, QStringLiteral("[REAL-UI] P23 formal directory field present"));
+        if (dirField) typeInto(window, dirField, QStandardPaths::writableLocation(QStandardPaths::TempLocation) + QStringLiteral("/huayan-journey-release"));
+        // 无签名凭证 -> 真实按钮点击后生产验签链路必须拒绝。
+        check(p23 && clickButton(window, p23, QStringLiteral("p23RunPublishFormal")),
+              QStringLiteral("[REAL-MOUSE] clicked P23 正式发布 button (no signed bundle)"));
+        QTest::qWait(300);
+        const QVariantMap exportResult = p23 ? p23->property("exportResult").toMap() : QVariantMap();
+        check(!exportResult.value(QStringLiteral("ok")).toBool()
+              && !exportResult.value(QStringLiteral("error")).toString().isEmpty(),
+              QStringLiteral("[C++-AUTHORITY] P23 rejected publish without signed bundle: %1")
+                  .arg(exportResult.value(QStringLiteral("error")).toString()));
+    } // 首个引擎/控制器销毁 == 完整退出
+
+    // 旧工程历史 theme 形态：真实 UI 标签编辑 + 两条保存路径均不得改写 theme。
+    g_failures += verifyLegacyThemeUi(
+        src, QStringLiteral("string-canvas"), QJsonValue(QStringLiteral("Ocean")), true);
+    QJsonArray legacyArray;
+    legacyArray.append(QStringLiteral("Ocean"));
+    legacyArray.append(1);
+    g_failures += verifyLegacyThemeUi(
+        src, QStringLiteral("array-shell"), QJsonValue(legacyArray), false);
+
+    // 独立 OS 进程重开核对（保存事实与界面编辑一致）。
+    QProcess child;
+    child.setProgram(QCoreApplication::applicationFilePath());
+    child.setArguments({QStringLiteral("--verify-reopen"), userCopy, expectedTarget,
+                        QString::number(expectedTheme)});
+    child.start();
+    const bool finished = child.waitForFinished(30000);
+    const QByteArray co = child.readAllStandardOutput();
+    const QByteArray ce = child.readAllStandardError();
+    std::printf("%s", co.constData());
+    if (!ce.isEmpty()) std::fprintf(stderr, "%s", ce.constData());
+    check(finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
+          QStringLiteral("[INDEPENDENT-PROCESS-RELOAD] fresh process reopened saved .hy"));
+
+    const int f = g_failures;
+    std::printf(f == 0 ? "REAL-UI-JOURNEY PASS\n" : "REAL-UI-JOURNEY FAIL (%d)\n", f);
+    fflush(stdout); fflush(stderr);
+    _exit(f == 0 ? 0 : 1);
+}

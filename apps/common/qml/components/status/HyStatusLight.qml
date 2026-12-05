@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme"
 
 Item {
     id: root
@@ -11,14 +12,27 @@ Item {
     property url iconSource: "qrc:/assets/primitives/status/status-normal.svg"
     property color textColor: HyThemeTokens.colorTextPrimary
     property int dotSize: 12
+    // Runtime sample state, projected by HyRuntimeScene from every bound sourceRef.
+    property int tagQuality: 0
+    property string tagFreshness: "never-observed"
 
     width: showLabel ? 110 : dotSize
     height: dotSize + 8
 
+    readonly property string __qualityLabel:
+        tagFreshness === "never-observed" ? "无数据" :
+        tagFreshness === "stale" ? "陈旧" :
+        tagQuality === 0 ? "Good" :
+        tagQuality === 1 ? "BAD" : "Uncertain"
+    readonly property string __effectiveState:
+        tagFreshness === "never-observed" ? "offline" :
+        tagFreshness === "stale" ? "warning" :
+        tagQuality === 1 ? "alarm" :
+        tagQuality === 2 ? "warning" : state
     readonly property color stateColor: {
-        if (state === "alarm" || state === "danger") return HyThemeTokens.colorDanger
-        if (state === "warning" || state === "stopped") return HyThemeTokens.colorWarning
-        if (state === "offline" || state === "disabled") return HyThemeTokens.statusText
+        if (__effectiveState === "alarm" || __effectiveState === "danger") return HyThemeTokens.colorDanger
+        if (__effectiveState === "warning" || __effectiveState === "stopped") return HyThemeTokens.colorWarning
+        if (__effectiveState === "offline" || __effectiveState === "disabled") return HyThemeTokens.statusText
         return HyThemeTokens.colorSuccess
     }
 

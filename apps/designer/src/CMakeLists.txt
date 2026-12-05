@@ -8,6 +8,12 @@ qt_add_executable(HuayanDesigner
     main.cpp
     projectdocumentcontroller.cpp
     projectdocumentcontroller.h
+    # P0-F1：正式发布复用唯一原生权威 + 正式 Producer（与 service/CLI 同源，不分叉）。
+    ../../../src/runtime/runtime_native/RuntimePackageAdmission.cpp
+    ../../../src/runtime/runtime_native/RuntimePackageIntegrity.cpp
+    ../../../services/hy-service-engineering-package/src/FormalRuntimePackageProducer.cpp
+    ../../../services/hy-service-engineering-package/src/ReleaseBaselineFreeze.cpp
+    ../../../services/hy-service-engineering-package/src/ReleaseAuthority.cpp
     editor/DeviceModelEditorController.cpp
     editor/DeviceModelEditorController.h
     canvas/CanvasController.cpp
@@ -22,7 +28,17 @@ qt_add_executable(HuayanDesigner
 )
 
 target_include_directories(HuayanDesigner PRIVATE
-    ${HUAYAN_DESIGNER_INCLUDE_DIRS})
+    ${HUAYAN_DESIGNER_INCLUDE_DIRS}
+    ${CMAKE_SOURCE_DIR}/src/runtime
+    ${CMAKE_SOURCE_DIR}/services/hy-service-engineering-package/src
+    # Generated at configure time by cmake/HuayanReleaseTrustAnchors.cmake. Designer
+    # compiles runtime_native/RuntimePackageAdmission.cpp directly (verify-only), so
+    # it needs the embedded PUBLIC anchors + trust-domain identity too.
+    ${HUAYAN_TRUST_ANCHOR_DIR})
+# G1.1: ship a bundled canonical schema so a normal user can publish without manually
+# setting HUAYAN_SCHEMA_DIR (the producer's freeze reads it via SchemaRegistry default).
+target_compile_definitions(HuayanDesigner PRIVATE
+    HUAYAN_DEFAULT_SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
 
 set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE
@@ -45,12 +61,26 @@ target_link_libraries(HuayanDesigner PRIVATE
     hy_tagstore
     # 物理原子提交原语已收进 hy_infrastructure_storage 真实库（见 src/infrastructure/CMakeLists.txt）。
     hy_infrastructure_storage
+    # B1 (P0-G): EC release-authority verification (verify-only, PUBLIC key embedded).
+    OpenSSL::Crypto
 )
 
 install(TARGETS HuayanDesigner
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+# B1 (P0-G): OpenSSL is dynamically linked for EC release-authority verification.
+# Ship libcrypto next to the Designer exe so the verify-only P23 publish path loads.
+if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+    add_custom_command(TARGET HuayanDesigner POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                "$<TARGET_FILE_DIR:HuayanDesigner>/libcrypto-3-x64.dll"
+        COMMENT "Copying OpenSSL libcrypto DLL next to HuayanDesigner")
+    install(FILES "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+            DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 
 # ── HuayanPrototypeReview（原型评审专用入口） ──
 # 仍需产品 QML 依赖（HyPrototypeReviewApp.qml 导入 ../components 与 runtime/qml/app），

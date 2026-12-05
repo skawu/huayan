@@ -65,6 +65,10 @@ qt_add_executable(HuayanRuntime
     src/project/runtimeprojectloader.h
     src/project/runtimeprojectloader.cpp
 
+    # P0-E3：正式目录包（--package-dir）的 Runtime 侧接纳消费者（经原生 #2966 admit）。
+    src/project/AdmittedPackageRuntime.h
+    src/project/AdmittedPackageRuntime.cpp
+
     # #2917 S0 Trial Bundle：监测引擎 + QML 桥接（header-only 引擎 + 桥接 cpp）
     src/project/S0TrialBundleQmlBridge.h
     src/project/S0TrialBundleQmlBridge.cpp
@@ -141,6 +145,8 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_infrastructure
     hy_foundation
     hy_infrastructure_storage
+    # P0-E4：单一复用的原生包权威库（Admission + Integrity），不重复编译。
+    hy_runtime_package_native
     # #1187 冻结边界（见本文件头部说明）：Runtime 只消费 Qt-free 的 IRuntimeMessagingPort，
     # **不**直接链接协议客户端目标；协议会话由 src/adapters 的适配器边界拥有并自行解析链接。
     # 注意：`tests/unit/test_mqtt_boundary.cpp` 的 contract_runtime_target_links_no_protocol_client
@@ -154,6 +160,20 @@ install(TARGETS HuayanRuntime
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+# B1 (P0-G): OpenSSL (release-authority EC verify) is dynamically linked; copy the DLL
+# next to the runtime so the admission boundary can load it. The signing key is never shipped.
+# Both the BUILD tree and the INSTALL tree must carry it: the D1 delivery package is
+# assembled from install/bin, so a POST_BUILD-only copy leaves a non-startable exe.
+if(OpenSSL_FOUND AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+    add_custom_command(TARGET HuayanRuntime POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                "$<TARGET_FILE_DIR:HuayanRuntime>/libcrypto-3-x64.dll"
+        COMMENT "Copying OpenSSL libcrypto DLL next to HuayanRuntime")
+    install(FILES "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+            DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 
 # #33 Runtime QML resource/import 回归：在同一 qrc 树上确定性构造 shell。
 if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
@@ -227,6 +247,30 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
     )
     add_test(NAME runtime-widget-freshness
              COMMAND HuayanRuntimeWidgetFreshnessTest)
+
+    # #3102 / PR #3097：真实 Runtime QML 的连接设置按钮/受控 Dialog QTest。
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    qt_add_executable(HuayanRuntimeBrokerSettingsTest
+        tests/tst_runtime_broker_settings.cpp
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanRuntimeBrokerSettingsTest PRIVATE
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+        Qt6::QuickDialogs2
+        Qt6::Test
+    )
+    target_compile_features(HuayanRuntimeBrokerSettingsTest PRIVATE cxx_std_20)
+    set_target_properties(HuayanRuntimeBrokerSettingsTest PROPERTIES
+        WIN32_EXECUTABLE FALSE
+    )
+    add_test(NAME runtime-broker-settings
+             COMMAND HuayanRuntimeBrokerSettingsTest)
 
     # #1177 阶段② / AGENTS.md 硬规则：受控动作按钮诚实标注（模拟执行/未接入真实设备）。
     # 纯 QML 组件（无 paho / 完整 shell 依赖），确定性实例化 HyButton 并断言

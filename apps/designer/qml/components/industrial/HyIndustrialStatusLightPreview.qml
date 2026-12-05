@@ -10,6 +10,10 @@ Item {
     property string assetId: ""
     property string title: "状态灯"
     property string label: ""
+    // Design-time counterpart of the status-light component's showLabel.
+    // Default true preserves the existing visual; a model-supplied false
+    // must actually hide the label rather than throwing during projection.
+    property bool showLabel: true
     property bool on: false
     property string status: "normal"   // normal | warning | alarm
 
@@ -51,6 +55,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
                 Text {
+                    visible: root.showLabel
                     text: (root.label && root.label.length > 0) ? root.label : root.title
                     color: HyTokens.textPrimary
                     font.pixelSize: root.compact ? 11 : 13

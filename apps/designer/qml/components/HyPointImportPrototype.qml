@@ -16,15 +16,33 @@ Rectangle {
     property var currentBindings: []
     // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
     property bool simulationPreviewEnabled: false
-    // #1177 U4 可诊断性：点位可用性变化回调（壳据此清空/恢复 tagCatalog，模拟数据源被移除）。
-    signal pointsAvailabilityChanged(bool available)
     // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 P15 一致）。
     property var hostShell: null
     // #1177 新建点位：工程 `content.data.tags` 的投影（由壳注入），本页只读 + 发意图。
     property var projectTags: []
     // 诊断面板默认折叠：让点表拿到足够高度显示真实数据 / 空态，不被底部遮挡。
     property bool showBindingHealth: false
-    signal createPointRequested(var def)
+    property string feedback: ""
+    function submitPoint(def) {
+        if (!hostShell || !hostShell.projectReady) {
+            feedback = "请先新建或打开工程"
+            return false
+        }
+        if (!def || !String(def.name || "").trim()) {
+            feedback = "点位名称不能为空"
+            return false
+        }
+        const ok = hostShell.addProjectTag(def)
+        feedback = ok ? "已新增点位定义，请保存工程"
+            : (hostShell.statusMessage || "新增点位失败")
+        return ok
+    }
+    function tagExists(name) {
+        const tags = root.projectTags || []
+        for (let i = 0; i < tags.length; ++i)
+            if (tags[i] && String(tags[i].name) === String(name)) return true
+        return false
+    }
 
     // #1177 阶段 D：跨页绑定健康度（悬空诊断）。从 objectBindings + tagManager 实时计算，
     // 与 shell.runValidation 的悬空判定逻辑一致，但在数据/Tag 页常驻呈现，使用户能在绑定的
@@ -46,21 +64,26 @@ Rectangle {
                 const ref = (b && typeof b === "object") ? b.sourceRef : b
                 if (!ref) continue
                 const prop = (b && typeof b === "object") ? b.targetProperty : ""
-                const tagOk = (typeof tagManager !== "undefined" && tagManager) ? tagManager.hasTag(String(ref)) : true
-                if (tagOk) { healthy++; usage[ref] = (usage[ref] || 0) + 1 }
-                else { dangling.push({ objectId: oid, propertyName: prop || "", sourceRef: String(ref) }) }
+                const tagOk = root.tagExists(ref)
+                usage[ref] = (usage[ref] || 0) + 1
+                if (tagOk) healthy++
+                else dangling.push({ objectId: oid, propertyName: prop || "", sourceRef: String(ref) })
             }
         }
         const total = healthy + dangling.length
         root.healthyCount = healthy
         root.danglingCount = dangling.length
         root.danglingList = dangling
-        const live = (typeof tagManager !== "undefined" && tagManager) ? tagManager.getAllTags() : []
+        const live = []
+        for (let i = 0; i < root.projectTags.length; ++i) {
+            const t = root.projectTags[i]
+            if (t && t.name) live.push(String(t.name))
+        }
         const allTags = live.concat(Object.keys(usage).filter(function (t) { return live.indexOf(t) < 0 }))
         const rows = []
         for (const t of allTags) {
             const c = usage[t] || 0
-            const ok = (typeof tagManager !== "undefined" && tagManager) ? tagManager.hasTag(String(t)) : true
+            const ok = root.tagExists(t)
             rows.push({ tag: t, count: c, status: c === 0 ? "未绑定" : (ok ? "已绑定" : "悬空") })
         }
         root.tagUsageRows = rows
@@ -76,6 +99,7 @@ Rectangle {
     }
     onSelectedObjectIdChanged: { root.refreshBindings(); root.computeHealth() }
     onObjectBindingsChanged: root.computeHealth()
+    onProjectTagsChanged: root.computeHealth()
     Component.onCompleted: root.computeHealth()
 
     // #1177 新建点位：本页只收集输入并发出意图，落盘由壳的「保存」命令经 C++ 权威完成。
@@ -135,8 +159,7 @@ Rectangle {
         }
         onAccepted: {
             const name = tagNameField.text.trim()
-            if (name.length === 0) return
-            root.createPointRequested({
+            root.submitPoint({
                 name: name,
                 dataType: tagTypeCombo.currentText,
                 unit: tagUnitField.text.trim(),
@@ -158,30 +181,25 @@ Rectangle {
             Layout.fillWidth: true
             pointCount: (root.projectTags && typeof root.projectTags.length === "number")
                 ? root.projectTags.length : 0
-            onNewPointRequested: newPointDialog.open()
+            onNewPointRequested: {
+                if (root.hostShell && root.hostShell.projectReady)
+                    newPointDialog.open()
+                else
+                    root.feedback = "请先新建或打开工程，再新增点位"
+            }
         }
 
-        // 场景开关：#2991「无点位」场景演示
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            CheckBox {
-                id: noPointsToggle
-                text: "无点位演示"
-                font.pixelSize: 11
-                checked: false
-                onToggled: {
-                    pointTable.showEmpty = checked
-                    root.pointsAvailabilityChanged(!checked)
-                    root.computeHealth()
-                }
-            }
             Text {
                 Layout.fillWidth: true
-                text: "开启后展示空态与修复指引（不用空白表格冒充有数据）。"
+                text: root.feedback
+                visible: root.feedback.length > 0
                 color: HyPrototypeTheme.textSecondary
                 font.family: HyPrototypeTheme.bodyFont
-                font.pixelSize: 10
+                font.pixelSize: 11
+                wrapMode: Text.WordWrap
             }
             CheckBox {
                 text: "绑定健康度"
@@ -232,15 +250,22 @@ Rectangle {
 
                     Button {
                         text: "绑定到选中对象"
-                        enabled: selectedObjectId !== "" && tagInput.text.length > 0
+                        enabled: selectedObjectId !== "" && tagInput.text.trim().length > 0
+                            && !!(root.hostShell && root.hostShell.projectReady)
                         onClicked: {
-                            if (!selectedObjectId || !tagInput.text) return
-                            // #1177 阶段 D：经 hostShell 写入壳共享存储（与 P15 同契约：
-                            // {sourceRef, targetProperty}，默认 targetProperty="value"）。
-                            if (root.hostShell) root.hostShell.bindTagToSelectedObject(tagInput.text, "value")
-                            else { if (!objectBindings[selectedObjectId]) objectBindings[selectedObjectId] = []; objectBindings[selectedObjectId].push(tagInput.text) }
-                            root.refreshBindings()
-                            tagInput.text = ""
+                            const name = tagInput.text.trim()
+                            if (!selectedObjectId || !name) return
+                            if (!root.tagExists(name)) {
+                                root.feedback = "当前工程不存在该点位：" + name + "。请先新增点位定义。"
+                                return
+                            }
+                            if (root.hostShell) {
+                                root.hostShell.bindTagToSelectedObject(name, "value")
+                                root.feedback = "绑定已更新，请保存工程"
+                                root.refreshBindings()
+                                root.computeHealth()
+                                tagInput.text = ""
+                            }
                         }
                     }
                 }

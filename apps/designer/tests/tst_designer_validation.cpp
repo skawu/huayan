@@ -134,6 +134,54 @@ int main()
               "dangling binding: BINDING_SOURCE_NOT_FOUND raised");
     }
 
+    // 2b) 反例：简单 bindings 形状（非 bindingModels）引用不存在的点位，
+    // 必须同样阻断。原实现只读 bindingModels，会让此类工程静默放行。
+    {
+        QVariantMap doc = makeDocument(false, false, false, false, false);
+        QVariantMap project = doc[QStringLiteral("project")].toMap();
+        QVariantList pages = project[QStringLiteral("pages")].toList();
+        QVariantMap page = pages.at(0).toMap();
+        QVariantList items = page[QStringLiteral("items")].toList();
+        QVariantMap item = items.at(0).toMap();
+        item[QStringLiteral("bindingModels")] = QVariantList();
+        QVariantMap simple;
+        simple[QStringLiteral("tag")] = QStringLiteral("ghost.tag");
+        QVariantList simpleBindings;
+        simpleBindings.append(simple);
+        item[QStringLiteral("bindings")] = simpleBindings;
+        items[0] = item;
+        page[QStringLiteral("items")] = items;
+        pages[0] = page;
+        project[QStringLiteral("pages")] = pages;
+        doc[QStringLiteral("project")] = project;
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+        check(!res.value(QStringLiteral("ok")).toBool(),
+              "simple bindings dangling: ok == false");
+        check(hasCode(errs, QStringLiteral("BINDING_SOURCE_NOT_FOUND")),
+              "simple bindings dangling: BINDING_SOURCE_NOT_FOUND raised");
+    }
+
+    // 2c) 反例：点位存在但没有任何数据源供值，必须给出可见警告（非阻断），
+    // 防止"已绑定但永远取不到值"被当作通过。
+    {
+        const QVariantMap doc = makeDocument(false, false, false, false, false);
+        QVariantMap project = doc[QStringLiteral("project")].toMap();
+        QVariantMap ds;
+        ds[QStringLiteral("id")] = QStringLiteral("ds-1");
+        ds[QStringLiteral("tagMappings")] = QVariantList();  // 没有任何 tag 供值
+        QVariantList dataSources;
+        dataSources.append(ds);
+        project[QStringLiteral("dataSources")] = dataSources;
+        QVariantMap withDs;
+        withDs[QStringLiteral("project")] = project;
+        const QVariantMap res = controller.validateDesignerDocument(withDs);
+        const QVariantList warns = res.value(QStringLiteral("warnings")).toList();
+        check(hasCode(warns, QStringLiteral("BINDING_TAG_NO_SOURCE")),
+              "tag without source supply: BINDING_TAG_NO_SOURCE warning");
+    }
+
     // 3) 既有分级规则不退化（与 real_page_behavior PROBE(P19) 负例一致）。
     {
         const QVariantMap doc = makeDocument(false, true, true, true, true);

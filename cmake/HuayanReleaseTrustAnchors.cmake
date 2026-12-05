@@ -1,0 +1,175 @@
+# Huayan release-authority trust-anchor provisioning and build gate.
+#
+# Background (B1 / P0-G):
+#   Runtime, Designer and the engineering-package service embed ONLY the PUBLIC
+#   release-authority keys and can verify but never forge. The PRIVATE keys live
+#   outside the repository and are loaded by the controlled signer at sign time.
+#
+# The problem this module solves:
+#   The DEV public keys used by the automated tests are paired with DEV private
+#   keys that are checked into the test source. Anybody with the repository could
+#   therefore mint signatures that a binary built from that same repository would
+#   accept. That is fine for an isolated TEST trust domain, but it must never be
+#   the trust root of a shipped product.
+#
+# This module:
+#   1. makes the trust domain explicit (HUAYAN_RELEASE_TRUST_DOMAIN = DEV|PRODUCTION);
+#   2. generates a single header carrying the embedded PUBLIC anchors;
+#   3. in PRODUCTION, REQUIRES externally provisioned public-key files and refuses
+#      the built-in DEV anchors, private keys, or malformed key material;
+#   4. refuses a Release/RelWithDebInfo/MinSizeRel build that would embed DEV keys
+#      unless the caller explicitly opts in for internal test packaging.
+#
+# Outputs (consumed by src/runtime/runtime_native/ReleaseAuthorityCrypto.h):
+#   ${HUAYAN_TRUST_ANCHOR_DIR}/HuayanReleaseTrustAnchors.h
+
+set(HUAYAN_RELEASE_TRUST_DOMAIN "DEV" CACHE STRING
+    "Release-authority trust domain: DEV (isolated test anchors) or PRODUCTION (externally provisioned public anchors)")
+set_property(CACHE HUAYAN_RELEASE_TRUST_DOMAIN PROPERTY STRINGS DEV PRODUCTION)
+
+string(TOUPPER "${HUAYAN_RELEASE_TRUST_DOMAIN}" _huayan_trust_domain)
+
+# Built-in DEV anchors. These are PUBLIC keys only and are paired with DEV private
+# keys that exist solely inside the automated test source. They are the isolated
+# TEST trust domain and MUST NOT be used as a production trust root.
+set(_huayan_dev_release_public
+"-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEgDM4a5eflLGql83eTeQgOtT73+vn
+xUBwLlYbulsYhi5RPMJ6dmPxOTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
+-----END PUBLIC KEY-----
+")
+set(_huayan_dev_approver_public
+"-----BEGIN PUBLIC KEY-----
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+0+dAkHnJoyPjZihAuX/TMv6lcVj
+YM8nlI84EMlMM+wX6Bb/DP236p+78xvk9Oqj/F6XL1Oaufc4BdE9du2bug==
+-----END PUBLIC KEY-----
+")
+
+function(_huayan_normalize_pem out_var pem)
+    string(REPLACE "\r\n" "\n" _pem "${pem}")
+    string(STRIP "${_pem}" _pem)
+    string(APPEND _pem "\n")
+    set(${out_var} "${_pem}" PARENT_SCOPE)
+endfunction()
+
+function(_huayan_read_public_key out_var label path)
+    if(NOT path)
+        message(FATAL_ERROR
+            "HUAYAN_RELEASE_TRUST_DOMAIN=PRODUCTION requires ${label} to point at an "
+            "externally provisioned PEM public key (outside this repository).")
+    endif()
+    if(NOT EXISTS "${path}")
+        message(FATAL_ERROR "${label} does not exist: ${path}")
+    endif()
+    file(READ "${path}" _content)
+    _huayan_normalize_pem(_content "${_content}")
+    if(_content MATCHES "PRIVATE KEY")
+        message(FATAL_ERROR
+            "${label} looks like a PRIVATE key (${path}). Private keys must never be "
+            "passed to the build; only the PUBLIC verification anchor may be embedded.")
+    endif()
+    if(NOT _content MATCHES "-----BEGIN PUBLIC KEY-----")
+        message(FATAL_ERROR "${label} is not a PEM PUBLIC KEY: ${path}")
+    endif()
+    if(_content STREQUAL "${_huayan_dev_release_public}"
+       OR _content STREQUAL "${_huayan_dev_approver_public}")
+        message(FATAL_ERROR
+            "${label} is the built-in DEV test anchor. A PRODUCTION build must be "
+            "provisioned with an independent, non-test public key.")
+    endif()
+    set(${out_var} "${_content}" PARENT_SCOPE)
+endfunction()
+
+if(_huayan_trust_domain STREQUAL "DEV")
+    set(_huayan_release_public "${_huayan_dev_release_public}")
+    set(_huayan_approver_public "${_huayan_dev_approver_public}")
+    set(_huayan_is_production 0)
+
+    # Build gate: a shipping configuration must not silently embed the DEV anchors.
+    if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$"
+       AND NOT HUAYAN_ALLOW_DEV_TRUST_IN_RELEASE)
+        message(FATAL_ERROR
+            "Refusing to build a ${CMAKE_BUILD_TYPE} product with the DEV release "
+            "trust root.\n"
+            "Configure with -DHUAYAN_RELEASE_TRUST_DOMAIN=PRODUCTION "
+            "-DHUAYAN_RELEASE_AUTHORITY_PUBLIC_KEY_FILE=<release.pub.pem> "
+            "-DHUAYAN_APPROVER_PUBLIC_KEY_FILE=<approver.pub.pem>\n"
+            "For an internal test package only, pass -DHUAYAN_ALLOW_DEV_TRUST_IN_RELEASE=ON.")
+    endif()
+elseif(_huayan_trust_domain STREQUAL "PRODUCTION")
+    _huayan_read_public_key(_huayan_release_public "HUAYAN_RELEASE_AUTHORITY_PUBLIC_KEY_FILE"
+                            "${HUAYAN_RELEASE_AUTHORITY_PUBLIC_KEY_FILE}")
+    _huayan_read_public_key(_huayan_approver_public "HUAYAN_APPROVER_PUBLIC_KEY_FILE"
+                            "${HUAYAN_APPROVER_PUBLIC_KEY_FILE}")
+    set(_huayan_is_production 1)
+    message(STATUS "Huayan release trust domain: PRODUCTION (externally provisioned anchors)")
+else()
+    message(FATAL_ERROR
+        "Unknown HUAYAN_RELEASE_TRUST_DOMAIN='${HUAYAN_RELEASE_TRUST_DOMAIN}'. Use DEV or PRODUCTION.")
+endif()
+
+string(REPLACE "\n" "\\n" _huayan_release_public_esc "${_huayan_release_public}")
+string(REPLACE "\n" "\\n" _huayan_approver_public_esc "${_huayan_approver_public}")
+
+set(HUAYAN_TRUST_ANCHOR_DIR "${CMAKE_BINARY_DIR}/generated/huayan")
+file(MAKE_DIRECTORY "${HUAYAN_TRUST_ANCHOR_DIR}")
+set(_huayan_header "${HUAYAN_TRUST_ANCHOR_DIR}/HuayanReleaseTrustAnchors.h")
+file(WRITE "${_huayan_header}"
+"// GENERATED by cmake/HuayanReleaseTrustAnchors.cmake — DO NOT EDIT.
+// PUBLIC verification anchors only; no private key material is present here.
+#pragma once
+
+#define HUAYAN_TRUST_DOMAIN_STRING \"${_huayan_trust_domain}\"
+#define HUAYAN_TRUST_DOMAIN_IS_PRODUCTION ${_huayan_is_production}
+
+#define HUAYAN_RELEASE_AUTHORITY_PUBLIC_KEY_PEM \"${_huayan_release_public_esc}\"
+#define HUAYAN_APPROVER_PUBLIC_KEY_PEM \"${_huayan_approver_public_esc}\"
+")
+
+# Audit record for the delivery evidence (domain + anchor fingerprints, no secrets).
+string(SHA256 _huayan_release_fp "${_huayan_release_public}")
+string(SHA256 _huayan_approver_fp "${_huayan_approver_public}")
+file(WRITE "${HUAYAN_TRUST_ANCHOR_DIR}/release-trust-anchors.json"
+"{
+  \"contract\": \"huayan.release-trust-anchors/1\",
+  \"domain\": \"${_huayan_trust_domain}\",
+  \"releaseAuthorityPublicKeySha256\": \"${_huayan_release_fp}\",
+  \"approverPublicKeySha256\": \"${_huayan_approver_fp}\"
+}
+")
+
+# Install-tree gate: no private key material may ever be packaged.
+# Deferred install-time scanner. A bracket argument preserves the *runtime*
+# CMAKE_INSTALL_PREFIX expression in install(CODE), avoiding configure-time
+# expansion and quoting errors. Skip binary DLL/font/image payloads, but fail
+# closed on secret containers and inspect every shipped text/PEM sidecar.
+set(_huayan_install_scan [=[
+file(GLOB_RECURSE _huayan_delivery_files LIST_DIRECTORIES FALSE "${CMAKE_INSTALL_PREFIX}/*")
+foreach(_p IN LISTS _huayan_delivery_files)
+  get_filename_component(_ext "${_p}" EXT)
+  string(TOLOWER "${_ext}" _ext)
+  if(_ext MATCHES "^(\\.key|\\.p12|\\.pfx|\\.jks|\\.keystore)$")
+    message(FATAL_ERROR "Refusing to package private-key container: ${_p}")
+  endif()
+  if(NOT _ext MATCHES "^(\\.pem|\\.txt|\\.json|\\.yaml|\\.yml|\\.cfg|\\.ini|\\.conf|\\.env|\\.md)$")
+    continue()
+  endif()
+  file(SIZE "${_p}" _sz)
+  if(_sz GREATER 2000000)
+    message(FATAL_ERROR "Security scan cannot safely inspect oversized text asset: ${_p}")
+  endif()
+  file(READ "${_p}" _c)
+  if(_c MATCHES "-----BEGIN (EC |RSA |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
+    message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
+  endif()
+endforeach()
+]=])
+
+# Register this AFTER every target/asset install rule, not here at configure
+# time. Early registration executes before child cmake_install.cmake files and
+# can scan an empty staging tree, falsely reporting the delivery as safe.
+function(huayan_register_release_install_guard)
+    install(CODE "${_huayan_install_scan}")
+endfunction()
+
+message(STATUS "Huayan trust anchors -> ${_huayan_header} (domain=${_huayan_trust_domain})")

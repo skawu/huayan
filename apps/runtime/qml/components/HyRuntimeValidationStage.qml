@@ -72,9 +72,18 @@ Item {
 
     Item {
         id: stageHost
-        width: root.stageWidth
-        height: root.stageHeight
+        // Keep the scene in design coordinates and scale the whole stage.
+        // Scaling the item size alone left design-space children (e.g. a pump
+        // at x=1242) outside the clipped 1366-wide viewport.
+        width: root.designWidth
+        height: root.designHeight
         clip: true
+        transform: Scale {
+            origin.x: 0
+            origin.y: 0
+            xScale: root.stageScale
+            yScale: root.stageScale
+        }
     }
 
     Loader {

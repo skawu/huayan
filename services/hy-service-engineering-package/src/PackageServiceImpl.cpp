@@ -1,7 +1,11 @@
 #include "PackageServiceImpl.h"
 
+#include "FormalRuntimePackageProducer.h"
+#include "ReleaseAuthority.h"
+
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -40,6 +44,15 @@ std::string jsonEscape(const std::string& s)
         }
     }
     return out;
+}
+
+std::string readTextFile(const std::filesystem::path& p)
+{
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return {};
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
 }
 
 }  // namespace
@@ -277,6 +290,103 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildRuntimePackage(
     }
 }
 
+domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePackage(
+    std::string_view canonicalSourceJson,
+    std::string_view outputDir,
+    const ReleaseApprovalRecord& approval)
+{
+    requireNotEmpty(canonicalSourceJson, "PACKAGE_PARAM_ERROR: canonicalSourceJson is empty");
+    requireNotEmpty(outputDir, "PACKAGE_PARAM_ERROR: outputDir is empty");
+    domain::engineering::PackageBuildResult result;
+    // B1 (P0-G): a caller-controlled approval LABEL is not authorization. This service
+    // deliberately holds NO signing private key, so it can never mint a valid release
+    // bundle. Production publishing must go through the controlled signer
+    // (--issue-approval -> --sign-release) and then
+    // buildFormalRuntimePackageFromSignedBundle() / --publish-signed.
+    (void)approval;
+    result.status = "failed";
+    result.errorCode = "RELEASE_APPROVAL_REQUIRED";
+    result.errorMessage = "a release bundle signed by the controlled signer is required; "
+                          "an operator-supplied approval label cannot authorize signing";
+    return result;
+}
+
+domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePackageFromSignedBundle(
+    std::string_view canonicalSourceJson,
+    std::string_view outputDir,
+    const ReleaseAuthorityBundle& bundle)
+{
+    requireNotEmpty(canonicalSourceJson, "PACKAGE_PARAM_ERROR: canonicalSourceJson is empty");
+    requireNotEmpty(outputDir, "PACKAGE_PARAM_ERROR: outputDir is empty");
+
+    const auto now = nowEpochSec();
+
+    // P0-D (B.5): the production path uses the SAME conforming Producer that the
+    // native #2966 RuntimePackageAdmission admits. No self-built verifier, no legacy
+    // manifest fallback here — if the source cannot be packaged into the frozen
+    // contract the result is fail-closed.
+    const std::string source = std::string(canonicalSourceJson);
+    // B1 verify-only: the signatures arrive from the controlled signer (out-of-process).
+    // ReleaseAuthority::verify re-checks them with the embedded PUBLIC key; freeze()
+    // additionally binds them to THIS exact source, so a replayed/tampered bundle is
+    // rejected without this service ever loading a signing private key.
+    if (!ReleaseAuthority::verify(bundle)) {
+        domain::engineering::PackageBuildResult result;
+        result.status = "failed";
+        result.errorCode = "RELEASE_AUTHORITY_UNVERIFIED";
+        result.errorMessage = "signed release bundle does not verify against the release authority";
+        return result;
+    }
+    const auto r = m_formalProducer.produceFromSource(
+        source, std::filesystem::path(outputDir), bundle.approval.approver, bundle);
+
+    domain::engineering::PackageBuildResult result;
+    result.createdAt = now;
+    result.updatedAt = now;
+
+    if (!r.ok) {
+        result.status = "failed";
+        // Propagate the Producer's specific code (candidate/unauthorized/binding/type/...)
+        // instead of masking every failure as a generic build error.
+        result.errorCode = r.errorCode.empty() ? "PACKAGE_FORMAL_BUILD_FAILED" : r.errorCode;
+        result.errorMessage = r.error;
+        return result;
+    }
+
+    // Persist a RuntimePackage record so the release flow (get/validate/export) can
+    // find it by the native packageId and carry the verifiable packageDigest forward.
+    // E2: snapshotId / projectRevision / releaseBaselineId / formalPackageDir are
+    // REQUIRED for runValidation() to pass and for export of the exact directory
+    // package — without them the record can be "built" yet fail validation.
+    domain::engineering::RuntimePackage pkg;
+    pkg.packageId = r.packageId;
+    pkg.packageVersion = "1.0.0";
+    pkg.status = "built";
+    pkg.projectId = r.projectId;
+    pkg.projectRevision = static_cast<std::int64_t>(r.projectRevision);
+    pkg.snapshotId = r.snapshotId;
+    pkg.packageDigest = r.packageDigest;
+    pkg.releaseBaselineId = r.releaseBaselineId;
+    pkg.formalPackageDir = r.packageDir;
+    pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
+    pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
+    // B1 (P0-G): the release author is the approver bound into the SIGNED bundle,
+    // not a free parameter supplied by the caller.
+    pkg.createdBy = bundle.approval.approver;
+    pkg.createdAt = now;
+    pkg.updatedAt = now;
+    pkg = m_repository->createPackage(pkg);
+
+    result.packageId = pkg.packageId;
+    result.packageVersion = pkg.packageVersion;
+    result.status = "built";
+    result.contentHash = pkg.contentHash;
+    result.packageDigest = pkg.packageDigest;
+    result.createdAt = now;
+    result.updatedAt = now;
+    return result;
+}
+
 std::optional<domain::engineering::RuntimePackage> PackageServiceImpl::getRuntimePackage(
     std::string_view packageId) const
 {
@@ -380,7 +490,32 @@ domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackag
         throw std::runtime_error("PACKAGE_EXPORT_FAILED: path traversal detected");
     }
 
-    bool ok = m_repository->exportPackageTo(*pkg, normalized);
+    bool ok = false;
+    if (!pkg->formalPackageDir.empty()) {
+        // E2: export the EXACT formal directory package (manifest + runtime-snapshot +
+        // resources) so an independent Runtime can re-admit it. Atomic: staging -> rename.
+        std::error_code ec;
+        if (std::filesystem::exists(normalized, ec)) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: export path exists");
+        }
+        auto staging = normalized;
+        staging += ".staging";
+        std::filesystem::remove_all(staging, ec);
+        std::filesystem::copy(std::filesystem::path(pkg->formalPackageDir), staging,
+                              std::filesystem::copy_options::recursive, ec);
+        if (ec) {
+            std::filesystem::remove_all(staging, ec);
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot copy formal package");
+        }
+        std::filesystem::rename(staging, normalized, ec);
+        if (ec) {
+            std::filesystem::remove_all(staging, ec);
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot publish exported package");
+        }
+        ok = true;
+    } else {
+        ok = m_repository->exportPackageTo(*pkg, normalized);
+    }
 
     if (ok) {
         pkg->status = "exported";

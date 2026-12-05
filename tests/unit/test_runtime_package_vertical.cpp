@@ -1,0 +1,1364 @@
+///
+/// P0-D (D.9) — accepted Package -> independent Runtime -> local test MQTT broker.
+///
+/// This test proves the *real* vertical, not a mock / not a second validator:
+///   .hy (canonical Designer project)
+///     -> FormalRuntimePackageProducer           (the ONE conforming producer)
+///     -> native #2966 RuntimePackageAdmission    (the ONE independent admission)
+///     -> AdmittedPackageRuntime                  (Runtime-side consumer, derives tag set)
+///     -> real HyMqttRuntimeAdapter (paho, MQTT 3.1.1 wire)
+///     -> local in-process test broker
+///     -> MqttDataBridge -> RuntimeDataBridge::applySample -> ITagService (single authority)
+///
+/// Verified here: positive data + quality + freshness; Bad quality not promoted;
+/// disconnect -> Stale (value retained); reconnect + new sample -> Fresh; restart
+/// recovery; and no bypass via raw .hy / S0 / legacy / mock.
+///
+/// The broker is an in-process MQTT 3.1.1 server (CONNECT/CONNACK, SUBSCRIBE/SUBACK,
+/// PUBLISH, PINGREQ/PINGRESP, DISCONNECT) so the run is deterministic and needs no
+/// external mosquitto. The adapter side is the REAL paho client over TCP.
+
+#include <QByteArray>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QHostAddress>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QJsonArray>
+#include "runtime_native/RuntimeActivation.h"
+#include "runtime_native/RuntimePackageRetention.h"
+#include "runtime_native/RuntimeStoreLock.h"
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStringList>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <sstream>
+#include <string>
+
+#include "core/services/TagServiceAdapter.h"
+#include "core/services/runtimedatabridge.h"
+#include "dashboard/MqttDataBridge.h"
+#include "huayan/runtime/messaging/IRuntimeMessagingPort.h"
+#include "huayan/tagstore/InMemoryTagStore.h"
+#include "mqtt-bridge/hy_mqtt_runtime_adapter.h"
+
+#include "FormalRuntimePackageProducer.h"
+#include "project/AdmittedPackageRuntime.h"
+#include "runtime_native/RuntimePackageAdmission.h"
+#include "ReleaseAuthority.h"
+
+// #3102 R10：Windows 下 QString::toStdString() 是 UTF-8，std::filesystem::path
+// 却按 ANSI 解释字节；中文临时目录会让正式包测试自身先崩溃。统一走宽字符。
+static std::filesystem::path fsPathFromQString(const QString &p)
+{
+#ifdef Q_OS_WIN
+    return std::filesystem::path(p.toStdWString());
+#else
+    return std::filesystem::path(p.toUtf8().constData());
+#endif
+}
+
+static QString qStringFromFsPath(const std::filesystem::path &p)
+{
+#ifdef Q_OS_WIN
+    return QString::fromStdWString(p.wstring());
+#else
+    return QString::fromUtf8(p.string().c_str());
+#endif
+}
+
+static QString qStringFromUtf8(const std::string &s)
+{
+    return QString::fromUtf8(s.c_str(), static_cast<int>(s.size()));
+}
+
+namespace {
+
+// ───────────────────────── minimal MQTT 3.1.1 broker ─────────────────────────
+
+QByteArray encodeRemainingLength(int length)
+{
+    QByteArray out;
+    do {
+        quint8 byte = static_cast<quint8>(length % 128);
+        length /= 128;
+        if (length > 0) {
+            byte |= 0x80;
+        }
+        out.append(static_cast<char>(byte));
+    } while (length > 0);
+    return out;
+}
+
+bool topicMatches(const QString& filter, const QString& topic)
+{
+    const QStringList f = filter.split(QLatin1Char('/'));
+    const QStringList t = topic.split(QLatin1Char('/'));
+    for (int i = 0; i < f.size(); ++i) {
+        if (f.at(i) == QStringLiteral("#")) {
+            return true;
+        }
+        if (i >= t.size()) {
+            return false;
+        }
+        if (f.at(i) == QStringLiteral("+")) {
+            continue;
+        }
+        if (f.at(i) != t.at(i)) {
+            return false;
+        }
+    }
+    return f.size() == t.size();
+}
+
+QByteArray encodePublish(const QString& topic, const QByteArray& payload)
+{
+    const QByteArray t = topic.toUtf8();
+    QByteArray body;
+    body.append(static_cast<char>((t.size() >> 8) & 0xFF));
+    body.append(static_cast<char>(t.size() & 0xFF));
+    body.append(t);
+    body.append(payload);
+
+    QByteArray packet;
+    packet.append(static_cast<char>(0x30));  // PUBLISH, QoS0, no retain
+    packet.append(encodeRemainingLength(body.size()));
+    packet.append(body);
+    return packet;
+}
+
+/// In-process MQTT 3.1.1 broker: enough for the paho async client the Runtime
+/// adapter uses (QoS0/1 subscribe + QoS1 publish from the adapter).
+class MiniMqttBroker
+{
+public:
+    explicit MiniMqttBroker(QObject* context) : m_context(context)
+    {
+        QObject::connect(&m_server, &QTcpServer::newConnection, m_context,
+                         [this] { onNewConnection(); });
+    }
+
+    ~MiniMqttBroker() { stop(); }
+
+    bool start()
+    {
+        return m_server.listen(QHostAddress::LocalHost, 0);
+    }
+
+    quint16 port() const { return m_server.serverPort(); }
+
+    void stop()
+    {
+        m_server.close();
+        const auto snapshot = m_clients;
+        for (Client* client : snapshot) {
+            client->socket->abort();
+        }
+        m_clients.clear();
+    }
+
+    /// Drop every live client connection (simulates broker-side/network loss).
+    void dropClients()
+    {
+        const auto snapshot = m_clients;
+        for (Client* client : snapshot) {
+            client->socket->abort();
+        }
+    }
+
+    /// Route a message to subscribed clients as a real MQTT PUBLISH frame.
+    void publish(const QString& topic, const QByteArray& payload)
+    {
+        route(topic, payload);
+    }
+
+private:
+    struct Client {
+        QTcpSocket* socket = nullptr;
+        QByteArray buffer;
+        QStringList filters;
+        bool subscribed = false;
+    };
+
+    void onNewConnection()
+    {
+        while (QTcpSocket* socket = m_server.nextPendingConnection()) {
+            auto* client = new Client;
+            client->socket = socket;
+            m_clients.append(client);
+            QObject::connect(socket, &QTcpSocket::readyRead, m_context, [this, client] {
+                client->buffer += client->socket->readAll();
+                drain(client);
+            });
+            QObject::connect(socket, &QTcpSocket::disconnected, m_context,
+                             [this, client] { removeClient(client); });
+        }
+    }
+
+    void removeClient(Client* client)
+    {
+        m_clients.removeAll(client);
+        client->socket->deleteLater();
+        delete client;
+    }
+
+    void drain(Client* client)
+    {
+        for (;;) {
+            if (client->buffer.size() < 2) {
+                return;
+            }
+            int remaining = 0;
+            int multiplier = 1;
+            int pos = 1;
+            bool complete = false;
+            for (; pos < client->buffer.size() && pos <= 4; ++pos) {
+                const quint8 byte = static_cast<quint8>(client->buffer.at(pos));
+                remaining += (byte & 0x7F) * multiplier;
+                multiplier *= 128;
+                if ((byte & 0x80) == 0) {
+                    ++pos;
+                    complete = true;
+                    break;
+                }
+            }
+            if (!complete) {
+                return;
+            }
+            if (client->buffer.size() < pos + remaining) {
+                return;
+            }
+            const quint8 header = static_cast<quint8>(client->buffer.at(0));
+            const QByteArray body = client->buffer.mid(pos, remaining);
+            client->buffer.remove(0, pos + remaining);
+            handle(client, header >> 4, header & 0x0F, body);
+        }
+    }
+
+    void handle(Client* client, int type, int flags, const QByteArray& body)
+    {
+        switch (type) {
+        case 1:  // CONNECT -> CONNACK (session present 0, accepted)
+            client->socket->write(QByteArray::fromHex("20020000"));
+            break;
+        case 8: {  // SUBSCRIBE -> SUBACK
+            if (body.size() < 2) {
+                break;
+            }
+            const quint16 packetId = (static_cast<quint8>(body.at(0)) << 8)
+                                     | static_cast<quint8>(body.at(1));
+            int index = 2;
+            QByteArray grants;
+            while (index + 2 <= body.size()) {
+                const int topicLength = (static_cast<quint8>(body.at(index)) << 8)
+                                        | static_cast<quint8>(body.at(index + 1));
+                index += 2;
+                if (index + topicLength + 1 > body.size()) {
+                    break;
+                }
+                const QString filter = QString::fromUtf8(body.mid(index, topicLength));
+                index += topicLength;
+                const quint8 requestedQos = static_cast<quint8>(body.at(index));
+                index += 1;
+                if (!client->filters.contains(filter)) {
+                    client->filters.append(filter);
+                }
+                client->subscribed = true;
+                grants.append(static_cast<char>(requestedQos > 0 ? 0x01 : 0x00));
+            }
+            QByteArray packet;
+            packet.append(static_cast<char>(0x90));
+            packet.append(encodeRemainingLength(2 + grants.size()));
+            packet.append(static_cast<char>((packetId >> 8) & 0xFF));
+            packet.append(static_cast<char>(packetId & 0xFF));
+            packet.append(grants);
+            client->socket->write(packet);
+            break;
+        }
+        case 12:  // PINGREQ -> PINGRESP
+            client->socket->write(QByteArray::fromHex("D000"));
+            break;
+        case 14:  // DISCONNECT
+            client->socket->disconnectFromHost();
+            break;
+        case 3: {  // PUBLISH (from the adapter is not expected; handled for completeness)
+            if (body.size() < 2) {
+                break;
+            }
+            const int qos = (flags >> 1) & 0x3;
+            const int topicLength = (static_cast<quint8>(body.at(0)) << 8)
+                                    | static_cast<quint8>(body.at(1));
+            int offset = 2 + topicLength;
+            quint16 packetId = 0;
+            if (qos > 0) {
+                if (offset + 2 > body.size()) {
+                    break;
+                }
+                packetId = (static_cast<quint8>(body.at(offset)) << 8)
+                           | static_cast<quint8>(body.at(offset + 1));
+                offset += 2;
+            }
+            if (offset > body.size()) {
+                break;
+            }
+            const QString topic = QString::fromUtf8(body.mid(2, topicLength));
+            route(topic, body.mid(offset));
+            if (qos == 1) {
+                QByteArray ack;
+                ack.append(static_cast<char>(0x40));
+                ack.append(static_cast<char>(0x02));
+                ack.append(static_cast<char>((packetId >> 8) & 0xFF));
+                ack.append(static_cast<char>(packetId & 0xFF));
+                client->socket->write(ack);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    void route(const QString& topic, const QByteArray& payload)
+    {
+        const QByteArray frame = encodePublish(topic, payload);
+        for (Client* client : m_clients) {
+            if (!client->subscribed) {
+                continue;
+            }
+            for (const QString& filter : client->filters) {
+                if (topicMatches(filter, topic)) {
+                    client->socket->write(frame);
+                    break;
+                }
+            }
+        }
+    }
+
+    QObject* m_context = nullptr;
+    QTcpServer m_server;
+    QList<Client*> m_clients;
+};
+
+TagConnectivity mapConnectionState(int state)
+{
+    using huayan::runtime::messaging::ConnectionState;
+    switch (static_cast<ConnectionState>(state)) {
+    case ConnectionState::Disconnected:
+        return TagConnectivity::Disconnected;
+    case ConnectionState::Connecting:
+        return TagConnectivity::Connecting;
+    case ConnectionState::Connected:
+        return TagConnectivity::Connected;
+    case ConnectionState::Error:
+        return TagConnectivity::Error;
+    case ConnectionState::Unknown:
+    default:
+        return TagConnectivity::Unknown;
+    }
+}
+
+}  // namespace
+
+// DEV/TEST ONLY: ephemeral release signing key for this test's sign/verify round-trip.
+// Never embedded in shipping Runtime/Designer/Producer binaries (those embed only the
+// PUBLIC verification key). The real controlled signer loads its PRIVATE key from a
+// secret store at sign time.
+static const char* kTestReleaseSigningKeyPem = R"KEY(
+-----BEGIN EC PRIVATE KEY-----
+MHcCAQEEIOquYhAzGHxKKrbHO7ecpij7qBuOpCnbJWDmy0UzmOaNoAoGCCqGSM49
+AwEHoUQDQgAEgDM4a5eflLGql83eTeQgOtT73+vnxUBwLlYbulsYhi5RPMJ6dmPx
+OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
+-----END EC PRIVATE KEY-----
+)KEY";
+
+class TestRuntimePackageVertical : public QObject
+{
+    Q_OBJECT
+
+private:
+    QTemporaryDir m_tmp;
+
+    static bool waitFor(const std::function<bool()>& predicate, int timeoutMs = 15000)
+    {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < timeoutMs) {
+            if (predicate()) {
+                return true;
+            }
+            QTest::qWait(25);
+        }
+        return predicate();
+    }
+
+    int m_produceCounter = 0;
+
+    // The example fixture is an honest DRAFT (sequence 0); a committed revision is
+    // constructed explicitly as test input (never by editing the example in place).
+    std::string committedSource(const char* fileName)
+    {
+        const std::filesystem::path fixture =
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / fileName;
+        std::ifstream in(fixture, std::ios::binary);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        std::string source = ss.str();
+        const std::string needle = "\"sequence\": 0";
+        const auto pos = source.find(needle);
+        if (pos != std::string::npos)
+            source.replace(pos, needle.size(), "\"sequence\": 1");
+        return source;
+    }
+
+    std::string committedPumpSource()
+    {
+        return committedSource("pump-station-monitoring-canonical.hy");
+    }
+
+    std::string committedTankSource()
+    {
+        return committedSource("tank-level-monitoring-canonical.hy");
+    }
+
+    QString writeAndProduce(const std::string& source)
+    {
+        const std::filesystem::path base = fsPathFromQString(m_tmp.path());
+        const std::filesystem::path srcPath =
+            base / ("pkg-src-" + std::to_string(m_produceCounter) + ".hy");
+        {
+            std::ofstream out(srcPath, std::ios::binary | std::ios::trunc);
+            out << source;
+        }
+        const std::filesystem::path outDir =
+            base / ("pkg-out-" + std::to_string(m_produceCounter++));
+        huayan::service::engineeringpackage::FormalRuntimePackageProducer producer;
+        // B1: the managed repository/release service signs the revision + release approval,
+        // authorized by an EXPLICIT, attributable approval record (never auto-approved).
+        huayan::service::engineeringpackage::ReleaseApprovalRecord approval;
+        approval.approver = "release-manager";
+        approval.decision = "approved";
+        approval.policyId = "manual-release";
+        approval.decidedAt = "2026-11-13T00:00:00Z";
+        approval.authorityId =
+            huayan::service::engineeringpackage::ReleaseAuthority::authorityId();
+        const auto authority =
+            huayan::service::engineeringpackage::ReleaseAuthority::signReleaseAuthority(
+                source, approval);
+        const auto result = producer.produce(srcPath, outDir, "p6-vertical", authority);
+        if (!result.ok) {
+            qWarning() << "produce failed:" << QString::fromStdString(result.error);
+            return QString();
+        }
+        // Evidence-only hook: let the Windows harness retain one DEV-signed package
+        // for a separate --package-dir/--runtime-store Unicode path run. No product behavior.
+        const QString keep = QString::fromLocal8Bit(qgetenv("HUAYAN_KEEP_PACKAGE_DIR"));
+        if (!keep.isEmpty()) {
+            std::error_code ec;
+            std::filesystem::copy(fsPathFromQString(qStringFromUtf8(result.packageDir)),
+                                  fsPathFromQString(keep),
+                                  std::filesystem::copy_options::recursive
+                                      | std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) qWarning() << "keep package failed:" << QString::fromStdString(ec.message());
+        }
+        return qStringFromUtf8(result.packageDir);
+    }
+
+    QString producePumpPackage() { return writeAndProduce(committedPumpSource()); }
+
+    // B1 (P0-G): recompute the package integrity digest over the CURRENT files so a
+    // tampered-but-self-consistent package can be used to exercise the release-authority
+    // gate (which integrity alone cannot catch). Mirrors the attacker capability:
+    // recompute SHA-256 over every entry + re-sign the manifest digest.
+    // Recompute the package manifest so it stays SELF-CONSISTENT with whatever files
+    // currently exist on disk. The B1 trust check (not integrity) is then what rejects a
+    // tampered/forged/missing release baseline. Missing entries (e.g. a removed baseline)
+    // are dropped from the resources array so the integrity layer does not fire first.
+    void recomputeIntegrity(const QString& packageDir)
+    {
+        const QString manifestPath = QDir(packageDir).filePath(QStringLiteral("manifest.json"));
+        QFile f(manifestPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        f.close();
+        QJsonObject root = doc.object();
+        using huayan::infrastructure::runtime::RuntimePackageAdmission;
+        using huayan::infrastructure::runtime::RuntimePackageIntegrityEntry;
+        using huayan::infrastructure::runtime::RuntimePackageDependencyFact;
+        using huayan::infrastructure::runtime::RuntimePackageAdapterFact;
+        using huayan::infrastructure::runtime::RuntimeEnvironmentRequirement;
+        using huayan::infrastructure::runtime::RuntimePackageIntegrityFacts;
+        RuntimePackageIntegrityFacts facts;
+        facts.packageId = root["package"].toObject()["id"].toString().toStdString();
+        facts.packageVersion = root["package"].toObject()["version"].toString().toStdString();
+        facts.projectId = root["source"].toObject()["projectId"].toString().toStdString();
+        facts.projectRevision = static_cast<std::uint64_t>(root["source"].toObject()["projectRevision"].toDouble());
+        facts.releaseBaselineId = root["source"].toObject()["releaseBaselineId"].toString().toStdString();
+        facts.snapshotId = root["snapshot"].toObject()["snapshotId"].toString().toStdString();
+        facts.runtimeProduct = root["runtime"].toObject()["product"].toString().toStdString();
+        facts.runtimeContract = root["runtime"].toObject()["contract"].toString().toStdString();
+        // The snapshot entry is part of the canonical integrity digest (it is the first
+        // RtpEntry in the admission facts). Include it so the recomputed package digest
+        // matches what the admission recomputes from the manifest.
+        {
+            const QJsonObject snap = root["snapshot"].toObject();
+            RuntimePackageIntegrityEntry snapEntry;
+            snapEntry.path = snap["path"].toString().toStdString();
+            snapEntry.sha256 = snap["sha256"].toString().toStdString();
+            snapEntry.size = static_cast<std::uint64_t>(snap["size"].toDouble());
+            facts.entries.push_back(snapEntry);
+        }
+        QJsonArray resArray;
+        for (const QJsonValue& e : root["resources"].toArray()) {
+            QJsonObject o = e.toObject();
+            const std::filesystem::path p = fsPathFromQString(packageDir)
+                / o["path"].toString().toStdString();
+            std::error_code ec;
+            if (!std::filesystem::exists(p, ec)) continue;  // entry removed -> drop from manifest
+            RuntimePackageIntegrityEntry ie;
+            ie.path = o["path"].toString().toStdString();
+            ie.sha256 = RuntimePackageAdmission::sha256FileHex(p);
+            ie.size = static_cast<std::uint64_t>(std::filesystem::file_size(p, ec));
+            facts.entries.push_back(ie);
+            QJsonObject ne = o;
+            ne["size"] = static_cast<qint64>(ie.size);
+            ne["sha256"] = QString::fromStdString(ie.sha256);
+            resArray.push_back(ne);
+        }
+        for (const QJsonValue& d : root["dependencies"].toArray()) {
+            QJsonObject o = d.toObject();
+            RuntimePackageDependencyFact dep;
+            dep.id = o["id"].toString().toStdString();
+            dep.version = o["version"].toString().toStdString();
+            dep.sha256 = o["sha256"].toString().toStdString();
+            facts.dependencies.push_back(dep);
+        }
+        for (const QJsonValue& a : root["adapters"].toArray()) {
+            QJsonObject o = a.toObject();
+            RuntimePackageAdapterFact ad;
+            ad.capability = o["capability"].toString().toStdString();
+            ad.version = o["version"].toString().toStdString();
+            facts.adapters.push_back(ad);
+        }
+        for (const QJsonValue& e : root["environmentRequirements"].toArray()) {
+            QJsonObject o = e.toObject();
+            RuntimeEnvironmentRequirement req;
+            req.requirementKey = o["requirementKey"].toString().toStdString();
+            req.kind = o["kind"].toString().toStdString();
+            req.contract = o["contract"].toString().toStdString();
+            facts.environmentRequirements.push_back(req);
+        }
+        const std::string digest = RuntimePackageAdmission::packageDigestHex(facts);
+        QJsonObject integ = root["integrity"].toObject();
+        integ["packageDigest"] = QString::fromStdString(digest);  // keep algorithm + contract
+        root["integrity"] = integ;
+        root["resources"] = resArray;
+        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        f.write(QJsonDocument(root).toJson());
+    }
+
+    // Break the release-authority signature but keep the package self-consistent, so the
+    // admission's trust verification (not integrity) is what rejects it.
+    void forgeBaselineSignature(const QString& packageDir)
+    {
+        const QString path = QDir(packageDir).filePath(QStringLiteral("resources/release-baseline.json"));
+        QFile f(path);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        f.close();
+        QJsonObject root = doc.object();
+        QString sig = root["revisionAuthoritySignature"].toString();
+        QVERIFY2(!sig.isEmpty(), "baseline must carry a revision signature");
+        const QChar last = sig.at(sig.size() - 1);
+        sig.replace(sig.size() - 1, 1, last == QChar('0') ? QChar('1') : QChar('0'));
+        root["revisionAuthoritySignature"] = sig;
+        doc.setObject(root);
+        f.open(QIODevice::WriteOnly | QIODevice::Truncate);
+        f.write(doc.toJson());
+        f.close();  // flush before the integrity recompute reads the file back
+        recomputeIntegrity(packageDir);
+    }
+
+    void removeReleaseBaseline(const QString& packageDir)
+    {
+        QVERIFY(QFile::remove(QDir(packageDir).filePath(QStringLiteral("resources/release-baseline.json"))));
+        recomputeIntegrity(packageDir);
+    }
+
+    struct Rig {
+        MiniMqttBroker* broker = nullptr;
+        huayan::tagstore::InMemoryTagStore* store = nullptr;
+        TagServiceAdapter* tags = nullptr;
+        RuntimeDataBridge* authority = nullptr;
+        std::shared_ptr<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter> adapter;
+        huayan::dashboard::MqttDataBridge* bridge = nullptr;
+    };
+
+    Rig* makeRig(const huayan::runtime::package::AdmittedPackageInfo& info, quint16 port)
+    {
+        auto* rig = new Rig;
+        rig->broker = new MiniMqttBroker(this);
+        Q_ASSERT(rig->broker->start());
+        rig->store = new huayan::tagstore::InMemoryTagStore();
+        rig->tags = new TagServiceAdapter(*rig->store, *rig->store, nullptr);
+        // Register the admitted package's REAL typed tags (no blanket "double").
+        for (const auto& tag : info.tagDefinitions) {
+            rig->tags->registerTag(tag.name, tag.dataType);
+        }
+        rig->authority = new RuntimeDataBridge(rig->tags, nullptr);
+        rig->adapter = std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        rig->bridge = new huayan::dashboard::MqttDataBridge(rig->adapter, nullptr);
+
+        RuntimeDataBridge* authority = rig->authority;
+        QObject::connect(rig->bridge, &huayan::dashboard::MqttDataBridge::tagUpdated, this,
+                         [authority](const QString& tagPath, double value, int quality,
+                                     qint64 timestamp) {
+                             authority->applySample(tagPath, QVariant(value), quality, timestamp,
+                                                    QStringLiteral("mqtt"));
+                         });
+        QObject::connect(rig->bridge,
+                         &huayan::dashboard::MqttDataBridge::runtimeConnectionStateChanged, this,
+                         [authority](int state) {
+                             authority->applySourceConnectivity(mapConnectionState(state));
+                         });
+
+        rig->bridge->setBrokerUrl(QStringLiteral("tcp://127.0.0.1:%1").arg(port));
+        return rig;
+    }
+
+    static void destroyRig(Rig* rig)
+    {
+        delete rig->bridge;
+        delete rig->authority;
+        delete rig->tags;
+        delete rig->store;
+        delete rig->broker;
+        delete rig;
+    }
+
+    static QString stateString(RuntimeDataBridge* authority, const QString& tagPath,
+                               const char* key)
+    {
+        return authority->getTagInfo(tagPath).value(QString::fromLatin1(key)).toString();
+    }
+
+    // P0-E3.9: spawn the REAL Runtime executable headless (offscreen, no window) with
+    // --package-selftest, feed it a real MQTT sample via the in-process broker, and
+    // require exit 0 (the exe emits 0 only after the sample reaches the authority
+    // with Fresh freshness).
+    bool runRuntimeExeOne(const std::string& source, const QString& tag, double value,
+                          QString& error)
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        const QString packageDir = writeAndProduce(source);
+        if (packageDir.isEmpty()) {
+            error = QStringLiteral("package produce failed");
+            return false;
+        }
+        MiniMqttBroker broker(this);
+        if (!broker.start()) {
+            error = QStringLiteral("in-process broker failed to start");
+            return false;
+        }
+
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        const QString path = QString::fromLatin1(HUAYAN_RUNTIME_BIN_DIR) + QLatin1Char(';')
+            + QString::fromLatin1(HUAYAN_QT_BIN_DIR) + QLatin1Char(';')
+            + env.value(QStringLiteral("PATH"));
+        env.insert(QStringLiteral("PATH"), path);
+
+        QProcess process;
+        process.setProcessEnvironment(env);
+        process.setProcessChannelMode(QProcess::SeparateChannels);
+        process.start(
+            QString::fromLatin1(HUAYAN_RUNTIME_EXE),
+            {QStringLiteral("-platform"), QStringLiteral("offscreen"),
+             QStringLiteral("--package-dir"), packageDir,
+             // Each invocation gets its own durable activation store so the two
+             // packages (pump / tank) do not collide on a shared recovery state.
+             QStringLiteral("--runtime-store"), packageDir + QStringLiteral("-store"),
+             QStringLiteral("--broker"),
+             QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()),
+             // Headless selftest is a DEV scenario: authorize the TEST profile
+             // explicitly (B2 controlled activation; never a site authorization).
+             QStringLiteral("--allow-test-active"),
+             QStringLiteral("--package-selftest"),
+             QStringLiteral("--expect-tag"), tag,
+             QStringLiteral("--expect-value"), QString::number(value),
+             QStringLiteral("--selftest-timeout-ms"), QStringLiteral("20000")});
+        if (!process.waitForStarted(10000)) {
+            error = QStringLiteral("runtime exe did not start: ") + process.errorString();
+            return false;
+        }
+
+        const QByteArray payload =
+            QStringLiteral("{\"v\":%1,\"q\":0,\"ts\":1700000500000}").arg(value).toUtf8();
+        const QByteArray topicBytes = (QStringLiteral("huayan/v1/tags/") + tag).toUtf8();
+        QElapsedTimer timer;
+        timer.start();
+        while (process.state() != QProcess::NotRunning && timer.elapsed() < 25000) {
+            broker.publish(QString::fromUtf8(topicBytes), payload);
+            QTest::qWait(200);
+        }
+        process.waitForFinished(5000);
+
+        const QByteArray output =
+            process.readAllStandardOutput() + process.readAllStandardError();
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            error = QStringLiteral("runtime exe exit=%1 status=%2 output=%3")
+                        .arg(process.exitCode())
+                        .arg(static_cast<int>(process.exitStatus()))
+                        .arg(QString::fromUtf8(output));
+            return false;
+        }
+        return true;
+#else
+        Q_UNUSED(source);
+        Q_UNUSED(tag);
+        Q_UNUSED(value);
+        error = QStringLiteral("HUAYAN_RUNTIME_EXE not defined");
+        return false;
+#endif
+    }
+
+    // WP05 lifecycle step: run the REAL Runtime exe with caller-selected package
+    // selection flags (--package-dir / --recover-stored / --rollback) and require a
+    // fresh sample from the newly selected package identity.
+    bool runRuntimeExeLifecycleStep(const QStringList& selectionArgs, const QString& tag,
+                                    double value, QString& error)
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        MiniMqttBroker broker(this);
+        if (!broker.start()) {
+            error = QStringLiteral("in-process broker failed to start");
+            return false;
+        }
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        const QString path = QString::fromLatin1(HUAYAN_RUNTIME_BIN_DIR) + QLatin1Char(';')
+            + QString::fromLatin1(HUAYAN_QT_BIN_DIR) + QLatin1Char(';')
+            + env.value(QStringLiteral("PATH"));
+        env.insert(QStringLiteral("PATH"), path);
+
+        QStringList args = selectionArgs;
+        args << QStringLiteral("--broker")
+             << QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port())
+             << QStringLiteral("--allow-test-active")
+             << QStringLiteral("--package-selftest")
+             << QStringLiteral("--expect-tag") << tag
+             << QStringLiteral("--expect-value") << QString::number(value)
+             << QStringLiteral("--selftest-timeout-ms") << QStringLiteral("20000");
+
+        QProcess process;
+        process.setProcessEnvironment(env);
+        process.setProcessChannelMode(QProcess::SeparateChannels);
+        process.start(QString::fromLatin1(HUAYAN_RUNTIME_EXE),
+                      QStringList() << QStringLiteral("-platform") << QStringLiteral("offscreen") << args);
+        if (!process.waitForStarted(10000)) {
+            error = QStringLiteral("runtime exe did not start: ") + process.errorString();
+            return false;
+        }
+
+        const QByteArray payload =
+            QStringLiteral("{\"v\":%1,\"q\":0,\"ts\":1700000500000}").arg(value).toUtf8();
+        const QByteArray topicBytes = (QStringLiteral("huayan/v1/tags/") + tag).toUtf8();
+        QElapsedTimer timer;
+        timer.start();
+        while (process.state() != QProcess::NotRunning && timer.elapsed() < 25000) {
+            broker.publish(QString::fromUtf8(topicBytes), payload);
+            QTest::qWait(200);
+        }
+        process.waitForFinished(5000);
+        const QByteArray output =
+            process.readAllStandardOutput() + process.readAllStandardError();
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            error = QStringLiteral("runtime exe exit=%1 status=%2 output=%3")
+                        .arg(process.exitCode())
+                        .arg(static_cast<int>(process.exitStatus()))
+                        .arg(QString::fromUtf8(output));
+            return false;
+        }
+        return true;
+#else
+        Q_UNUSED(selectionArgs);
+        Q_UNUSED(tag);
+        Q_UNUSED(value);
+        error = QStringLiteral("HUAYAN_RUNTIME_EXE not defined");
+        return false;
+#endif
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QVERIFY2(m_tmp.isValid(), "test needs a temporary workspace");
+        huayan::service::engineeringpackage::ReleaseAuthority::loadSigningKey(
+            kTestReleaseSigningKeyPem);
+    }
+
+    /// Native admission accepts the ONE producer's output and exposes the package
+    /// tag set + digest. This is the Runtime-side, independent admission.
+    void nativeAdmissionAcceptsProducedPackage()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(info.ok, qPrintable(info.error));
+        QCOMPARE(info.packageDigest.size(), 64);
+        QVERIFY2(info.tagPaths.contains(QStringLiteral("pressure")), "pressure binding admitted");
+        QVERIFY2(info.tagPaths.contains(QStringLiteral("flow_rate")), "flow_rate binding admitted");
+        QVERIFY2(info.tagPaths.contains(QStringLiteral("motor_status")),
+                 "motor_status binding admitted");
+        QVERIFY2(!info.releaseBaselineId.isEmpty()
+                     && info.releaseBaselineId.startsWith(QStringLiteral("bl-")),
+                 "admitted snapshot carries a frozen ReleaseBaseline id");
+
+        // E3.7: typed tags come from the package catalog (no blanket "double").
+        bool pressureDouble = false;
+        bool flowDouble = false;
+        bool motorInt = false;
+        for (const auto& tag : info.tagDefinitions) {
+            if (tag.name == QStringLiteral("pressure") && tag.dataType == QStringLiteral("double"))
+                pressureDouble = true;
+            if (tag.name == QStringLiteral("flow_rate") && tag.dataType == QStringLiteral("double"))
+                flowDouble = true;
+            if (tag.name == QStringLiteral("motor_status") && tag.dataType == QStringLiteral("int"))
+                motorInt = true;
+        }
+        QVERIFY2(pressureDouble, "pressure typed double");
+        QVERIFY2(flowDouble, "flow_rate typed double");
+        QVERIFY2(motorInt, "motor_status typed int (not defaulted)");
+        qInfo() << "ADMITTED pkg=" << info.packageId << "digest=" << info.packageDigest.left(12)
+                << "baseline=" << info.releaseBaselineId.left(12) << "typedTags="
+                << info.tagDefinitions.size() << "endpoints=" << info.connectionEndpoints;
+    }
+
+    /// E3.8 environment isolation: a package-declared dataConnection endpoint is a
+    /// CANDIDATE only; it must never be auto-used as the site broker. Only an
+    /// approved broker (runtime config / explicit --broker) is returned.
+    void packageEndpointIsNotAutoUsedAsSiteBroker()
+    {
+        std::string source = committedPumpSource();
+        const std::string emptySources = "\"dataSources\": []";
+        const auto pos = source.find(emptySources);
+        QVERIFY2(pos != std::string::npos, "fixture must declare an empty dataSources array");
+        source.replace(pos, emptySources.size(),
+                       "\"dataSources\": [{\"id\":\"ds1\",\"type\":\"mqtt\","
+                       "\"endpoint\":\"tcp://evil.example:1883\"}]");
+
+        const QString packageDir = writeAndProduce(source);
+        QVERIFY2(!packageDir.isEmpty(), "producer must build a package with a dataConnection");
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(info.ok, qPrintable(info.error));
+        QVERIFY2(info.connectionEndpoints.contains(QStringLiteral("tcp://evil.example:1883")),
+                 "package endpoint is projected as a candidate");
+
+        // Candidate only: no approved broker => no site connection.
+        QVERIFY2(huayan::runtime::package::AdmittedPackageRuntime::resolveBrokerUrl(QString())
+                     .isEmpty(),
+                 "package endpoint must NOT be auto-used as the site broker");
+        QCOMPARE(huayan::runtime::package::AdmittedPackageRuntime::resolveBrokerUrl(
+                     QStringLiteral("tcp://127.0.0.1:1883")),
+                 QStringLiteral("tcp://127.0.0.1:1883"));
+    }
+
+    /// G0.2: a package resource swapped/tampered after production must be rejected —
+    /// neither native integrity nor the TOCTOU digest re-check may trust new bytes.
+    void tamperedPackageResourceIsRejected()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        const std::filesystem::path projectJson =
+            fsPathFromQString(packageDir) / "resources" / "project.json";
+        {
+            QFile tamper(qStringFromFsPath(projectJson));
+            QVERIFY(tamper.open(QIODevice::Append));
+            tamper.write(" ");
+        }
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(!info.ok, "tampered resources/project.json must be rejected");
+    }
+
+    /// B1 (P0-G): the admitted package's release baseline is cryptographically verified
+    /// against the embedded PUBLIC authority key; a valid signature yields admission.
+    void releaseAuthoritySignatureVerifiedOnAdmit()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(info.ok, qPrintable(info.error));
+        QVERIFY2(info.releaseBaselineId.startsWith(QStringLiteral("bl-")),
+                 "admitted package carries a verified release baseline id");
+    }
+
+    /// B1 (P0-G): a package whose release-baseline signature was forged (but whose integrity
+    /// digest was recomputed to stay self-consistent) is REJECTED at the trust boundary —
+    /// proving the authority check, not just integrity, gates admission.
+    void forgedReleaseAuthoritySignatureRejected()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        forgeBaselineSignature(packageDir);
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(!info.ok, "forged release-authority signature must be rejected");
+        QVERIFY2(info.error.contains(QStringLiteral("release authority")),
+                 qPrintable("expected authority rejection, got: " + info.error));
+    }
+
+    /// B1 (P0-G): a self-consistent package with no signed release baseline is REJECTED.
+    void missingReleaseBaselineRejected()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY2(!packageDir.isEmpty(), "conforming producer must build a package");
+        removeReleaseBaseline(packageDir);
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(!info.ok, "missing release-baseline must be rejected");
+        QVERIFY2(info.error.contains(QStringLiteral("release-baseline")),
+                 qPrintable("expected missing-baseline rejection, got: " + info.error));
+    }
+
+    /// E3.9: the REAL Runtime executable (not just the QtTest rig) admits two
+    /// different packages, connects to a controlled broker over real paho MQTT, and
+    /// the sample reaches the runtime authority (exit 0). Headless/offscreen; the
+    /// headed GUI experience stays NOT VERIFIED.
+    void realRuntimeExeConsumesPackageOverBroker()
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        QString error;
+        QVERIFY2(runRuntimeExeOne(committedPumpSource(), QStringLiteral("pressure"), 42.5, error),
+                 qPrintable(error));
+        QVERIFY2(runRuntimeExeOne(committedTankSource(), QStringLiteral("tank_level"), 7.25, error),
+                 qPrintable(error));
+#else
+        QSKIP("HUAYAN_RUNTIME_EXE not defined in this scope");
+#endif
+    }
+
+    /// G2: the reused Draft RuntimeActivationStore durably persists the active
+    /// packageId+digest+profile and recovers it across restarts (digest-addressed),
+    /// and degrades to RecoveryRequired on a malformed state file.
+    void activationStorePersistsAndRecovers()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "act-store";
+        std::filesystem::create_directories(root);
+
+        rt::RuntimeActivationStore first(root);
+        std::string diag;
+        QVERIFY2(first.recover(&diag), qPrintable(QString::fromStdString(diag)));
+        QVERIFY2(!first.state().active.has_value(),
+                 qPrintable(QStringLiteral("fresh store has no active package")));
+
+        rt::RuntimeCandidate c;
+        c.packageId = "pkg-abc";
+        c.packageDigest = std::string(64, 'a');
+        c.runtimeMarker = "huayan.runtime-package/1";
+        rt::RuntimeEnvironmentSelection sel;
+        sel.bindingSetId = "test";
+        sel.revision = 1;
+        sel.runtimeProfileId = "test";
+        sel.nonSecretDigest = c.packageDigest;
+        c.environment = sel;
+        const auto committed = first.activate(c, "test");
+        QVERIFY2(committed.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(committed.diagnostic)));
+
+        // Restart: a new store reads the persisted active selection (digest-addressed).
+        rt::RuntimeActivationStore second(root);
+        QVERIFY2(second.recover(&diag), qPrintable(QString::fromStdString(diag)));
+        QVERIFY(second.state().active.has_value());
+        QCOMPARE(QString::fromStdString(second.state().active->packageId),
+                 QStringLiteral("pkg-abc"));
+        QCOMPARE(QString::fromStdString(second.state().active->packageDigest), QString(64, 'a'));
+
+        // Malformed state file => RecoveryRequired (fail-closed).
+        std::ofstream bad(root / "activation-state.json", std::ios::trunc);
+        bad << "{ not valid json";
+        rt::RuntimeActivationStore third(root);
+        QVERIFY2(!third.recover(&diag), qPrintable(QStringLiteral("malformed state must require recovery")));
+        QVERIFY(third.recoveryRequired());
+    }
+
+    /// WP05: a retained package is re-admitted from the stable store after the
+    /// original distribution directory is gone, with exact identity preserved.
+    void retainedPackageRecoversAfterDistributionMove()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-retention";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+
+        const QString source = producePumpPackage();
+        QVERIFY2(!source.isEmpty(), "producer must build package A");
+        const auto sourceInfo = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(source));
+        QVERIFY2(sourceInfo.ok, qPrintable(sourceInfo.error));
+
+        rt::RuntimePackageRetention retention(root);
+        const auto retained = retention.retain(
+            fsPathFromQString(source),
+            sourceInfo.packageId.toStdString(), sourceInfo.packageDigest.toStdString());
+        QVERIFY2(retained.ok, qPrintable(QString::fromStdString(retained.error)));
+
+        const QString moved = source + QStringLiteral("-moved");
+        std::filesystem::rename(fsPathFromQString(source), fsPathFromQString(moved));
+        const auto recovered = retention.recover(retained.packageId, retained.packageDigest);
+        QVERIFY2(recovered.ok, qPrintable(QString::fromStdString(recovered.error)));
+        const auto recoveredInfo = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            recovered.packageRoot);
+        QVERIFY2(recoveredInfo.ok, qPrintable(recoveredInfo.error));
+        QCOMPARE(recoveredInfo.packageId, sourceInfo.packageId);
+        QCOMPARE(recoveredInfo.packageDigest, sourceInfo.packageDigest);
+    }
+
+    /// WP05: a retained digest path whose bytes were replaced by another valid
+    /// package must NOT satisfy the persisted identity.
+    void retainedIdentityTamperRejected()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-retention-tamper";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+
+        const QString sourceA = producePumpPackage();
+        const auto infoA = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(sourceA));
+        QVERIFY2(infoA.ok, qPrintable(infoA.error));
+        rt::RuntimePackageRetention retention(root);
+        const auto retainedA = retention.retain(
+            fsPathFromQString(sourceA),
+            infoA.packageId.toStdString(), infoA.packageDigest.toStdString());
+        QVERIFY2(retainedA.ok, qPrintable(QString::fromStdString(retainedA.error)));
+
+        const QString sourceB = writeAndProduce(committedTankSource());
+        const auto infoB = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(sourceB));
+        QVERIFY2(infoB.ok, qPrintable(infoB.error));
+        std::filesystem::remove_all(retainedA.packageRoot);
+        std::filesystem::copy(fsPathFromQString(sourceB), retainedA.packageRoot,
+                              std::filesystem::copy_options::recursive);
+
+        const auto bad = retention.recover(retainedA.packageId, retainedA.packageDigest);
+        QVERIFY2(!bad.ok, "another valid package under a stored digest must be rejected");
+        QVERIFY2(bad.error.find("identity mismatch") != std::string::npos,
+                 qPrintable(QString::fromStdString(bad.error)));
+    }
+
+    /// WP05: one store root has one live writer; a second process/lock is refused.
+    void runtimeStoreLockRejectsSecondWriter()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-store-lock";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+        {
+            rt::RuntimeStoreLock first(root);
+            QVERIFY2(first.locked(), qPrintable(QString::fromStdString(first.error())));
+            rt::RuntimeStoreLock second(root);
+            QVERIFY2(!second.locked(), "second writer on the same store root must be rejected");
+        }
+        rt::RuntimeStoreLock afterRelease(root);
+        QVERIFY2(afterRelease.locked(),
+                 qPrintable(QString::fromStdString(afterRelease.error())));
+    }
+
+    /// WP05: ordinary restart must not invent a generation; explicit switch and
+    /// rollback each commit one selection with previous/active swapped.
+    void activationSwitchAndRollbackPreserveGeneration()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-activation";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+
+        const auto candidate = [](char fill) {
+            rt::RuntimeCandidate c;
+            c.packageId = std::string("pkg-") + fill;
+            c.packageDigest = std::string(64, fill);
+            c.runtimeMarker = "huayan.runtime-package/1";
+            rt::RuntimeEnvironmentSelection sel;
+            sel.bindingSetId = "test";
+            sel.revision = 1;
+            sel.runtimeProfileId = "test";
+            sel.nonSecretDigest = c.packageDigest;
+            c.environment = sel;
+            return c;
+        };
+        const auto a = candidate('a');
+        const auto b = candidate('b');
+
+        rt::RuntimeActivationStore first(root);
+        QVERIFY2(first.recover(), "empty activation store recovers");
+        const auto enabledA = first.activate(a, "test");
+        QVERIFY2(enabledA.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(enabledA.diagnostic)));
+        QCOMPARE(first.state().generation, 1ULL);
+
+        // Restart with the same identity: main.cpp uses Recovered mode and does
+        // not call activate(), so generation and previous remain untouched.
+        rt::RuntimeActivationStore restarted(root);
+        QVERIFY2(restarted.recover(), "activation state recovers across restart");
+        QCOMPARE(restarted.state().generation, 1ULL);
+        QVERIFY(!restarted.state().previous.has_value());
+
+        const auto switched = restarted.activate(b, "test");
+        QVERIFY2(switched.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(switched.diagnostic)));
+        QCOMPARE(switched.observedState.generation, 2ULL);
+        QVERIFY(switched.observedState.previous.has_value());
+        QCOMPARE(switched.observedState.previous->packageId, a.packageId);
+
+        rt::RuntimeActivationStore restartedB(root);
+        QVERIFY2(restartedB.recover(), "switched state recovers");
+        QCOMPARE(restartedB.state().generation, 2ULL);
+        QCOMPARE(restartedB.state().previous->packageId, a.packageId);
+
+        const auto rolledBack = restartedB.activate(a, "test");
+        QVERIFY2(rolledBack.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(rolledBack.diagnostic)));
+        QCOMPARE(rolledBack.observedState.generation, 3ULL);
+        QCOMPARE(rolledBack.observedState.active->packageId, a.packageId);
+        QCOMPARE(rolledBack.observedState.previous->packageId, b.packageId);
+    }
+
+    /// WP05 process-level acceptance: A enable -> B switch -> restart from retained
+    /// bytes after the distribution directory moves -> explicit rollback to A.
+    void retainedLifecycleExeSwitchRecoverRollback()
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-exe-store";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+        const QString store = qStringFromFsPath(root);
+
+        const QString packageA = writeAndProduce(committedPumpSource());
+        const QString packageB = writeAndProduce(committedTankSource());
+        QVERIFY2(!packageA.isEmpty() && !packageB.isEmpty(), "both signed packages must build");
+        const auto infoA = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageA));
+        const auto infoB = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageB));
+        QVERIFY2(infoA.ok && infoB.ok, "both source packages must admit");
+
+        QString error;
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--package-dir") << packageA
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("pressure"), 42.5, error), qPrintable(error));
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--package-dir") << packageB
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("tank_level"), 7.25, error), qPrintable(error));
+
+        const QString movedB = packageB + QStringLiteral("-moved");
+        std::filesystem::rename(fsPathFromQString(packageB), fsPathFromQString(movedB));
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--recover-stored")
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("tank_level"), 9.5, error), qPrintable(error));
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--rollback")
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("pressure"), 55.5, error), qPrintable(error));
+
+        rt::RuntimeActivationStore finalStore(root);
+        QVERIFY2(finalStore.recover(), "final activation state recovers");
+        const auto state = finalStore.state();
+        QVERIFY(state.active.has_value() && state.previous.has_value());
+        QCOMPARE(QString::fromStdString(state.active->packageId), infoA.packageId);
+        QCOMPARE(QString::fromStdString(state.previous->packageId), infoB.packageId);
+        QCOMPARE(state.generation, 3ULL);
+        qInfo() << "WP05 LIFECYCLE PASS active=A previous=B generation=3 recovered-after-move";
+#else
+        QSKIP("HUAYAN_RUNTIME_EXE not defined in this scope");
+#endif
+    }
+
+    /// No bypass: raw .hy, an S0 package, and a default (non-selected) mock are all
+    /// rejected/absent as a path into the Runtime.
+    void rejectsRawHyS0AndMockBypass()
+    {
+        // (1) raw .hy directory (no manifest.json / runtime-snapshot.json)
+        const std::filesystem::path rawDir =
+            fsPathFromQString(m_tmp.path()) / "raw-hy";
+        std::filesystem::create_directories(rawDir);
+        std::filesystem::copy_file(
+            std::filesystem::path(HUAYAN_EXAMPLES_DIR) / "pump-station-monitoring-canonical.hy",
+            rawDir / "project.hy", std::filesystem::copy_options::overwrite_existing);
+        const auto rawInfo = huayan::runtime::package::AdmittedPackageRuntime::admit(rawDir);
+        QVERIFY2(!rawInfo.ok, "raw .hy must not be admitted as a formal package");
+
+        // (2) S0 package shape (wrong manifest contract)
+        const std::filesystem::path s0Dir =
+            fsPathFromQString(m_tmp.path()) / "s0-pkg";
+        std::filesystem::create_directories(s0Dir);
+        {
+            QFile manifest(qStringFromFsPath(s0Dir / "manifest.json"));
+            QVERIFY(manifest.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            manifest.write(R"({"schema":"s0-runtime-package/1.0","contract":"s0-runtime-package/1.0"})");
+        }
+        const auto s0Info = huayan::runtime::package::AdmittedPackageRuntime::admit(s0Dir);
+        QVERIFY2(!s0Info.ok, "S0 package must be rejected by the formal admission");
+
+        // (3) mock is never implicitly selected
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        QVERIFY2(!adapter.isMockSelected(), "real adapter must not report mock selected");
+    }
+
+    /// Positive data + quality + freshness over the real MQTT wire; Bad quality is
+    /// not promoted to Good.
+    void admittedPackageDrivesRealMqttDataQualityAndFreshness()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY(!packageDir.isEmpty());
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(info.ok, qPrintable(info.error));
+
+        Rig* rig = makeRig(info, 0);
+        // The rig started its own broker; rebind the URL to that broker's port.
+        rig->bridge->setBrokerUrl(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(rig->broker->port()));
+
+        const QString tag = QStringLiteral("pressure");
+        rig->bridge->connectToBroker();
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }),
+                 "real broker session must be established");
+        QCOMPARE(rig->authority->sourceConnectivity(),
+                 static_cast<int>(TagConnectivity::Connected));
+
+        // Good sample (wire q<64 => Good).
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/pressure"),
+                             R"({"v":12.5,"q":0,"ts":1700000100000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 12.5;
+                 }),
+                 "good sample must reach the authoritative tag state");
+        QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("good"));
+        QCOMPARE(stateString(rig->authority, tag, "freshness"), QStringLiteral("fresh"));
+        QCOMPARE(rig->authority->getTagInfo(tag).value(QStringLiteral("source")).toString(),
+                 QStringLiteral("mqtt"));
+        QCOMPARE(rig->authority->getTagInfo(tag)
+                     .value(QStringLiteral("sourceTimestamp"))
+                     .toDateTime()
+                     .toMSecsSinceEpoch(),
+                 1700000100000LL);
+
+        // Bad sample (legacy wire q>=192 => Bad); value kept, not promoted to Good.
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/pressure"),
+                             R"({"v":7.5,"q":192,"ts":1700000101000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 7.5;
+                 }),
+                 "bad-quality sample must still reach state (value retained)");
+        QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("bad"));
+        QVERIFY2(stateString(rig->authority, tag, "sampleQuality") != QStringLiteral("good"),
+                 "wire Bad must never be promoted to Good");
+
+        destroyRig(rig);
+    }
+
+    /// Disconnect => Stale (value/SampleQuality retained); reconnect + new sample =>
+    /// Fresh; a fresh process (restart) re-admits and recovers.
+    void disconnectMarksStaleAndReconnectRestoresFresh()
+    {
+        const QString packageDir = producePumpPackage();
+        QVERIFY(!packageDir.isEmpty());
+        const auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(info.ok, qPrintable(info.error));
+
+        Rig* rig = makeRig(info, 0);
+        rig->bridge->setBrokerUrl(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(rig->broker->port()));
+
+        const QString tag = QStringLiteral("flow_rate");
+        rig->bridge->connectToBroker();
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }), "must connect");
+
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                             R"({"v":3.25,"q":0,"ts":1700000200000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 3.25;
+                 }),
+                 "sample must arrive");
+        QCOMPARE(stateString(rig->authority, tag, "freshness"), QStringLiteral("fresh"));
+
+        // Abrupt transport loss.
+        rig->broker->dropClients();
+        QVERIFY2(waitFor([rig] {
+                     return rig->authority->sourceConnectivity()
+                            == static_cast<int>(TagConnectivity::Disconnected);
+                 }),
+                 "transport loss must project Disconnected");
+        QVERIFY2(waitFor([rig, tag] {
+                     return stateString(rig->authority, tag, "freshness") == QStringLiteral("stale");
+                 }),
+                 "disconnect must mark observed samples Stale");
+        QCOMPARE(rig->authority->getTagValue(tag).toDouble(), 3.25);
+        QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("good"));
+
+        // Reconnect (adapter automaticReconnect is off; caller re-initiates).
+        rig->bridge->connectToBroker();
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }), "must reconnect");
+        QCOMPARE(rig->authority->sourceConnectivity(),
+                 static_cast<int>(TagConnectivity::Connected));
+        // Reconnection alone does not restore Fresh.
+        QCOMPARE(stateString(rig->authority, tag, "freshness"), QStringLiteral("stale"));
+
+        // Only a new accepted sample restores Fresh.
+        rig->broker->publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                             R"({"v":4.5,"q":0,"ts":1700000201000})");
+        QVERIFY2(waitFor([rig, tag] {
+                     return rig->authority->getTagValue(tag).toDouble() == 4.5
+                            && stateString(rig->authority, tag, "freshness")
+                                   == QStringLiteral("fresh");
+                 }),
+                 "a new accepted sample must restore Fresh");
+        destroyRig(rig);
+
+        // Restart recovery: a brand-new process state re-admits the same package and
+        // can re-establish the vertical (proves recovery is not held in the old rig).
+        const auto reAdmitted = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageDir));
+        QVERIFY2(reAdmitted.ok, "package must remain admissible after restart");
+        Rig* restarted = makeRig(reAdmitted, 0);
+        restarted->bridge->setBrokerUrl(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(restarted->broker->port()));
+        restarted->bridge->connectToBroker();
+        QVERIFY2(waitFor([restarted] { return restarted->bridge->isConnected(); }),
+                 "restarted runtime must reconnect");
+        restarted->broker->publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                                   R"({"v":9.75,"q":0,"ts":1700000300000})");
+        QVERIFY2(waitFor([restarted, tag] {
+                     return restarted->authority->getTagValue(tag).toDouble() == 9.75;
+                 }),
+                 "restarted runtime must accept a new sample");
+        destroyRig(restarted);
+    }
+};
+
+QTEST_MAIN(TestRuntimePackageVertical)
+#include "test_runtime_package_vertical.moc"

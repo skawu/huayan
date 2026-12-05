@@ -10,7 +10,7 @@ import QtQuick.Layouts
 /// 支持一键重新验证和清除结果。
 import Huayan.DesignSystem 1.0
 Rectangle {
-    // #1177 配色收敛：原直接引用 Runtime 深色令牌层（#1A1A2E 深蓝），与已冻结的
+    // #1177 配色收敛：原直接引用 Runtime 深色令牌层（深蓝），与已冻结的
     // 浅色 DesignSystem 割裂。Runtime 主令牌层不可改，故在组件内做浅色门面：
     // 保留既有键名，值全部来自唯一事实源 HyTokens。
     property var tokens: ({
@@ -32,6 +32,8 @@ Rectangle {
 
     // ── Properties ──
     property var controller: null
+    // Empty result after a completed validation is not "never validated".
+    readonly property bool validationRan: root.controller ? !!root.controller.validationRan : false
 
     // Validation results from controller (bound when a controller is wired; falls back to empty).
     // Handles both property (array, live) and legacy function controllers (device-model editor stub).
@@ -98,21 +100,24 @@ Rectangle {
             }
 
             Button {
+                id: runValidationButton
                 text: "⟳ 运行验证"
                 flat: true
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
                 implicitHeight: 26
                 background: Rectangle {
-                    color: parent.hovered ? Qt.darker(root.accentSoftColor, 1.1) : root.accentSoftColor
+                    color: runValidationButton.hovered
+                           ? Qt.darker(root.accentSoftColor, 1.1)
+                           : root.accentSoftColor
                     radius: 4
                     border.width: 1
                     border.color: root.accentColor
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: runValidationButton.text
                     color: root.accentColor
-                    font: parent.font
+                    font: runValidationButton.font
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
@@ -133,6 +138,7 @@ Rectangle {
             }
 
             TabButton {
+                id: errorsTab
                 text: "错误"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
@@ -140,22 +146,23 @@ Rectangle {
                 implicitHeight: 24
                 background: Rectangle {
                     // #1177 G4/P19：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
-                    color: parent.checked
+                    color: errorsTab.checked
                         ? (root.validationErrors.length > 0 ? tokens.pageSurfaceAlarmDeep : tokens.pageSurfaceRaised)
                         : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text + " (" + root.validationErrors.length + ")"
-                    color: parent.checked
+                    text: errorsTab.text + " (" + root.validationErrors.length + ")"
+                    color: errorsTab.checked
                         ? (root.validationErrors.length > 0 ? HyTokens.textOnAccent : root.mutedInkColor)
                         : root.mutedInkColor
-                    font: parent.font
+                    font: errorsTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             TabButton {
+                id: warningsTab
                 text: "警告"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
@@ -163,35 +170,36 @@ Rectangle {
                 implicitHeight: 24
                 background: Rectangle {
                     // #1177 G4/P19：0 警告时中性，仅 ≥1 警告才琥珀色。
-                    color: parent.checked
+                    color: warningsTab.checked
                         ? (root.validationWarnings.length > 0 ? tokens.pageSurfaceWarnDeep : tokens.pageSurfaceRaised)
                         : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text + " (" + root.validationWarnings.length + ")"
-                    color: parent.checked
+                    text: warningsTab.text + " (" + root.validationWarnings.length + ")"
+                    color: warningsTab.checked
                         ? (root.validationWarnings.length > 0 ? HyTokens.textOnAccent : root.mutedInkColor)
                         : root.mutedInkColor
-                    font: parent.font
+                    font: warningsTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             TabButton {
+                id: infosTab
                 text: "信息"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    color: parent.checked ? tokens.pageSurfaceRaised : "transparent"
+                    color: infosTab.checked ? tokens.pageSurfaceRaised : "transparent"
                     radius: 4
                 }
                 contentItem: Text {
-                    text: parent.text + " (" + root.validationInfos.length + ")"
-                    color: parent.checked ? root.highlightColor : root.mutedInkColor
-                    font: parent.font
+                    text: infosTab.text + " (" + root.validationInfos.length + ")"
+                    color: infosTab.checked ? root.highlightColor : root.mutedInkColor
+                    font: infosTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -242,7 +250,7 @@ Rectangle {
                                 color: root.mutedInkColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -308,7 +316,7 @@ Rectangle {
                                 color: root.mutedInkColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -374,7 +382,7 @@ Rectangle {
                                 color: root.mutedInkColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
@@ -405,6 +413,40 @@ Rectangle {
                     }
                 }
             }
+
+            // Empty selected tab must not hide real issues in other severities.
+            // Keep the guidance outside StackLayout: StackLayout would hide every
+            // non-current child and make an empty-severity hint invisible.
+            Column {
+                objectName: "validationSeverityEmptyHint"
+                anchors.centerIn: parent
+                z: 1
+                spacing: 8
+                visible: (root.validationErrors.length + root.validationWarnings.length
+                          + root.validationInfos.length) > 0
+                         && ((severityTabBar.currentIndex === 0 && root.validationErrors.length === 0)
+                             || (severityTabBar.currentIndex === 1 && root.validationWarnings.length === 0)
+                             || (severityTabBar.currentIndex === 2 && root.validationInfos.length === 0))
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: severityTabBar.currentIndex === 0 ? "本次验证没有错误"
+                          : severityTabBar.currentIndex === 1 ? "本次验证没有警告"
+                          : "本次验证没有信息项"
+                    color: root.inkColor
+                    font.pixelSize: 15
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "其他结果：" + root.validationErrors.length + " 错误、"
+                          + root.validationWarnings.length + " 警告、"
+                          + root.validationInfos.length + " 信息。请选择上方标签查看。"
+                    color: root.mutedInkColor
+                    font.pixelSize: 12
+                    font.family: root.bodyFontFamily
+                }
+            }
         }
 
         // Placeholder when no validation has been run
@@ -429,7 +471,8 @@ Rectangle {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "尚未运行验证"
+                    objectName: "validationEmptyResultMessage"
+                    text: root.validationRan ? "验证完成：未发现问题" : "尚未运行验证"
                     color: mutedInkColor
                     font.pixelSize: 11
                     font.family: root.bodyFontFamily
@@ -437,7 +480,8 @@ Rectangle {
 
                 Text {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: "点击「运行验证」检查设备模型"
+                    text: root.validationRan ? "当前工程没有错误、警告或信息项。"
+                          : "点击「运行验证」检查当前工程"
                     color: mutedInkColor
                     font.pixelSize: 10
                     font.family: root.bodyFontFamily

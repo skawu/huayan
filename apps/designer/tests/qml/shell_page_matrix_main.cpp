@@ -267,7 +267,8 @@ int main(int argc, char* argv[])
     QTest::qWait(60);
     emitSignal1s(currentPageItem(window), "openRecentRequested", QStringLiteral("examples/pump-room/"));
     QTest::qWait(60);
-    expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P11"));
+    // 产品契约：打开工程首先进入 P04 工程概览，主画面由概览入口按 entryPageId 进入。
+    expectPage(QStringLiteral("P01"), "openRecentRequested", currentPageItem(window), QStringLiteral("P04"));
 
     // #1177 / #3073 R3 正式契约：损坏/不存在文件读取失败时 fail-closed，
     // 保留原工程身份/ready/未保存编辑与全部跨页上下文，不得谎称成功或清空用户状态。
@@ -621,6 +622,8 @@ int main(int argc, char* argv[])
         // 0 个对象：合法空画面（page-pump-station 存在，但 items 为空）→ 画布为空、非失败。
         const bool emptyOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("empty.hy")));
         QTest::qWait(250);
+        invokeBool(shell, "activatePage", QVariant(QStringLiteral("P11"))); // 打开落概览；显式进主画面验证画布
+        QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
             const bool hasItem = p11 != nullptr;
@@ -635,6 +638,8 @@ int main(int argc, char* argv[])
 
         // 1 个对象：单 widget 的 canonical 几何/属性映射正确。
         const bool singleOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("single.hy")));
+        QTest::qWait(250);
+        invokeBool(shell, "activatePage", QVariant(QStringLiteral("P11"))); // 打开落概览；显式进主画面验证画布
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);

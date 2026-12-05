@@ -3,8 +3,12 @@ pragma ComponentBehavior: Bound
 // P23 构建、发布与证据。
 // #1177：本页原为 452 行界面演示（Timer 假三阶段进度、首次必失败、占位 SHA-256、
 // 三个并不存在的运行包制品）。按 HY-UX-DES-002「未实现页面使用明确占位状态，
-// 不伪造业务数据或已交付能力」重写：正式发布链明确标注未接线，另提供一项
-// 真实可用的「工程文档副本导出」（真实文件、真实大小、真实 SHA-256）。
+// 不伪造业务数据或已交付能力」重写：另提供「工程文档副本导出」（真实文件、
+// 真实大小、真实 SHA-256）。
+// PR #3097 B3：正式目录包发布已接入真实 verify-only 正向链路——用户提供由
+// 受控签名器（--sign-release）产出的已签名 release bundle，Designer 只用公钥
+// 验签并交给 FormalRuntimePackageProducer + 原生 admit 独立接纳；Designer 全程
+// 不加载任何签名私钥，手工操作者标签不能作为授权。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,7 +22,10 @@ Rectangle {
     // 由壳注入：工程信息与真实导出命令（页面只发意图，落盘由 C++ 权威完成）。
     property string projectFilePath: ""
     property string projectName: ""
+    property bool projectDirty: false
     property var exportHandler: null
+    property var publishFormalHandler: null
+    property var publishSignedHandler: null
     property var exportResult: ({})
     property bool exporting: false
 
@@ -28,6 +35,38 @@ Rectangle {
         const s = String(src)
         const dot = s.lastIndexOf(".")
         return (dot > 0 ? s.substring(0, dot) : s) + "-runtime-package.json"
+    }
+
+    // The compatibility JSON output is a FILE, while formal publication writes
+    // a signed, admitted DIRECTORY package. Never append a directory suffix to
+    // a .json filename: those are distinct outputs for distinct user intents.
+    function defaultFormalDir() {
+        const src = String(root.projectFilePath || "")
+        if (src.length === 0) return ""
+        const leafSeparator = Math.max(src.lastIndexOf("/"), src.lastIndexOf("\\"))
+        const dot = src.lastIndexOf(".")
+        const stem = dot > leafSeparator ? src.substring(0, dot) : src
+        return stem + "-runtime-package"
+    }
+
+    function resetTargetsForProject() {
+        // The two output destinations and release credential belong to the
+        // currently opened project. A project switch must never silently
+        // retain the previous project's signed bundle or output paths.
+        targetField.text = root.defaultTarget()
+        formalDirField.text = root.defaultFormalDir()
+        bundleField.text = ""
+        root.exportResult = ({})
+    }
+
+    onProjectFilePathChanged: Qt.callLater(root.resetTargetsForProject)
+    onProjectDirtyChanged: {
+        if (root.projectDirty) {
+            // A signed release bundle is tied to saved project facts/revision.
+            // Re-select a valid bundle once the modified project is saved.
+            bundleField.text = ""
+            root.exportResult = ({})
+        }
     }
 
     function runExport(target) {
@@ -50,9 +89,36 @@ Rectangle {
         }
     }
 
+    function runPublishFormal(targetDir) {
+        const t = String(targetDir || "").trim()
+        if (t.length === 0) {
+            root.exportResult = ({ ok: false, error: "请先填写正式发布目录" })
+            return
+        }
+        // 真实正向链路：必须提供由受控签名器产出的已签名 release bundle。
+        const b = String(bundleField.text || "").trim()
+        if (b.length === 0) {
+            root.exportResult = ({ ok: false, error: "请先选择由发布管理员签发、与当前工程对应的发布凭证（*.json）" })
+            return
+        }
+        const handler = root.publishSignedHandler || root.publishFormalHandler
+        if (!handler) {
+            root.exportResult = ({ ok: false, error: "正式发布命令未接线" })
+            return
+        }
+        root.exporting = true
+        try {
+            root.exportResult = handler(t, b) || ({ ok: false, error: "正式发布未返回结果" })
+        } catch (e) {
+            root.exportResult = ({ ok: false, error: "正式发布异常：" + e })
+        } finally {
+            root.exporting = false
+        }
+    }
+
     FileDialog {
         id: exportFileDialog
-        title: "发布运行包（RuntimePackage）"
+        title: "选择兼容 JSON 导出文件路径"
         fileMode: FileDialog.SaveFile
         nameFilters: ["RuntimePackage (*.json)", "所有文件 (*)"]
         onAccepted: {
@@ -66,37 +132,68 @@ Rectangle {
         }
     }
 
+    // 受控签名器（--sign-release）产出的已签名 release bundle。Designer 只验签，
+    // 不接触任何签名私钥；没有 bundle 时正式发布必须保持拒绝。
+    FolderDialog {
+        id: formalOutputDirDialog
+        title: "选择正式运行包输出目录"
+        onAccepted: {
+            const raw = formalOutputDirDialog.selectedFolder.toString()
+            const local = (typeof projectDocumentController !== "undefined"
+                           && projectDocumentController
+                           && typeof projectDocumentController.urlToLocalFile === "function")
+                ? projectDocumentController.urlToLocalFile(raw) : raw
+            formalDirField.text = local
+            root.exportResult = ({})
+        }
+    }
+
+    FileDialog {
+        id: bundleFileDialog
+        title: "选择由发布管理员签发的发布凭证（*.json）"
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["已签名发布凭证 (*.json)", "所有文件 (*)"]
+        onAccepted: {
+            const raw = bundleFileDialog.selectedFile.toString()
+            const local = (typeof projectDocumentController !== "undefined"
+                           && projectDocumentController
+                           && typeof projectDocumentController.urlToLocalFile === "function")
+                ? projectDocumentController.urlToLocalFile(raw) : raw
+            bundleField.text = local
+            root.exportResult = ({})
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
 
         Label {
-            text: "构建、发布与证据"
+            text: "运行包导出与发布"
             color: HyPrototypeTheme.textPrimary
             font.pixelSize: 20
             font.bold: true
             font.family: HyPrototypeTheme.headingFont
         }
 
-        // 明确占位：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，
-        // 按既有合同未在本动作内接线；下方「发布运行包」已真实生成 RuntimePackage（含 contentHash）。
+        // 边界说明：目录包生成不等于现场激活；正式发布必须携带受控签名器产出的
+        // 已签名 bundle，Designer 只做公钥验签与独立接纳。
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: boundaryText.implicitHeight + 24
             radius: 8
-            color: "#FFF7E6"
+            color: HyPrototypeTheme.panelAlt
             border.width: 1
-            border.color: "#E8C67A"
+            border.color: HyPrototypeTheme.warning
             Text {
                 id: boundaryText
                 anchors.fill: parent
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
-                text: "正式发布链路状态：本页「发布运行包」已真实生成 huayan-runtime-package/1.0（含 contentHash + manifestJson），"
-                      + "可由独立 Runtime 经 --package 接纳运行，与 CLI --export-runtime-package 产出逐字节一致。"
-                      + "\n未在本动作接线：签名 / 部署（Release Baseline → Snapshot → 接纳 / 激活）属生产写入，按既有合同需单独授权；"
-                      + "运行包本身不含签与激活态，符合当前发布验收边界。"
+                text: "兼容 JSON：用于旧版数据交换，不等同于正式运行包。"
+                      + "\n正式发布：先保存工程、选择已签名发布凭证，再指定目录生成经验证的运行包。"
+                      + "\n运行包生成后仍需独立的环境授权与运行验收，不会自动连接现场设备。"
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.bodyFont
@@ -118,7 +215,7 @@ Rectangle {
                 spacing: 10
 
                 Label {
-                    text: "发布运行包 RuntimePackage（真实产物）"
+                    text: "运行包输出"
                     color: HyPrototypeTheme.textPrimary
                     font.pixelSize: 16
                     font.bold: true
@@ -132,14 +229,25 @@ Rectangle {
                     font.family: HyPrototypeTheme.bodyFont
                     wrapMode: Text.Wrap
                 }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.projectDirty
+                    text: "当前工程有未保存修改；请先保存，再选择与当前修订匹配的签名发布凭证。"
+                    color: HyPrototypeTheme.dangerRed
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                }
 
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
                     TextField {
                         id: targetField
+                        objectName: "p23CompatibilityJsonPath"
                         Layout.fillWidth: true
-                        placeholderText: "目标 .hy 路径"
+                        Accessible.name: "兼容 JSON 导出路径"
+                        Accessible.description: "只用于兼容 JSON 文件导出，不作为正式运行包目录"
+                        placeholderText: "兼容 JSON 文件路径（非正式发布）"
                         font.pixelSize: 12
                     }
                     Button {
@@ -151,9 +259,59 @@ Rectangle {
                         onClicked: exportFileDialog.open()
                     }
                     Button {
-                        text: root.exporting ? "发布中…" : "发布运行包"
+                        objectName: "p23RunExport"
+                        text: root.exporting ? "处理中…" : "兼容 JSON 导出"
                         enabled: !root.exporting && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    TextField {
+                        id: bundleField
+                        objectName: "p23SignedBundlePath"
+                        Layout.fillWidth: true
+                        Accessible.name: "已签名发布凭证文件"
+                        Accessible.description: "选择由受控签名器产出并绑定当前工程修订的 JSON bundle"
+                        placeholderText: "发布管理员提供的已签名凭证（必填，*.json）"
+                        font.pixelSize: 12
+                    }
+                    Button {
+                        text: "选择 bundle…"
+                        Accessible.name: "选择已签名发布凭证"
+                        onClicked: bundleFileDialog.open()
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    TextField {
+                        id: formalDirField
+                        objectName: "p23FormalDirectory"
+                        Layout.fillWidth: true
+                        Accessible.name: "正式运行包输出目录"
+                        Accessible.description: "正式运行包是验签后的目录，不是兼容 JSON 文件"
+                        placeholderText: "正式运行包目录（独立于兼容 JSON 文件）"
+                        font.pixelSize: 12
+                    }
+                    Button {
+                        text: "默认目录"
+                        onClicked: { formalDirField.text = root.defaultFormalDir(); root.exportResult = ({}) }
+                    }
+                    Button {
+                        text: "选择目录…"
+                        onClicked: formalOutputDirDialog.open()
+                    }
+                    Button {
+                        objectName: "p23RunPublishFormal"
+                        text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
+                        Accessible.name: "正式发布运行包"
+                        Accessible.description: "核验已签名凭证并生成独立目录包；不自动激活现场"
+                        enabled: !root.exporting && root.projectFilePath.length > 0
+                        onClicked: root.runPublishFormal(formalDirField.text)
                     }
                 }
 
@@ -161,7 +319,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     radius: 6
-                    color: "#FAFBFC"
+                    color: HyPrototypeTheme.panelAlt
                     border.width: 1
                     border.color: HyPrototypeTheme.borderLight
 
@@ -182,9 +340,10 @@ Rectangle {
                             wrapMode: Text.Wrap
                             text: {
                                 const r = root.exportResult || {}
-                                if (!r.ok && !r.error) return "尚未发布。保存工程后填写目标路径，点击「发布运行包」。"
-                                if (!r.ok) return "失败：" + (r.error || "未知错误")
-                                return "成功：已生成本地 RuntimePackage 文件（含 contentHash），等待目标 Runtime 接纳/激活后才会进入运行。"
+                                if (!r.ok && !r.error) return "尚未生成运行包。请先保存工程、选择输出位置；正式发布还需有效的已签名凭证。"
+                                if (!r.ok) return "失败" + (r.errorCode ? "（" + r.errorCode + "）" : "") + "：" + (r.error || "未知错误")
+                                if (r.packageDir) return "已验签正式目录包已生成并经独立 Runtime 接纳；尚未取得现场激活授权。"
+                                return "兼容 JSON 文件已导出；它不能替代正式目录包接纳与激活。"
                             }
                             color: (function () {
                                 const r = root.exportResult || {}
@@ -203,20 +362,20 @@ Rectangle {
                             Layout.fillWidth: true
 
                             Label { text: "路径"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.path || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
-                            Label { text: "大小"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: (root.exportResult.size || 0) + " bytes"; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
-                            Label { text: "contentHash"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
+                            Text { Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.exportResult.packageDir || root.exportResult.path || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Label { text: root.exportResult.packageDir ? "Package ID" : "大小"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
+                            Text { text: root.exportResult.packageDir ? (root.exportResult.packageId || "") : ((root.exportResult.size || 0) + " bytes"); font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Label { text: root.exportResult.packageDir ? "Package Digest" : "contentHash"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
                             Text {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WrapAnywhere
-                                text: root.exportResult.contentHash || ""
+                                text: root.exportResult.packageDigest || root.exportResult.contentHash || ""
                                 font.pixelSize: 11
                                 font.family: "Consolas"
                                 color: HyPrototypeTheme.textPrimary
                             }
                             Label { text: "类型"; color: HyPrototypeTheme.textSecondary; font.pixelSize: 11 }
-                            Text { text: root.exportResult.documentType || ""; font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
+                            Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyPrototypeTheme.bodyFont }
                         }
                         Item { Layout.fillHeight: true }
                     }
@@ -225,5 +384,5 @@ Rectangle {
         }
     }
 
-    Component.onCompleted: targetField.text = root.defaultTarget()
+    Component.onCompleted: root.resetTargetsForProject()
 }

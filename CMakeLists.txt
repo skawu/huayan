@@ -23,6 +23,26 @@ include(GNUInstallDirs)
 # Standard C++ services use Threads::Threads independently of Qt.
 find_package(Threads REQUIRED)
 
+# B1 (P0-G): asymmetric release-authority verification uses OpenSSL. Resolve it
+# ONCE at the top level so OpenSSL_FOUND / OPENSSL_ROOT_DIR / OpenSSL::Crypto are
+# visible in EVERY subdirectory. Previously find_package() was only called inside
+# src/runtime, so sibling directories (apps/runtime, services, tests) evaluated
+# `if(OpenSSL_FOUND ...)` as false and never shipped libcrypto-3-x64.dll — the
+# delivered Runtime/Designer executables could not start on a clean machine.
+if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
+    # Local DevTools OpenSSL for this Draft; CI should provide OpenSSL or set
+    # OPENSSL_ROOT_DIR explicitly.
+    set(OPENSSL_ROOT_DIR "C:/Qt/Tools/OpenSSLv3/Win_x64" CACHE PATH
+        "OpenSSL root (local DevTools)" FORCE)
+endif()
+find_package(OpenSSL REQUIRED)
+
+# B1 (P0-G): provision the release-authority trust anchors and enforce the
+# DEV/PRODUCTION separation (no default DEV trust root in a shipping build,
+# no private key material in the install tree). Must run before any target that
+# includes runtime_native/ReleaseAuthorityCrypto.h.
+include(cmake/HuayanReleaseTrustAnchors.cmake)
+
 # Qt 前缀解析优先级：调用方显式指定（CMake preset / -DCMAKE_PREFIX_PATH）>
 # QTDIR 环境变量 > 本机常见安装位置回退。
 # 注意：此前无条件 PREPEND 硬编码的 mingw_64 会覆盖 preset 选定的 msvc2022_64，
@@ -341,4 +361,9 @@ endif()
 # CPack 配置唯一事实源：cmake/package/Packaging.cmake（其末尾 include(CPack)）。
 # 不得在此处内联重复 CPACK_* 变量，否则与 Packaging.cmake 漂移；迁移自 #1117 的
 # CPack 收敛修复，并使 CPACK_PACKAGE_CHECKSUM SHA256 等设置真正生效。
+# Private-key install guard must be LAST: the final tree includes children
+# from the Runtime/Designer subdirectories plus the unified package rules.
+# A guard registered when the trust module was loaded ran too early.
+huayan_register_release_install_guard()
+
 include(cmake/package/Packaging.cmake)

@@ -1,0 +1,214 @@
+// #1177 P11 editor contract: exact chosen component type, failed insertion,
+// mixed-size industrial kit layout and single-step undo.
+// Evidence level: QML METHOD-LEVEL in Qt offscreen, NOT human GUI acceptance.
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QMetaObject>
+#include <QObject>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QFile>
+#include <QStandardPaths>
+#include <QTest>
+#include <cstdio>
+#include "projectdocumentcontroller.h"
+
+namespace {
+int failures = 0;
+void check(bool ok, const char* label) {
+    std::printf("%s: %s\n", ok ? "PASS" : "FAIL", label);
+    if (!ok) ++failures;
+}
+QObject* canvasOf(QObject* root) {
+    auto* host = root->findChild<QObject*>(QStringLiteral("pageHost"));
+    return host ? host->property("item").value<QObject*>() : nullptr;
+}
+QVariantList widgets(QObject* canvas) {
+    return canvas ? canvas->property("canvasWidgets").toList() : QVariantList{};
+}
+bool insert(QObject* canvas, const QVariantMap& info, int x, int y, bool& invoked) {
+    QVariant result;
+    invoked = QMetaObject::invokeMethod(canvas, "insertCanvasComponent",
+        Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, QVariant(info)), Q_ARG(QVariant, QVariant(x)),
+        Q_ARG(QVariant, QVariant(y)));
+    return invoked && result.toBool();
+}
+void undo(QObject* canvas) {
+    QMetaObject::invokeMethod(canvas, "undo");
+}
+}
+int main(int argc, char** argv) {
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+    const QString source = QStringLiteral(HUAYAN_SOURCE_ROOT)
+        + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
+    const QString copy = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+        + QStringLiteral("/huayan-canvas-insert-contract.hy");
+    QFile::remove(copy);
+    if (!QFile::copy(source, copy)) {
+        check(false, "copy canonical engineering fixture");
+        return 1;
+    }
+    ProjectDocumentController controller;
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty()) {
+        check(false, "real production QML shell loaded");
+        return 1;
+    }
+    QObject* shell = engine.rootObjects().constFirst();
+    QMetaObject::invokeMethod(shell, "openProjectAt", Q_ARG(QVariant, QVariant(copy)));
+    QMetaObject::invokeMethod(shell, "activatePage",
+        Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QTest::qWait(700);
+    QObject* canvas = canvasOf(shell);
+    if (!canvas) {
+        check(false, "P11 canvas instantiated");
+        return 1;
+    }
+    const int original = widgets(canvas).size();
+    check(shell->property("projectReady").toBool(), "canonical project is open");
+
+    // An explicit built-in Text choice must never be rotated to Button/Gauge.
+    bool invoked = false;
+    const QVariantMap chosen{{QStringLiteral("type"), QStringLiteral("Text")},
+        {QStringLiteral("displayName"), QStringLiteral("Typed Text")}};
+    check(insert(canvas, chosen, 64, 96, invoked) && invoked, "explicit Text insert accepted");
+    const QVariantList afterText = widgets(canvas);
+    check(afterText.size() == original + 1, "one chosen widget inserted");
+    if (afterText.size() == original + 1) {
+        check(afterText.last().toMap().value(QStringLiteral("type")).toString()
+            == QStringLiteral("Text"), "inserted type equals requested Text");
+
+        // Version-pinning is user-visible engineering state. Exercise the
+        // actual P11 serialization boundary, not a test-only JSON mapper.
+        QVariantList pinned = afterText;
+        QVariantMap last = pinned.last().toMap();
+        last.insert(QStringLiteral("sourceVersion"), QStringLiteral("2.4.1"));
+        last.insert(QStringLiteral("inherit"), false);
+        pinned[pinned.size() - 1] = last;
+        canvas->setProperty("canvasWidgets", pinned);
+        QVariant savedProjection;
+        const bool serialized = QMetaObject::invokeMethod(canvas, "buildItemsFromCanvas",
+            Q_RETURN_ARG(QVariant, savedProjection));
+        check(serialized, "P11 canonical item projection method available");
+        const QVariantList savedItems = savedProjection.toList();
+        check(savedItems.size() == original + 1,
+              "canonical projection keeps inserted widget count");
+        if (savedItems.size() == original + 1) {
+            const QVariantMap saved = savedItems.last().toMap();
+            check(saved.value(QStringLiteral("sourceVersion")).toString()
+                    == QStringLiteral("2.4.1"),
+                  "canonical projection preserves component sourceVersion");
+            check(saved.contains(QStringLiteral("inherit"))
+                    && !saved.value(QStringLiteral("inherit")).toBool(),
+                  "canonical projection preserves inherit=false version pin");
+        }
+    }
+    undo(canvas);
+    check(widgets(canvas).size() == original, "one undo restores original canvas");
+
+    QVariantMap malformed;
+    malformed.insert(QStringLiteral("displayName"), QStringLiteral("No type"));
+    check(!insert(canvas, malformed, 10, 20, invoked) && invoked,
+          "missing type fails closed");
+    check(widgets(canvas).size() == original, "invalid insert leaves widgets unchanged");
+    check(canvas->property("statusIsError").toBool(),
+          "invalid insert is visibly reported as an error");
+
+    const QVariantMap nonexistentKit{
+        {QStringLiteral("fromAssetKit"), true},
+        {QStringLiteral("componentIds"), QVariantList{QStringLiteral("missing-asset-xyz")}}};
+    check(!insert(canvas, nonexistentKit, 10, 20, invoked) && invoked,
+          "kit with absent canonical asset rejected");
+    check(widgets(canvas).size() == original, "absent asset does not create partial kit");
+    check(canvas->property("statusIsError").toBool(),
+          "missing industrial asset is visibly reported as an error");
+    check(canvas->property("statusText").toString().contains(
+              QStringLiteral("组件资产不存在")),
+          "missing asset rejection is not a false missing-list rejection");
+
+    const QVariantMap malformedKit{
+        {QStringLiteral("fromAssetKit"), true},
+        {QStringLiteral("componentIds"), QVariantList{QVariant(17)}}};
+    check(!insert(canvas, malformedKit, 10, 20, invoked) && invoked,
+          "kit rejects non-string component IDs");
+    check(widgets(canvas).size() == original,
+          "malformed kit cannot create an object");
+    check(canvas->property("statusText").toString().contains(
+              QStringLiteral("组件标识无效")),
+          "malformed component ID has precise rejection reason");
+
+    // Use the controller's actual installed asset catalog, not invented IDs.
+    const QVariantList assets = controller.assetCatalog()
+        .value(QStringLiteral("components")).toList();
+    check(assets.size() >= 3, "canonical catalog exposes at least three assets");
+    if (assets.size() >= 3) {
+        QVariantList ids;
+        for (int i = 0; i < 3; ++i)
+            ids.push_back(assets.at(i).toMap().value(QStringLiteral("id")));
+        const QVariantMap kit{{QStringLiteral("fromAssetKit"), true},
+            {QStringLiteral("componentIds"), ids}};
+        check(insert(canvas, kit, 80, 120, invoked) && invoked,
+              "mixed-size kit inserts from canonical assets");
+        const QVariantList placed = widgets(canvas);
+        check(placed.size() == original + 3, "kit creates exactly three real objects");
+        if (placed.size() == original + 3) {
+            const QVariantMap a = placed.at(original).toMap();
+            const QVariantMap b = placed.at(original + 1).toMap();
+            const QVariantMap c = placed.at(original + 2).toMap();
+            const bool horizontal = b.value(QStringLiteral("x")).toInt()
+                >= a.value(QStringLiteral("x")).toInt() + a.value(QStringLiteral("w")).toInt() + 24;
+            const int firstRowHeight = qMax(a.value(QStringLiteral("h")).toInt(),
+                b.value(QStringLiteral("h")).toInt());
+            const bool vertical = c.value(QStringLiteral("y")).toInt()
+                >= a.value(QStringLiteral("y")).toInt() + firstRowHeight + 24;
+            check(horizontal && vertical, "kit grid avoids overlapping different-size assets");
+            // Real catalog metadata must survive the kit expansion, not turn
+            // into placeholder geometry or a different component identity.
+            bool identityOk = true;
+            bool entryPointsOk = true;
+            for (int i = 0; i < 3; ++i) {
+                const QVariantMap expected = assets.at(i).toMap();
+                const QVariantMap actual = placed.at(original + i).toMap();
+                identityOk = identityOk
+                    && actual.value(QStringLiteral("assetId")).toString()
+                        == expected.value(QStringLiteral("id")).toString()
+                    && actual.value(QStringLiteral("componentType")).toString()
+                        == expected.value(QStringLiteral("type")).toString();
+                entryPointsOk = entryPointsOk
+                    && actual.value(QStringLiteral("designerEntryUri")).toString()
+                        == expected.value(QStringLiteral("designerEntryUri")).toString()
+                    && actual.value(QStringLiteral("runtimeEntryUri")).toString()
+                        == expected.value(QStringLiteral("runtimeEntryUri")).toString();
+            }
+            check(identityOk, "kit retains every canonical component identity");
+            check(entryPointsOk, "kit retains designer/runtime asset entry points");
+        }
+        undo(canvas);
+        check(widgets(canvas).size() == original,
+              "whole industrial kit reverses with one undo");
+    }
+    // A closed project must reject mutation even when a caller provides a valid asset.
+    canvas->setProperty("hasProject", false);
+    check(!insert(canvas, chosen, 80, 100, invoked) && invoked,
+          "closed project refuses insertion");
+    check(widgets(canvas).size() == original,
+          "closed-project rejection leaves canvas unchanged");
+    check(canvas->property("statusIsError").toBool(),
+          "closed-project rejection is visibly reported as an error");
+
+    std::printf(failures == 0 ? "CANVAS-INSERT-CONTRACT PASS\n"
+                              : "CANVAS-INSERT-CONTRACT FAIL (%d)\n", failures);
+    return failures == 0 ? 0 : 1;
+}

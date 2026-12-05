@@ -4,467 +4,340 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
 
-import "../../../common/qml/theme" as SharedTokens
 Item {
-    property var tokens: SharedTokens.HySharedDesignTokens
     id: projectPanel
-    property string currentProjectName
-    property string currentProjectAuthor
-    property string currentProjectVersion
-    property string currentProjectDescription
-    property string currentProjectCreated
-    property string currentProjectModified
-    property int themeIndex
-    property var projectTags: [
-        { name: "pressure", dataType: "double", value: "1.72", description: "泵前压力", isValid: true },
-        { name: "motor_status", dataType: "string", value: "running", description: "电机状态", isValid: true },
-        { name: "tank_level", dataType: "double", value: "0.45", description: "罐液位", isValid: true }
-    ]
-    property int selectedProjectTagIndex: -1
+    objectName: "projectSettingsPanel"
 
-    function handleAddProjectTag() {
-        const next = (projectTags || []).slice()
-        next.push({ name: "tag_" + (next.length + 1), dataType: "double",
-                    value: "0", description: "", isValid: true })
-        projectTags = next
-        selectedProjectTagIndex = next.length - 1
-        addProjectTag()
-    }
-    function handleRemoveProjectTag() {
-        if (selectedProjectTagIndex < 0) return
-        const next = (projectTags || []).slice()
-        next.splice(selectedProjectTagIndex, 1)
-        projectTags = next
-        selectedProjectTagIndex = Math.min(selectedProjectTagIndex, next.length - 1)
-        removeSelectedProjectTag()
-    }
-    function handleUpdateProjectTag(fieldName, fieldValue) {
-        if (selectedProjectTagIndex < 0) return
-        const next = (projectTags || []).slice()
-        const patch = {}
-        patch[fieldName] = fieldValue
-        next[selectedProjectTagIndex] = Object.assign({}, next[selectedProjectTagIndex], patch)
-        projectTags = next
-        updateSelectedProjectTag(fieldName, fieldValue)
-    }
-    property var projectTagDataTypes
-    property string currentPageTemplateLabel
-    property color panelColor
-    property color panelAltColor
-    property color panelSoftColor
-    property color borderColor
-    property color highlightColor
-    property color inkColor
-    property color mutedInkColor
-    property color accentColor
-    property string headingFontFamily
-    property string bodyFontFamily
+    // 生产 Shell 注入 Huayan.DesignSystem tokens；P06 不自建第二套样式系统。
+    property var tokens: ({})
+    // 只读工程事实：来自唯一 Authority（ProjectDocumentController -> Shell 投影）。
+    // 注意：canonical metadata 没有 author 字段，故作者固定显示“未记录”，不伪造可编辑输入。
+    property string currentProjectName: ""
+    property string currentProjectAuthor: ""
+    property string currentProjectVersion: ""
+    property string currentProjectDescription: ""
+    property string currentProjectCreated: ""
+    property string currentProjectModified: ""
+    // 与 P14 使用同一份 root.projectTags（canonical content.data.tags 的投影），不得自带示例数据。
+    property var projectTags: []
 
-    signal addProjectTag()
-    signal removeSelectedProjectTag()
-    signal updateSelectedProjectTag(string fieldName, var fieldValue)
+    // P06 仅保留已具备合法写入契约的两项设置：Target 与 Theme。
+    property string targetText: "Designer"
+    readonly property var targetOptions: ["Designer", "Runtime Preview", "Touch HMI"]
+    property int themeIndex: 0
+    // 旧工程 theme 为字符串/数组/缺失时只读保留，控件禁用，避免普通保存暗中迁移数据。
+    property bool themeEditable: true
+    signal themeActivated(int index)
+    signal openTagsRequested()
 
-    function parseWholeNumber(text, fallbackValue) {
-        var parsed = parseInt(text, 10)
-        return isNaN(parsed) ? fallbackValue : parsed
+    readonly property color panelColor: tokens.surfacePanel
+    readonly property color panelAltColor: tokens.surfacePanelAlt
+    readonly property color panelSoftColor: tokens.fillReadOnly
+    readonly property color borderColor: tokens.borderSubtle
+    readonly property color highlightColor: tokens.selectionBackground
+    readonly property color inkColor: tokens.textPrimary
+    readonly property color mutedInkColor: tokens.textSecondary
+    readonly property color accentColor: tokens.brandPrimary
+    readonly property string headingFontFamily: tokens.fontFamily || "Segoe UI"
+    readonly property string bodyFontFamily: tokens.fontFamily || "Segoe UI"
+
+    function formatTimestamp(raw) {
+        const s = String(raw || "")
+        if (s.length === 0) return "未记录"
+        const n = Number(s)
+        if (!isNaN(n) && n > 0) {
+            const d = new Date(n * 1000)
+            if (!isNaN(d.getTime())) return d.toLocaleString()
+        }
+        return s
     }
 
-    ColumnLayout {
+    ScrollView {
+        id: pageScroll
+        objectName: "projectSettingsScroll"
         anchors.fill: parent
-        spacing: 10
-
-        Rectangle {
-            Layout.fillWidth: true
-            radius: 14
-            color: panelAltColor
-            border.width: 1
-            border.color: borderColor
-            implicitHeight: 232
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 8
-
-                Label {
-                    text: "Project"
-                    color: inkColor
-                    font.pixelSize: 13
-                    font.bold: true
-                    font.family: headingFontFamily
-                }
-                Label { text: "Name"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    text: currentProjectName
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
-                        border.width: 1
-                        border.color: borderColor
-                    }
-                    onEditingFinished: {
-                        currentProjectName = text.length > 0 ? text : "Untitled Project"
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 58
-                    radius: 10
-                    color: panelColor
-                    border.width: 1
-                    border.color: borderColor
-
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 2
-                        Text { text: "Page Template"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                        Text { text: currentPageTemplateLabel; color: inkColor; font.pixelSize: 12; font.bold: true; font.family: headingFontFamily }
-                        Text { text: "Library and asset browser now group entries around this page family."; color: accentColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                    }
-                }
-
-                Label { text: "Target"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                DesignerComponents.HyStyledComboBox {
-                    Layout.fillWidth: true
-                    model: ["Designer", "Runtime Preview", "Touch HMI"]
-                    inkColor: projectPanel.inkColor
-                    panelColor: projectPanel.panelColor
-                    panelSoftColor: projectPanel.panelSoftColor
-                    highlightColor: projectPanel.highlightColor
-                    borderColor: projectPanel.borderColor
-                    panelAltColor: projectPanel.panelAltColor
-                    bodyFontFamily: projectPanel.bodyFontFamily
-                    onActivated: {} // TODO: handle target change
-                }
-
-                Label { text: "Theme"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                DesignerComponents.HyStyledComboBox {
-                    Layout.fillWidth: true
-                    model: ["Ocean", "Control Room", "Slate"]
-                    currentIndex: themeIndex
-                    inkColor: projectPanel.inkColor
-                    panelColor: projectPanel.panelColor
-                    panelSoftColor: projectPanel.panelSoftColor
-                    highlightColor: projectPanel.highlightColor
-                    borderColor: projectPanel.borderColor
-                    panelAltColor: projectPanel.panelAltColor
-                    bodyFontFamily: projectPanel.bodyFontFamily
-                    onActivated: themeIndex = currentIndex
-                }
-            }
+        clip: true
+        contentWidth: pageScroll.availableWidth
+        contentHeight: contentColumn.implicitHeight
+        Component.onCompleted: {
+            if (contentItem) contentItem.objectName = "projectSettingsFlickable"
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            radius: 14
-            color: panelAltColor
-            border.width: 1
-            border.color: borderColor
-            implicitHeight: 264
+        ColumnLayout {
+            id: contentColumn
+            width: pageScroll.availableWidth
+            spacing: tokens.spaceMd || 12
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 8
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 322
+                radius: tokens.radiusMd || 8
+                color: panelAltColor
+                border.width: 1
+                border.color: borderColor
 
-                Label {
-                    text: "Version Metadata"
-                    color: inkColor
-                    font.pixelSize: 13
-                    font.bold: true
-                    font.family: headingFontFamily
-                }
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: tokens.spaceMd || 12
+                    spacing: tokens.spaceSm || 8
 
-                Label { text: "Author"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    text: currentProjectAuthor
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
+                    Label {
+                        text: "工程设置"
+                        color: inkColor
+                        font.pixelSize: tokens.fontSizePanelTitle || 16
+                        font.bold: true
+                        font.family: headingFontFamily
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "工程资料来自当前 .hy 工程文档，为只读信息；点位请到「数据 / 点位」页面维护。"
+                        color: mutedInkColor
+                        font.pixelSize: tokens.fontSizeCaption || 11
+                        font.family: bodyFontFamily
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Label { text: "工程名称"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        radius: tokens.radiusSm || 6
+                        color: panelSoftColor
                         border.width: 1
                         border.color: borderColor
+                        Text {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            verticalAlignment: Text.AlignVCenter
+                            text: projectPanel.currentProjectName || "未打开工程"
+                            color: inkColor
+                            font.pixelSize: tokens.fontSizeBody || 13
+                            font.family: bodyFontFamily
+                            elide: Text.ElideRight
+                        }
                     }
-                    onEditingFinished: {
-                        currentProjectAuthor = text
-                    }
-                }
 
-                Label { text: "Version"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    text: currentProjectVersion
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: tokens.spaceMd || 12
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: "版本"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                            Label { text: projectPanel.currentProjectVersion || "未记录"; color: inkColor; font.pixelSize: tokens.fontSizeBody || 13; font.family: bodyFontFamily }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: "作者"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                            Label { text: "未记录（工程文档无此字段）"; color: mutedInkColor; font.pixelSize: tokens.fontSizeBody || 13; font.family: bodyFontFamily }
+                        }
+                    }
+
+                    Label { text: "工程描述"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 52
+                        radius: tokens.radiusSm || 6
+                        color: panelSoftColor
                         border.width: 1
                         border.color: borderColor
+                        Text {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            text: projectPanel.currentProjectDescription || "未记录"
+                            color: inkColor
+                            font.pixelSize: tokens.fontSizeBody || 13
+                            font.family: bodyFontFamily
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideRight
+                        }
                     }
-                    onEditingFinished: {
-                        currentProjectVersion = text
-                    }
-                }
 
-                Label { text: "Description"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    text: currentProjectDescription
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
-                        border.width: 1
-                        border.color: borderColor
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: tokens.spaceMd || 12
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: "创建时间"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                            Label { text: projectPanel.formatTimestamp(projectPanel.currentProjectCreated); color: inkColor; font.pixelSize: tokens.fontSizeBody || 13; font.family: bodyFontFamily }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Label { text: "最后修改"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                            Label { text: projectPanel.formatTimestamp(projectPanel.currentProjectModified); color: inkColor; font.pixelSize: tokens.fontSizeBody || 13; font.family: bodyFontFamily }
+                        }
                     }
-                    onEditingFinished: {
-                        currentProjectDescription = text
-                    }
-                }
-
-                Label { text: "Created"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                Label {
-                    Layout.fillWidth: true
-                    text: currentProjectCreated
-                    color: inkColor
-                    font.pixelSize: 12
-                    font.family: bodyFontFamily
-                }
-
-                Label { text: "Modified"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                Label {
-                    Layout.fillWidth: true
-                    text: currentProjectModified
-                    color: inkColor
-                    font.pixelSize: 12
-                    font.family: bodyFontFamily
                 }
             }
-        }
 
-        Rectangle {
-            Layout.fillWidth: true
-            radius: 14
-            color: panelAltColor
-            border.width: 1
-            border.color: borderColor
-            implicitHeight: 420
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 208
+                radius: tokens.radiusMd || 8
+                color: panelAltColor
+                border.width: 1
+                border.color: borderColor
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 8
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: tokens.spaceMd || 12
+                    spacing: tokens.spaceSm || 8
 
-                Label {
-                    text: "Project Tags"
-                    color: inkColor
-                    font.pixelSize: 13
-                    font.bold: true
-                    font.family: headingFontFamily
-                }
-
-                Label {
-                    text: "Frozen in PR-B. Kept for continuity, not expanded."
-                    color: mutedInkColor
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 10
-                    font.family: bodyFontFamily
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Button {
-                        text: "Add Tag"
-                        Layout.fillWidth: true
-                        onClicked: handleAddProjectTag()
+                    Label {
+                        text: "运行设置"
+                        color: inkColor
+                        font.pixelSize: tokens.fontSizePanelTitle || 16
+                        font.bold: true
+                        font.family: headingFontFamily
                     }
 
-                    Button {
-                        text: "Remove Tag"
+                    Label { text: "部署目标"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                    DesignerComponents.HyStyledComboBox {
                         Layout.fillWidth: true
-                        enabled: selectedProjectTagIndex >= 0
-                        onClicked: handleRemoveProjectTag()
+                        objectName: "projectTargetComboBox"
+                        model: projectPanel.targetOptions
+                        currentIndex: {
+                            const idx = projectPanel.targetOptions.indexOf(projectPanel.targetText)
+                            return idx >= 0 ? idx : 0
+                        }
+                        inkColor: projectPanel.inkColor
+                        panelColor: projectPanel.panelColor
+                        panelSoftColor: projectPanel.panelSoftColor
+                        highlightColor: projectPanel.highlightColor
+                        borderColor: projectPanel.borderColor
+                        panelAltColor: projectPanel.panelAltColor
+                        bodyFontFamily: projectPanel.bodyFontFamily
+                        onActivated: projectPanel.targetText = projectPanel.targetOptions[currentIndex]
+                    }
+
+                    Label { text: "主题"; color: mutedInkColor; font.pixelSize: tokens.fontSizeCaption || 11; font.family: bodyFontFamily }
+                    DesignerComponents.HyStyledComboBox {
+                        Layout.fillWidth: true
+                        objectName: "projectThemeComboBox"
+                        enabled: projectPanel.themeEditable
+                        model: ["Ocean", "Control Room", "Slate"]
+                        currentIndex: projectPanel.themeIndex
+                        inkColor: projectPanel.inkColor
+                        panelColor: projectPanel.panelColor
+                        panelSoftColor: projectPanel.panelSoftColor
+                        highlightColor: projectPanel.highlightColor
+                        borderColor: projectPanel.borderColor
+                        panelAltColor: projectPanel.panelAltColor
+                        bodyFontFamily: projectPanel.bodyFontFamily
+                        onActivated: {
+                            projectPanel.themeIndex = currentIndex
+                            projectPanel.themeActivated(currentIndex)
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: projectPanel.themeEditable
+                            ? "主题设置会随工程保存；主题名称当前不改变画布样式（预览能力未接入）。"
+                            : "当前工程的主题是历史数据格式，已原样保留；为避免破坏旧工程，界面不提供改写。"
+                        color: mutedInkColor
+                        font.pixelSize: tokens.fontSizeCaption || 11
+                        wrapMode: Text.WordWrap
+                        font.family: bodyFontFamily
                     }
                 }
+            }
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 142
-                    radius: 10
-                    color: panelColor
-                    border.width: 1
-                    border.color: borderColor
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 272
+                radius: tokens.radiusMd || 8
+                color: panelAltColor
+                border.width: 1
+                border.color: borderColor
 
-                    ListView {
-                        id: projectTagListView
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        clip: true
-                        spacing: 8
-                        model: projectTags
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: tokens.spaceMd || 12
+                    spacing: tokens.spaceSm || 8
 
-                        delegate: Rectangle {
-                            required property int index
-                            required property var modelData
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label {
+                            text: "工程点位（只读）"
+                            color: inkColor
+                            font.pixelSize: tokens.fontSizePanelTitle || 16
+                            font.bold: true
+                            font.family: headingFontFamily
+                        }
+                        Item { Layout.fillWidth: true }
+                        Button {
+                            text: "前往点位页面"
+                            objectName: "projectOpenTagsButton"
+                            onClicked: projectPanel.openTagsRequested()
+                        }
+                    }
 
-                            width: ListView.view.width
-                            height: 54
-                            radius: 10
-                            color: selectedProjectTagIndex === index ? Qt.darker(accentColor * 0.3 + panelAltColor * 0.7, 1.03) : panelAltColor
-                            border.width: 1
-                            border.color: selectedProjectTagIndex === index ? accentColor : borderColor
+                    Label {
+                        Layout.fillWidth: true
+                        text: "点位与 P14 使用同一份工程数据；新增、修改或删除请在点位页面完成。"
+                        color: mutedInkColor
+                        font.pixelSize: tokens.fontSizeCaption || 11
+                        font.family: bodyFontFamily
+                        wrapMode: Text.WordWrap
+                    }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: selectedProjectTagIndex = index
-                            }
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 168
+                        radius: tokens.radiusSm || 6
+                        color: panelSoftColor
+                        border.width: 1
+                        border.color: borderColor
 
-                            Column {
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 4
+                        ListView {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            clip: true
+                            spacing: 8
+                            model: projectPanel.projectTags || []
 
-                                Text {
-                                    text: modelData.name + "  [" + modelData.dataType + "]"
-                                    color: inkColor
-                                    font.pixelSize: 13
-                                    font.bold: true
-                                    font.family: headingFontFamily
-                                }
+                            delegate: Rectangle {
+                                required property int index
+                                required property var modelData
 
-                                Text {
-                                    text: modelData.description && modelData.description.length > 0 ? modelData.description : "No description"
-                                    color: mutedInkColor
-                                    font.pixelSize: 12
-                                    font.family: bodyFontFamily
-                                    elide: Text.ElideRight
-                                    width: parent.width
+                                width: ListView.view.width
+                                height: 46
+                                radius: tokens.radiusSm || 6
+                                color: panelAltColor
+                                border.width: 1
+                                border.color: borderColor
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 7
+                                    spacing: 2
+                                    Text {
+                                        text: String(modelData.name || "") + "  [" + String(modelData.dataType || "未指定") + "]"
+                                        color: inkColor
+                                        font.pixelSize: tokens.fontSizeBody || 13
+                                        font.bold: true
+                                        font.family: headingFontFamily
+                                        elide: Text.ElideRight
+                                        width: parent.width
+                                    }
+                                    Text {
+                                        text: String(modelData.description || "无描述")
+                                        color: mutedInkColor
+                                        font.pixelSize: tokens.fontSizeCaption || 11
+                                        font.family: bodyFontFamily
+                                        elide: Text.ElideRight
+                                        width: parent.width
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                Label {
-                    visible: projectTags.length === 0
-                    text: "No project tags yet."
-                    color: mutedInkColor
-                    font.pixelSize: 10
-                    font.family: bodyFontFamily
-                }
-
-                Label {
-                    text: selectedProjectTagIndex >= 0 ? "Selected Tag" : "Select a tag to edit"
-                    color: inkColor
-                    font.pixelSize: 12
-                    font.bold: true
-                    font.family: headingFontFamily
-                }
-
-                Label { text: "Name"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    enabled: selectedProjectTagIndex >= 0
-                    text: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].name : ""
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
-                        border.width: 1
-                        border.color: borderColor
-                    }
-                    onEditingFinished: {
-                        if (selectedProjectTagIndex >= 0) {
-                            handleUpdateProjectTag("name", text)
-                        }
-                    }
-                }
-
-                Label { text: "Data Type"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                DesignerComponents.HyStyledComboBox {
-                    Layout.fillWidth: true
-                    enabled: selectedProjectTagIndex >= 0
-                    model: projectTagDataTypes
-                    currentIndex: selectedProjectTagIndex >= 0 ? Math.max(0, projectTagDataTypes.indexOf(projectTags[selectedProjectTagIndex].dataType)) : 0
-                    inkColor: projectPanel.inkColor
-                    panelColor: projectPanel.panelColor
-                    panelSoftColor: projectPanel.panelSoftColor
-                    highlightColor: projectPanel.highlightColor
-                    borderColor: projectPanel.borderColor
-                    panelAltColor: projectPanel.panelAltColor
-                    bodyFontFamily: projectPanel.bodyFontFamily
-                    onActivated: {
-                        if (selectedProjectTagIndex >= 0) {
-                            handleUpdateProjectTag("dataType", currentText)
-                        }
-                    }
-                }
-
-                Label { text: "Value"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    enabled: selectedProjectTagIndex >= 0
-                    text: selectedProjectTagIndex >= 0 && projectTags[selectedProjectTagIndex].value !== undefined ? String(projectTags[selectedProjectTagIndex].value) : ""
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
-                        border.width: 1
-                        border.color: borderColor
-                    }
-                    onEditingFinished: {
-                        if (selectedProjectTagIndex >= 0) {
-                            handleUpdateProjectTag("value", text)
-                        }
-                    }
-                }
-
-                Label { text: "Description"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                TextField {
-                    Layout.fillWidth: true
-                    enabled: selectedProjectTagIndex >= 0
-                    text: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].description : ""
-                    color: inkColor
-                    selectedTextColor: tokens.pageSurfaceDeep
-                    selectionColor: highlightColor
-                    background: Rectangle {
-                        radius: 10
-                        color: panelColor
-                        border.width: 1
-                        border.color: borderColor
-                    }
-                    onEditingFinished: {
-                        if (selectedProjectTagIndex >= 0) {
-                            handleUpdateProjectTag("description", text)
-                        }
-                    }
-                }
-
-                CheckBox {
-                    enabled: selectedProjectTagIndex >= 0
-                    checked: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].isValid : false
-                    text: "Tag is valid"
-                    onToggled: {
-                        if (selectedProjectTagIndex >= 0) {
-                            handleUpdateProjectTag("isValid", checked)
-                        }
+                    Label {
+                        visible: !(projectPanel.projectTags && projectPanel.projectTags.length)
+                        text: "当前工程尚未定义点位。"
+                        color: mutedInkColor
+                        font.pixelSize: tokens.fontSizeCaption || 11
+                        font.family: bodyFontFamily
                     }
                 }
             }

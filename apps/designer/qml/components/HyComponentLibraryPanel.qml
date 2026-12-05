@@ -574,6 +574,11 @@ Item {
                             qmlTypeName: modelData.qmlTypeName || modelData.type || "",
                             name: modelData.type || "",
                             description: modelData.description || "",
+                            // Double click and drag must instantiate the same asset,
+                            // including its real entry points and default geometry.
+                            defaultSize: modelData.defaultSize || { width: 160, height: 100 },
+                            designerEntryUri: modelData.designerEntryUri || "",
+                            runtimeEntryUri: modelData.runtimeEntryUri || "",
                             defaultProperties: modelData.defaultProperties || {},
                             // #1177 模型驱动复用：把类型默认 bindingModels 一并带入落位流程。
                             bindingModels: modelData.bindingModels || [],

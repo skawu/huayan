@@ -12,11 +12,15 @@
 // 只读断言，不改产品行为。
 
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <QObject>
 #include <QQmlComponent>
+#include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QUrl>
 #include <QString>
+#include <QVariantMap>
 
 #include <cstdio>
 #include <iostream>
@@ -59,6 +63,241 @@ void checkWidget(QQmlEngine& engine, const char* url,
     delete w;
 }
 
+// #3102: verify the numeric display and NORMAL status, not only the quality badge.
+void checkMetricDisplay(QQmlEngine& engine)
+{
+    QQmlComponent comp(&engine, QUrl(QStringLiteral(
+        "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml")));
+    if (!comp.isReady()) {
+        check(false, "metric display: component ready");
+        return;
+    }
+    QObject* w = comp.create();
+    if (!w) {
+        check(false, "metric display: component instantiated");
+        return;
+    }
+    w->setProperty("value", QStringLiteral("0"));
+    w->setProperty("status", QStringLiteral("normal"));
+    w->setProperty("tagQuality", 0);
+    w->setProperty("tagFreshness", QStringLiteral("never-observed"));
+    check(w->property("__displayValue").toString() == QStringLiteral("—"),
+          "metric display: never-observed value is a dash, not measured zero");
+    check(!w->property("__statusVisible").toBool(),
+          "metric display: never-observed suppresses NORMAL");
+    w->setProperty("tagFreshness", QStringLiteral("stale"));
+    check(w->property("__displayValue").toString() == QString::fromUtf8("0 · 历史")
+              && !w->property("__statusVisible").toBool(),
+          "metric display: stale retains historical value (marked 历史) but not NORMAL");
+    w->setProperty("tagFreshness", QStringLiteral("fresh"));
+    check(w->property("__displayValue").toString() == QStringLiteral("0")
+              && w->property("__statusVisible").toBool(),
+          "metric display: fresh Good zero may show NORMAL");
+    w->setProperty("tagQuality", 1);
+    check(!w->property("__statusVisible").toBool(),
+          "metric display: fresh Bad may not show NORMAL");
+    delete w;
+}
+
+// #3102: industrial components must not promote design defaults or stale/bad
+// samples into a live Good/running claim.
+void checkIndustrialComponentState(QQmlEngine& engine)
+{
+    auto instantiate = [&engine](const char* url) -> QObject* {
+        QQmlComponent comp(&engine, QUrl(QString::fromLatin1(url)));
+        if (!comp.isReady()) {
+            check(false, std::string("industrial component ready: ") + url);
+            for (const auto& e : comp.errors())
+                std::cout << "     " << e.toString().toStdString() << "\n";
+            return nullptr;
+        }
+        QObject* w = comp.create();
+        check(w != nullptr, std::string("industrial component instantiated: ") + url);
+        return w;
+    };
+
+    if (QObject* labeled = instantiate(
+            "qrc:/apps/runtime/qml/components/common/HyLabeledValue.qml")) {
+        labeled->setProperty("value", QStringLiteral("86.5"));
+        labeled->setProperty("status", QStringLiteral("normal"));
+        labeled->setProperty("tagQuality", 0);
+        labeled->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(labeled->property("__displayValue").toString() == QStringLiteral("—")
+                  && !labeled->property("__statusVisible").toBool()
+                  && labeled->property("__qualityLabel").toString() == QString::fromUtf8("从未观测"),
+              "labeled value: never-observed suppresses design value and normal status");
+        labeled->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(labeled->property("__displayValue").toString() == QString::fromUtf8("86.5 · 历史")
+                  && !labeled->property("__statusVisible").toBool()
+                  && labeled->property("__qualityLabel").toString() == QString::fromUtf8("陈旧·历史"),
+              "labeled value: stale keeps historical value (marked) but not normal status");
+        labeled->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(labeled->property("__displayValue").toString() == QStringLiteral("86.5")
+                  && labeled->property("__statusVisible").toBool(),
+              "labeled value: fresh Good restores value and status");
+        labeled->setProperty("tagQuality", 1);
+        check(!labeled->property("__statusVisible").toBool()
+                  && labeled->property("__qualityLabel").toString() == QString::fromUtf8("新鲜·BAD"),
+              "labeled value: fresh Bad (explicitly fresh) cannot show normal status");
+        // 连接轴独立：离线保留值与重连待新样本不得冒充 Fresh Good。
+        labeled->setProperty("tagQuality", 0);
+        labeled->setProperty("tagFreshness", QStringLiteral("stale"));
+        labeled->setProperty("tagConnectivity", QStringLiteral("connected"));
+        check(labeled->property("__qualityLabel").toString() == QString::fromUtf8("重连待新样本")
+                  && !labeled->property("__statusVisible").toBool(),
+              "labeled value: reconnect+stale shows reconnect-pending, never Fresh Good");
+        labeled->setProperty("tagConnectivity", QStringLiteral("disconnected"));
+        check(labeled->property("__qualityLabel").toString() == QString::fromUtf8("离线·保留值")
+                  && labeled->property("__displayValue").toString().contains(QString::fromUtf8("历史")),
+              "labeled value: offline keeps value explicitly marked historical, not live");
+        delete labeled;
+    }
+
+    if (QObject* light = instantiate(
+            "qrc:/apps/runtime/qml/components/common/HyStatusLight.qml")) {
+        light->setProperty("state", QStringLiteral("normal"));
+        light->setProperty("tagQuality", 0);
+        light->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("offline"),
+              "status light: never-observed is offline, not normal");
+        light->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("warning"),
+              "status light: stale is warning");
+        light->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("normal"),
+              "status light: fresh Good restores actual state");
+        light->setProperty("tagQuality", 1);
+        check(light->property("__effectiveState").toString() == QStringLiteral("alarm"),
+              "status light: fresh Bad cannot remain normal");
+        delete light;
+    }
+
+    if (QObject* pump = instantiate(
+            "qrc:/apps/common/qml/components/equipment/HyPump.qml")) {
+        pump->setProperty("currentState", 0);
+        pump->setProperty("isRunning", true);
+        pump->setProperty("hasAlarm", false);
+        pump->setProperty("flowRate", 12.5);
+        pump->setProperty("dischargePressure", 0.42);
+        pump->setProperty("rpm", 1480);
+        pump->setProperty("valveOpening", 0.65);
+        pump->setProperty("tagQuality", 0);
+        pump->setProperty("tagFreshness", QStringLiteral("never-observed"));
+
+        auto pumpText = [pump](const char* name) -> QString {
+            QObject* label = pump->findChild<QObject*>(QString::fromLatin1(name));
+            return label ? label->property("text").toString() : QStringLiteral("<missing>");
+        };
+
+        // Design preview: no real binding map, configured values remain visible.
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h")
+                  && pumpText("pumpPressureValue") == QStringLiteral("0.4 MPa")
+                  && pumpText("pumpRpmValue") == QStringLiteral("1480 RPM")
+                  && pumpText("pumpValveValue") == QStringLiteral("65%"),
+              "pump: design preview keeps configured values without pretending measurement");
+
+        // Real Runtime with no bindings must not be treated as Designer preview.
+        pump->setProperty("boundProperties", QVariantMap());
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("—")
+                  && pumpText("pumpPressureValue") == QString::fromUtf8("—")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pumpText("pumpValveValue") == QString::fromUtf8("—"),
+              "pump: zero-binding Runtime context suppresses all configured defaults");
+
+        // Runtime: only flowRate/dischargePressure are bound in the reference pump.
+        QVariantMap bound;
+        bound.insert(QStringLiteral("flowRate"), true);
+        bound.insert(QStringLiteral("dischargePressure"), true);
+        pump->setProperty("boundProperties", bound);
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("—")
+                  && pumpText("pumpPressureValue") == QString::fromUtf8("—")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pumpText("pumpValveValue") == QString::fromUtf8("—"),
+              "pump: never-observed bound values are dashes, not design defaults");
+        check(pump->property("__effectiveCurrentState").toInt() == 1
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: never-observed is offline and not running");
+
+        pump->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h · 陈旧")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pump->property("__effectiveCurrentState").toInt() == 3
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: stale keeps historical bound value with explicit suffix, unbound remains dash");
+
+        pump->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h")
+                  && pumpText("pumpPressureValue") == QStringLiteral("0.4 MPa")
+                  && pumpText("pumpRpmValue") == QString::fromUtf8("—")
+                  && pumpText("pumpValveValue") == QString::fromUtf8("—")
+                  && pump->property("__effectiveCurrentState").toInt() == 0
+                  && pump->property("__effectiveIsRunning").toBool(),
+              "pump: fresh Good restores bound values and running, never invents RPM/valve");
+
+        pump->setProperty("tagQuality", 1);
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h BAD")
+                  && pump->property("__effectiveCurrentState").toInt() == 2
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: fresh Bad marks bound values and cannot remain running/normal");
+        delete pump;
+    }
+}
+
+// 七态语义必须按 canonical 三轴（observation/freshness/sampleQuality/connectivity）解析，
+// 不得用 legacy getTagInfo().quality 数字（其 1=Stale 与 canonical SampleQuality=Uncertain 冲突）。
+void checkTagMetadataStates(QQmlEngine& engine)
+{
+    QQmlComponent comp(&engine, QUrl(QStringLiteral(
+        "qrc:/apps/runtime/qml/components/HyTagMetadataDisplay.qml")));
+    if (!comp.isReady()) {
+        check(false, "tag metadata: component ready");
+        for (const auto& e : comp.errors())
+            std::cout << "     " << e.toString().toStdString() << "\n";
+        return;
+    }
+    QObject* w = comp.create();
+    if (!w) {
+        check(false, "tag metadata: component instantiated");
+        return;
+    }
+    struct Case {
+        const char* observation; const char* freshness; const char* quality; const char* conn;
+        const char* expectKey; const char* expectLabel; bool expectValue;
+    };
+    const Case cases[] = {
+        {"never-observed", "never-observed", "unknown", "unknown",    "never-observed", "从未观测", false},
+        {"never-observed", "never-observed", "unknown", "disconnected","offline",        "离线 · 从未观测", false},
+        {"observed",       "fresh",          "good",    "connected",  "fresh-good",     "新鲜 · 质量正常", true},
+        {"observed",       "fresh",          "bad",     "connected",  "fresh-bad",      "新鲜 · 质量坏", true},
+        {"observed",       "fresh",          "uncertain","connected", "uncertain",      "质量不确定", true},
+        {"observed",       "stale",          "good",    "unknown",    "stale",          "陈旧 · 历史值", true},
+        // 重连后尚未取得新样本：stale + connected 必须是独立态，绝不显示 Fresh Good。
+        {"observed",       "stale",          "good",    "connected",  "reconnect-pending","重连中 · 等待新样本", true},
+    };
+    for (const auto& c : cases) {
+        // QML JS 函数的 QVariantMap 返回值经 Q_RETURN_ARG 不可靠；用 QQmlExpression
+        // 在组件 context 下直接求值并取 QVariantMap（既有 Designer 测试同款做法）。
+        QQmlContext* ctx = QQmlEngine::contextForObject(w);
+        const QString js = QStringLiteral(
+            "resolveState({observation:'%1',freshness:'%2',sampleQuality:'%3',"
+            "connectivity:'%4',value:12.5})")
+                .arg(QString::fromLatin1(c.observation), QString::fromLatin1(c.freshness),
+                     QString::fromLatin1(c.quality), QString::fromLatin1(c.conn));
+        QQmlExpression expr(ctx, w, js);
+        const QVariant r = expr.evaluate();
+        const QVariantMap out = r.toMap();
+        const bool ok = !expr.hasError()
+            && out.value(QStringLiteral("key")).toString() == QString::fromLatin1(c.expectKey)
+            && out.value(QStringLiteral("label")).toString() == QString::fromUtf8(c.expectLabel)
+            && out.value(QStringLiteral("hasValue")).toBool() == c.expectValue;
+        check(ok, std::string("tag metadata [") + c.observation + "," + c.freshness + ","
+                  + c.quality + "," + c.conn + "] -> " + c.expectKey
+                  + (ok ? "" : (" (got " + out.value(QStringLiteral("key")).toString().toStdString()
+                                + "/" + out.value(QStringLiteral("label")).toString().toStdString() + ")")));
+    }
+    delete w;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -87,11 +326,25 @@ int main(int argc, char** argv)
         checkWidget(engine,
                     "qrc:/apps/runtime/qml/dashboard/HyTrend.qml",
                     c.mode, c.quality, c.expect);
-        // 指标卡同为运行时控件，须同样诚实呈现样本质量（#1177 数据质量功能落点）。
+    }
+    // HyMetricCard/HyLabeledValue/HyPump 的 __qualityLabel 明确标注时效与质量
+    // （"新鲜·Good"/"陈旧·历史"/"从未观测"），比 Gauge/Trend 的短标签更诚实。
+    const FreshnessCase honestCases[] = {
+        {"never-observed", 0, "从未观测"},
+        {"stale",          0, "陈旧·历史"},
+        {"fresh",          0, "新鲜·Good"},
+        {"fresh",          1, "新鲜·BAD"},
+        {"fresh",          2, "Uncertain"},
+    };
+    for (const auto& c : honestCases) {
         checkWidget(engine,
                     "qrc:/apps/runtime/qml/components/common/HyMetricCard.qml",
                     c.mode, c.quality, c.expect);
     }
+
+    checkMetricDisplay(engine);
+    checkIndustrialComponentState(engine);
+    checkTagMetadataStates(engine);
 
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";

@@ -179,6 +179,27 @@ Rectangle {
         }
         return ok
     }
+    // A user deletion that empties the page must be explicit. Never grant
+    // empty-page permission to generic load/reprojection events.
+    function allowExplicitEmptyPage(nextWidgets) {
+        if (nextWidgets.length !== 0 || canvasWidgets.length === 0) return true
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession) return true
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!page.id || typeof ctrl.clearEditingPageItems !== "function") {
+            root.showStatus("删除失败：找不到当前工程画面")
+            return false
+        }
+        root._syncingFromController = true
+        let ok = false
+        try {
+            ok = ctrl.clearEditingPageItems(page.id, ctrl.editingRevision)
+        } finally {
+            root._syncingFromController = false
+        }
+        if (!ok) root.showStatus("删除失败：" + (ctrl.lastError || "工程页面已发生变化"))
+        return ok
+    }
     function reloadFromEditingDocument() {
         if (!projectDocumentController || !projectDocumentController.hasEditingSession) return
         const doc = projectDocumentController.editingDocument
@@ -221,9 +242,31 @@ Rectangle {
     // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
 
-    onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
-        const label = widgetInfo && widgetInfo.label ? widgetInfo.label            : (widgetInfo && widgetInfo.displayName ? widgetInfo.displayName : "组件")
+    // One result-bearing insertion boundary for drag/drop and picker.
+    // The public signal is kept for existing integrations, but its void
+    // return must never be used to mark a failed drop as successful.
+    function insertCanvasComponent(widgetInfo, dropX, dropY) {
+        if (!root.hasProject) {
+            root.showStatus("请先打开或新建工程，再插入组件")
+            return false
+        }
+        if (!widgetInfo || typeof widgetInfo !== "object") {
+            root.showStatus("无法插入：组件信息无效")
+            return false
+        }
+        if (widgetInfo.fromAssetKit)
+            return root.addCanvasKit(widgetInfo, dropX, dropY)
+        if (!widgetInfo.type || typeof widgetInfo.type !== "string") {
+            root.showStatus("无法插入：组件类型缺失")
+            return false
+        }
+        const label = widgetInfo.label || widgetInfo.displayName || "组件"
         root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
+        return true
+    }
+
+    onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
+        root.insertCanvasComponent(widgetInfo, dropX, dropY)
     }
 
     // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
@@ -347,6 +390,7 @@ Rectangle {
         root._redoStack = []          // 新编辑使重做历史失效
     }
     function _restoreSnapshot(snap) {
+        if (!root.allowExplicitEmptyPage(snap)) return false
         root._undoSuppressed = true
         try {
             root.canvasWidgets = snap
@@ -357,6 +401,7 @@ Rectangle {
         } finally {
             root._undoSuppressed = false
         }
+        return true
     }
     function undo() {
         if (root._undoStack.length === 0) return false
@@ -364,9 +409,9 @@ Rectangle {
         const prev = stack.pop()
         const redoStack = root._redoStack.slice()
         redoStack.push(root._snapshotWidgets())
+        if (!root._restoreSnapshot(prev)) return false
         root._undoStack = stack
         root._redoStack = redoStack
-        root._restoreSnapshot(prev)
         return true
     }
     function redo() {
@@ -375,9 +420,9 @@ Rectangle {
         const next = redoStack.pop()
         const stack = root._undoStack.slice()
         stack.push(root._snapshotWidgets())
+        if (!root._restoreSnapshot(next)) return false
         root._redoStack = redoStack
         root._undoStack = stack
-        root._restoreSnapshot(next)
         return true
     }
     // 方向键微调：dx/dy 为画布坐标增量（按住 Shift 走 10px）。
@@ -556,7 +601,7 @@ Rectangle {
         }
         MenuSeparator { }
         MenuItem {
-            text: "再制（Ctrl+D）"
+            text: "复制图元（保留原绑定，Ctrl+D）"
             enabled: root.selectedWidgetIndex >= 0
             onTriggered: root.duplicateSelectedWidget()
         }
@@ -623,8 +668,9 @@ Rectangle {
     // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
     function removeCanvasWidgetsByType(typeId) {
         if (!typeId) return
-        root._pushUndo()
         const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
+        if (!root.allowExplicitEmptyPage(arr)) return
+        root._pushUndo()
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
@@ -661,10 +707,11 @@ Rectangle {
     function clearWidgetSelection() { root.selectedWidgetIds = [] }
     function removeCanvasWidgetsByIds(ids) {
         if (!ids || !ids.length) return
-        root._pushUndo()
         const set = {}
         for (const id of ids) set[id] = true
         const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
+        if (!root.allowExplicitEmptyPage(arr)) return
+        root._pushUndo()
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
@@ -779,11 +826,30 @@ Rectangle {
             lbl = label ? label : (info.displayName || info.type || "资产组件")
             col = tokens.pageSurfaceRaised
         } else {
-            const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
-            type = t.type
-            lbl = label ? label : t.label
-            col = t.color
-            _insertTypeCursor++
+            // An explicit library choice is authoritative. The old fallback
+            // rotated Button/Text/Indicator/Gauge regardless of which widget
+            // the user clicked, producing a different object than requested.
+            const requestedType = String(info.type || "")
+            let matched = null
+            for (let i = 0; i < _widgetTypes.length; ++i) {
+                if (_widgetTypes[i].type === requestedType) {
+                    matched = _widgetTypes[i]
+                    break
+                }
+            }
+            if (requestedType.length > 0) {
+                type = requestedType
+                lbl = label || info.displayName || (matched ? matched.label : requestedType)
+                col = matched ? matched.color : tokens.pageSurfaceRaised
+            } else {
+                // Only the legacy explicit "insert generic" path (which
+                // supplies no type) retains the historical cycling behavior.
+                const t = _widgetTypes[_insertTypeCursor % _widgetTypes.length]
+                type = t.type
+                lbl = label || t.label
+                col = t.color
+                _insertTypeCursor++
+            }
         }
         next.push({
             id: (objectId && objectId.length > 0) ? objectId : root.nextUniqueWidgetId(),
@@ -845,27 +911,67 @@ Rectangle {
 
     // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
     function addCanvasKit(kitInfo, baseX, baseY) {
-        if (!kitInfo || !kitInfo.componentIds) return
-        // 整套展开算一步撤销：先压栈，再抑制内部 addCanvasWidget 的重复压栈。
+        // The authoritative catalog originates in C++ QVariantList. QML can
+        // expose it as an array-like object for which Array.isArray is false.
+        // Use the same readList boundary as canonical project pages/items.
+        const ids = root.readList(kitInfo ? kitInfo.componentIds : undefined,
+                                  "kit.componentIds")
+        if (!ids.valid || ids.value.length === 0) {
+            root.showStatus("无法插入套件：缺少有效组件清单")
+            return false
+        }
+        // A kit must insert fully or not at all. Resolve every canonical
+        // asset BEFORE changing canvas state or pushing an undo snapshot.
+        const components = []
+        for (let i = 0; i < ids.value.length; ++i) {
+            const componentId = ids.value[i]
+            if (typeof componentId !== "string" || componentId.length === 0) {
+                root.showStatus("无法插入套件：组件标识无效")
+                return false
+            }
+            const info = root.resolveKitComponentInfo(componentId)
+            if (!info) {
+                root.showStatus("无法插入套件：组件资产不存在（" + componentId + "）")
+                return false
+            }
+            components.push(info)
+        }
+        // Variable-size industrial devices must not overlap: calculate
+        // column and row extents from the complete resolved kit, not each
+        // component's own width/height (which gave inconsistent offsets).
+        const gap = 24
+        const cols = 2
+        const columnWidths = [0, 0]
+        const rowHeights = []
+        for (let i = 0; i < components.length; ++i) {
+            const col = i % cols
+            const row = Math.floor(i / cols)
+            const size = components[i].defaultSize || {}
+            const width = Math.max(8, Number(size.width) || 160)
+            const height = Math.max(8, Number(size.height) || 100)
+            columnWidths[col] = Math.max(columnWidths[col], width)
+            rowHeights[row] = Math.max(rowHeights[row] || 0, height)
+        }
+        const columnX = [baseX, baseX + columnWidths[0] + gap]
+        const rowY = []
+        let nextY = baseY
+        for (let row = 0; row < rowHeights.length; ++row) {
+            rowY[row] = nextY
+            nextY += rowHeights[row] + gap
+        }
         root._pushUndo()
+        const previousSuppression = root._undoSuppressed
         root._undoSuppressed = true
         try {
-            const gap = 24
-            const cols = 2
-            let placed = 0
-            for (let i = 0; i < kitInfo.componentIds.length; ++i) {
-                const info = root.resolveKitComponentInfo(kitInfo.componentIds[i])
-                if (!info) continue
-                const col = placed % cols
-                const row = Math.floor(placed / cols)
-                const w = info.defaultSize.width
-                const h = info.defaultSize.height
-                root.addCanvasWidget(info.displayName, baseX + col * (w + gap), baseY + row * (h + gap), "", info)
-                placed++
+            for (let i = 0; i < components.length; ++i) {
+                const info = components[i]
+                root.addCanvasWidget(info.displayName,
+                    columnX[i % cols], rowY[Math.floor(i / cols)], "", info)
             }
         } finally {
-            root._undoSuppressed = false
+            root._undoSuppressed = previousSuppression
         }
+        return true
     }
 
     // #1177 G1：按稳定 id 解析当前画布索引（不依赖选中位置），供 proxy.syncLayer 写回时定位权威对象。
@@ -934,9 +1040,10 @@ Rectangle {
     }
     function removeSelectedWidget() {
         if (selectedWidgetIndex < 0) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next.splice(selectedWidgetIndex, 1)
+        if (!root.allowExplicitEmptyPage(next)) return
+        root._pushUndo()
         canvasWidgets = next
         selectedWidgetIndex = -1
         applyWidgetSelection()
@@ -952,7 +1059,10 @@ Rectangle {
         canvasWidgets = next
         selectedWidgetIndex = next.length - 1
         applyWidgetSelection()
-        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+            root.shellRoot.guideDuplicatedWidget(copy.id)
+        }
     }
     function updateWidgetPos(index, x, y) {
         if (index < 0 || index >= canvasWidgets.length) return
@@ -1080,9 +1190,15 @@ Rectangle {
     property bool statusVisible: false
     property bool statusIsError: false
     property string statusText: ""
-    function showStatus(msg) {
-        root.statusIsError = msg.indexOf("失败") >= 0
-        root.statusText = msg
+    function showStatus(msg, error) {
+        // Rejected edits must be visibly distinct from successful actions.
+        // Do not report an invalid component, missing project or asset as a
+        // neutral completion merely because its message lacks the word 失败.
+        const text = String(msg || "")
+        root.statusIsError = (error === undefined)
+            ? /失败|无法|拒绝|请先|错误|不存在|无效/.test(text)
+            : !!error
+        root.statusText = text
         root.statusVisible = true
         statusTimer.restart()
     }
@@ -1111,6 +1227,11 @@ Rectangle {
                 runtimeEntryUri: w.runtimeEntryUri || "",
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
+                // Round-trip the component version pinning contract. mapItems()
+                // reads these fields and insert/pin operations update them;
+                // omitting them here silently resets inherit=false on reopen.
+                sourceVersion: w.sourceVersion || "",
+                inherit: w.inherit !== false,
                 properties: w.componentProperties || {},
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
@@ -1148,7 +1269,12 @@ Rectangle {
             if (pi === curIdx) {
                 const pageId = pg.id || (root.pageModel[pi] ? root.pageModel[pi].templateName : "") || projectId
                 const pageTitle = pg.title || (root.pageModel[pi] ? root.pageModel[pi].pageName : "") || "画面编辑器"
-                allPages.push({ id: pageId, title: pageTitle, items: items })
+                // Preserve permitted opaque page-level extension fields on
+                // the EDITED page as well. Rebuilding only id/title/items
+                // previously lost its metadata after an ordinary canvas save.
+                allPages.push(Object.assign({}, pg, {
+                    id: pageId, title: pageTitle, items: items
+                }))
             } else {
                 allPages.push(pg)   // 其它页面原样保留（含未知字段与 items）
             }
@@ -1164,6 +1290,22 @@ Rectangle {
                 pages: allPages
             }
         }
+        // 权威路径下点位由 addEditingTag 写入 Controller，保存补丁不接受 tags 整表回写。
+        // 仅无编辑会话的旧宿主/测试替身回退路径才需要 QML 投影携带 tags，
+        // 以维持 saveProject 既有契约（该投影不参与权威路径）。
+        // 项目级 presentation 事实须与画布页同批提交，否则画布激活时的保存会绕过
+        // shell.commitProject 而丢失编辑。由 shell 持有权威值，画布只按条件转交、
+        // 不另建事实源：target 仅在工程已有值或用户显式选择过（explicit）时才携带，
+        // 显示默认值不得向旧工程发明新事实。
+        if (root.shellRoot && root.shellRoot.projectTargetExplicit)
+            document.project.target = root.shellRoot.projectTarget
+        // Theme 同批转交：仅在用户明确编辑过且旧工程 theme 形态可编辑时携带；
+        // 未编辑或历史字符串/数组主题不得被无关保存改写。
+        if (root.shellRoot && root.shellRoot.projectThemeEdited && root.shellRoot.projectThemeEditable
+                && typeof root.shellRoot.projectThemeIndex === "number") {
+            document.project.theme = { designerThemeIndex: root.shellRoot.projectThemeIndex }
+            document.project.themeEdited = true   // 瞬态用户意图标记，不写入 canonical
+        }
         // #1177 组态编辑：C++ 权威可用时，QML 只把独有编辑投影（尤其 objectBindings
         // 合并结果）作为受控补丁按 pageId/objectId 合并进权威，再由权威直接落盘；
         // 绝不用 QML 旧快照整份替换权威。旧宿主/测试替身回退既有契约。
@@ -1174,12 +1316,19 @@ Rectangle {
                 && (typeof ctrl.applyUiProjectionPatch === "function")
                 && (typeof ctrl.saveEditingProject === "function")
         const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+        if (!hasAuthority && root.shellRoot && root.shellRoot.projectTags !== undefined)
+            document.project.tags = root.shellRoot.projectTags
         const ok = hasAuthority
                 ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
                 : ctrl.saveProject(savePath, document)
         if (ok) {
             // #1177 P0-B Task1：画布保存成功即清除工程未保存标记（无论是否经 Shell 转发）。
-            if (root.shellRoot) root.shellRoot.projectDirty = false
+            if (root.shellRoot) {
+                root.shellRoot.projectDirty = false
+                root.shellRoot.projectThemeEdited = false
+                if (typeof root.shellRoot.refreshProjectMetadata === "function")
+                    root.shellRoot.refreshProjectMetadata(projectDocumentController.editingDocument)
+            }
             // 同步缓存，使页面切换/重开从缓存读回一致内容（仅更新当前页）。
             const pageId = (root._loadedPages[curIdx] && root._loadedPages[curIdx].id)
                 ? root._loadedPages[curIdx].id : (root.pageModel[curIdx] ? root.pageModel[curIdx].templateName : "") || projectId
@@ -1428,12 +1577,90 @@ Rectangle {
         })
     }
     // #1177 P0-B/#3：在工程真实页面之间切换（按真实 page.id 索引），并保留当前页未保存编辑。
+    // Keep tabs strictly as a projection of the single authoritative page
+    // collection. Never mutate only pageModel: it is not saved to .hy.
+    function adoptEditingPages(index) {
+        const document = projectDocumentController.editingDocument || {}
+        const result = root.readList((document.project || {}).pages, "pages")
+        if (!result.valid) {
+            root.showStatus("画面列表更新失败：工程页面无效")
+            return false
+        }
+        const pages = result.value
+        root._syncingFromController = true
+        try {
+            root._loadedPages = pages
+            root.pageModel = pages.map(function (pg) {
+                return { pageName: pg.title || pg.id || "未命名页",
+                         templateName: pg.id || "" }
+            })
+            root.currentPageIndex = Math.max(0, Math.min(index, pages.length - 1))
+            const page = pages[root.currentPageIndex] || {}
+            const list = root.readList(page.items, "items")
+            root.canvasWidgets = list.valid ? root.mapItems(list.value) : []
+            root.selectedWidgetIndex = -1
+            root.selectedWidgetIds = []
+            root.applyWidgetSelection()
+            root._resetUndo()
+            root.lastCanvasWidgets = root.canvasWidgets
+            if (root.shellRoot) {
+                root.shellRoot._loadedPages = pages.slice()
+                root.shellRoot._loadedPagesProjectId = root.projectId
+                root.shellRoot.lastCanvasWidgets = root.canvasWidgets
+                root.shellRoot.projectDirty = true
+            }
+        } finally {
+            root._syncingFromController = false
+        }
+        return true
+    }
+    function createCanvasPage() {
+        const ctrl = projectDocumentController
+        if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
+                || typeof ctrl.addEditingPage !== "function") {
+            root.showStatus("无法新增画面：工程编辑会话不可用")
+            return false
+        }
+        const pages = root._loadedPages || []
+        const title = "新页面" + (pages.length + 1)
+        const created = ctrl.addEditingPage(title, ctrl.editingRevision)
+        if (!created || !created.id) {
+            root.showStatus("新增画面失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        if (!root.adoptEditingPages(pages.length)) return false
+        root.showStatus("已新增画面：" + title)
+        return true
+    }
+    function deleteCanvasPage() {
+        const ctrl = projectDocumentController
+        const pages = root._loadedPages || []
+        const index = root.currentPageIndex
+        if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
+                || typeof ctrl.removeEditingPage !== "function"
+                || pages.length <= 1 || index < 0 || index >= pages.length) {
+            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+            return false
+        }
+        const page = pages[index]
+        if (!ctrl.removeEditingPage(page.id, ctrl.editingRevision)) {
+            root.showStatus("删除画面失败：" + (ctrl.lastError || "工程拒绝修改"))
+            return false
+        }
+        if (!root.adoptEditingPages(Math.min(index, pages.length - 2))) return false
+        root.showStatus("已删除画面：" + (page.title || page.id))
+        return true
+    }
+
     function applyPageIndex(index) {
         // 以「存在且 length>0」判定（Qt 嵌套 QVariantList 暴露为 QJSValue 类数组，Array.isArray 为 false）。
         if (!root._loadedPages || root._loadedPages.length === 0) return
-        // 切换画面属于上下文切换：清空撤销历史，避免把上一页的操作撤销到本页。
-        root._resetUndo()
         const i = (index >= 0 && index < root._loadedPages.length) ? index : 0
+        // Clicking the active tab is not a context switch. In particular,
+        // it must not silently destroy the user's Undo/Redo history.
+        if (i === root.currentPageIndex) return
+        // A real page switch invalidates page-local Undo/Redo history.
+        root._resetUndo()
         // 先把当前页编辑写回缓存，避免切换丢失（#1177 U2 跨页共享编辑身份）。
         if (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length
                 && Array.isArray(canvasWidgets)) {
@@ -1454,7 +1681,12 @@ Rectangle {
         if (!items || items.length === 0) {
             canvasWidgets = []
             selectedWidgetIndex = -1
+            selectedWidgetIds = []
             applyWidgetSelection()
+            // Other workspaces must see this EMPTY page, not the previous
+            // page's cached objects after the user changes tabs.
+            root.lastCanvasWidgets = []
+            if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
             root.showStatus("画布为空：" + (page.title || page.id || "页面"))
             return
         }
@@ -1477,7 +1709,17 @@ Rectangle {
             root.showStatus("载入失败：无工程路径")
             return false
         }
-        const doc = projectDocumentController.loadProject(src)
+        // Re-entering P11 must project the current editing authority, not
+        // reload an older disk snapshot. P14/P15 or an earlier canvas visit may
+        // have unsaved changes. An explicit open (including the same project ID)
+        // always reads its requested file instead.
+        const editing = projectDocumentController.hasEditingSession
+            ? projectDocumentController.editingDocument : null
+        const editingProject = editing && editing.project ? editing.project : null
+        const explicitOpen = root.shellRoot && root.shellRoot._pendingProject
+        const reuseEditing = !explicitOpen && editingProject
+            && String(editingProject.projectId || "") === String(root.projectId)
+        const doc = reuseEditing ? editing : projectDocumentController.loadProject(src)
         if (!doc || !doc.project) {
             // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
             canvasWidgets = []
@@ -1498,7 +1740,7 @@ Rectangle {
         const pages = pagesRes.value
         // #1177 组态编辑：把载入的真实工程文档交给 C++ 作为本会话唯一权威。
         // 载入期抑制投影重建，仍由下方既有 load 逻辑设置页面/选中态。
-        if (typeof projectDocumentController.beginEditing === "function") {
+        if (!reuseEditing && typeof projectDocumentController.beginEditing === "function") {
             root._syncingFromController = true
             try { projectDocumentController.beginEditing(doc) } finally { root._syncingFromController = false }
         }
@@ -1645,57 +1887,30 @@ Rectangle {
 
                     Text {
                         anchors.centerIn: parent
-                        text: "总览画面"
-                        color: ink
+                        // No canonical page exists yet: do not invent a
+                        // selected "overview" page in the editor tab strip.
+                        text: "暂无画面"
+                        color: mutedInk
                         font.pixelSize: 12
                         font.bold: true
                         font.family: bodyFont
                     }
                 }
 
-                Rectangle {
-                    implicitWidth: 116
-                    implicitHeight: 30
-                    radius: 8
-                    color: "transparent"
-                    border.width: 1
-                    border.color: border
-                    Text { anchors.centerIn: parent; text: "点表编辑器"; color: mutedInk; font.pixelSize: 12; font.family: bodyFont }
-                }
-
-                Rectangle {
-                    implicitWidth: 134
-                    implicitHeight: 30
-                    radius: 8
-                    color: "transparent"
-                    border.width: 1
-                    border.color: border
-                    Text { anchors.centerIn: parent; text: "设备模型编辑器"; color: mutedInk; font.pixelSize: 12; font.family: bodyFont }
-                }
+                // Only real canonical screen tabs belong here. Data and model
+                // editors are reached through their actual workspace navigation;
+                // do not display decorative, non-functional editor tabs.
 
                 Item { Layout.fillWidth: true }
                 CanvasButton {
                     text: "新增页面"
-                    onClicked: {
-                        if (!Array.isArray(pageModel)) return
-                        const next = pageModel.slice()
-                        next.push({ pageName: "新页面" + (next.length + 1), templateName: "空白" })
-                        pageModel = next
-                        currentPageIndex = next.length - 1
-                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
-                    }
+                    enabled: root.hasProject
+                    onClicked: root.createCanvasPage()
                 }
                 CanvasButton {
                     text: "删除页面"
-                    enabled: Array.isArray(pageModel) && pageModel.length > 1
-                    onClicked: {
-                        if (!Array.isArray(pageModel) || pageModel.length <= 1) return
-                        const next = pageModel.slice()
-                        next.splice(currentPageIndex, 1)
-                        pageModel = next
-                        currentPageIndex = Math.min(currentPageIndex, next.length - 1)
-                        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：多页面变更标记未保存
-                    }
+                    enabled: root.hasProject && root._loadedPages.length > 1
+                    onClicked: deletePageConfirm.open()
                 }
             }
         }
@@ -2471,12 +2686,22 @@ Rectangle {
                         if (dropEvent.keys.indexOf("application/x-widget-component") >= 0) {
                             var raw = dropEvent.getDataAsString("application/x-widget-component")
                             if (raw && raw.length > 0) {
-                                var widgetInfo = JSON.parse(raw)
-                                var dropX = Math.max(0, Math.round(dropEvent.x))
-                                var dropY = Math.max(0, Math.round(dropEvent.y))
-                                root.widgetComponentDropped(widgetInfo, dropX, dropY)
+                                try {
+                                    const widgetInfo = JSON.parse(raw)
+                                    if (!widgetInfo || typeof widgetInfo !== "object"
+                                            || (!widgetInfo.fromAssetKit && !widgetInfo.type)) {
+                                        root.showStatus("无法插入：组件数据无效")
+                                        return
+                                    }
+                                    const dropX = Math.max(0, Math.round(dropEvent.x))
+                                    const dropY = Math.max(0, Math.round(dropEvent.y))
+                                    if (root.insertCanvasComponent(widgetInfo, dropX, dropY))
+                                        dropEvent.accept()
+                                } catch (error) {
+                                    root.showStatus("无法插入：组件数据解析失败")
+                                    console.warn("Canvas component drag payload rejected:", error)
+                                }
                             }
-                            dropEvent.accept()
                         }
                     }
                 }
@@ -2869,6 +3094,21 @@ Rectangle {
         Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
     }
 
+    Dialog {
+        id: deletePageConfirm
+        title: "删除工程画面"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.Yes | Dialog.No
+        contentItem: Label {
+            text: "确定删除当前画面及其全部对象？删除后将立即更新当前工程；保存前不会写入磁盘，且不能通过画布撤销恢复该页面。"
+            wrapMode: Text.WordWrap
+            color: HyTokens.textPrimary
+            font.family: HyTokens.fontFamily
+        }
+        onAccepted: root.deleteCanvasPage()
+    }
+
     // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 HyComponentLibraryPanel，
     // 数据源回退到 widgetFactory.availableWidgets() 真实构件目录），双击构件即按真实 widgetInfo
     // 插入画布——把 P12 构件库与 P11 画布在产品中连成「浏览→挑选→落位」的闭环
@@ -2902,10 +3142,26 @@ Rectangle {
                     objectName: "libraryPanelContent"
                     anchors.fill: parent
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
-                        const cx = Math.round(canvasDropZone.width / 2 - 80)
-                        const cy = Math.round(canvasDropZone.height / 2 - 50)
-                        root.addCanvasWidget(displayName, cx, cy, "", widgetInfo)
-                        libraryOverlay.visible = false
+                        if (!root.hasProject) {
+                            root.showStatus("请先打开或新建工程，再插入组件")
+                            return
+                        }
+                        const cx = Math.max(0, Math.round(canvasDropZone.width / 2 - 80))
+                        const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 50))
+                        if (root.insertCanvasComponent(widgetInfo, cx, cy))
+                            libraryOverlay.visible = false
+                    }
+                    onKitDoubleClicked: function(kitInfo) {
+                        if (!root.hasProject) {
+                            root.showStatus("请先打开或新建工程，再插入套件")
+                            return
+                        }
+                        const cx = Math.max(0, Math.round(canvasDropZone.width / 2 - 160))
+                        const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 100))
+                        // Keep the library visible on missing/invalid kit
+                        // dependencies so the user can choose another asset.
+                        if (root.addCanvasKit(kitInfo, cx, cy))
+                            libraryOverlay.visible = false
                     }
                 }
             }
