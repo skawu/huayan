@@ -611,7 +611,17 @@ int main()
             std::move(repo), std::move(projClient), std::move(assetClient));
         auto r = svc.buildRuntimePackage("snap-001", "idem-val", "tester");
         auto val = svc.validateRuntimePackage(r.packageId);
-        check(val.passed == true, "校验通过");
+        check(r.status == "built", "内部摘要包构建完成，但尚未发布为正式 RuntimePackage");
+        check(val.passed == false, "legacy summary package cannot pass formal admission");
+        bool foundAdmissionGate = false;
+        for (const auto& item : val.items) {
+            if (item.code == "PACKAGE_FORMAL_ADMISSION_UNAVAILABLE") {
+                foundAdmissionGate = true;
+                break;
+            }
+        }
+        check(foundAdmissionGate, "formal admission absence is diagnosed with stable code");
+        check(val.summary == "failed", "legacy package validation result is failed");
         // 不存在的包
         auto val2 = svc.validateRuntimePackage("nonexistent-pkg");
         check(val2.passed == false, "不存在的包校验不通过");

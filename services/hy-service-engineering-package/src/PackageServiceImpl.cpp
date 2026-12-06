@@ -418,7 +418,18 @@ domain::engineering::PackageValidationResult PackageServiceImpl::runValidation(
 {
     domain::engineering::PackageValidationResult result;
     result.packageId = pkg.packageId;
-    result.passed = true;
+    // This legacy PackageService currently stores a ProjectSnapshot summary
+    // and computes std::hash, not the formal RuntimeSnapshot/manifest/integrity
+    // contract. Only the independent RuntimePackageAdmission may grant a
+    // production-ready decision after verifying the real directory artifact.
+    // Never treat successful legacy build/storage as formal admission.
+    result.passed = false;
+    result.items.push_back({
+        "error", "PACKAGE_FORMAL_ADMISSION_UNAVAILABLE",
+        "legacy summary package is not an admitted RuntimePackage; "
+        "formal RuntimeSnapshot, SHA-256 integrity and environment checks required",
+        pkg.packageId
+    });
 
     if (pkg.packageId.empty()) {
         result.passed = false;
