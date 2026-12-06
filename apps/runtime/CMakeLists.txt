@@ -388,6 +388,20 @@ if(HUAYAN_BUILD_TESTS)
     add_test(NAME test_runtime_canonical_load COMMAND HuayanRuntimeCanonicalLoad)
     set_tests_properties(test_runtime_canonical_load PROPERTIES TIMEOUT 120)
 
+    # S0 Trial is not the formal huayan.runtime-package-manifest/1 protocol.
+    # Pure C++ regression for four-tag coverage; no Qt app/event loop involved.
+    add_executable(HuayanRuntimeS0BindingAdmission
+        tests/unit/tst_s0_binding_admission.cpp
+    )
+    target_include_directories(HuayanRuntimeS0BindingAdmission PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+    )
+    target_compile_features(HuayanRuntimeS0BindingAdmission PRIVATE cxx_std_20)
+    add_test(NAME test_runtime_s0_binding_admission COMMAND HuayanRuntimeS0BindingAdmission)
+    set_tests_properties(test_runtime_s0_binding_admission PROPERTIES TIMEOUT 30)
+
     # 真实 Qt 6.8 Kit + QML 应用壳：canonical ⇒ Running / legacy ⇒ Error / 无工程 ⇒ Welcome
     qt_add_executable(HuayanRuntimeCanonicalStartup
         tests/tst_canonical_startup.cpp
