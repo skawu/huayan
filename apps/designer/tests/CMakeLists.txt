@@ -217,3 +217,19 @@ huayan_designer_add_unit_test(Validation tst_designer_validation.cpp TIMEOUT 60)
 
 # #1177：新建点位垂直切片——UI 携带 tags 须收敛进编辑文档（不另建事实源）
 huayan_designer_add_unit_test(TagsConvergence tst_designer_tags_convergence.cpp TIMEOUT 60)
+
+# #1177/P23：试验 JSON 运行包导出不能覆盖源 .hy 或破坏现有制品。
+# 此测试只链接 QtCore 并真实写入临时目录，不需要 GUI/offscreen。
+add_executable(HuayanDesignerTrialPackageAtomic
+    "${HUAYAN_DESIGNER_TESTS_DIR}/tst_trial_package_atomic.cpp"
+)
+target_include_directories(HuayanDesignerTrialPackageAtomic PRIVATE
+    "${HUAYAN_DESIGNER_SRC_DIR}")
+target_link_libraries(HuayanDesignerTrialPackageAtomic PRIVATE Qt6::Core)
+target_compile_features(HuayanDesignerTrialPackageAtomic PRIVATE cxx_std_20)
+add_test(NAME Designer.Publish.TrialPackageAtomic
+    COMMAND HuayanDesignerTrialPackageAtomic)
+set_tests_properties(Designer.Publish.TrialPackageAtomic PROPERTIES TIMEOUT 30)
+
+# P23 入口不允许 JSON 形似 canonical 却不合规的工程绕过正式 Reader。
+huayan_designer_add_unit_test(TrialExportCanonical tst_trial_export_canonical.cpp TIMEOUT 30)

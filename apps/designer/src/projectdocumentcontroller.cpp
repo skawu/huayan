@@ -1823,14 +1823,25 @@ QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sour
 QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourcePath,
                                                           const QString &outPath)
 {
-    // #1177/#3077：把已保存的 canonical 工程导出为正式 RuntimePackage
+    // #1177：把已保存的 canonical 工程导出为试验性 JSON 运行包
     // （huayan-runtime-package/1.0，含 contentHash + manifestJson）。这是 P23 发布 UI 调用的
-    // 正式发布机制，与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致
+    // 非正式发布机制，与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致
     // 的制品。fail-closed：源非合法 canonical / 写入失败一律不生成 status=built 残包。
     QVariantMap result;
     result.insert(QStringLiteral("ok"), false);
     result.insert(QStringLiteral("path"), outPath);
     result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-runtime-package"));
+
+    // 试验导出也必须使用 canonical 工程权威 reader 判定合法性。
+    // 原导出助手只做 JSON 语法/基础身份检查，不能代替 ProjectDocument 正式契约。
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(std::filesystem::path(toStd(sourcePath)));
+    if (!canonical.has_value()) {
+        const QString err = QStringLiteral("PROJECT_CANONICAL_INVALID: 拒绝从无效或不支持的工程文件导出试验包");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
 
     QFile src(sourcePath);
     if (!src.open(QIODevice::ReadOnly)) {
@@ -1842,7 +1853,7 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
     const QByteArray raw = src.readAll();
     src.close();
 
-    const auto pr = huayan::designer::buildRuntimePackage(raw, outPath);
+    const auto pr = huayan::designer::buildRuntimePackage(raw, outPath, sourcePath);
     if (!pr.ok) {
         result.insert(QStringLiteral("error"), pr.error);
         setLastError(pr.error);
