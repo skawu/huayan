@@ -291,6 +291,19 @@
       "exit_condition": "Action/Flow 的核心规则进入 application/runtime，Qt 对象操作仅留显式 Qt Adapter，HuayanUiBridge 对 HuayanShared 的依赖解除并按目标命名归位。"
     }
   ],
+  "commercial_open_core": {
+    "decision": "COM-01=A, Human 2026-11-12, issue #3080 comment 6818840162",
+    "license_file": "LICENSE",
+    "core_machine_contracts": [
+      "schemas/project-document.schema.json",
+      "schemas/runtime/runtime-session.schema.json"
+    ],
+    "runtime_cmake_roots": [
+      "apps/runtime",
+      "src/runtime",
+      "services/hy-service-runtime-engine"
+    ]
+  },
   "reverse_dependency_rules": [
     {
       "from": "src",

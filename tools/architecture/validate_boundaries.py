@@ -269,12 +269,155 @@ def validate_source_directory_governance(root: Path, rules: dict, errors: list[s
                 )
 
 
+
+def _schema_property_names(node: object):
+    """Inspect declared property keys, not descriptions or arbitrary user model values."""
+    if isinstance(node, dict):
+        properties = node.get("properties")
+        if isinstance(properties, dict):
+            for name in properties:
+                yield name
+        for value in node.values():
+            yield from _schema_property_names(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _schema_property_names(value)
+
+
+def validate_commercial_open_core(root: Path, rules: dict, errors: list[str]) -> None:
+    """COM-01=A: protect Apache core contracts from marketplace/payment ownership.
+
+    This is a narrow structural regression check. It cannot prove that a runtime
+    works offline, that a component is safe, or that commercial licenses are valid.
+    """
+    policy = rules.get("commercial_open_core")
+    if policy is None:
+        if (root / "LICENSE").is_file() or (root / "AGENTS.md").is_file():
+            errors.append("COM-01 开源核心规则缺失，不能静默关闭防回归检查")
+        return
+    if not isinstance(policy, dict):
+        errors.append("COM-01 开源核心规则须为对象")
+        return
+
+    license_rel = policy.get("license_file", "LICENSE")
+    if not isinstance(license_rel, str) or license_rel != "LICENSE":
+        errors.append("COM-01 LICENSE 文件路径必须固定为根目录 LICENSE")
+        return
+    license_path = root / license_rel
+    if not license_path.is_file():
+        errors.append("COM-01 Apache-2.0 LICENSE 缺失")
+    else:
+        license_text = license_path.read_text(encoding="utf-8")
+        if not license_text.startswith("Apache License\nVersion 2.0, January 2004\n"):
+            errors.append("COM-01 开源核心许可证已偏离 Apache License 2.0 正文开头")
+
+    contracts = policy.get("core_machine_contracts")
+    if not isinstance(contracts, list) or not contracts or not all(
+        isinstance(p, str) and p.startswith("schemas/") and ".." not in Path(p).parts
+        for p in contracts
+    ):
+        errors.append("COM-01 必须显式列出受检核心机器契约")
+        return
+    required_contracts = {
+        "schemas/project-document.schema.json",
+        "schemas/runtime/runtime-session.schema.json",
+    }
+    if not required_contracts.issubset(contracts):
+        errors.append("COM-01 核心 Schema 审查范围不得移除已登记的 ProjectDocument/RuntimeSession")
+        return
+
+    # Commercial entitlements and checkout/payment secrets belong outside
+    # ProjectDocument / RuntimeSnapshot metadata, not to industrial model state.
+    commerce_fields = re.compile(
+        r"^(?:checkout|payment|purchase|"
+        r"marketplace(?:checkout|payment|order|session|token|secret|apikey|privatekey)|"
+        r"entitlement(?:token|secret|privatekey|balance|ledger|seatcount)|"
+        r"activation(?:secret|token)|licen[cs]e(?:privatekey|token)|"
+        r"runtimeseat(?:count|quota)|order(?:id|payment|receipt))",
+        re.IGNORECASE,
+    )
+    # Draft RuntimePackage manifests/snapshots may enter the canonical codebase
+    # later; inspect them automatically once present without blocking today.
+    optional_runtime_contracts = (
+        "schemas/runtime/runtime-package-manifest.schema.json",
+        "schemas/runtime/runtime-snapshot.schema.json",
+    )
+    additional_contracts = [rel for rel in optional_runtime_contracts
+                            if (root / rel).is_file()]
+    for relative in [*contracts, *additional_contracts]:
+        path = root / relative
+        if not path.is_file():
+            errors.append(f"COM-01 核心机器契约缺失：{relative}")
+            continue
+        try:
+            schema = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, UnicodeError) as exc:
+            errors.append(f"COM-01 核心机器契约无法解析：{relative}：{exc}")
+            continue
+        fields = sorted({field for field in _schema_property_names(schema)
+                         if commerce_fields.match(field)})
+        if fields:
+            errors.append(
+                f"COM-01 商业交易/激活凭据不得写入核心工程契约：{relative} "
+                + ", ".join(fields)
+            )
+
+    # Only check direct CMake dependencies in the independently runnable core.
+    # This does not prohibit optional market UI or a separate commercial add-on.
+    runtime_cmake_roots = policy.get("runtime_cmake_roots", [])
+    if not isinstance(runtime_cmake_roots, list):
+        errors.append("COM-01 runtime_cmake_roots 必须为列表")
+        return
+    for relative in runtime_cmake_roots:
+        if (not isinstance(relative, str) or ".." in Path(relative).parts
+                or not relative.startswith(("apps/runtime", "src/runtime",
+                                                "services/hy-service-runtime-engine"))):
+            errors.append(f"COM-01 非法运行核心 CMake 扫描路径：{relative!r}")
+            continue
+        folder = root / relative
+        if not folder.is_dir():
+            continue
+        for cmake in folder.rglob("CMakeLists.txt"):
+            if is_generally_excluded(cmake, root, rules):
+                continue
+            source = _active_cmake_lines(cmake.read_text(encoding="utf-8"))
+            # Runtime services also use huayan_hy_service_executable(... LINK ...),
+            # not only target_link_libraries(...).
+            invocations = re.findall(
+                r"\b(target_link_libraries|huayan_hy_service_executable)\s*\(([^)]*)\)",
+                source, re.I | re.S,
+            )
+            for command, args in invocations:
+                if command.lower() == "huayan_hy_service_executable":
+                    # Only LINK is a dependency. A marketplace-like source
+                    # filename or test description must not trip a link check.
+                    link_arg = re.search(
+                        r"\bLINK\b\s*(.*?)(?=\b(?:SOURCES|CONFIG|INCLUDES|DEFINITIONS|"
+                        r"RESOURCES|DEPENDS|INSTALL|OUTPUT_NAME)\b|$)",
+                        args, re.I | re.S,
+                    )
+                    if link_arg is None:
+                        continue
+                    link = link_arg.group(1)
+                else:
+                    link = args
+                if re.search(
+                    r"\b(?:Huayan)?(?:Marketplace|Checkout|Payment)(?:Client|Service|Sdk)?\b"
+                    r"|\b(?:hy|huayan)[-_](?:service[-_])?(?:marketplace|checkout|payment)(?:[-_a-z0-9]*)\b",
+                    link, re.I,
+                ):
+                    errors.append(
+                        f"COM-01 Runtime 核心存在直接商业服务链接：{cmake.relative_to(root)}"
+                    )
+
+
 def validate(root: Path, rules: dict) -> list[str]:
     errors: list[str] = []
     validate_cxx_standard(root, rules, errors)
     validate_qt_boundaries(root, rules, errors)
     validate_reverse_dependencies(root, rules, errors)
     validate_source_directory_governance(root, rules, errors)
+    validate_commercial_open_core(root, rules, errors)
     return errors
 
 
@@ -290,7 +433,7 @@ def main() -> int:
             print(f"- {error}")
         return 1
     print(
-        "架构边界门禁通过：C++20、后台无 Qt、源码/进程依赖方向及过渡目录治理符合 D1/D2。"
+        "架构边界门禁通过：C++20、后台无 Qt、源码/进程依赖方向、过渡目录与 COM-01 开源核心结构边界。"
     )
     return 0
 
