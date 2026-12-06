@@ -117,6 +117,60 @@ int main(int argc, char* argv[])
         eng::check(pm.size() == 2, QStringLiteral("multi-page: pageModel size=%1").arg(pm.size()).toLocal8Bit().constData());
     }
 
+    // ── 非实时模式必须 fail-closed：关闭 Mock 不等于拿到了真实 Tag 连接 ──
+    {
+        QObject* p11 = eng::canvasItem(window);
+        eng::check(p11 != nullptr, "P11 canvas exists for live-preview gate");
+        if (!p11) return 1;
+        eng::check(window->property("runMode").toString() == QStringLiteral("prototype-mock"),
+                   "initial mode explicitly labels simulated preview");
+        eng::check(!p11->property("verifiedLiveDataConnected").toBool(),
+                   "live data proof defaults to false");
+
+        window->setProperty("simulationPreviewEnabled", false);
+        QTest::qWait(30);
+        eng::check(window->property("runMode").toString() == QStringLiteral("offline-readonly"),
+                   "turning off Mock changes only to offline-readonly, not real");
+        eng::check(!p11->property("simulationPreviewEnabled").toBool(),
+                   "P11 receives the offline-readonly display mode");
+
+        const auto hosts = p11->findChildren<QObject*>(QStringLiteral("industrialComponentHost"));
+        eng::check(!hosts.isEmpty(), "industrial component hosts exist for live-source verification");
+        // 信息条是旧非资产图元的识别辅助。正式工业资产自己绘制标签与状态，
+        // 不得用 40px 白条覆盖实际组件（如 32px 的状态指示灯）。
+        const auto infoStrips = p11->findChildren<QObject*>(QStringLiteral("canvasInfoStrip"));
+        eng::check(!infoStrips.isEmpty(), "P11 exposes info strips for occlusion regression");
+        int assetStrips = 0;
+        for (const auto* strip : infoStrips) {
+            const QObject* card = strip->parent();
+            if (card && card->property("effectiveAsset").toBool()) {
+                ++assetStrips;
+                eng::check(!strip->property("visible").toBool(),
+                           "asset preview cannot be obscured by fixed-size editor info strip");
+            }
+        }
+        eng::check(assetStrips > 0, "asset strip regression exercised on industrial components");
+        for (const auto* host : hosts)
+            eng::check(!host->property("livePreview").toBool(),
+                       "offline-readonly must not consume live-tag variant");
+
+        // 表示将来由可信连接状态源确认实时数据可用；本验证不连接真实设备。
+        p11->setProperty("verifiedLiveDataConnected", true);
+        QTest::qWait(30);
+        for (const auto* host : hosts)
+            eng::check(host->property("livePreview").toBool(),
+                       "verified data and non-mock jointly enable live preview");
+
+        window->setProperty("simulationPreviewEnabled", true);
+        QTest::qWait(30);
+        for (const auto* host : hosts)
+            eng::check(!host->property("livePreview").toBool(),
+                       "explicit simulated mode dominates connected flag");
+
+        p11->setProperty("verifiedLiveDataConnected", false);
+        QTest::qWait(30);
+    }
+
     // ── 编辑一个对象几何（画布内部模型用 w/h 键：w 240 → 320），保留其余对象 ──
     {
         QObject* p11 = eng::canvasItem(window);

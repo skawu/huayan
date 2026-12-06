@@ -131,6 +131,9 @@ Rectangle {
     // #1177 U4：隔离模拟预览开关与 mock 数据源（来自 Shell）。开启时画布值由纯函数 mock 驱动，
     // 不依赖真实 Tag/RTDB，清晰标注为 Prototype/Mock 边界。
     property bool simulationPreviewEnabled: false
+    // 必须由可信的实时连接状态源明确赋值；没有该来源时默认 false。
+    // 该 UI 布尔值只是展示门禁，不可替代 Backend/Runtime 的权限、质量和来源核验。
+    property bool verifiedLiveDataConnected: false
     property var simulateValue: null
     property int _insertTypeCursor: 0
     // #1177 组态编辑：画布把本地增删/拖拽结果提交给 Controller 时抑制自身重建，避免打断交互。
@@ -2283,9 +2286,10 @@ Rectangle {
                                 id: designerHost
                                 anchors.fill: parent
                                 objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真正 Ready（非 fallback）
-                                // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
-                                // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
-                                livePreview: !root.simulationPreviewEnabled
+                                // #1177 真实/模拟边界：关闭模拟预览仅进入离线只读，绝不等于实时数据已连接。
+                                // 只有可信连接事实明确标为 ready 后才允许 live-tag 变体消费实时值；
+                                // 本阶段无权威连接状态接线，保持 false，采用设计态安全预览。
+                                livePreview: !root.simulationPreviewEnabled && root.verifiedLiveDataConnected
                                 // #1177 C6：资产实例一律让 host 可见。此前用 host 自身
                                 // `designerEntry` 判断会把解析失败的图元整块隐藏成纯白卡；
                                 // 现在由 host 的「预览未加载」错误态明确告知，不再留白冒充组件。
@@ -2350,7 +2354,7 @@ Rectangle {
                             // 明确显示「预览未加载」与工业类型，杜绝纯白块冒充组件。
                             Rectangle {
                                 anchors.fill: parent
-                                anchors.bottomMargin: 42
+                                anchors.bottomMargin: effectiveAsset ? 0 : 42
                                 visible: !effectiveAsset || resolvedDesigner.length === 0
                                 radius: 8
                                 color: HyTokens.fillReadOnly
@@ -2377,11 +2381,13 @@ Rectangle {
                                 }
                             }
 
-                            // #1177 C6：工业图元信息条——由编辑器统一绘制（不依赖资产预览内部
-                            // 布局）。双行展示正式工业类型 + 名称 + 设计态示例值，使每个图元
-                            // 在任何渲染状态下都可辨识，且明确标注设计态示例而非实时数据。
+                            // #1177 P11：内置资产已有自己的名称/状态/设计示例渲染，不能再由画布
+                            // 覆盖固定 40px 的白色信息条（状态灯默认高 32px，标签数值高 56px）。
+                            // 保留旧非资产图元的信息条；资产加载失败由诚实失败态完整覆盖。
                             Rectangle {
                                 id: widgetNameTag
+                                objectName: "canvasInfoStrip"
+                                visible: !effectiveAsset
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
