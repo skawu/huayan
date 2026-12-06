@@ -11,12 +11,14 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -1379,6 +1381,19 @@ ProjectRepository::commitDocumentToPathImpl(
     domain::engineering::ProjectDocument candidate = doc;
 
     const auto previous = readDocumentFromPath(target);
+    // #3094 F-02: a present but invalid/unreadable target is NOT a new project.
+    // Reader tightening must never turn an old project into a "first save" that
+    // silently overwrites its original bytes. Keep legacy/malformed targets
+    // untouched and require an explicit migration/recovery operation instead.
+    std::error_code targetStatusError;
+    const auto targetStatus = std::filesystem::symlink_status(target, targetStatusError);
+    if (targetStatusError && targetStatusError != std::errc::no_such_file_or_directory) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+    const bool targetPresent = targetStatus.type() != std::filesystem::file_type::not_found;
+    if (targetPresent && !previous.has_value()) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
     if (previous.has_value()) {
         // 已存在 canonical 目标 ⇒ 视为既有工程。
         //
@@ -1395,6 +1410,11 @@ ProjectRepository::commitDocumentToPathImpl(
         }
         candidate.metadata.id = previous->metadata.id;
 
+        // #3095: sequence is signed int64. At the maximum legal value there is
+        // no representable successor; fail closed before mutating candidate.
+        if (previous->revision.sequence == std::numeric_limits<int64_t>::max()) {
+            return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+        }
         const int64_t nextSeq = previous->revision.sequence + 1;
         candidate.revision.revisionId = generateCanonicalId();
         candidate.revision.sequence = nextSeq;
@@ -1647,12 +1667,12 @@ static huayan::domain::engineering::RevisionEnvelope deserializeRevisionEnvelope
             return std::string(v[k].GetString(), v[k].GetStringLength());
         return std::string{};
     };
-    auto getInt = [&](const char* k, int32_t def) -> int32_t {
-        if (v.HasMember(k) && v[k].IsInt()) return v[k].GetInt();
+    auto getInt64 = [&](const char* k, int64_t def) -> int64_t {
+        if (v.HasMember(k) && v[k].IsInt64()) return v[k].GetInt64();
         return def;
     };
     r.revisionId.value = getStr("revisionId");
-    r.sequence = getInt("sequence", 0);
+    r.sequence = getInt64("sequence", 0);
     auto parent = getStr("parentRevision");   if (!parent.empty()) r.parentRevision.value = parent;
     auto source = getStr("sourceRevision");   if (!source.empty()) r.sourceRevision.value = source;
     r.committedAt = getStr("committedAt");
@@ -1840,6 +1860,28 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
     if (d.Parse(json.c_str()).HasParseError() || !d.IsObject())
         throw std::runtime_error("canonical ProjectDocument must be a JSON object");
 
+    // Canonical 1.0.0: enforce the REQUIRED nested envelope members at the
+    // single ProjectRepository reader boundary. The schema is authoritative;
+    // this guard prevents missing members from becoming empty/default values
+    // through deserializeMetadataRj / deserializeRevisionEnvelopeRj.
+    auto requireString = [](const rapidjson::Value& object, const char* key,
+                            bool nonEmpty = false) {
+        const auto it = object.FindMember(key);
+        if (it == object.MemberEnd() || !it->value.IsString()
+            || (nonEmpty && it->value.GetStringLength() == 0)) {
+            throw std::runtime_error(std::string("canonical required string missing/invalid: ") + key);
+        }
+    };
+    auto requireNonNegativeSequence = [](const rapidjson::Value& object) {
+        const auto it = object.FindMember("sequence");
+        // Signed int64, exact: RapidJSON marks unsigned values above INT64_MAX
+        // as non-Int64, and doubles are never Int64. Do not narrow to int32.
+        if (it == object.MemberEnd() || !it->value.IsInt64()
+            || it->value.GetInt64() < 0) {
+            throw std::runtime_error("canonical required sequence missing/invalid");
+        }
+    };
+
     std::string seenSchemaVersion;
     bool hasSchemaVersion = false;
     bool hasMetadata = false;
@@ -1870,12 +1912,19 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
         // fail-closed（#2199 Round 4/5 Finding 1）：metadata REQUIRED 且必须是 object。
         if (!v.IsObject())
             throw std::runtime_error("canonical ProjectDocument metadata must be an object");
+        requireString(v, "id", true);
+        requireString(v, "name", true);
         hasMetadata = true;
         doc.metadata = deserializeMetadataRj(toJson(v));
     } else if (key == "revision") {
         // fail-closed（#2199 Round 4/5 Finding 1）：revision REQUIRED 且必须是 object。
         if (!v.IsObject())
             throw std::runtime_error("canonical ProjectDocument revision must be an object");
+        requireString(v, "revisionId", true);
+        requireNonNegativeSequence(v);
+        requireString(v, "committedAt");
+        requireString(v, "committedBy");
+        requireString(v, "changeSummary");
         hasRevision = true;
         doc.revision = deserializeRevisionEnvelopeRj(v);
     } else if (key == "content") {
@@ -2494,6 +2543,12 @@ ProjectRepository::saveProjectModelStable(
             "PROJECT_VERSION_CONFLICT: project=" + key
             + " expected=" + std::to_string(baseRevision)
             + " actual=" + std::to_string(committed.revision.sequence));
+    }
+    // #3095: signed int64 has no successor at its maximum; reject before any
+    // candidate document, in-memory state, or on-disk bytes are changed.
+    if (committed.revision.sequence == std::numeric_limits<int64_t>::max()) {
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
     }
     const auto now = nowSec();
     const int64_t newRev = committed.revision.sequence + 1;
