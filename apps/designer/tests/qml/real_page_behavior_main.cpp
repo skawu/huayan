@@ -359,6 +359,13 @@ int main(int argc, char* argv[])
     spin(250);
     QObject* p15 = pageItem(window);
     if (p15) {
+        QVariantMap bindTagDef;
+        bindTagDef.insert(QStringLiteral("name"), QStringLiteral("pump.current"));
+        bindTagDef.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+        bindTagDef.insert(QStringLiteral("unit"), QStringLiteral("A"));
+        bindTagDef.insert(QStringLiteral("description"), QStringLiteral("P15 绑定探针点位"));
+        QMetaObject::invokeMethod(window, "addProjectTag", Q_ARG(QVariant, QVariant(bindTagDef)));
+        spin(100);
         p15->setProperty("bindingProperty", QStringLiteral("value"));
         p15->setProperty("bindingTag", QStringLiteral("pump.current"));
         p15->setProperty("bindingSourcePath", QStringLiteral("value"));
@@ -445,7 +452,7 @@ int main(int argc, char* argv[])
             if (t.toMap().value(QStringLiteral("name")).toString() == tagName)
                 tagRestored = true;
         }
-        check(added && tagCount == 1 && tagVisibleToValidation && saved && reopened && tagRestored,
+        check(added && tagCount == 2 && tagVisibleToValidation && saved && reopened && tagRestored,
               QStringLiteral("PROBE(P14) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
                   .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
     }
