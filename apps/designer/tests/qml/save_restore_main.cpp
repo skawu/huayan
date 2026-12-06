@@ -63,6 +63,7 @@ int main(int argc, char** argv)
     check(projA.value(QStringLiteral("name")).toString() == baseName, QStringLiteral("A name == baseline"));
     const QVariantList pagesA = projA.value(QStringLiteral("pages")).toList();
     check(pagesA.size() == 1, QStringLiteral("A one page"));
+    if (pagesA.isEmpty()) return 1; // invalid project is a FAIL, never a test hang
     const QVariantMap pageA = pagesA.at(0).toMap();
     const QString pageId = pageA.value(QStringLiteral("id")).toString();
     check(pageId == QStringLiteral("page-pump-station"), QStringLiteral("A page id == page-pump-station"));
@@ -105,6 +106,8 @@ int main(int argc, char** argv)
     std::printf("INFO: B modifiedAt=%lld base=%lld (canonical 不持久化, 见 R3/#2199)\n",
                 projB.value(QStringLiteral("modifiedAt")).toString().toLongLong(), baseModified);
     const QVariantList pagesB = projB.value(QStringLiteral("pages")).toList();
+    check(!pagesB.isEmpty(), QStringLiteral("B reopened project has pages"));
+    if (pagesB.isEmpty()) return 1;
     const QVariantMap pageB = pagesB.at(0).toMap();
     const QVariantList itemsB = pageB.value(QStringLiteral("items")).toList();
     check(itemsB.size() == 6, QStringLiteral("B 6 items restored"));
@@ -150,11 +153,10 @@ int main(int argc, char** argv)
     presentation[QStringLiteral("pages")] = pagesOut;
     content[QStringLiteral("presentation")] = presentation;
     raw[QStringLiteral("content")] = content;
-    // 设定确定性元数据，便于验证描述/创建时间不被清零。
+    // Canonical metadata intentionally excludes createdAt/updatedAt (R3/#2199).
+    // Preserve a legal description while keeping the fixture schema-conformant.
     QJsonObject meta = raw.value(QStringLiteral("metadata")).toObject();
     meta[QStringLiteral("description")] = QJsonValue(QStringLiteral("参考泵样例描述"));
-    meta[QStringLiteral("createdAt")] = QJsonValue(1000);
-    meta[QStringLiteral("updatedAt")] = QJsonValue(2000);
     raw[QStringLiteral("metadata")] = meta;
     const QString tmp2 = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
         + QStringLiteral("/huayan-saverestore-B.hy");
@@ -169,7 +171,10 @@ int main(int argc, char** argv)
     ProjectDocumentController C;
     const QVariantMap docC = C.loadProject(tmp2);
     const QVariantMap projC = docC.value(QStringLiteral("project")).toMap();
-    QVariantList itemsC = projC.value(QStringLiteral("pages")).toList().at(0).toMap().value(QStringLiteral("items")).toList();
+    const QVariantList pagesC = projC.value(QStringLiteral("pages")).toList();
+    check(!pagesC.isEmpty(), QStringLiteral("C canonical fixture opened with pages"));
+    if (pagesC.isEmpty()) return 1; // fail closed without undefined indexing
+    QVariantList itemsC = pagesC.at(0).toMap().value(QStringLiteral("items")).toList();
     for (QVariant& v : itemsC) {
         QVariantMap it = v.toMap();
         if (it.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { it.insert(QStringLiteral("x"), 300); v = it; }
@@ -177,8 +182,8 @@ int main(int argc, char** argv)
     QVariantMap sDoc2;
     QVariantMap sProj2; sProj2.insert(QStringLiteral("projectId"), tmp2);
     sProj2.insert(QStringLiteral("name"), projC.value(QStringLiteral("name")));
-    QVariantMap sPage2; sPage2.insert(QStringLiteral("id"), projC.value(QStringLiteral("pages")).toList().at(0).toMap().value(QStringLiteral("id")));
-    sPage2.insert(QStringLiteral("title"), projC.value(QStringLiteral("pages")).toList().at(0).toMap().value(QStringLiteral("title")));
+    QVariantMap sPage2; sPage2.insert(QStringLiteral("id"), pagesC.at(0).toMap().value(QStringLiteral("id")));
+    sPage2.insert(QStringLiteral("title"), pagesC.at(0).toMap().value(QStringLiteral("title")));
     sPage2.insert(QStringLiteral("items"), itemsC);
     QVariantList sPages2; sPages2.append(sPage2); sProj2.insert(QStringLiteral("pages"), sPages2);
     sDoc2.insert(QStringLiteral("project"), sProj2);
@@ -192,11 +197,14 @@ int main(int argc, char** argv)
     check(projD.value(QStringLiteral("description")).toString() == QStringLiteral("参考泵样例描述"),
           QStringLiteral("D description preserved (not zeroed): %1").arg(projD.value(QStringLiteral("description")).toString()));
     // createdAt/updatedAt 同上，canonical 不持久化（R3/#2199），仅记录实际值。
-    std::printf("INFO: D createdAt=%lld (set 1000 in fixture, canonical 不持久化)\n",
+    std::printf("INFO: D createdAt=%lld (canonical 不持久化)\n",
                 projD.value(QStringLiteral("createdAt")).toString().toLongLong());
     std::printf("INFO: D modifiedAt=%lld (canonical 不持久化)\n",
                 projD.value(QStringLiteral("modifiedAt")).toString().toLongLong());
-    const QVariantList itemsD = projD.value(QStringLiteral("pages")).toList().at(0).toMap().value(QStringLiteral("items")).toList();
+    const QVariantList pagesD = projD.value(QStringLiteral("pages")).toList();
+    check(!pagesD.isEmpty(), QStringLiteral("D reopened canonical fixture has pages"));
+    if (pagesD.isEmpty()) return 1;
+    const QVariantList itemsD = pagesD.at(0).toMap().value(QStringLiteral("items")).toList();
     check(itemsD.size() == 6, QStringLiteral("D 6 items restored"));
     QVariantMap mpD;
     for (const QVariant& v : itemsD)
