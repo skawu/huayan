@@ -2682,7 +2682,7 @@ ApplicationWindow {
                 { id: "welcome", title: "启动与项目选择", state: "empty", maturity: "real" },
                 { id: "projectNew", title: "新建工程向导", state: "blocked", maturity: "prototype" },
                 { id: "projectImport", title: "工程导入与迁移", state: "blocked", maturity: "prototype" },
-                { id: "projectOverview", title: "项目驾驶舱", state: "empty", maturity: "prototype" },
+                { id: "projectOverview", title: "项目驾驶舱", state: "empty", maturity: "real" },
                 { id: "projectStructure", title: "工程结构与导航配置", state: "blocked", maturity: "prototype" },
                 { id: "projectSettings", title: "项目设置", state: "read-only", maturity: "prototype" }
             ]
@@ -3606,7 +3606,7 @@ ApplicationWindow {
                         Text {
                             id: maturityText
                             anchors.centerIn: parent
-                            text: parent.maturity === "placeholder" ? "占位 · 未实现" : "交互原型 · 未接工程事实"
+                            text: parent.maturity === "placeholder" ? "占位 · 未实现" : "草稿能力 · 工程事实未完整"
                             font.pixelSize: 11
                             font.family: HyTokens.fontFamily
                             color: parent.maturity === "placeholder" ? HyTokens.textSecondary : HyTokens.stateWarning
