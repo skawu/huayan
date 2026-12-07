@@ -306,7 +306,7 @@ public:
 ///
 /// 由子功能块网络组成的功能块。
 /// 内部包含子 FB 列表及子 FB 之间的事件/数据连接。
-/// 复合功能块的调度由 Task 5 实现。
+/// 当前仅提供子网络构建与拓扑存储；运行调度不属于当前产品能力（见 ADR-HY-010）。
 class HUAYAN_IEC61499_MODEL_EXPORT CompositeFunctionBlock : public FunctionBlock
 {
     Q_OBJECT

@@ -616,7 +616,19 @@ Rectangle {
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.No
         Text {
-            text: "删除当前连接定义？保存工程后才会写入文件。"
+            text: {
+                let affected = 0
+                const all = root.sources || []
+                for (let i = 0; i < all.length; ++i) {
+                    if (all[i] && all[i].id === root.pendingDeleteSourceId)
+                        affected = (all[i].tagMappings || []).length
+                }
+                return affected > 0
+                    ? ("删除当前连接定义？该源配置了 " + affected + " 个 tag 映射；"
+                       + "若有图元绑定依赖这些点位，删除将被拒绝并提示先解除绑定。"
+                       + "保存工程后才会写入文件。")
+                    : "删除当前连接定义？保存工程后才会写入文件。"
+            }
             color: HyTokens.textPrimary
             wrapMode: Text.WordWrap
         }

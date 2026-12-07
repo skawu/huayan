@@ -80,6 +80,24 @@ file(WRITE "${_stage}/secrets/config.json"
 _expect_install("hidden-private-key-in-json" FALSE)
 file(REMOVE "${_stage}/secrets/config.json")
 
+# Extension-independent scan: a key must not bypass the gate simply because
+# its filename has no recognised extension or uses a container-like suffix.
+file(WRITE "${_stage}/secrets/id_rsa"
+    "-----BEGIN OPENSSH PRIVATE KEY-----\nforbidden\n-----END OPENSSH PRIVATE KEY-----\n")
+_expect_install("no-extension-private-key" FALSE)
+file(REMOVE "${_stage}/secrets/id_rsa")
+
+file(WRITE "${_stage}/secrets/signing_key.bin"
+    "-----BEGIN RSA PRIVATE KEY-----\nforbidden\n-----END RSA PRIVATE KEY-----\n")
+_expect_install("bin-extension-private-key" FALSE)
+file(REMOVE "${_stage}/secrets/signing_key.bin")
+
+# Compressed secrets cannot be verified by a textual PEM scan; reject the
+# archive container outright instead of silently treating it as safe.
+file(WRITE "${_stage}/secrets/bundle.zip" "opaque archive")
+_expect_install("archive-container-rejected" FALSE)
+file(REMOVE "${_stage}/secrets/bundle.zip")
+
 _expect_install("clean-again" TRUE)
 file(REMOVE_RECURSE "${_tmp}")
 message(STATUS "HUAYAN-RELEASE-INSTALL-SECRET-GATE PASS")

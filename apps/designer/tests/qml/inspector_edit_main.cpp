@@ -141,10 +141,14 @@ int verifyReopenedProject(const QString& path)
         vcheck(mp.contains(QStringLiteral("bindableProperties")),
                QStringLiteral("cross-process: unknown item extension preserved"));
         bool bindingFound = false;
-        for (const QJsonValue& bv : mp.value(QStringLiteral("bindingModels")).toArray())
-            if (bv.toObject().value(QStringLiteral("sourceRef")).toString()== QStringLiteral("pressure"))
+        for (const QJsonValue& bv : mp.value(QStringLiteral("bindingModels")).toArray()) {
+            const QJsonObject bm = bv.toObject();
+            if (bm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("probe.inspector.pressure")
+                && bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+                && bm.value(QStringLiteral("sourcePath")).toString() == QStringLiteral("value"))
                 bindingFound = true;
-        vcheck(bindingFound, QStringLiteral("cross-process: BindingModel persisted"));
+        }
+        vcheck(bindingFound, QStringLiteral("cross-process: exact BindingModel triple persisted"));
     }
 
     // 负例：缺失源与损坏 canonical 必须 fail-closed，绝不静默回退。
@@ -211,6 +215,21 @@ int main(int argc, char** argv)
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
         check(canvas != nullptr, QStringLiteral("canvas canvas instantiated"));
+
+        // 反假阳性：样例工程已带 pressure 绑定；先经真实入口建立独立点位，
+        // 之后只认这个新点位的完整三元组，旧绑定不能让测试误通过。
+        const QString probeTag = QStringLiteral("probe.inspector.pressure");
+        QVariantMap probeTagDef;
+        probeTagDef.insert(QStringLiteral("name"), probeTag);
+        probeTagDef.insert(QStringLiteral("dataType"), QStringLiteral("double"));
+        probeTagDef.insert(QStringLiteral("unit"), QStringLiteral("kPa"));
+        probeTagDef.insert(QStringLiteral("description"), QStringLiteral("检查器绑定反假阳性探针"));
+        QVariant tagAdded;
+        const bool tagAddedOk = QMetaObject::invokeMethod(root, "addProjectTag",
+            Q_RETURN_ARG(QVariant, tagAdded), Q_ARG(QVariant, QVariant::fromValue(probeTagDef)));
+        check(tagAddedOk && tagAdded.isValid() && tagAdded.toBool(),
+              QStringLiteral("create distinct canonical tag via addProjectTag: %1").arg(probeTag));
+        QTest::qWait(80);
 
         // 真实选中 metric-pressure 图元（等同鼠标点选：设置 selectedWidgetIndex 并调用 applyWidgetSelection）。
         const int idx = widgetIndex(canvas, QStringLiteral("metric-pressure"));
@@ -370,29 +389,42 @@ int main(int argc, char** argv)
         // 取面板暴露的第一个可绑定属性作为 targetProperty。
         const QVariantList bpo = panel->property("bindingPropertyOptions").value<QVariantList>();
         check(bpo.size() > 0, QStringLiteral("binding panel exposes bindable properties: %1").arg(bpo.size()));
-        const QString prop = bpo.first().toString();
+        // 正式指标卡的检查器绑定目标是 value；样例遗留的 pressure 属性不能当目标。
+        const QString prop = QStringLiteral("value");
         panel->setProperty("bindingProperty", QVariant(prop));
         QMetaObject::invokeMethod(panel, "bindingPropertyChangedByUser",
                                   Q_ARG(QString, prop));
-        panel->setProperty("bindingTag", QVariant(QStringLiteral("pressure")));
+        panel->setProperty("bindingTag", QVariant(probeTag));
         QMetaObject::invokeMethod(panel, "bindingTagChangedByUser",
-                                  Q_ARG(QString, QStringLiteral("pressure")));
-        panel->setProperty("bindingSourcePath", QVariant(QStringLiteral("data.value")));
-        QMetaObject::invokeMethod(panel, "userEditSourcePath",
-                                  Q_ARG(QString, QStringLiteral("data.value")));
+                                  Q_ARG(QString, probeTag));
+        QObject* sourcePathField = panel->findChild<QObject*>(QStringLiteral("bindingSourcePathField"));
+        check(sourcePathField != nullptr, QStringLiteral("real sourcePath field exists"));
+        sourcePathField->setProperty("text", QVariant(QStringLiteral("value")));
+        QTest::qWait(40);
+        check(panel->property("bindingSourcePath").toString() == QStringLiteral("value")
+              && panel->property("bindingSourcePathEditState").toInt() == 2,
+              QStringLiteral("sourcePath user edit enters modified state"));
         QObject* applyBtn = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
         check(applyBtn != nullptr, QStringLiteral("real binding apply button present"));
         emitSignal(applyBtn, "clicked");              // 等同用户点击「添加绑定」→ commitBinding
         QTest::qWait(40);
+        check(root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure"),
+              QStringLiteral("binding submit keeps selected object identity"));
+        check(panel->property("bindingFallbackError").toString().isEmpty(),
+              QStringLiteral("binding submit has no fallback error"));
 
         const QVariantMap obs = root->property("objectBindings").toMap();
         const QString selId = root->property("selectedObjectId").toString();
         const QVariantList binds = obs.value(selId).value<QVariantList>();
         bool newBindOk = false;
-        for (const QVariant& b : binds)
-            if (b.toMap().value(QStringLiteral("sourceRef")).toString()== QStringLiteral("pressure"))
+        for (const QVariant& b : binds) {
+            const QVariantMap bm = b.toMap();
+            if (bm.value(QStringLiteral("sourceRef")).toString() == probeTag
+                && bm.value(QStringLiteral("targetProperty")).toString() == prop
+                && bm.value(QStringLiteral("sourcePath")).toString() == QStringLiteral("value"))
                 newBindOk = true;
-        check(newBindOk, QStringLiteral("real binding panel added Tag binding to selected object"));
+        }
+        check(newBindOk, QStringLiteral("real binding panel wrote exact sourceRef/targetProperty/sourcePath triple"));
 
         // ── 保存用户副本 ──
         root->setProperty("currentProjectFilePath", QVariant(userCopy));
@@ -414,7 +446,9 @@ int main(int argc, char** argv)
         root = engine.rootObjects().constFirst();
         const bool reopened = invoke1(root, "openProjectAt", QVariant(userCopy));
         check(reopened, QStringLiteral("reopen user copy"));
-        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
+        // openProjectAt 按产品流程落在工程概览；画布由 ensureCanvasLoaded 投影。
+        check(invoke1(root, "activatePage", QVariant(QStringLiteral("canvas"))),
+              QStringLiteral("reopen enters canvas workspace"));
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
         QVariantMap mp = findWidget(canvas, QStringLiteral("metric-pressure"));
@@ -436,10 +470,14 @@ int main(int argc, char** argv)
         Q_UNUSED(selId);
         bool reopenBindOk = false;
         const QVariantList allBinds = obs.value(QStringLiteral("metric-pressure")).value<QVariantList>();
-        for (const QVariant& b : allBinds)
-            if (b.toMap().value(QStringLiteral("sourceRef")).toString()== QStringLiteral("pressure"))
+        for (const QVariant& b : allBinds) {
+            const QVariantMap bm = b.toMap();
+            if (bm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("probe.inspector.pressure")
+                && bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+                && bm.value(QStringLiteral("sourcePath")).toString() == QStringLiteral("value"))
                 reopenBindOk = true;
-        check(reopenBindOk, QStringLiteral("reopen preserves real Tag binding"));
+        }
+        check(reopenBindOk, QStringLiteral("reopen preserves exact Tag binding triple"));
     }
 
     // ── 独立 OS 进程读盘验证（不是同进程重建 QML 引擎）──

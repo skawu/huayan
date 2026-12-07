@@ -382,7 +382,7 @@ int main(int argc, char* argv[])
     const bool bindTagAdded = QMetaObject::invokeMethod(window, "addProjectTag",
         Q_RETURN_ARG(QVariant, bindAddResult), Q_ARG(QVariant, QVariant::fromValue(bindTagDef)));
     spin(80);
-    check(bindTagAdded && (bindAddResult.isValid() ? bindAddResult.toBool() : true),
+    check(bindTagAdded && bindAddResult.isValid() && bindAddResult.toBool(),
           QStringLiteral("PROBE(bindings) 建立真实工程点位：%1").arg(bindTagName));
 
     check(gotoPage(window, "bindings"), QStringLiteral("bindings 可进入"));
@@ -411,8 +411,13 @@ int main(int argc, char* argv[])
     if (bindingsPage) {
         bindingsPage->setProperty("bindingProperty", QStringLiteral("value"));
         bindingsPage->setProperty("bindingTag", bindTagName);
-        bindingsPage->setProperty("bindingSourcePath", QStringLiteral("value"));
+        QObject* sourcePathField = bindingsPage->findChild<QObject*>(QStringLiteral("bindingSourcePathField"));
+        check(sourcePathField != nullptr, QStringLiteral("PROBE(bindings) real sourcePath field exists"));
+        sourcePathField->setProperty("text", QVariant(QStringLiteral("value")));
         spin(60);
+        check(bindingsPage->property("bindingSourcePath").toString() == QStringLiteral("value")
+              && bindingsPage->property("bindingSourcePathEditState").toInt() == 2,
+              QStringLiteral("PROBE(bindings) sourcePath user edit enters modified state"));
     }
     const bool committed = bindingsPage && QMetaObject::invokeMethod(bindingsPage, "commitBinding");
     spin(250);
@@ -423,6 +428,17 @@ int main(int argc, char* argv[])
     check(committed && !widgetId.isEmpty() && !bindings.value(widgetId).toList().isEmpty(),
           QStringLiteral("PROBE(bindings) 写入工程事实：objectBindings[%1] 条目=%2")
               .arg(widgetId).arg(bindings.value(widgetId).toList().size()));
+    bool exactBindingFound = false;
+    for (const QVariant& bv : bindings.value(widgetId).toList()) {
+        const QVariantMap bm = bv.toMap();
+        if (bm.value(QStringLiteral("sourceRef")).toString() == bindTagName
+            && bm.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+            && bm.value(QStringLiteral("sourcePath")).toString() == QStringLiteral("value"))
+            exactBindingFound = true;
+    }
+    check(exactBindingFound,
+          QStringLiteral("PROBE(bindings) 精确写入 sourceRef/targetProperty/sourcePath 三元组：%1/value/value")
+              .arg(bindTagName));
 
     // ── validation 校验：悬空绑定产生真实错误 ──
     QVariantMap danglingBinding;
@@ -480,8 +496,10 @@ int main(int argc, char* argv[])
         def.insert(QStringLiteral("dataType"), QStringLiteral("double"));
         def.insert(QStringLiteral("unit"), QStringLiteral("MPa"));
         def.insert(QStringLiteral("description"), QStringLiteral("探针点位"));
+        QVariant addResult;
         const bool added = QMetaObject::invokeMethod(
-            window, "addProjectTag", Q_ARG(QVariant, QVariant(def)));
+            window, "addProjectTag", Q_RETURN_ARG(QVariant, addResult),
+            Q_ARG(QVariant, QVariant::fromValue(def)));
         spin(150);
         const int tagCount = listLen(window, "projectTags");
 
@@ -518,7 +536,8 @@ int main(int argc, char* argv[])
             if (t.toMap().value(QStringLiteral("name")).toString() == tagName)
                 tagRestored = true;
         }
-        check(added && tagCount > tagCountBefore && tagVisibleToValidation && saved && reopened && tagRestored,
+        check(added && addResult.isValid() && addResult.toBool()
+              && tagCount == tagCountBefore + 1 && tagVisibleToValidation && saved && reopened && tagRestored,
               QStringLiteral("PROBE(tags) 新建点位：added=%1 count=%2 校验可见=%3 saved=%4 reopened=%5 重开仍在=%6")
                   .arg(added).arg(tagCount).arg(tagVisibleToValidation).arg(saved).arg(reopened).arg(tagRestored));
     }

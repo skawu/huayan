@@ -1,6 +1,7 @@
 #include <QObject>
 #include <QTest>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 
 #include "core/services/TagServiceAdapter.h"
@@ -26,6 +27,7 @@ private slots:
     void testQueryHistoryByTimeRange();
     void testQueryLatestReturnsNPoints();
     void testRingBufferCapDropsOldest();
+    void testFlushToDiskContinuesAfterRingBufferSaturation();
     void testClearHistory();
     void testClearAll();
     void testExportToCsv();
@@ -178,6 +180,52 @@ void TestMemoryTrendService::testRingBufferCapDropsOldest()
     QCOMPARE(latestAll.last().value, maxSamples + 49.0);
 }
 
+// 回归：MemoryTrendService 也必须以绝对写入游标刷新；环形缓冲满员后
+// data.size() 恒等于 maxSize，旧实现会永久停止增量落盘。
+void TestMemoryTrendService::testFlushToDiskContinuesAfterRingBufferSaturation()
+{
+    QTemporaryDir tmpDir;
+    QVERIFY(tmpDir.isValid());
+    m_service->setProjectDir(tmpDir.path());
+
+    const QString tag = QStringLiteral("trend.sat");
+    m_tagService->registerTag(tag, QStringLiteral("double"));
+    const int maxSamples = 10;
+    TrendConfig cfg;
+    cfg.id = QStringLiteral("cfg-sat");
+    cfg.tagName = tag;
+    cfg.sampleIntervalMs = 0;
+    cfg.maxSamples = maxSamples;
+    cfg.enabled = true;
+    m_service->addTrendConfig(cfg);
+
+    const auto persistedLines = [&tmpDir, &tag]() {
+        QFile file(tmpDir.filePath(QStringLiteral(".hy/history/%1.jsonl").arg(tag)));
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return 0;
+        QTextStream in(&file);
+        in.setEncoding(QStringConverter::Utf8);
+        int count = 0;
+        while (!in.atEnd()) {
+            if (!in.readLine().trimmed().isEmpty()) ++count;
+        }
+        return count;
+    };
+
+    for (int i = 0; i < maxSamples; ++i) {
+        m_tagService->updateTagValue(tag, static_cast<double>(i));
+        m_service->sampleTick();
+    }
+    m_service->flushToDisk();
+    QCOMPARE(persistedLines(), maxSamples);
+
+    for (int i = maxSamples; i < maxSamples * 2; ++i) {
+        m_tagService->updateTagValue(tag, static_cast<double>(i));
+        m_service->sampleTick();
+    }
+    m_service->flushToDisk();
+    QCOMPARE(persistedLines(), maxSamples * 2);
+}
+
 void TestMemoryTrendService::testClearHistory()
 {
     m_tagService->updateTagValue("trend.temp", 100.0);
@@ -221,11 +269,23 @@ void TestMemoryTrendService::testExportToCsv()
     m_tagService->updateTagValue("trend.temp", 60.0);
     m_service->sampleTick();
 
+    const QString formulaTag = QStringLiteral("=SUM(1+1)");
+    m_tagService->registerTag(formulaTag, QStringLiteral("double"));
+    TrendConfig formulaCfg;
+    formulaCfg.id = QStringLiteral("cfg-formula");
+    formulaCfg.tagName = formulaTag;
+    formulaCfg.sampleIntervalMs = 0;
+    formulaCfg.maxSamples = 10;
+    formulaCfg.enabled = true;
+    m_service->addTrendConfig(formulaCfg);
+    m_tagService->updateTagValue(formulaTag, -7.5);
+    m_service->sampleTick();
+
     const auto before = QDateTime::currentDateTime().addDays(-1);
     const auto after = QDateTime::currentDateTime().addDays(1);
 
     bool ok = m_service->exportToCsv(tmpFile.fileName(),
-        QStringList{"trend.temp"}, before, after);
+        QStringList{"trend.temp", formulaTag}, before, after);
     QVERIFY(ok);
 
     tmpFile.seek(0);
@@ -233,6 +293,8 @@ void TestMemoryTrendService::testExportToCsv()
     QVERIFY(content.contains("timestamp,tagName,value,quality"));
     QVERIFY(content.contains("trend.temp,50"));
     QVERIFY(content.contains("trend.temp,60"));
+    QVERIFY(content.contains("\"'=SUM(1+1)\""));
+    QVERIFY(content.contains(",-7.5,"));
 
     bool failResult = m_service->exportToCsv(
         "/nonexistent/dir/out.csv", {"trend.temp"}, before, after);

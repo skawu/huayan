@@ -444,8 +444,12 @@ int main(int argc, char* argv[])
                 QObject* overlay = p11 ? p11->findChild<QObject*>(QStringLiteral("libraryOverlay")) : nullptr;
                 QObject* toolbar = p11 ? p11->findChild<QObject*>(QStringLiteral("canvasToolbar")) : nullptr;
                 auto gotoP20 = [&, projectPath]() {
-                    // 阶段 E：导航到 preview（预览与仿真），运行时断言修订投影反映真实当前工程
-                    // 且绑定门控生效（preview 模拟就绪切片：修订投影=当前工程本身；仅当已绑定点位才 validated）。
+                    // 阶段 E：重开后进入画布会重新标脏；按产品规则先保存，再运行真实校验，
+                    // 否则测试自身的顺序错误会被伪装成产品门控失败。
+                    invokeVoid(root, "saveActivePage");
+                    invokeVoid(root, "runValidation");
+                    // 导航到 preview（预览与仿真），运行时断言修订投影反映真实当前工程
+                    // 且绑定门控生效（预览模拟就绪切片：修订投影=当前工程本身）。
                     invoke1(root, "activatePage", QVariant(QStringLiteral("preview")));
                     QTimer::singleShot(800, &app, [&, projectPath]() {
                         QObject* p20 = findCanvas(root);

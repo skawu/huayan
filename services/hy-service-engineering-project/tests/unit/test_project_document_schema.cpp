@@ -579,6 +579,35 @@ int main()
             }
         }
 #endif
+
+        // S2 regression: resolvable $defs/$ref are inlined into a draft-04
+        // equivalent schema, but a dangling local ref must fail closed instead
+        // of being downgraded to a top-level required check returning Valid.
+        {
+            using namespace huayan::foundation::schema;
+            const auto probeRoot = std::filesystem::temp_directory_path()
+                / ("huayan_schema_failclosed_" + stamp + "_" + std::to_string(HUAYAN_GETPID()));
+            std::filesystem::create_directories(probeRoot);
+            {
+                std::ofstream out(probeRoot / "unsupported.schema.json", std::ios::binary);
+                out << R"({"$schema":"https://json-schema.org/draft/2020-12/schema",)"
+                       R"("type":"object","properties":{"name":{"$ref":"#/$defs/missing"}},)"
+                       R"("required":["name"]})";
+            }
+            const std::string probeEnv = std::string("HUAYAN_SCHEMA_DIR=") + probeRoot.string();
+#ifdef _WIN32
+            _putenv(probeEnv.c_str());
+#else
+            putenv(const_cast<char*>(probeEnv.c_str()));
+#endif
+            std::string detail;
+            const auto st = validateDocument(
+                "unsupported.schema.json", R"({"name":42})", detail);
+            CONTRACT(st == SchemaCheckStatus::SchemaLoadError
+                     && detail.find("$defs") != std::string::npos,
+                     "dangling $ref fails closed instead of returning Valid");
+            try { std::filesystem::remove_all(probeRoot); } catch (...) {}
+        }
     }
 
     if (g_fail != 0) {

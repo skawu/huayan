@@ -110,8 +110,9 @@ private:
 
     /// @brief 环形缓冲区（每个 tag 独立）
     struct RingBuffer {
-        QList<DataPoint> data;  ///< 数据点列表（FIFO 顺序）
-        int maxSize = 3600;     ///< 容量上限
+        QList<DataPoint> data;       ///< 数据点列表（FIFO 顺序）
+        int maxSize = 3600;          ///< 容量上限
+        quint64 totalAppended = 0;   ///< 单调写入总数；环形左移时游标不会回到已刷过的位置
 
         void append(const DataPoint &point);
 
@@ -131,7 +132,7 @@ private:
     // ── 文件持久化 ─────────────────────────────────────────
     QString m_projectDirPath;                  ///< 项目目录路径（空 = 禁用持久化）
     QTimer *m_flushTimer = nullptr;            ///< 定期刷新定时器（5s）
-    QHash<QString, int> m_flushedCount;        ///< tagName → 已刷新的条目数
+    QHash<QString, quint64> m_flushedTotal;    ///< tagName → 已刷新的绝对写入序号（非数组下标）
 };
 
 #endif // HUAYAN_CORE_SERVICES_IMPL_MEMORYTRENDSERVICE_H

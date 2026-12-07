@@ -38,7 +38,9 @@ RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
 
 void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
 {
-    if (!adapter) return;
+    // Without an authoritative tag service there is nowhere to record quality.
+    // Connecting the signal would only lead to a null dereference in the slot.
+    if (!adapter || !m_tagService) return;
     QObject::connect(adapter, SIGNAL(tagQualityReceived(QString,int,QString)),
                      this, SLOT(handleTagQualityReceived(QString,int,QString)));
 }
@@ -46,6 +48,9 @@ void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
 void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int quality,
                                                  const QString &)
 {
+    // Defensive guard: the slot can be invoked by a queued connection even if
+    // the service disappears after connectProtocolQuality() ran.
+    if (!m_tagService) return;
     // Transitional legacy signal domain: values are presentation TagQuality ints.
     // The canonical #1438 sample path is applySample() -> SampleQuality and keeps
     // freshness/connectivity independent.

@@ -26,6 +26,8 @@
 #include <QProcessEnvironment>
 #include <QJsonArray>
 #include "runtime_native/RuntimeActivation.h"
+#include "runtime_native/RuntimePackageRetention.h"
+#include "runtime_native/RuntimeStoreLock.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStringList>
@@ -727,6 +729,73 @@ private:
 #endif
     }
 
+    // WP05 lifecycle step: run the REAL Runtime exe with caller-selected package
+    // selection flags (--package-dir / --recover-stored / --rollback) and require a
+    // fresh sample from the newly selected package identity.
+    bool runRuntimeExeLifecycleStep(const QStringList& selectionArgs, const QString& tag,
+                                    double value, QString& error)
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        MiniMqttBroker broker(this);
+        if (!broker.start()) {
+            error = QStringLiteral("in-process broker failed to start");
+            return false;
+        }
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        const QString path = QString::fromLatin1(HUAYAN_RUNTIME_BIN_DIR) + QLatin1Char(';')
+            + QString::fromLatin1(HUAYAN_QT_BIN_DIR) + QLatin1Char(';')
+            + env.value(QStringLiteral("PATH"));
+        env.insert(QStringLiteral("PATH"), path);
+
+        QStringList args = selectionArgs;
+        args << QStringLiteral("--broker")
+             << QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port())
+             << QStringLiteral("--allow-test-active")
+             << QStringLiteral("--package-selftest")
+             << QStringLiteral("--expect-tag") << tag
+             << QStringLiteral("--expect-value") << QString::number(value)
+             << QStringLiteral("--selftest-timeout-ms") << QStringLiteral("20000");
+
+        QProcess process;
+        process.setProcessEnvironment(env);
+        process.setProcessChannelMode(QProcess::SeparateChannels);
+        process.start(QString::fromLatin1(HUAYAN_RUNTIME_EXE),
+                      QStringList() << QStringLiteral("-platform") << QStringLiteral("offscreen") << args);
+        if (!process.waitForStarted(10000)) {
+            error = QStringLiteral("runtime exe did not start: ") + process.errorString();
+            return false;
+        }
+
+        const QByteArray payload =
+            QStringLiteral("{\"v\":%1,\"q\":0,\"ts\":1700000500000}").arg(value).toUtf8();
+        const QByteArray topicBytes = (QStringLiteral("huayan/v1/tags/") + tag).toUtf8();
+        QElapsedTimer timer;
+        timer.start();
+        while (process.state() != QProcess::NotRunning && timer.elapsed() < 25000) {
+            broker.publish(QString::fromUtf8(topicBytes), payload);
+            QTest::qWait(200);
+        }
+        process.waitForFinished(5000);
+        const QByteArray output =
+            process.readAllStandardOutput() + process.readAllStandardError();
+        if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+            error = QStringLiteral("runtime exe exit=%1 status=%2 output=%3")
+                        .arg(process.exitCode())
+                        .arg(static_cast<int>(process.exitStatus()))
+                        .arg(QString::fromUtf8(output));
+            return false;
+        }
+        return true;
+#else
+        Q_UNUSED(selectionArgs);
+        Q_UNUSED(tag);
+        Q_UNUSED(value);
+        error = QStringLiteral("HUAYAN_RUNTIME_EXE not defined");
+        return false;
+#endif
+    }
+
 private slots:
     void initTestCase()
     {
@@ -924,6 +993,207 @@ private slots:
         rt::RuntimeActivationStore third(root);
         QVERIFY2(!third.recover(&diag), qPrintable(QStringLiteral("malformed state must require recovery")));
         QVERIFY(third.recoveryRequired());
+    }
+
+    /// WP05: a retained package is re-admitted from the stable store after the
+    /// original distribution directory is gone, with exact identity preserved.
+    void retainedPackageRecoversAfterDistributionMove()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-retention";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+
+        const QString source = producePumpPackage();
+        QVERIFY2(!source.isEmpty(), "producer must build package A");
+        const auto sourceInfo = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(source));
+        QVERIFY2(sourceInfo.ok, qPrintable(sourceInfo.error));
+
+        rt::RuntimePackageRetention retention(root);
+        const auto retained = retention.retain(
+            fsPathFromQString(source),
+            sourceInfo.packageId.toStdString(), sourceInfo.packageDigest.toStdString());
+        QVERIFY2(retained.ok, qPrintable(QString::fromStdString(retained.error)));
+
+        const QString moved = source + QStringLiteral("-moved");
+        std::filesystem::rename(fsPathFromQString(source), fsPathFromQString(moved));
+        const auto recovered = retention.recover(retained.packageId, retained.packageDigest);
+        QVERIFY2(recovered.ok, qPrintable(QString::fromStdString(recovered.error)));
+        const auto recoveredInfo = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            recovered.packageRoot);
+        QVERIFY2(recoveredInfo.ok, qPrintable(recoveredInfo.error));
+        QCOMPARE(recoveredInfo.packageId, sourceInfo.packageId);
+        QCOMPARE(recoveredInfo.packageDigest, sourceInfo.packageDigest);
+    }
+
+    /// WP05: a retained digest path whose bytes were replaced by another valid
+    /// package must NOT satisfy the persisted identity.
+    void retainedIdentityTamperRejected()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-retention-tamper";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+
+        const QString sourceA = producePumpPackage();
+        const auto infoA = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(sourceA));
+        QVERIFY2(infoA.ok, qPrintable(infoA.error));
+        rt::RuntimePackageRetention retention(root);
+        const auto retainedA = retention.retain(
+            fsPathFromQString(sourceA),
+            infoA.packageId.toStdString(), infoA.packageDigest.toStdString());
+        QVERIFY2(retainedA.ok, qPrintable(QString::fromStdString(retainedA.error)));
+
+        const QString sourceB = writeAndProduce(committedTankSource());
+        const auto infoB = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(sourceB));
+        QVERIFY2(infoB.ok, qPrintable(infoB.error));
+        std::filesystem::remove_all(retainedA.packageRoot);
+        std::filesystem::copy(fsPathFromQString(sourceB), retainedA.packageRoot,
+                              std::filesystem::copy_options::recursive);
+
+        const auto bad = retention.recover(retainedA.packageId, retainedA.packageDigest);
+        QVERIFY2(!bad.ok, "another valid package under a stored digest must be rejected");
+        QVERIFY2(bad.error.find("identity mismatch") != std::string::npos,
+                 qPrintable(QString::fromStdString(bad.error)));
+    }
+
+    /// WP05: one store root has one live writer; a second process/lock is refused.
+    void runtimeStoreLockRejectsSecondWriter()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-store-lock";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+        {
+            rt::RuntimeStoreLock first(root);
+            QVERIFY2(first.locked(), qPrintable(QString::fromStdString(first.error())));
+            rt::RuntimeStoreLock second(root);
+            QVERIFY2(!second.locked(), "second writer on the same store root must be rejected");
+        }
+        rt::RuntimeStoreLock afterRelease(root);
+        QVERIFY2(afterRelease.locked(),
+                 qPrintable(QString::fromStdString(afterRelease.error())));
+    }
+
+    /// WP05: ordinary restart must not invent a generation; explicit switch and
+    /// rollback each commit one selection with previous/active swapped.
+    void activationSwitchAndRollbackPreserveGeneration()
+    {
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-activation";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+
+        const auto candidate = [](char fill) {
+            rt::RuntimeCandidate c;
+            c.packageId = std::string("pkg-") + fill;
+            c.packageDigest = std::string(64, fill);
+            c.runtimeMarker = "huayan.runtime-package/1";
+            rt::RuntimeEnvironmentSelection sel;
+            sel.bindingSetId = "test";
+            sel.revision = 1;
+            sel.runtimeProfileId = "test";
+            sel.nonSecretDigest = c.packageDigest;
+            c.environment = sel;
+            return c;
+        };
+        const auto a = candidate('a');
+        const auto b = candidate('b');
+
+        rt::RuntimeActivationStore first(root);
+        QVERIFY2(first.recover(), "empty activation store recovers");
+        const auto enabledA = first.activate(a, "test");
+        QVERIFY2(enabledA.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(enabledA.diagnostic)));
+        QCOMPARE(first.state().generation, 1ULL);
+
+        // Restart with the same identity: main.cpp uses Recovered mode and does
+        // not call activate(), so generation and previous remain untouched.
+        rt::RuntimeActivationStore restarted(root);
+        QVERIFY2(restarted.recover(), "activation state recovers across restart");
+        QCOMPARE(restarted.state().generation, 1ULL);
+        QVERIFY(!restarted.state().previous.has_value());
+
+        const auto switched = restarted.activate(b, "test");
+        QVERIFY2(switched.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(switched.diagnostic)));
+        QCOMPARE(switched.observedState.generation, 2ULL);
+        QVERIFY(switched.observedState.previous.has_value());
+        QCOMPARE(switched.observedState.previous->packageId, a.packageId);
+
+        rt::RuntimeActivationStore restartedB(root);
+        QVERIFY2(restartedB.recover(), "switched state recovers");
+        QCOMPARE(restartedB.state().generation, 2ULL);
+        QCOMPARE(restartedB.state().previous->packageId, a.packageId);
+
+        const auto rolledBack = restartedB.activate(a, "test");
+        QVERIFY2(rolledBack.status == rt::ActivationCommitStatus::Committed,
+                 qPrintable(QString::fromStdString(rolledBack.diagnostic)));
+        QCOMPARE(rolledBack.observedState.generation, 3ULL);
+        QCOMPARE(rolledBack.observedState.active->packageId, a.packageId);
+        QCOMPARE(rolledBack.observedState.previous->packageId, b.packageId);
+    }
+
+    /// WP05 process-level acceptance: A enable -> B switch -> restart from retained
+    /// bytes after the distribution directory moves -> explicit rollback to A.
+    void retainedLifecycleExeSwitchRecoverRollback()
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        namespace rt = huayan::infrastructure::runtime;
+        const std::filesystem::path root =
+            fsPathFromQString(m_tmp.path()) / "wp05-exe-store";
+        std::filesystem::remove_all(root);
+        std::filesystem::create_directories(root);
+        const QString store = qStringFromFsPath(root);
+
+        const QString packageA = writeAndProduce(committedPumpSource());
+        const QString packageB = writeAndProduce(committedTankSource());
+        QVERIFY2(!packageA.isEmpty() && !packageB.isEmpty(), "both signed packages must build");
+        const auto infoA = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageA));
+        const auto infoB = huayan::runtime::package::AdmittedPackageRuntime::admit(
+            fsPathFromQString(packageB));
+        QVERIFY2(infoA.ok && infoB.ok, "both source packages must admit");
+
+        QString error;
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--package-dir") << packageA
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("pressure"), 42.5, error), qPrintable(error));
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--package-dir") << packageB
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("tank_level"), 7.25, error), qPrintable(error));
+
+        const QString movedB = packageB + QStringLiteral("-moved");
+        std::filesystem::rename(fsPathFromQString(packageB), fsPathFromQString(movedB));
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--recover-stored")
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("tank_level"), 9.5, error), qPrintable(error));
+        QVERIFY2(runRuntimeExeLifecycleStep(
+                     QStringList() << QStringLiteral("--rollback")
+                                   << QStringLiteral("--runtime-store") << store,
+                     QStringLiteral("pressure"), 55.5, error), qPrintable(error));
+
+        rt::RuntimeActivationStore finalStore(root);
+        QVERIFY2(finalStore.recover(), "final activation state recovers");
+        const auto state = finalStore.state();
+        QVERIFY(state.active.has_value() && state.previous.has_value());
+        QCOMPARE(QString::fromStdString(state.active->packageId), infoA.packageId);
+        QCOMPARE(QString::fromStdString(state.previous->packageId), infoB.packageId);
+        QCOMPARE(state.generation, 3ULL);
+        qInfo() << "WP05 LIFECYCLE PASS active=A previous=B generation=3 recovered-after-move";
+#else
+        QSKIP("HUAYAN_RUNTIME_EXE not defined in this scope");
+#endif
     }
 
     /// No bypass: raw .hy, an S0 package, and a default (non-selected) mock are all

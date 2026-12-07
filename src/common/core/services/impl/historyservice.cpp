@@ -356,13 +356,29 @@ bool HistoryService::exportToCsv(
     out.setEncoding(QStringConverter::Utf8);
 
     out << "timestamp,tagName,value,quality\n";
+    // CSV injection hardening: tag names come from a project document and must
+    // never be interpreted as spreadsheet formulas. Generated timestamps and
+    // numeric fields stay numeric; only engineering text is escaped.
+    const auto csvTagField = [](QString field) {
+        const bool formula = !field.isEmpty()
+            && QStringLiteral("=+-@\t\r").contains(field.at(0));
+        const bool needsQuote = formula
+            || field.contains(QLatin1Char(','))
+            || field.contains(QLatin1Char('"'))
+            || field.contains(QLatin1Char('\n'))
+            || field.contains(QLatin1Char('\r'));
+        if (formula) field.prepend(QLatin1Char(0x27));
+        if (!needsQuote) return field;
+        field.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+        return QStringLiteral("\"") + field + QStringLiteral("\"");
+    };
 
     for (const auto &tagName : tagNames) {
         const auto points = queryHistory(tagName, startTime, endTime, SampleMode::Raw);
         for (const auto &dp : points) {
             out << dp.timestamp.toUTC().toString(Qt::ISODateWithMs) << ","
-                << dp.tagName << ","
-                << dp.value << ","
+                << csvTagField(dp.tagName) << ","
+                << QString::number(dp.value) << ","
                 << static_cast<int>(dp.quality) << "\n";
         }
     }

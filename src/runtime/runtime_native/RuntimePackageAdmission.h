@@ -27,6 +27,11 @@ struct RuntimePackageDependencyFact {
     std::string id;
     std::string version;
     std::string sha256;
+
+    [[nodiscard]] bool operator==(const RuntimePackageDependencyFact& other) const noexcept
+    {
+        return id == other.id && version == other.version && sha256 == other.sha256;
+    }
 };
 
 struct RuntimePackageAdapterFact {

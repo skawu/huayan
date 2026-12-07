@@ -11,6 +11,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #include "RuntimePackageAdmission.h"
 
+#include "FormalRuntimeProjection.h"
+#include "ReleaseRevisionSequence.h"
+#include "ReleaseSourceDigest.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -228,6 +232,11 @@ bool parseSnapshot(const rapidjson::Value& v, SnapshotDescriptor& out) {
     if (!id || id->empty() || !p || *p != "runtime-snapshot.json" || !s || *s > kMaxSnapshotBytes || !d || !isLowerRtpSha256(*d)) return false;
     out = {*id, {*p, *s, *d}}; return true;
 }
+void sortDependencyFacts(std::vector<RuntimePackageDependencyFact>& values) {
+    std::sort(values.begin(), values.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.id, a.version, a.sha256) < std::tie(b.id, b.version, b.sha256);
+    });
+}
 bool parseDependencies(const rapidjson::Value& array, std::vector<RuntimePackageDependencyFact>& out, RuntimePackageAdmissionResult& r) {
     std::set<std::string> ids;
     for (const auto& v : array.GetArray()) {
@@ -307,7 +316,7 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     if (!memberCount(*pkg,2)||!memberCount(*src,3)||!memberCount(*runtime,2)||!memberCount(*integ,3)) { reject(r,"PACKAGE_MANIFEST_INVALID","manifest nested object shape is invalid","manifest.json"); return r; }
 
     const auto packageId=memberString(*pkg,"id"), packageVersion=memberString(*pkg,"version"), projectId=memberString(*src,"projectId"), releaseBaselineId=memberString(*src,"releaseBaselineId");
-    const auto projectRevision=memberUint64(*src,"projectRevision");
+    const auto projectRevision=readRevisionSequence(*src,"projectRevision");
     const auto runtimeProduct=memberString(*runtime,"product");
     const auto runtimeContract=memberString(*runtime,"contract");
     const auto algorithm=memberString(*integ,"algorithm"), integrityContract=memberString(*integ,"contract"), packageDigest=memberString(*integ,"packageDigest");
@@ -365,6 +374,8 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     const auto actualPackageDigest=packageDigestHex(facts);
     if (actualPackageDigest!=*packageDigest) { reject(r,"PACKAGE_INTEGRITY_MISMATCH","package digest mismatch","manifest.json"); return r; }
 
+    RuntimeFormalProjectionResult projection;
+
     // B1 (P0-G): a self-consistent integrity digest only proves the package is internally
     // consistent; it does NOT prove a trusted release authority signed it. A forger can
     // mint a self-consistent package with any releaseBaselineId and still be admitted. So
@@ -387,18 +398,23 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
         }
         rapidjson::Document base;
         base.Parse<rapidjson::kParseValidateEncodingFlag>(baselineJson.data(), baselineJson.size());
+        if (base.HasParseError() || !base.IsObject()) {
+            reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
+                   "release-baseline record is not a valid JSON object", "resources/release-baseline.json");
+            return r;
+        }
         const auto bid = memberString(base, "baselineId");
         const auto bpid = memberString(base, "projectId");
         const auto brid = memberString(base, "revisionId");
-        const auto bseq = memberUint64(base, "sequence");
+        const auto bseq = readRevisionSequence(base, "sequence");
         const auto bat = memberString(base, "committedAt");
         const auto bby = memberString(base, "committedBy");
         const auto bsrc = memberString(base, "sourceDigest");
         const auto bRevSig = memberString(base, "revisionAuthoritySignature");
         const auto* approval = memberObject(base, "releaseApproval");
-        if (!bid || !bpid || !brid || !bseq || !bat || !bby || !bsrc || !bRevSig || !approval) {
+        if (!bid || !bpid || !brid || !bseq || *bseq == 0 || !bat || !bby || !bsrc || !bRevSig || !approval) {
             reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
-                   "release-baseline record is missing required signed facts", "resources/release-baseline.json");
+                   "release-baseline record is missing or invalid required signed facts", "resources/release-baseline.json");
             return r;
         }
         const auto approver = memberString(*approval, "approver");
@@ -424,12 +440,133 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
                    "release-approval signature is not valid under the release authority", "resources/release-baseline.json");
             return r;
         }
+        if (*decision != "approved") {
+            reject(r, "PACKAGE_RELEASE_APPROVAL_INVALID",
+                   "signed release decision is not approved", "resources/release-baseline.json");
+            return r;
+        }
         // Bind the signed facts to THIS manifest: the baseline must describe the same
         // project/revision the manifest claims, so a valid signature for a different
         // package cannot be transplanted here.
         if (*bpid != *projectId || *bid != *releaseBaselineId || *bseq != *projectRevision) {
             reject(r, "PACKAGE_RELEASE_AUTHORITY_UNVERIFIED",
                    "signed baseline facts do not match the manifest identity", "resources/release-baseline.json");
+            return r;
+        }
+        const auto* baselineDependencies = memberArray(base, "dependencies");
+        if (baselineDependencies == nullptr) {
+            reject(r, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH",
+                   "signed baseline has no dependency array", "resources/release-baseline.json");
+            return r;
+        }
+        std::vector<RuntimePackageDependencyFact> signedDependencies;
+        std::set<std::string> signedDependencyIds;
+        for (const auto& d : baselineDependencies->GetArray()) {
+            const auto id = memberString(d, "id");
+            const auto version = memberString(d, "version");
+            const auto digest = memberString(d, "sha256");
+            if (!memberCount(d, 3) || !id || id->empty() || !version || !exactVersion(*version)
+                || !digest || !isLowerRtpSha256(*digest)
+                || !signedDependencyIds.insert(*id).second) {
+                reject(r, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH",
+                       "signed dependency entry is invalid", "resources/release-baseline.json");
+                return r;
+            }
+            signedDependencies.push_back({*id, *version, *digest});
+        }
+        auto manifestDependencies = requiredDependencies;
+        sortDependencyFacts(signedDependencies);
+        sortDependencyFacts(manifestDependencies);
+        if (signedDependencies != manifestDependencies) {
+            reject(r, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH",
+                   "manifest dependencies differ from the signed baseline closure", "manifest.json");
+            return r;
+        }
+
+        // A self-consistent package and a valid signature are not enough: the actual
+        // integrity-covered project.json must be the exact source whose digest was
+        // signed. Reject a swapped/re-encoded source before any Runtime consumption.
+        const std::filesystem::path sourcePath = packageRoot / "resources" / "project.json";
+        if (!identities.contains("resources/project.json")
+            || !safeContainedRegularFile(packageRoot, "resources/project.json")) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "signed source resource is missing or not integrity-covered", "resources/project.json");
+            return r;
+        }
+        std::string sourceJson;
+        try { sourceJson = readBounded(sourcePath, kMaxResourceBytes); }
+        catch (const std::exception& ex) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH", ex.what(), "resources/project.json");
+            return r;
+        }
+        rapidjson::Document sourceDoc;
+        sourceDoc.Parse<rapidjson::kParseValidateEncodingFlag>(sourceJson.data(), sourceJson.size());
+        if (sourceDoc.HasParseError() || !sourceDoc.IsObject()) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "resources/project.json is not a valid JSON object", "resources/project.json");
+            return r;
+        }
+        const auto* sourceMetadata = memberObject(sourceDoc, "metadata");
+        const auto* sourceRevision = memberObject(sourceDoc, "revision");
+        const auto sourceId = sourceMetadata ? memberString(*sourceMetadata, "id") : std::nullopt;
+        const auto sourceRevisionId = sourceRevision ? memberString(*sourceRevision, "revisionId") : std::nullopt;
+        const auto sourceSequence = sourceRevision ? readRevisionSequence(*sourceRevision, "sequence") : std::nullopt;
+        if (!sourceId || !sourceRevisionId || !sourceSequence || *sourceSequence == 0
+            || *sourceId != *bpid || *sourceRevisionId != *brid || *sourceSequence != *bseq) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "signed source facts do not match resources/project.json", "resources/project.json");
+            return r;
+        }
+        const std::string actualSourceDigest = canonicalSourceDigest(sourceJson);
+        if (actualSourceDigest.empty() || actualSourceDigest != *bsrc) {
+            reject(r, "PACKAGE_RELEASE_SOURCE_MISMATCH",
+                   "resources/project.json does not match the signed sourceDigest", "resources/project.json");
+            return r;
+        }
+
+        if (!buildFormalRuntimeProjection(sourceDoc, *bpid, *bseq, *brid, *bid, "", projection)) {
+            reject(r, "PACKAGE_RUNTIME_PROJECTION_INVALID",
+                   projection.errorMessage, "resources/project.json");
+            return r;
+        }
+
+        auto expectedRequirements = projection.environmentRequirements;
+        auto actualRequirements = environmentRequirements;
+        const auto sortEnv = [](auto& values) {
+            std::sort(values.begin(), values.end(), [](const auto& a, const auto& b) {
+                return std::tie(a.requirementKey, a.kind, a.contract)
+                     < std::tie(b.requirementKey, b.kind, b.contract);
+            });
+        };
+        sortEnv(expectedRequirements);
+        sortEnv(actualRequirements);
+        if (expectedRequirements != actualRequirements) {
+            reject(r, "PACKAGE_RUNTIME_PROJECTION_MISMATCH",
+                   "manifest environment requirements differ from the signed source projection",
+                   "manifest.json");
+            return r;
+        }
+
+        if (!identities.contains("resources/tag-catalog.json")
+            || !safeContainedRegularFile(packageRoot, "resources/tag-catalog.json")) {
+            reject(r, "PACKAGE_RUNTIME_PROJECTION_MISMATCH",
+                   "tag catalog resource is missing or not integrity-covered",
+                   "resources/tag-catalog.json");
+            return r;
+        }
+        std::string catalogJson;
+        try { catalogJson = readBounded(packageRoot / "resources" / "tag-catalog.json", kMaxResourceBytes); }
+        catch (const std::exception& ex) {
+            reject(r, "PACKAGE_RUNTIME_PROJECTION_MISMATCH", ex.what(), "resources/tag-catalog.json");
+            return r;
+        }
+        rapidjson::Document catalogDoc;
+        catalogDoc.Parse<rapidjson::kParseValidateEncodingFlag>(catalogJson.data(), catalogJson.size());
+        if (catalogDoc.HasParseError()
+            || canonicalFormalJson(catalogDoc) != canonicalFormalJson(projection.tagCatalog)) {
+            reject(r, "PACKAGE_RUNTIME_PROJECTION_MISMATCH",
+                   "tag catalog differs from the signed source projection",
+                   "resources/tag-catalog.json");
             return r;
         }
     }
@@ -462,8 +599,8 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
         reject(r,"RUNTIME_SNAPSHOT_INVALID","snapshot contract or required members are invalid","runtime-snapshot.json"); return r;
     }
     if (*snapshotId!=snapshot.snapshotId) { reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot identity does not match manifest descriptor","runtime-snapshot.json"); return r; }
-    const auto snapshotProjectId=memberString(*snapshotSource,"projectId"), snapshotBaseline=memberString(*snapshotSource,"releaseBaselineId"); const auto snapshotRevision=memberUint64(*snapshotSource,"projectRevision");
-    if (!snapshotProjectId||*snapshotProjectId!=*projectId||!snapshotRevision||*snapshotRevision!=*projectRevision||!snapshotBaseline||*snapshotBaseline!=*releaseBaselineId) {
+    const auto snapshotProjectId=memberString(*snapshotSource,"projectId"), snapshotBaseline=memberString(*snapshotSource,"releaseBaselineId"); const auto snapshotRevision=readRevisionSequence(*snapshotSource,"projectRevision");
+    if (!snapshotProjectId||*snapshotProjectId!=*projectId||!snapshotRevision||*snapshotRevision==0||*snapshotRevision!=*projectRevision||!snapshotBaseline||*snapshotBaseline!=*releaseBaselineId) {
         reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot source identity does not match manifest","runtime-snapshot.json"); return r;
     }
     std::vector<RuntimeEnvironmentRequirement> snapshotRequirements;
@@ -476,6 +613,27 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
     };
     sortRequirements(snapshotRequirements); sortRequirements(environmentRequirements);
     if (snapshotRequirements!=environmentRequirements) { reject(r,"RUNTIME_SNAPSHOT_REFERENCE_UNRESOLVED","snapshot environment requirements differ from manifest","runtime-snapshot.json"); return r; }
+
+    const auto* expectedSource = memberObject(projection.snapshot, "source");
+    const auto* expectedObjects = memberArray(projection.snapshot, "objects");
+    const auto* expectedBindings = memberArray(projection.snapshot, "bindings");
+    const auto* expectedConnections = memberArray(projection.snapshot, "dataConnections");
+    const auto* expectedEnv = memberArray(projection.snapshot, "environmentRequirements");
+    const auto expectedContract = memberString(projection.snapshot, "contract");
+    const auto expectedSnapshotId = memberString(projection.snapshot, "snapshotId");
+    if (!expectedSource || !expectedObjects || !expectedBindings || !expectedConnections
+        || !expectedEnv || !expectedContract || !expectedSnapshotId
+        || *snapshotContract != *expectedContract || *snapshotId != *expectedSnapshotId
+        || canonicalFormalJson(*snapshotSource) != canonicalFormalJson(*expectedSource)
+        || canonicalFormalJson(*objects) != canonicalFormalJson(*expectedObjects)
+        || canonicalFormalJson(*bindings) != canonicalFormalJson(*expectedBindings)
+        || canonicalFormalJson(*dataConnections) != canonicalFormalJson(*expectedConnections)
+        || canonicalFormalJson(*snapshotEnv) != canonicalFormalJson(*expectedEnv)) {
+        reject(r, "PACKAGE_RUNTIME_PROJECTION_MISMATCH",
+               "runtime snapshot differs from the signed source projection",
+               "runtime-snapshot.json");
+        return r;
+    }
 
     AdmittedRuntimePackage admitted;
     admitted.packageRoot=packageRoot; admitted.packageId=*packageId; admitted.packageVersion=*packageVersion; admitted.snapshotId=snapshot.snapshotId;

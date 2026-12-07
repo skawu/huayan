@@ -38,6 +38,11 @@ namespace opcua_gateway {
 struct OpcuaNode {
     int nsIndex = 0;           // Namespace index
     std::string nodeId;        // Node ID string
+    // Parsed node identifier (kept as plain std types so this header does not
+    // depend on open62541). Used to subscribe to the REAL browsed node.
+    unsigned numericId = 0;       // numeric identifier when hasNumericId
+    bool hasNumericId = false;    // numericId is meaningful only when true
+    std::string stringId;         // string identifier when !hasNumericId
     std::string browseName;    // Human-readable name
     std::string displayName;   // Localized display name
     std::string nodeClass;     // "Object", "Variable", "Method", etc.

@@ -13,7 +13,7 @@ std::vector<std::pair<std::string, std::string>> schemaWiringCases()
     v.emplace_back("assets/component.schema.json",
         R"({"id":"c1","type":"gauge","name":"Gauge","version":"1.0.0","category":"display","runtimeEntryUri":"qrc:/Gauge.qml"})");
     v.emplace_back("assets/kit.schema.json",
-        R"({"id":"k1","name":"Kit","version":"1.0.0","components":["c1"]})");
+        R"({"id":"k1","name":"Kit","version":"1.0.0","components":[{"id":"c1","version":"1.0.0"}]})");
     v.emplace_back("assets/template.schema.json",
         R"({"id":"tmpl1","name":"Tmpl","version":"1.0.0","kind":"project","requiredKits":[],"pages":[{"id":"p1","title":"t","templateType":"blank"}]})");
     return v;

@@ -1,13 +1,14 @@
-// #1177 新建点位垂直切片：applyUiProjectionPatch 的 tags 收敛回归。
+// #1177 点位定义单一权威回归（D1 修复后契约）。
 //
-// 背景（Owner 提交 b4b7be46 / projectdocumentcontroller.cpp +9 行）：
-// tags 是 Designer-owned 工程事实（canonical content.data.tags），与 pages 同级，
-// 随保存补丁进入编辑文档；saveEditingProject → saveProject 经 mergeDesignerOwnedDataFromUi
-// 将其合并进 content.data，不另建事实源。applyUiProjectionPatch 仅在 UI 显式携带
-// project.tags 键时写入，未携带则保持权威原值（与 pages 补丁语义一致）。
+// 背景：tags 是 Designer-owned 工程事实（canonical content.data.tags）。QML 的
+// projectTags 只是只读投影，唯一写入口是 ProjectDocumentController::addEditingTag；
+// applyUiProjectionPatch 明确拒绝 tags 整表回写，避免 QML 缓存分叉静默抹平 canonical。
 //
-// 本测试为纯 C++ 单元（QCoreApplication），直接驱动真实 ProjectDocumentController，
-// 断言上述两个分支，不依赖 QML/UI 或桌面。
+// 本测试为纯 C++ 单元（QCoreApplication），断言：
+//   1. addEditingTag 写入后 tags 收敛到编辑权威；
+//   2. 保存补丁携带伪造 tags 时权威不被覆盖（缓存分叉不污染工程事实）；
+//   3. 保存补丁省略 tags 时权威原值保持；
+//   4. saveEditingProject → saveProject → loadProject 往返后 tags 收敛到 canonical。
 #include <QCoreApplication>
 #include <QVariantMap>
 #include <QVariantList>
@@ -29,13 +30,11 @@ int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
     ProjectDocumentController controller;
 
-    // 最小编辑会话文档：一个含 items 的页面（便于同时验证 pages 补丁跳过与 tags 收敛）。
     QVariantMap page;
     page.insert(QStringLiteral("id"), QStringLiteral("canvas"));
     page.insert(QStringLiteral("items"), QVariantList() << QVariantMap{{QStringLiteral("id"), QStringLiteral("w1")}});
     QVariantMap project;
     project.insert(QStringLiteral("pages"), QVariantList() << page);
-    // canonical 契约要求 metadata.name 非空（saveProject 会据此校验，缺失即拒收）。
     QVariantMap meta;
     meta.insert(QStringLiteral("name"), QStringLiteral("roundtrip-probe"));
     QVariantMap doc;
@@ -43,47 +42,71 @@ int main(int argc, char** argv) {
     doc.insert(QStringLiteral("metadata"), meta);
     check(controller.beginEditing(doc), "beginEditing establishes editing session");
 
-    // 分支一：UI 投影仅携带 tags（不含 pages），应只收敛 tags，不动 pages 结构。
-    QVariantList tags;
-    tags << QVariantMap{{QStringLiteral("name"), QStringLiteral("pressure")},
-                        {QStringLiteral("dataType"), QStringLiteral("double")}}
-         << QVariantMap{{QStringLiteral("name"), QStringLiteral("motor_status")},
-                        {QStringLiteral("dataType"), QStringLiteral("int")}};
-    QVariantMap uiProject;
-    uiProject.insert(QStringLiteral("tags"), tags);
-    QVariantMap uiDoc;
-    uiDoc.insert(QStringLiteral("project"), uiProject);
+    // 分支一：唯一写入口 addEditingTag 必须把点位收敛到编辑权威。
+    const QVariantMap created = controller.addEditingTag(
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("pressure")},
+                    {QStringLiteral("dataType"), QStringLiteral("double")}},
+        controller.editingRevision());
+    check(created.value(QStringLiteral("name")).toString() == QStringLiteral("pressure"),
+          "addEditingTag returns the created tag");
+    controller.addEditingTag(
+        QVariantMap{{QStringLiteral("name"), QStringLiteral("motor_status")},
+                    {QStringLiteral("dataType"), QStringLiteral("int")}},
+        controller.editingRevision());
 
-    const int rev = controller.editingRevision();
-    check(controller.applyUiProjectionPatch(uiDoc, rev),
-          "applyUiProjectionPatch with tags returns true (matching revision)");
-
-    const QVariantMap edited = controller.editingDocument();
-    const QVariantMap editedProj = edited.value(QStringLiteral("project")).toMap();
-    const QVariantList gotTags = editedProj.value(QStringLiteral("tags")).toList();
+    QVariantList gotTags = controller.editingDocument().value(QStringLiteral("project")).toMap()
+                               .value(QStringLiteral("tags")).toList();
     check(gotTags.size() == 2
           && gotTags.at(0).toMap().value(QStringLiteral("name")).toString() == QStringLiteral("pressure")
           && gotTags.at(1).toMap().value(QStringLiteral("name")).toString() == QStringLiteral("motor_status"),
-          "tags converged into editing document (single canonical authority, not a second fact source)");
+          "tags converged into editing document via authoritative write API");
 
-    // 分支二：UI 未携带 tags 键时，权威原值须保持，不被清空/误写（陈旧投影不可覆盖）。
+    // 反例：重名与非法类型必须拒绝（权威 fail-closed，QML 缓存不得绕过）。
+    const int revBefore = controller.editingRevision();
+    check(controller.addEditingTag(
+              QVariantMap{{QStringLiteral("name"), QStringLiteral("pressure")},
+                          {QStringLiteral("dataType"), QStringLiteral("double")}},
+              revBefore).isEmpty(),
+          "duplicate tag name rejected by authority");
+    check(controller.addEditingTag(
+              QVariantMap{{QStringLiteral("name"), QStringLiteral("bad")},
+                          {QStringLiteral("dataType"), QStringLiteral("unknown")}},
+              controller.editingRevision()).isEmpty(),
+          "unsupported tag dataType rejected by authority");
+
+    // 分支二：保存补丁携带伪造 tags 时不得覆盖权威（QML 缓存分叉不污染工程事实）。
+    QVariantList forgedTags;
+    forgedTags << QVariantMap{{QStringLiteral("name"), QStringLiteral("ghost")},
+                              {QStringLiteral("dataType"), QStringLiteral("double")}};
+    QVariantMap uiDoc;
+    uiDoc.insert(QStringLiteral("project"),
+                 QVariantMap{{QStringLiteral("tags"), forgedTags}});
+    check(controller.applyUiProjectionPatch(uiDoc, controller.editingRevision()),
+          "applyUiProjectionPatch with tags returns true (controlled patch ignores tags)");
+    gotTags = controller.editingDocument().value(QStringLiteral("project")).toMap()
+                  .value(QStringLiteral("tags")).toList();
+    check(gotTags.size() == 2
+          && !controller.editingDocument().value(QStringLiteral("project")).toMap()
+                  .value(QStringLiteral("tags")).toList().at(0).toMap()
+                  .value(QStringLiteral("name")).toString().contains(QStringLiteral("ghost")),
+          "forged QML tags projection does NOT overwrite authoritative tags");
+
+    // 分支三：保存补丁省略 tags 时权威原值保持。
     QVariantMap uiDoc2;
-    uiDoc2.insert(QStringLiteral("project"), QVariantMap());  // 无 tags 键
+    uiDoc2.insert(QStringLiteral("project"), QVariantMap());
     check(controller.applyUiProjectionPatch(uiDoc2, controller.editingRevision()),
           "applyUiProjectionPatch without tags key returns true");
-    const QVariantList gotTags2 = controller.editingDocument().value(QStringLiteral("project")).toMap()
-                                      .value(QStringLiteral("tags")).toList();
-    check(gotTags2.size() == 2,
+    gotTags = controller.editingDocument().value(QStringLiteral("project")).toMap()
+                  .value(QStringLiteral("tags")).toList();
+    check(gotTags.size() == 2,
           "tags preserved when UI omits tags key (authority not overwritten by stale projection)");
 
-    // 完整往返：saveEditingProject → saveProject 经 mergeDesignerOwnedDataFromUi 把 tags
-    // 合并进 canonical content.data → loadProject 重开读回，验证收敛到唯一持久化权威。
+    // 完整往返：saveEditingProject → saveProject → loadProject 收敛到 canonical content.data.tags。
     const QString tmp = QDir::tempPath() + QStringLiteral("/huayan_tags_roundtrip.hy");
     QFile::remove(tmp);
     check(controller.saveEditingProject(tmp),
           "saveEditingProject persists editing document (with tags) to canonical file");
     const QVariantMap reloaded = controller.loadProject(tmp);
-    // loadProject 返回的 canonicalContent.data 是 JSON 文本（非嵌套 map），需解析后断言。
     const QString dataJson = reloaded.value(QStringLiteral("canonicalContent")).toMap()
                                  .value(QStringLiteral("data")).toString();
     const QJsonObject dataObj = QJsonDocument::fromJson(dataJson.toUtf8()).object();
@@ -91,7 +114,7 @@ int main(int argc, char** argv) {
     check(rtTags.size() == 2
           && rtTags.at(0).toObject().value(QStringLiteral("name")).toString() == QStringLiteral("pressure")
           && rtTags.at(1).toObject().value(QStringLiteral("name")).toString() == QStringLiteral("motor_status"),
-          "tags converged into canonical content.data.tags after save+reload (single authority, no second fact source)");
+          "tags converged into canonical content.data.tags after save+reload (single authority)");
     QFile::remove(tmp);
 
     std::printf("\nTAGS-CONVERGENCE: %s\n", g_failures == 0 ? "ALL PASS" : "FAILURES PRESENT");

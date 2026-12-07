@@ -9,6 +9,7 @@
 #   - 该参数是“非交互模式”，不携带任何“强制通过/掩盖失败”语义（不得把
 #     assertion/crash 伪装成 PASS）；
 #   - 检出函数能正确识别命令是否包含非交互参数（正/负双向）；
+#   - CTest 的 SKIP/Not Run 状态被显式检出，不再计作 PASS；
 #   - 无人值守硬化不引入对 Windows WER/注册表的任何修改。
 cmake_minimum_required(VERSION 3.22)
 
@@ -57,7 +58,19 @@ if(_is_unattended2)
     message(FATAL_ERROR "[FAIL] 不含非交互参数的命令不应判定为无人值守")
 endif()
 
-# 4) 无人值守硬化不得修改 Windows WER/注册表：
+# 4) CTest 的 SKIP/Not Run 必须被检出，不得计作 PASS。
+set(_ctest_skipped "Test #7: optional ........***Not Run (Skipped)")
+huayan_ctest_has_skipped("${_ctest_skipped}" _is_skipped)
+if(NOT _is_skipped)
+    message(FATAL_ERROR "[FAIL] CTest Not Run/Skipped 状态必须被检出")
+endif()
+set(_ctest_passed "Test #7: real-test ........Passed")
+huayan_ctest_has_skipped("${_ctest_passed}" _is_skipped2)
+if(_is_skipped2)
+    message(FATAL_ERROR "[FAIL] 正常 Passed 输出不得被误判为 SKIP")
+endif()
+
+# 5) 无人值守硬化不得修改 Windows WER/注册表：
 #    硬化只发生在 CTest 命令行参数层，源码树不应出现任何 WER/注册表写痕迹。
 file(GLOB_RECURSE _scripts "${HUAYAN_ROOT}/cmake/scripts/*.cmake")
 foreach(_f IN LISTS _scripts)
@@ -72,5 +85,6 @@ endforeach()
 message(NOTICE "[OK]   huayan_ctest_unattended_args == '--interactive-debug-mode 0'（2 参数）")
 message(NOTICE "[OK]   非交互参数不携带强制通过/掩盖失败语义")
 message(NOTICE "[OK]   huayan_ctest_is_unattended 正/负判定正确")
+message(NOTICE "[OK]   CTest SKIP/Not Run 显式检出，不计作 PASS")
 message(NOTICE "[OK]   不修改 Windows WER/注册表")
 message(NOTICE "  [OK] test_unattended_ctest 通过")

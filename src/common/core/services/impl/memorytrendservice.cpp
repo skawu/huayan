@@ -15,6 +15,7 @@
 void MemoryTrendService::RingBuffer::append(const DataPoint &point)
 {
     data.append(point);
+    ++totalAppended;
     if (data.size() > maxSize) {
         data.removeFirst();
     }
@@ -46,6 +47,7 @@ QList<DataPoint> MemoryTrendService::RingBuffer::latest(int count) const
 void MemoryTrendService::RingBuffer::clear()
 {
     data.clear();
+    totalAppended = 0;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -186,13 +188,29 @@ bool MemoryTrendService::exportToCsv(
     out.setEncoding(QStringConverter::Utf8);
 
     out << "timestamp,tagName,value,quality\n";
+    // CSV injection hardening: tag names come from a project document and must
+    // never be interpreted as spreadsheet formulas. Generated timestamps and
+    // numeric fields stay numeric; only engineering text is escaped.
+    const auto csvTagField = [](QString field) {
+        const bool formula = !field.isEmpty()
+            && QStringLiteral("=+-@\t\r").contains(field.at(0));
+        const bool needsQuote = formula
+            || field.contains(QLatin1Char(','))
+            || field.contains(QLatin1Char('"'))
+            || field.contains(QLatin1Char('\n'))
+            || field.contains(QLatin1Char('\r'));
+        if (formula) field.prepend(QLatin1Char(0x27));
+        if (!needsQuote) return field;
+        field.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+        return QStringLiteral("\"") + field + QStringLiteral("\"");
+    };
 
     for (const auto &tagName : tagNames) {
         const auto points = queryHistory(tagName, startTime, endTime, SampleMode::Raw);
         for (const auto &dp : points) {
             out << dp.timestamp.toUTC().toString(Qt::ISODateWithMs) << ","
-                << dp.tagName << ","
-                << dp.value << ","
+                << csvTagField(dp.tagName) << ","
+                << QString::number(dp.value) << ","
                 << static_cast<int>(dp.quality) << "\n";
         }
     }
@@ -211,7 +229,7 @@ void MemoryTrendService::clearHistory(const QString &tagName)
     auto it = m_buffers.find(tagName);
     if (it != m_buffers.end()) {
         it->clear();
-        m_flushedCount.remove(tagName);
+        m_flushedTotal.remove(tagName);
 
         // 删除磁盘文件（如果启用了持久化）
         if (!m_projectDirPath.isEmpty()) {
@@ -230,7 +248,7 @@ void MemoryTrendService::clearAll()
     m_buffers.clear();
     m_configs.clear();
     m_lastSampleTimeByConfig.clear();
-    m_flushedCount.clear();
+    m_flushedTotal.clear();
 
     // 删除所有磁盘文件（如果启用了持久化）
     if (!m_projectDirPath.isEmpty()) {
@@ -456,7 +474,10 @@ void MemoryTrendService::loadFromDisk()
         file.close();
 
         if (loaded > 0) {
-            m_flushedCount[tagName] = it->data.size();
+            // All points currently in the buffer came from disk, so they are
+            // already flushed. Use the absolute cursor, not the array size:
+            // once the ring wraps, size stays at maxSize while appends continue.
+            m_flushedTotal[tagName] = it->totalAppended;
             totalLoaded += loaded;
             qDebug().noquote()
                 << "[MemoryTrendService] loadFromDisk: tag='" << tagName
@@ -468,7 +489,7 @@ void MemoryTrendService::loadFromDisk()
     if (totalLoaded > 0) {
         qDebug().noquote()
             << "[MemoryTrendService] loadFromDisk: total loaded" << totalLoaded
-            << "points across" << m_flushedCount.size() << "tags";
+            << "points across" << m_flushedTotal.size() << "tags";
     }
 }
 
@@ -491,10 +512,24 @@ void MemoryTrendService::flushToDisk()
         const QString &tagName = it.key();
         const RingBuffer &buf = it.value();
         const int currentSize = buf.data.size();
-        const int flushedCount = m_flushedCount.value(tagName, 0);
+        const quint64 flushedTotal = m_flushedTotal.value(tagName, 0);
 
-        // 没有新数据
-        if (currentSize <= flushedCount) {
+        // 没有新数据：绝对游标已追上单调写入总数
+        if (flushedTotal >= buf.totalAppended || currentSize == 0) {
+            continue;
+        }
+
+        // 环形缓冲已满并左移时，data[i] 的绝对序号从
+        // (totalAppended - currentSize) 开始。旧实现把 flushedCount 当数组下标，
+        // 满员后 flushedCount == size 永久成立，历史再也不会落盘。
+        const quint64 bufferStart = buf.totalAppended - static_cast<quint64>(currentSize);
+        if (flushedTotal < bufferStart) {
+            // 请求刷新的点已被环形覆盖，无法再取得；直接跳到当前最老点，
+            // 不重复写入、不伪造数据。
+            m_flushedTotal[tagName] = bufferStart;
+        }
+        const int startIndex = static_cast<int>(m_flushedTotal.value(tagName) - bufferStart);
+        if (startIndex >= currentSize) {
             continue;
         }
 
@@ -510,7 +545,7 @@ void MemoryTrendService::flushToDisk()
         out.setEncoding(QStringConverter::Utf8);
 
         int written = 0;
-        for (int i = flushedCount; i < currentSize; ++i) {
+        for (int i = startIndex; i < currentSize; ++i) {
             const DataPoint &dp = buf.data.at(i);
 
             QJsonObject obj;
@@ -524,7 +559,7 @@ void MemoryTrendService::flushToDisk()
         }
 
         file.close();
-        m_flushedCount[tagName] = currentSize;
+        m_flushedTotal[tagName] = bufferStart + static_cast<quint64>(currentSize);
         totalFlushed += written;
 
         if (written > 0) {

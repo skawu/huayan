@@ -1,4 +1,5 @@
 #include <QGuiApplication>
+#include <QStandardPaths>
 #include <QQuickStyle>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
@@ -56,6 +57,8 @@
 // G2: reused Draft (#2966) durable activation store + candidate builder, compiled into
 // the single native boundary. Persists active packageId/digest/profile across restarts.
 #include "runtime_native/RuntimeActivation.h"
+#include "runtime_native/RuntimePackageRetention.h"
+#include "runtime_native/RuntimeStoreLock.h"
 // #2917 S0 Trial Bundle：把确定性监测引擎暴露给 Trial Bundle UI。
 #include "project/S0TrialBundleQmlBridge.h"
 #include <QTemporaryFile>
@@ -81,6 +84,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -233,10 +237,27 @@ int main(int argc, char *argv[])
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("runtime-store"),
-        QStringLiteral("Durable runtime activation store root (activation-state.json). "
-                      "Defaults to <package-dir>/../runtime-state."),
+        QStringLiteral("Stable durable runtime store root (retained signed packages + "
+                      "activation-state.json). Defaults to the application data location; "
+                      "pass the SAME root after restarts or when the distribution moves."),
         QStringLiteral("dir"),
         QStringLiteral("")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("rollback"),
+        QStringLiteral("Explicitly re-admit and activate the previously selected retained "
+                      "package. Requires --runtime-store state with a previous identity.")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("recover-stored"),
+        QStringLiteral("Restart from the retained ACTIVE package in --runtime-store without "
+                      "the original distribution directory. Re-admits the retained bytes.")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("switch"),
+        QStringLiteral("Explicitly commit a new selection for --package-dir even when its "
+                      "identity matches ACTIVE (e.g. a changed environment binding revision). "
+                      "Ordinary restarts must omit this flag.")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("tag-backend"),
@@ -336,10 +357,12 @@ int main(int argc, char *argv[])
                       "No window is created.")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("expect-tag"),
-        QStringLiteral("Tag path expected by --package-selftest."), QStringLiteral("tag")));
+        QStringLiteral("Tag path(s) expected by --package-selftest; comma-separated for "
+                       "independent channels (e.g. pressure,flow_rate)."), QStringLiteral("tag")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("expect-value"),
-        QStringLiteral("Value expected by --package-selftest."), QStringLiteral("value")));
+        QStringLiteral("Value(s) expected by --package-selftest; comma-separated and paired "
+                       "with --expect-tag."), QStringLiteral("value")));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("selftest-timeout-ms"),
         QStringLiteral("--package-selftest timeout in milliseconds."), QStringLiteral("ms"),
@@ -382,6 +405,14 @@ int main(int argc, char *argv[])
     bool packageAdmitted = false;
     QString admittedPackageDir;
     huayan::runtime::package::AdmittedPackageInfo admittedPackage;
+    // WP05: one stable store root, guarded by one live writer. Selection changes are
+    // explicit; an ordinary restart only re-admits the already selected retained bytes.
+    namespace rt = huayan::infrastructure::runtime;
+    enum class FormalSelectionMode { None, Recovered, FirstEnable, Switch, Rollback };
+    FormalSelectionMode formalSelection = FormalSelectionMode::None;
+    std::optional<rt::RuntimeStoreLock> runtimeStoreLock;
+    std::optional<rt::RuntimeActivationStore> activationStore;
+    std::optional<rt::RuntimePackageRetention> packageRetention;
 
     // #1177 纵向贯通（正式 RuntimePackage 接纳）：封装 canonical 文档摄取，
     // --project 与 --package 共用同一真实摄取链（标签/告警/数据源/MQTT），fail-closed。
@@ -508,28 +539,140 @@ int main(int argc, char *argv[])
             qCritical().noquote() << QStringLiteral("Compatibility package canonical ingest rejected: ") << pkgPath;
             return 1;
         }
-    } else if (parser.isSet(QStringLiteral("package-dir"))) {
-        // P0-E3: formal directory-package entry. Uses the native #2966 admission +
-        // typed tag catalog; raw .hy / S0 / legacy inputs are rejected here.
-        const QString packageDir = parser.value(QStringLiteral("package-dir"));
-        admittedPackageDir = packageDir;
-        admittedPackage = huayan::runtime::package::AdmittedPackageRuntime::admit(
-            filesystemPathFromQString(packageDir));
-        if (!admittedPackage.ok) {
-            qCritical().noquote()
-                << QStringLiteral("Runtime package-dir admission rejected: ") << admittedPackage.error;
-            appendStartupLog(
-                QStringLiteral("package-dir admission rejected: %1").arg(admittedPackage.error));
+    } else if (parser.isSet(QStringLiteral("package-dir"))
+               || parser.isSet(QStringLiteral("rollback"))
+               || parser.isSet(QStringLiteral("recover-stored"))) {
+        // P0-E3 / WP05: establish the stable store root and its single writer BEFORE
+        // selecting package bytes. Qt project/tag consumption below uses only the
+        // re-admitted retained copy, never the mutable distribution directory.
+        const QString configuredStore = parser.value(QStringLiteral("runtime-store"));
+        const std::filesystem::path storeRoot = !configuredStore.isEmpty()
+            ? filesystemPathFromQString(configuredStore)
+            : filesystemPathFromQString(QStandardPaths::writableLocation(
+                  QStandardPaths::AppLocalDataLocation)) / "runtime-state";
+        runtimeStoreLock.emplace(storeRoot);
+        if (!runtimeStoreLock->locked()) {
+            const QString message = QStringLiteral("Runtime store root is not exclusively owned: %1")
+                                        .arg(QString::fromStdString(runtimeStoreLock->error()));
+            qCritical().noquote() << message;
+            appendStartupLog(message);
             return 1;
         }
+        activationStore.emplace(storeRoot);
+        std::string activationDiag;
+        if (!activationStore->recover(&activationDiag) && activationStore->recoveryRequired()) {
+            const QString message = QStringLiteral("Runtime activation state requires recovery: %1")
+                                        .arg(QString::fromStdString(activationDiag));
+            qCritical().noquote() << message;
+            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
+            return 1;
+        }
+        packageRetention.emplace(storeRoot);
+
+        const auto useRetained = [&](const rt::RetainedPackageResult& retained) -> bool {
+            auto info = huayan::runtime::package::AdmittedPackageRuntime::admit(
+                retained.packageRoot);
+            if (!info.ok) {
+                qCritical().noquote() << QStringLiteral("Retained package re-admission rejected: ")
+                                             << info.error;
+                appendStartupLog(QStringLiteral("retained package re-admission rejected: ") + info.error);
+                return false;
+            }
+            if (info.packageId.toStdString() != retained.packageId
+                || info.packageDigest.toStdString() != retained.packageDigest) {
+                qCritical() << "Retained package identity changed during Qt re-admission";
+                appendStartupLog(QStringLiteral("retained package identity mismatch after re-admission"));
+                return false;
+            }
+            admittedPackage = std::move(info);
+            admittedPackageDir = qStringFromFilesystemPath(retained.packageRoot);
+            return true;
+        };
+
+        if (parser.isSet(QStringLiteral("rollback"))) {
+            const auto& previous = activationStore->state().previous;
+            if (!previous) {
+                qCritical() << "Runtime rollback rejected: no previous retained package identity";
+                appendStartupLog(QStringLiteral("runtime rollback: no previous selection"));
+                return 1;
+            }
+            const auto rolled = packageRetention->recover(previous->packageId, previous->packageDigest);
+            if (!rolled.ok) {
+                qCritical().noquote() << QStringLiteral("Runtime rollback recovery rejected: ")
+                                             << QString::fromStdString(rolled.error);
+                appendStartupLog(QStringLiteral("runtime rollback: retained identity rejected"));
+                return 1;
+            }
+            if (!useRetained(rolled)) {
+                return 1;
+            }
+            formalSelection = FormalSelectionMode::Rollback;
+        } else if (parser.isSet(QStringLiteral("recover-stored"))) {
+            const auto& active = activationStore->state().active;
+            if (!active) {
+                qCritical() << "Runtime recovery rejected: no active retained package identity";
+                appendStartupLog(QStringLiteral("runtime recovery: no active selection"));
+                return 1;
+            }
+            const auto recovered = packageRetention->recover(active->packageId, active->packageDigest);
+            if (!recovered.ok) {
+                qCritical().noquote() << QStringLiteral("Runtime retained recovery rejected: ")
+                                             << QString::fromStdString(recovered.error);
+                appendStartupLog(QStringLiteral("runtime recovery: retained identity rejected"));
+                return 1;
+            }
+            if (!useRetained(recovered)) {
+                return 1;
+            }
+            formalSelection = FormalSelectionMode::Recovered;
+        } else {
+            const QString packageDir = parser.value(QStringLiteral("package-dir"));
+            const auto source = huayan::runtime::package::AdmittedPackageRuntime::admit(
+                filesystemPathFromQString(packageDir));
+            if (!source.ok) {
+                qCritical().noquote()
+                    << QStringLiteral("Runtime package-dir admission rejected: ") << source.error;
+                appendStartupLog(
+                    QStringLiteral("package-dir admission rejected: %1").arg(source.error));
+                return 1;
+            }
+            const auto retained = packageRetention->retain(
+                filesystemPathFromQString(packageDir),
+                source.packageId.toStdString(),
+                source.packageDigest.toStdString());
+            if (!retained.ok) {
+                qCritical().noquote() << QStringLiteral("Runtime package retention rejected: ")
+                                             << QString::fromStdString(retained.error);
+                appendStartupLog(QStringLiteral("package retention rejected"));
+                return 1;
+            }
+            if (!useRetained(retained)) {
+                return 1;
+            }
+            const auto& active = activationStore->state().active;
+            if (!active) {
+                formalSelection = FormalSelectionMode::FirstEnable;
+            } else if (parser.isSet(QStringLiteral("switch"))) {
+                // Explicit same-package environment/authorization revision change.
+                formalSelection = FormalSelectionMode::Switch;
+            } else if (active->packageId == retained.packageId
+                       && active->packageDigest == retained.packageDigest) {
+                formalSelection = FormalSelectionMode::Recovered;
+            } else {
+                formalSelection = FormalSelectionMode::Switch;
+            }
+        }
+
         packageAdmitted = true;
         projectLoadState = QStringLiteral("package-dir-admitted");
-        projectLoadMessage = QStringLiteral("formal runtime package admitted");
+        projectLoadMessage = QStringLiteral("formal runtime package admitted from retained store");
         qInfo().noquote()
-            << QStringLiteral("Admitted formal package: packageId=%1 baseline=%2 typedTags=%3")
+            << QStringLiteral("Admitted retained formal package: packageId=%1 baseline=%2 typedTags=%3 root=%4 mode=%5")
                    .arg(admittedPackage.packageId, admittedPackage.releaseBaselineId)
-                   .arg(admittedPackage.tagDefinitions.size());
-        appendStartupLog(QStringLiteral("package-dir admitted: %1").arg(admittedPackage.packageId));
+                   .arg(admittedPackage.tagDefinitions.size())
+                   .arg(admittedPackageDir)
+                   .arg(static_cast<int>(formalSelection));
+        appendStartupLog(QStringLiteral("retained package admitted: %1").arg(admittedPackage.packageId));
 
         // F2: render the admitted package's OWN pages through the SAME canonical ingest
         // chain (no fabricated UI / preview substitution). resources/project.json is an
@@ -662,25 +805,14 @@ int main(int argc, char *argv[])
         // G2: durable activation + recovery (reused Draft lifecycle store). A package is a
         // CandidateReadyInactive until a resolved EnvironmentBindingSet authorizes production.
         // Today --broker selects only a TEST profile; it is NOT site authorization.
-        const std::filesystem::path storeRoot =
-            !parser.value(QStringLiteral("runtime-store")).isEmpty()
-                ? filesystemPathFromQString(parser.value(QStringLiteral("runtime-store")))
-                : (filesystemPathFromQString(admittedPackageDir).parent_path() / "runtime-state");
-        huayan::infrastructure::runtime::RuntimeActivationStore activationStore(storeRoot);
-        const bool recoveredOk = activationStore.recover();
-        if (!recoveredOk && activationStore.recoveryRequired()) {
-            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery: corrupt durable state");
+        // WP05: the selection was recovered from the stable store before any package
+        // bytes were consumed. A normal restart with the same retained identity is
+        // Recovered mode and MUST NOT call activate() (that would invent a new
+        // generation and overwrite previous). Explicit switch/rollback call it below.
+        if (!activationStore || activationStore->recoveryRequired()) {
+            qCritical().noquote() << QStringLiteral("Runtime activation state requires recovery");
             appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired"));
             return 1;  // A corrupt durable state must not start the MQTT network.
-        }
-        // B2 recovery validation: a persisted ACTIVE package whose digest no longer matches the
-        // admitted package, or a binding set whose revision/configuration changed, must fail-closed
-        // on restart instead of silently reconnecting to a broker with stale authorization.
-        if (recoveredOk && activationStore.state().active
-            && activationStore.state().active->packageDigest != admittedPackage.packageDigest.toStdString()) {
-            qCritical().noquote() << QStringLiteral("Runtime activation recovery: persisted package digest mismatch");
-            appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (digest mismatch)"));
-            return 1;
         }
         huayan::infrastructure::runtime::RuntimeCandidate candidate;
         candidate.packageId = admittedPackage.packageId.toStdString();
@@ -749,26 +881,47 @@ int main(int argc, char *argv[])
                 appendStartupLog(QStringLiteral("runtime activation: UnauthorizedBrokerRejected"));
                 return 1;
             }
-            // Fail-closed if the persisted binding set no longer matches the authorized one.
-            if (recoveredOk && activationStore.state().environment
-                && *(activationStore.state().environment) != selection) {
-                qCritical().noquote() << QStringLiteral(
-                    "Runtime activation recovery: binding set revision/configuration changed");
-                appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (binding drift)"));
-                return 1;
-            }
             candidate.environment = selection;
-            const auto commit = activationStore.activate(candidate, selection.runtimeProfileId);
-            if (commit.status == huayan::infrastructure::runtime::ActivationCommitStatus::Committed) {
-                appendStartupLog(QStringLiteral("runtime package ACTIVE: %1 (bindingSetId=%2 rev=%3 profile=%4)")
+            const auto& persisted = activationStore->state();
+            if (formalSelection == FormalSelectionMode::Recovered) {
+                // Ordinary restart: same retained identity only restores the existing
+                // selection. No activate(), no generation bump, no previous rewrite.
+                if (!persisted.active
+                    || persisted.active->packageId != candidate.packageId
+                    || persisted.active->packageDigest != candidate.packageDigest
+                    || (persisted.environment && *persisted.environment != selection)) {
+                    qCritical().noquote() << QStringLiteral(
+                        "Runtime activation recovery: persisted identity/binding drift");
+                    appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (identity/binding drift)"));
+                    return 1;
+                }
+                appendStartupLog(QStringLiteral("runtime package ACTIVE-RECOVERED: %1 (bindingSetId=%2 rev=%3 profile=%4)")
                                      .arg(admittedPackage.packageId)
                                      .arg(QString::fromStdString(selection.bindingSetId))
                                      .arg(selection.revision)
                                      .arg(QString::fromStdString(selection.runtimeProfileId)));
             } else {
-                appendStartupLog(QStringLiteral("runtime package activation deferred: ")
-                                 + QString::fromStdString(commit.diagnostic));
-                return 1;  // Do not connect to a broker when activation did not commit.
+                if (formalSelection == FormalSelectionMode::Rollback
+                    && (!persisted.previous
+                        || persisted.previous->packageId != candidate.packageId
+                        || persisted.previous->packageDigest != candidate.packageDigest)) {
+                    qCritical() << "Runtime rollback rejected: retained identity is not the previous selection";
+                    appendStartupLog(QStringLiteral("runtime rollback: identity mismatch"));
+                    return 1;
+                }
+                const auto commit = activationStore->activate(candidate, selection.runtimeProfileId);
+                if (commit.status == rt::ActivationCommitStatus::Committed) {
+                    appendStartupLog(QStringLiteral("runtime package ACTIVE: %1 (bindingSetId=%2 rev=%3 profile=%4 mode=%5)")
+                                         .arg(admittedPackage.packageId)
+                                         .arg(QString::fromStdString(selection.bindingSetId))
+                                         .arg(selection.revision)
+                                         .arg(QString::fromStdString(selection.runtimeProfileId))
+                                         .arg(static_cast<int>(formalSelection)));
+                } else {
+                    appendStartupLog(QStringLiteral("runtime package activation deferred: ")
+                                     + QString::fromStdString(commit.diagnostic));
+                    return 1;  // Do not connect to a broker when activation did not commit.
+                }
             }
         } else {
                 appendStartupLog(QStringLiteral(
@@ -1039,50 +1192,90 @@ int main(int argc, char *argv[])
     // No QML window is created (returns before engine.load), so it never steals the
     // operator desktop; used by the vertical process test.
     if (parser.isSet(QStringLiteral("package-selftest"))) {
-        const QString expectTag = parser.value(QStringLiteral("expect-tag"));
-        const QString expectValueText = parser.value(QStringLiteral("expect-value"));
+        // --expect-tag / --expect-value accept comma-separated parallel specs:
+        //   --expect-tag pressure,flow_rate --expect-value 42.5,86.5
+        // A single spec remains backward compatible. Each path must reach the
+        // authoritative state independently with its own expected value.
+        const QStringList expectTags = parser.value(QStringLiteral("expect-tag"))
+            .split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const QStringList expectTexts = parser.value(QStringLiteral("expect-value"))
+            .split(QLatin1Char(','), Qt::SkipEmptyParts);
         const int timeoutMs = parser.value(QStringLiteral("selftest-timeout-ms")).toInt();
-        if (!packageAdmitted || brokerUri.isEmpty() || expectTag.isEmpty()
-            || expectValueText.isEmpty()) {
-            qCritical() << "package-selftest requires --package-dir, --broker, --expect-tag, --expect-value";
+        if (!packageAdmitted || brokerUri.isEmpty() || expectTags.isEmpty()
+            || expectTexts.size() != expectTags.size()) {
+            qCritical() << "package-selftest requires --package-dir, --broker and "
+                           "matching --expect-tag/--expect-value lists";
             return 2;
         }
-        const double expectValue = expectValueText.toDouble();
+        struct Expect { QString tag; double value; };
+        QList<Expect> expects;
+        for (int i = 0; i < expectTags.size(); ++i) {
+            bool ok = false;
+            const double v = expectTexts.at(i).trimmed().toDouble(&ok);
+            if (!ok) {
+                qCritical() << "package-selftest invalid expected value for" << expectTags.at(i);
+                return 2;
+            }
+            expects.append({expectTags.at(i).trimmed(), v});
+        }
         bool passed = false;
         QEventLoop loop;
         QTimer poll;
         poll.setInterval(50);
         QObject::connect(&poll, &QTimer::timeout, &loop, [&]() {
-            const QVariantMap info = runtimeDataBridge->getTagInfo(expectTag);
-            const double value = runtimeDataBridge->getTagValue(expectTag).toDouble();
-            if (std::abs(value - expectValue) < 1e-6
-                && info.value(QStringLiteral("freshness")).toString() == QStringLiteral("fresh")) {
-                passed = true;
-                qInfo().noquote()
-                    << QStringLiteral("SELFTEST PASS tag=%1 value=%2 sampleQuality=%3 "
-                                      "freshness=fresh connectivity=%4")
-                           .arg(expectTag)
-                           .arg(value)
-                           .arg(info.value(QStringLiteral("sampleQuality")).toString(),
-                                info.value(QStringLiteral("connectivity")).toString());
-                loop.quit();
+            for (const Expect& e : expects) {
+                const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
+                const double value = runtimeDataBridge->getTagValue(e.tag).toDouble();
+                // A selftest channel only counts as proven when the value reaches
+                // authoritative state with good sample quality, fresh timestamp,
+                // and a live connection. Bad/unknown quality or a disconnected
+                // source must never print SELFTEST PASS.
+                if (std::abs(value - e.value) > 1e-6
+                    || info.value(QStringLiteral("sampleQuality")).toString()
+                           != QStringLiteral("good")
+                    || info.value(QStringLiteral("freshness")).toString()
+                           != QStringLiteral("fresh")
+                    || info.value(QStringLiteral("connectivity")).toString()
+                           != QStringLiteral("connected"))
+                    return;
             }
+            passed = true;
+            int index = 0;
+            for (const Expect& e : expects) {
+                const QVariantMap info = runtimeDataBridge->getTagInfo(e.tag);
+                qInfo().noquote()
+                    << QStringLiteral("SELFTEST PASS channel=%1 tag=%2 value=%3 dataType=%4 "
+                                      "sampleQuality=%5 freshness=%6 connectivity=%7")
+                           .arg(++index).arg(e.tag)
+                           .arg(runtimeDataBridge->getTagValue(e.tag).toDouble())
+                           .arg(info.value(QStringLiteral("dataType")).toString())
+                           .arg(info.value(QStringLiteral("sampleQuality")).toString())
+                           .arg(info.value(QStringLiteral("freshness")).toString())
+                           .arg(info.value(QStringLiteral("connectivity")).toString());
+            }
+            loop.quit();
         });
         QTimer::singleShot(timeoutMs, &loop, [&]() {
+            QStringList pending;
+            for (const Expect& e : expects)
+                pending << e.tag;
             qCritical().noquote()
-                << QStringLiteral("SELFTEST FAIL timeout waiting for tag=%1").arg(expectTag);
+                << QStringLiteral("SELFTEST FAIL timeout waiting for tags=%1")
+                       .arg(pending.join(QLatin1Char(',')));
             loop.quit();
         });
         poll.start();
         loop.exec();
         const QVariantList pages = projectDocument.value(QStringLiteral("pages")).toList();
         if (!passed || pages.isEmpty()) {
-            qInfo().noquote() << QStringLiteral("SELFTEST FAIL passed=%1 pages=%2")
+            qInfo().noquote() << QStringLiteral("SELFTEST FAIL passed=%1 channels=%2 pages=%3")
                                      .arg(passed)
+                                     .arg(expects.size())
                                      .arg(pages.size());
             return 1;
         }
-        qInfo().noquote() << QStringLiteral("SELFTEST VISUAL pages=%1").arg(pages.size());
+        qInfo().noquote() << QStringLiteral("SELFTEST VISUAL channels=%1 pages=%2")
+                                 .arg(expects.size()).arg(pages.size());
         return 0;
     }
 

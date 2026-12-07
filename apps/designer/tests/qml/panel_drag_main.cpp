@@ -2,6 +2,7 @@
 // 不以截图代替拖动实测；用 QTest 合成 press/move/release，断言 contextTreeWidth /
 // inspectorWidth 真实改变并受窄屏/宽屏上下限钳制。mapToItem 目标须为 contentItem（Item）。
 #include "engineering_helpers.h"
+#include <QMetaObject>
 #include <QQuickItem>
 
 static QQuickItem* findItem(QObject* root, const QString& name)
@@ -56,6 +57,14 @@ int main(int argc, char* argv[])
     QTest::qWait(150);
     eng::activateP11(window);
     QTest::qWait(150);
+    // 检查器按产品规则只在有选中对象时出现；拖拽测试先真实选中一个图元。
+    QObject* canvas = eng::canvasItem(window);
+    const QVariantList widgets = eng::canvasWidgets(window);
+    if (canvas && !widgets.isEmpty()) {
+        canvas->setProperty("selectedWidgetIndex", QVariant(0));
+        QMetaObject::invokeMethod(canvas, "applyWidgetSelection");
+        QTest::qWait(80);
+    }
 
     const int treeBefore = window->property("contextTreeWidth").toInt();
     QQuickItem* treeHandle = findItem(window, QStringLiteral("contextTreeResizeHandle"));

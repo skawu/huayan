@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <mqtt/async_client.h>
 #include <mutex>
+#include <set>
 #include <spdlog/spdlog.h>
 #include <sstream>
 #include <thread>
@@ -66,6 +67,13 @@ struct SubscriptionContext {
     std::string edgeNodeId;
     std::mutex mutex;
     uint64_t dataSeq{0};
+};
+
+// Per-monitored-item context: identifies which real node produced a change.
+// Allocated for the lifetime of the subscription and freed after the main loop.
+struct MonitoredItemContext {
+    SubscriptionContext* subscription;
+    std::string metricName;
 };
 
 } // namespace
@@ -315,9 +323,15 @@ static std::string nodeIdToString(const UA_NodeId& nodeId)
 /// Browse children of a node recursively, up to maxDepth.
 static void browseRecursive(UA_Client* client, const UA_NodeId& parentId,
                              int depth, int maxDepth,
-                             std::vector<OpcuaNode>& results)
+                             std::vector<OpcuaNode>& results,
+                             std::set<std::string>& visited)
 {
     if (depth > maxDepth) return;
+    // OPC UA servers commonly expose cyclic references (HasSubtype/HasComponent).
+    // Without a visited set a cycle turns the recursive browse into a stack
+    // overflow / memory explosion. Fail safe by visiting each node once.
+    const std::string parentKey = nodeIdToString(parentId);
+    if (!visited.insert(parentKey).second) return;
 
     UA_BrowseRequest bReq;
     UA_BrowseRequest_init(&bReq);
@@ -352,6 +366,15 @@ static void browseRecursive(UA_Client* client, const UA_NodeId& parentId,
                 OpcuaNode node;
                 node.nsIndex = ref.nodeId.nodeId.namespaceIndex;
                 node.nodeId = nodeIdToString(ref.nodeId.nodeId);
+                const UA_NodeId& discovered = ref.nodeId.nodeId;
+                if (discovered.identifierType == UA_NODEIDTYPE_NUMERIC) {
+                    node.hasNumericId = true;
+                    node.numericId = static_cast<unsigned>(discovered.identifier.numeric);
+                } else if (discovered.identifierType == UA_NODEIDTYPE_STRING) {
+                    node.stringId.assign(
+                        reinterpret_cast<const char*>(discovered.identifier.string.data),
+                        discovered.identifier.string.length);
+                }
                 node.browseName = readBrowseName(client, ref.nodeId.nodeId);
                 node.displayName = readDisplayName(client, ref.nodeId.nodeId);
                 node.nodeClass = readNodeClass(client, ref.nodeId.nodeId);
@@ -375,7 +398,7 @@ static void browseRecursive(UA_Client* client, const UA_NodeId& parentId,
 
     // Recurse into children
     for (auto& childId : childIds) {
-        browseRecursive(client, childId, depth + 1, maxDepth, results);
+        browseRecursive(client, childId, depth + 1, maxDepth, results, visited);
     }
 }
 
@@ -383,10 +406,11 @@ static void browseRecursive(UA_Client* client, const UA_NodeId& parentId,
 static std::vector<OpcuaNode> browseNamespace(UA_Client* client, int maxDepth)
 {
     std::vector<OpcuaNode> results;
+    std::set<std::string> visited;
 
     // Start from the Objects folder (standard OPC UA entry point).
     UA_NodeId objectsFolder = UA_NODEID_NUMERIC(0, UA_NS0ID_OBJECTSFOLDER);
-    browseRecursive(client, objectsFolder, 0, maxDepth, results);
+    browseRecursive(client, objectsFolder, 0, maxDepth, results, visited);
 
     return results;
 }
@@ -402,28 +426,78 @@ static void dataChangeHandler(UA_Client* client, UA_UInt32 subId, void* subConte
     (void)client;
     (void)subId;
     (void)monId;
-    (void)monContext;
-    (void)value;
 
-    auto* ctx = static_cast<SubscriptionContext*>(subContext);
-    if (!ctx || !ctx->mqtt) return;
+    auto* sub = static_cast<SubscriptionContext*>(subContext);
+    auto* item = static_cast<MonitoredItemContext*>(monContext);
+    if (!sub || !sub->mqtt || !item) return;
+    // A data change without a value carries no real data; publishing a fake
+    // "changed" marker here was the original stub behaviour.
+    if (!value || !value->hasValue || UA_StatusCode_isBad(value->status)) return;
 
-    // monContext could carry node identification info; for now, use monId as metric name.
-    std::string metricName = "mon_" + std::to_string(monId);
-
-    // Build a single-metric NDATA payload
+    const UA_Variant& variant = value->value;
+    const std::string& metricName = item->metricName;
     std::vector<Metric> metrics;
-    // Note: In a real implementation, we'd read the actual value from monContext.
-    // monContext here is the user pointer passed to createDataChange.
-    // For now, we publish with the metric name (actual value would require
-    // storing the node reference in monContext).
-    metrics.push_back(Metric::makeString(metricName + "_changed", "true"));
 
-    std::lock_guard<std::mutex> lock(ctx->mutex);
-    uint64_t seq = ++ctx->dataSeq;
-    std::string payload = buildNData(ctx->edgeNodeId, ctx->groupId, seq, metrics);
+    if (UA_Variant_isScalar(&variant)) {
+        const void* data = variant.data;
+        switch (variant.type->typeKind) {
+        case UA_TYPES_BOOLEAN:
+            metrics.push_back(Metric::makeBool(metricName, *static_cast<const UA_Boolean*>(data) != UA_FALSE));
+            break;
+        case UA_TYPES_SBYTE:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_SByte*>(data)));
+            break;
+        case UA_TYPES_BYTE:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_Byte*>(data)));
+            break;
+        case UA_TYPES_INT16:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_Int16*>(data)));
+            break;
+        case UA_TYPES_UINT16:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_UInt16*>(data)));
+            break;
+        case UA_TYPES_INT32:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_Int32*>(data)));
+            break;
+        case UA_TYPES_UINT32:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_UInt32*>(data)));
+            break;
+        case UA_TYPES_INT64:
+            metrics.push_back(Metric::makeInt64(metricName, *static_cast<const UA_Int64*>(data)));
+            break;
+        case UA_TYPES_UINT64:
+            metrics.push_back(Metric::makeInt64(metricName, static_cast<int64_t>(*static_cast<const UA_UInt64*>(data))));
+            break;
+        case UA_TYPES_FLOAT:
+            metrics.push_back(Metric::makeDouble(metricName, *static_cast<const UA_Float*>(data)));
+            break;
+        case UA_TYPES_DOUBLE:
+            metrics.push_back(Metric::makeDouble(metricName, *static_cast<const UA_Double*>(data)));
+            break;
+        case UA_TYPES_STRING:
+            if (data) {
+                const auto& s = *static_cast<const UA_String*>(data);
+                metrics.push_back(Metric::makeString(metricName,
+                    std::string(reinterpret_cast<const char*>(s.data), s.length)));
+            }
+            break;
+        default:
+            // Unsupported type: do not invent a value. Drop the event.
+            return;
+        }
+    } else if (variant.arrayLength > 0 && variant.type == &UA_TYPES[UA_TYPES_DOUBLE]) {
+        // Use the first element for an array of doubles rather than drop it.
+        metrics.push_back(Metric::makeDouble(metricName,
+            static_cast<const UA_Double*>(variant.data)[0]));
+    } else {
+        // Arrays and unknown structures are not silently converted.
+        return;
+    }
 
-    ctx->mqtt->publish(ctx->ndataTopic, payload);
+    std::lock_guard<std::mutex> lock(sub->mutex);
+    uint64_t seq = ++sub->dataSeq;
+    std::string payload = buildNData(sub->edgeNodeId, sub->groupId, seq, metrics);
+    sub->mqtt->publish(sub->ndataTopic, payload);
 }
 
 /// Delete handler for subscriptions (3-param v1.4.7 API).
@@ -613,17 +687,31 @@ int main(int argc, char* argv[])
         static_cast<UA_MonitoredItemCreateRequest*>(
             UA_Array_new(monitoredCount, &UA_TYPES[UA_TYPES_MONITOREDITEMCREATEREQUEST]));
 
+    // One context per monitored item, alive until after the run loop. Each
+    // context carries the real node's metric name to the data-change callback.
+    std::vector<std::unique_ptr<MonitoredItemContext>> itemContexts;
+    itemContexts.reserve(monitoredCount);
+
     for (size_t i = 0; i < monitoredCount; ++i) {
         UA_MonitoredItemCreateRequest_init(&monRequests[i]);
         monRequests[i].itemToMonitor.attributeId = UA_ATTRIBUTEID_VALUE;
 
-        // Parse nodeId string back to UA_NodeId
-        // For simplicity, use numeric node IDs from namespace 0.
-        // In a production gateway, we'd parse the full nodeId string.
-        monRequests[i].itemToMonitor.nodeId = UA_NODEID_NUMERIC(
-            variableNodes[i].nsIndex,
-            static_cast<UA_UInt32>(i + 1000) // placeholder; real ID would come from parsing
-        );
+        // Subscribe to the REAL browsed node identifier. The previous
+        // placeholder (ns, i+1000) never matched the discovered variables,
+        // so no genuine data change could ever reach the callback.
+        const OpcuaNode& node = variableNodes[i];
+        if (node.hasNumericId) {
+            monRequests[i].itemToMonitor.nodeId = UA_NODEID_NUMERIC(
+                static_cast<UA_UInt16>(node.nsIndex),
+                static_cast<UA_UInt32>(node.numericId));
+        } else if (!node.stringId.empty()) {
+            monRequests[i].itemToMonitor.nodeId =
+                UA_NODEID_STRING_ALLOC(static_cast<UA_UInt16>(node.nsIndex),
+                                       node.stringId.c_str());
+        } else {
+            // Never invent an identifier for a node we cannot address.
+            monRequests[i].itemToMonitor.nodeId = UA_NODEID_NULL;
+        }
 
         monRequests[i].monitoringMode = UA_MONITORINGMODE_REPORTING;
 
@@ -631,6 +719,13 @@ int main(int argc, char* argv[])
         monRequests[i].requestedParameters.samplingInterval = 1000.0;  // 1 second
         monRequests[i].requestedParameters.queueSize = 10;
         monRequests[i].requestedParameters.discardOldest = true;
+
+        auto itemCtx = std::make_unique<MonitoredItemContext>();
+        itemCtx->subscription = &subCtx;
+        itemCtx->metricName = node.browseName.empty()
+            ? ("ns" + std::to_string(node.nsIndex) + "_" + node.nodeId)
+            : node.browseName;
+        itemContexts.push_back(std::move(itemCtx));
     }
 
     // In a production implementation, we'd parse nodeIds properly.
@@ -643,8 +738,11 @@ int main(int argc, char* argv[])
     createReq.itemsToCreate = monRequests;
     createReq.itemsToCreateSize = monitoredCount;
 
-    // Create parallel arrays for batch monitored items creation (v1.4.7 API)
-    std::vector<void*> contexts(monitoredCount, &subCtx);
+    // Create parallel arrays for batch monitored items creation (v1.4.7 API).
+    // Each item gets its own context so the callback can identify the real node.
+    std::vector<void*> contexts;
+    contexts.reserve(monitoredCount);
+    for (auto& itemCtx : itemContexts) contexts.push_back(itemCtx.get());
     std::vector<UA_Client_DataChangeNotificationCallback> callbacks(
         monitoredCount, dataChangeHandler);
     std::vector<UA_Client_DeleteMonitoredItemCallback> delCallbacks(
@@ -662,6 +760,8 @@ int main(int argc, char* argv[])
     }
 
     UA_CreateMonitoredItemsResponse_clear(&createResp);
+    // UA_Array_delete recursively clears each request's nodeId, including
+    // strings allocated by UA_NODEID_STRING_ALLOC. No manual clear needed.
     UA_Array_delete(monRequests, monitoredCount, &UA_TYPES[UA_TYPES_MONITOREDITEMCREATEREQUEST]);
 
     // ── Main loop: iterate OPC UA client ─────────────────────────

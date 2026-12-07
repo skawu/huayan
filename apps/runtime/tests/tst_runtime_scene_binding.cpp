@@ -79,6 +79,14 @@ public:
     }
 };
 
+// Detects whether a rejected transformExpression was still evaluated.
+class TransformProbe : public QObject {
+    Q_OBJECT
+public:
+    int markCount = 0;
+    Q_INVOKABLE void mark() { ++markCount; }
+};
+
 // 绑定目标：持有可写 value 属性（场景将转换后的 tag 值写入此处）。
 class MockTarget : public QObject {
     Q_OBJECT
@@ -129,8 +137,10 @@ int main(int argc, char **argv) {
 
     MockTagBridge bridge;
     MockBindingEngine bindingEngine;
+    TransformProbe transformProbe;
     QObject dummyFactory;  // widgetFactory 占位（空工程 onCompleted 不会创建控件）
 
+    engine.rootContext()->setContextProperty(QStringLiteral("transformProbe"), &transformProbe);
     engine.rootContext()->setContextProperty(QStringLiteral("runtimeDataBridge"), &bridge);
     engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), &bridge);
     // 场景通过 readonly property bindingEngineRef 读取上下文属性 `bindingEngine`（HyRuntimeScene.qml:46），
@@ -205,6 +215,59 @@ int main(int argc, char **argv) {
         std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 0 for transform binding)\n",
                     bindingEngine.registerBindingCallCount);
         pass = false;
+    }
+
+    // 已批准表达式子集必须继续工作：Number(value).toFixed(n)、字符串、
+    // 相等比较与三元表达式均出现在参考泵工程中。
+    const auto registerExpressionBinding = [&](const QString &objectName,
+                                               const QString &expression,
+                                               MockTarget &target) {
+        target.setObjectName(objectName);
+        QVariantMap model;
+        model.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
+        model.insert(QStringLiteral("sourceRef"), QStringLiteral("T1"));
+        model.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+        model.insert(QStringLiteral("transformExpression"), expression);
+        QVariantMap options;
+        options.insert(QStringLiteral("valueType"), QStringLiteral("number"));
+        options.insert(QStringLiteral("fallback"), 0);
+        model.insert(QStringLiteral("options"), options);
+        model.insert(QStringLiteral("id"), objectName + QStringLiteral("-binding"));
+        model.insert(QStringLiteral("enabled"), true);
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), objectName);
+        item.insert(QStringLiteral("bindingModels"), QVariantList() << model);
+        return QMetaObject::invokeMethod(
+            sceneRoot, "registerBindings",
+            Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(&target))),
+            Q_ARG(QVariant, QVariant(item)),
+            Q_ARG(QVariant, QVariant(componentMeta)));
+    };
+
+    MockTarget approvedTarget;
+    const bool approvedOk = registerExpressionBinding(
+        QStringLiteral("w-approved"),
+        QStringLiteral("Number(value).toFixed(2) === \"2.00\" ? 3 : 0"),
+        approvedTarget);
+    if (!approvedOk || qAbs(approvedTarget.value() - 3.0) > 1e-9) {
+        std::printf("FAIL: approved transform subset rejected (value=%f)\n", approvedTarget.value());
+        pass = false;
+    } else {
+        std::printf("PASS: approved transform subset evaluated (toFixed/equality/ternary)\n");
+    }
+
+    MockTarget rejectedTarget;
+    const bool rejectedOk = registerExpressionBinding(
+        QStringLiteral("w-rejected"),
+        QStringLiteral("value + transformProbe.mark()"),
+        rejectedTarget);
+    if (!rejectedOk || transformProbe.markCount != 0
+        || qAbs(rejectedTarget.value() - 2.0) > 1e-9) {
+        std::printf("FAIL: rejected transformExpression was evaluated (marks=%d, value=%f)\n",
+                    transformProbe.markCount, rejectedTarget.value());
+        pass = false;
+    } else {
+        std::printf("PASS: out-of-subset transformExpression rejected before evaluation\n");
     }
 
     // 断言 3（逆向路由）：非 transform 绑定须路由到 C++ BindingEngine，且初始值仍由场景写入。

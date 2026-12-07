@@ -88,6 +88,8 @@ Rectangle {
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
     property int canvasZoom: 100
+    // 适应模式：视口变化时重新适应；任何手动缩放/平移都退出该模式。
+    property bool fitMode: true
     property int canvasRulerSize: 22
     property real canvasPanX: 0
     property real canvasPanY: 0
@@ -164,9 +166,8 @@ Rectangle {
     property var shellRoot: null
     property var lastCanvasWidgets: []
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
-    // 参与批量操作的图元数量：多选集合优先，否则单选 1，无选择 0。
-    readonly property int selectionCount: (selectedWidgetIds.length > 0)
-        ? selectedWidgetIds.length : (selectedWidgetIndex >= 0 ? 1 : 0)
+    // 参与批量操作的图元数量：始终由统一选择集_selectedIndexes()派生，避免旧路径残留 id。
+    readonly property int selectionCount: root._selectedIndexes().length
     // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
     // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 tags/15 绑定到同一身份。
     property var objectBindings: ({})
@@ -269,8 +270,7 @@ Rectangle {
                 if (String(root.canvasWidgets[i].id || "") === prevId) { restored = i; break }
             }
         }
-        root.selectedWidgetIndex = restored
-        applyWidgetSelection()
+        root.setWidgetSelection(restored >= 0 ? [root.canvasWidgets[restored].id] : [], false)
     }
     signal toggleToolRequested()
     signal fitCanvasRequested()
@@ -453,17 +453,11 @@ Rectangle {
         try {
             root.canvasWidgets = snap
             const restored = []
-            let firstIdx = -1
             for (let i = 0; i < snap.length; ++i) {
                 const wid = String((snap[i] && snap[i].id) || "")
-                if (wid.length > 0 && prevIds.indexOf(wid) !== -1) {
-                    restored.push(wid)
-                    if (firstIdx < 0) firstIdx = i
-                }
+                if (wid.length > 0 && prevIds.indexOf(wid) !== -1) restored.push(wid)
             }
-            root.selectedWidgetIds = restored
-            root.selectedWidgetIndex = firstIdx
-            root.applyWidgetSelection()
+            root.setWidgetSelection(restored, restored.length > 1)
             if (root.shellRoot) {
                 root.shellRoot.projectDirty = true
                 root.shellRoot.inspectorRevision += 1   // 恢复选中后检查器同步
@@ -510,10 +504,7 @@ Rectangle {
     // 选中与矩形相交的全部图元（框选）。
     function selectWidgetsInRect(rect) {
         if (!rect || rect.w <= 0 || rect.h <= 0) {
-            root.selectedWidgetIds = []
-            root.multiSelect = false
-            root.selectedWidgetIndex = -1
-            root.applyWidgetSelection()
+            root.clearWidgetSelection()
             return
         }
         const ids = []
@@ -525,21 +516,28 @@ Rectangle {
             if (x1 < rect.x + rect.w && x2 > rect.x && y1 < rect.y + rect.h && y2 > rect.y)
                 ids.push(w.id)
         }
-        root.selectedWidgetIds = ids
-        root.multiSelect = ids.length > 1
-        root.selectedWidgetIndex = (ids.length === 1) ? root.canvasWidgets.findIndex(function (w) { return w && w.id === ids[0] }) : -1
+        root.setWidgetSelection(ids, ids.length > 1)
+    }
+
+    // 所有选择入口统一经此函数写入：按当前 canvasWidgets 过滤旧 id，
+    // 同步 multiSelect / selectedWidgetIds / selectedWidgetIndex，再刷新检查器投影。
+    function setWidgetSelection(ids, multiMode) {
+        const valid = root.canvasWidgets.filter(function (w) { return w && (ids || []).indexOf(w.id) >= 0 })
+        root.multiSelect = !!multiMode || valid.length > 1
+        root.selectedWidgetIds = root.multiSelect ? valid.map(function (w) { return w.id }) : []
+        root.selectedWidgetIndex = !root.multiSelect && valid.length === 1
+            ? root.canvasWidgets.indexOf(valid[0]) : -1
         root.applyWidgetSelection()
     }
 
     // 当前参与批量操作的图元索引：多选集合，或单选。
     function _selectedIndexes() {
-        let ids = root.selectedWidgetIds.slice()
-        if (ids.length === 0 && root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
-            ids = [root.canvasWidgets[root.selectedWidgetIndex].id]
+        const ids = root.multiSelect ? (root.selectedWidgetIds || []).slice() : []
         const idx = []
         for (let i = 0; i < root.canvasWidgets.length; ++i) {
             const w = root.canvasWidgets[i]
-            if (w && ids.indexOf(w.id) >= 0) idx.push(i)
+            if (w && (root.multiSelect ? ids.indexOf(w.id) >= 0 : i === root.selectedWidgetIndex))
+                idx.push(i)
         }
         return idx
     }
@@ -664,10 +662,7 @@ Rectangle {
             return w && w.groupId === src.groupId
         }).map(function (w) { return w.id })
         if (ids.length < 2) return false
-        root.selectedWidgetIds = ids
-        root.multiSelect = true
-        root.selectedWidgetIndex = -1
-        root.applyWidgetSelection()
+        root.setWidgetSelection(ids, true)
         return true
     }
 
@@ -740,9 +735,7 @@ Rectangle {
                 event.accepted = true
                 return
             }
-            root.selectedWidgetIndex = -1
             root.clearWidgetSelection()
-            root.applyWidgetSelection()
             event.accepted = true
         } else if (event.key === Qt.Key_Left) {
             root.nudgeSelected(shift ? -10 : -1, 0)
@@ -871,35 +864,37 @@ Rectangle {
     // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
     function toggleWidgetSelected(id) {
         if (!id) return
-        const arr = root.selectedWidgetIds.slice()
-        const i = arr.indexOf(id)
-        if (i >= 0) arr.splice(i, 1); else arr.push(id)
-        root.selectedWidgetIds = arr
+        const ids = root._selectedIndexes().map(function (i) { return root.canvasWidgets[i].id })
+        const i = ids.indexOf(id)
+        if (i >= 0) ids.splice(i, 1); else ids.push(id)
+        root.setWidgetSelection(ids, true)
     }
     function selectAllWidgets() {
-        root.selectedWidgetIds = root.canvasWidgets.map(function (w) { return w.id })
+        const ids = root.canvasWidgets.filter(function (w) { return w && w.id })
+            .map(function (w) { return w.id })
+        root.setWidgetSelection(ids, ids.length > 1)
     }
-    function clearWidgetSelection() { root.selectedWidgetIds = [] }
+    function clearWidgetSelection() { root.setWidgetSelection([], false) }
     function removeCanvasWidgetsByIds(ids) {
-        if (!ids || !ids.length) return
+        if (!ids || !ids.length) return false
         const set = {}
         for (const id of ids) set[id] = true
+        const before = root.canvasWidgets.length
         const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
-        if (!root.allowExplicitEmptyPage(arr)) return
+        if (!root.allowExplicitEmptyPage(arr)) return false
+        if (arr.length === before) return false
         root._pushUndo()
         canvasWidgets = arr
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+        return true
     }
     function removeSelectedWidgets() {
-        const ids = root.selectedWidgetIds.slice()
-        if (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
-            ids.push(root.canvasWidgets[root.selectedWidgetIndex].id)
-        root.removeCanvasWidgetsByIds(ids)
-        root.selectedWidgetIds = []
-        root.selectedWidgetIndex = -1
-        root.applyWidgetSelection()
+        const ids = root._selectedIndexes().map(function (i) { return root.canvasWidgets[i].id })
+        if (!root.removeCanvasWidgetsByIds(ids)) return false
+        root.clearWidgetSelection()
+        return true
     }
 
     // #1177 GUI 打磨：画布对齐辅助——拖拽实例时与「其它实例 / 页面中心」的边、中轴线对齐并显示对齐线，
@@ -1037,8 +1032,7 @@ Rectangle {
             bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
         })
         canvasWidgets = next
-        selectedWidgetIndex = next.length - 1
-        applyWidgetSelection()
+        root.setWidgetSelection([next[next.length - 1].id], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
     }
 
@@ -1232,8 +1226,7 @@ Rectangle {
         if (!root.allowExplicitEmptyPage(next)) return
         root._pushUndo()
         canvasWidgets = next
-        selectedWidgetIndex = -1
-        applyWidgetSelection()
+        root.clearWidgetSelection()
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function duplicateSelectedWidget() {
@@ -1244,8 +1237,7 @@ Rectangle {
         const copy = Object.assign({}, w, { id: root.nextUniqueWidgetId(), x: w.x + 24, y: w.y + 24 })
         next.push(copy)
         canvasWidgets = next
-        selectedWidgetIndex = next.length - 1
-        applyWidgetSelection()
+        root.setWidgetSelection([copy.id], false)
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
             root.shellRoot.guideDuplicatedWidget(copy.id)
@@ -1349,44 +1341,58 @@ Rectangle {
     }
     function bringToFront() {
         if (selectedWidgetIndex < 0) return
+        const stableId = canvasWidgets[selectedWidgetIndex].id
         root._pushUndo()
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.push(w)
         canvasWidgets = next
-        selectedWidgetIndex = next.length - 1
-        applyWidgetSelection()
+        root.setWidgetSelection([stableId], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function sendToBack() {
         if (selectedWidgetIndex < 0) return
+        const stableId = canvasWidgets[selectedWidgetIndex].id
         root._pushUndo()
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.unshift(w)
         canvasWidgets = next
-        selectedWidgetIndex = 0
-        applyWidgetSelection()
+        root.setWidgetSelection([stableId], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function autoFitOnce() {
         if (root._initialFitDone || !canvasViewport || canvasViewport.width < 100) return
         // 首次载入即完成一次 fit 语义；空白页不缩放但也不再等待内容触发，
-        // 否则首次放置图元会让视图突然从 100% 跳到自适应比例，图元落点偏离点击位置（试用 F-06）。
+        // 否则首次放置图元会让视图突然从 100% 跳到自适应比例，图元落点偏离点击位置。
         root._initialFitDone = true
         if (!root.pageModel || root.pageModel.length === 0) return
-        Qt.callLater(root.fitCanvas)
+        Qt.callLater(root.refitIfNeeded)
     }
     function fitCanvas() {
-        const vw = canvasViewport.width || 1
-        const vh = canvasViewport.height || 1
-        const zx = (vw - 40) / currentPageWidth
-        const zy = (vh - 40) / currentPageHeight
-        canvasZoom = Math.max(25, Math.min(300, Math.round(Math.min(zx, zy) * 100)))
+        const vw = canvasViewport.width - canvasRulerSize
+        const vh = canvasViewport.height - canvasRulerSize
+        if (vw <= 16 || vh <= 16 || currentPageWidth <= 0 || currentPageHeight <= 0) return false
+        const ratio = Math.min((vw - 16) / currentPageWidth, (vh - 16) / currentPageHeight)
+        const zoom = Math.min(300, Math.floor(ratio * 100))
+        if (zoom < 1) return false
+        root.fitMode = true
+        canvasZoom = zoom
         canvasPanX = 0
         canvasPanY = 0
+        return true
+    }
+    function refitIfNeeded() { if (root.fitMode) root.fitCanvas() }
+    function viewportChanged() {
+        if (!root._initialFitDone) root.autoFitOnce()
+        else if (root.fitMode) Qt.callLater(root.refitIfNeeded)
+    }
+    function manualZoom(delta) {
+        root.fitMode = false
+        canvasZoom = Math.max(1, Math.min(300, canvasZoom + delta))
     }
     function resetCanvas() {
+        root.fitMode = false
         canvasZoom = 100
         canvasPanX = 0
         canvasPanY = 0
@@ -1503,12 +1509,9 @@ Rectangle {
                 pages: allPages
             }
         }
-        // A point defined in tags remains part of the SAME engineering document
-        // when the user returns to canvas and saves from the canvas. Otherwise the
-        // canvas save clears the dirty marker while silently omitting the tags.
-        // applyUiProjectionPatch already owns the tag merge into content.data.
-        if (root.shellRoot && root.shellRoot.projectTags !== undefined)
-            document.project.tags = root.shellRoot.projectTags
+        // 权威路径下点位由 addEditingTag 写入 Controller，保存补丁不接受 tags 整表回写。
+        // 仅无编辑会话的旧宿主/测试替身回退路径才需要 QML 投影携带 tags，
+        // 以维持 saveProject 既有契约（该投影不参与权威路径）。
         // 项目级 presentation 事实须与画布页同批提交，否则画布激活时的保存会绕过
         // shell.commitProject 而丢失编辑。由 shell 持有权威值，画布只按条件转交、
         // 不另建事实源：target 仅在工程已有值或用户显式选择过（explicit）时才携带，
@@ -1532,6 +1535,8 @@ Rectangle {
                 && (typeof ctrl.applyUiProjectionPatch === "function")
                 && (typeof ctrl.saveEditingProject === "function")
         const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
+        if (!hasAuthority && root.shellRoot && root.shellRoot.projectTags !== undefined)
+            document.project.tags = root.shellRoot.projectTags
         const ok = hasAuthority
                 ? (ctrl.applyUiProjectionPatch(document, rev) && ctrl.saveEditingProject(savePath))
                 : ctrl.saveProject(savePath, document)
@@ -1918,9 +1923,7 @@ Rectangle {
             const page = pages[root.currentPageIndex] || {}
             const list = root.readList(page.items, "items")
             root.canvasWidgets = list.valid ? root.mapItems(list.value) : []
-            root.selectedWidgetIndex = -1
-            root.selectedWidgetIds = []
-            root.applyWidgetSelection()
+            root.clearWidgetSelection()
             root._resetUndo()
             root.lastCanvasWidgets = root.canvasWidgets
             if (root.shellRoot) {
@@ -2067,9 +2070,7 @@ Rectangle {
         // 以 length 判定（同 loadCanvasLayout：QJSValue 类数组 Array.isArray 为 false）。
         if (!items || items.length === 0) {
             canvasWidgets = []
-            selectedWidgetIndex = -1
-            selectedWidgetIds = []
-            applyWidgetSelection()
+            root.clearWidgetSelection()
             // Other workspaces must see this EMPTY page, not the previous
             // page's cached objects after the user changes tabs.
             root.lastCanvasWidgets = []
@@ -2079,8 +2080,7 @@ Rectangle {
             return
         }
         canvasWidgets = mapItems(items)
-        selectedWidgetIndex = -1
-        applyWidgetSelection()
+        root.clearWidgetSelection()
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
         root.showStatus("已切换至：" + (page.title || page.id || "页面"))
@@ -2112,8 +2112,7 @@ Rectangle {
         if (!doc || !doc.project) {
             // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
             canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.clearWidgetSelection()
             root._loadedPages = []
             root.pageModel = []
             const le = projectDocumentController.lastError
@@ -2159,8 +2158,7 @@ Rectangle {
             // #1177 #4：工程没有画面（presentation 无 pages）——真实状态，非失败。
             root.currentPageIndex = 0
             canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.clearWidgetSelection()
             root.showStatus("工程没有画面（presentation 无 pages）")
             return true
         }
@@ -2173,15 +2171,13 @@ Rectangle {
         if (!itemsRes.valid) {
             root.showStatus("载入失败：页面 " + (target.title || target.id || "?") + " 的 items 字段类型错误（非数组）")
             canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.clearWidgetSelection()
             return false   // #1177 P0-B #3：类型错误必须失败关闭，不得标记成功
         }
         if (itemsRes.value.length === 0) {
             // #1177 #4：画面存在但为空——真实空画布，非加载失败。
             canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.clearWidgetSelection()
             root.lastCanvasWidgets = []
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
             root.showStatus("画布为空：" + (target.title || target.id || "页面"))
@@ -2196,8 +2192,7 @@ Rectangle {
         } finally {
             root._syncingFromController = false
         }
-        selectedWidgetIndex = -1
-        applyWidgetSelection()
+        root.clearWidgetSelection()
         // #1177 模型实例与影响（modelInstances）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
@@ -2324,33 +2319,38 @@ Rectangle {
             bodyFontFamily: root.bodyFont
             monoFontFamily: root.monoFont
             onInsertRequested: {
-                if (root.width >= 620) root.toolboxOpen = !root.toolboxOpen
-                else libraryOverlay.visible = true
+                // Insert 是明确的「打开构件库选择器」命令；宽窗口下旧行为只切换侧栏开关，
+                // 用户看不到任何反馈。统一打开同一个 libraryOverlay，不建第二资产库。
+                libraryOverlay.visible = true
             }
             onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
             onFitCanvasRequested: root.fitCanvas()
             onResetCanvasRequested: root.resetCanvas()
             onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
-            onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
-            onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
+            onZoomOutRequested: root.manualZoom(-10)
+            onZoomInRequested: root.manualZoom(10)
             selectionCount: root.selectionCount
             selectableCount: (canvasWidgets || []).length
             multiSelect: root.multiSelect
             canUndo: root.canUndo
             canRedo: root.canRedo
-            canDeleteSelection: (root.multiSelect && root.selectedWidgetIds.length > 0)
-                                || (!root.multiSelect && root.selectedWidgetIndex >= 0)
+            canDeleteSelection: root.selectionCount > 0
             onAlignRequested: function (mode) { root.alignSelected(mode) }
             onDistributeRequested: function (axis) { root.distributeSelected(axis) }
             onBringToFrontRequested: root.bringToFront()
             onSendToBackRequested: root.sendToBack()
             onDuplicateRequested: root.duplicateSelectedWidget()
-            onDeleteRequested: root.removeSelectedWidget()
+            onDeleteRequested: root.removeSelectedWidgets()
             onUndoRequested: root.undo()
             onRedoRequested: root.redo()
             onToggleMultiSelectRequested: {
-                root.multiSelect = !root.multiSelect
-                if (!root.multiSelect) root.selectedWidgetIds = []
+                if (root.multiSelect) {
+                    const ids = root.selectedWidgetIds.slice()
+                    root.setWidgetSelection(ids.length === 1 ? ids : [], false)
+                } else {
+                    const ids = root._selectedIndexes().map(function (i) { return root.canvasWidgets[i].id })
+                    root.setWidgetSelection(ids, true)
+                }
             }
             onSelectAllRequested: root.selectAllWidgets()
             onClearSelectionRequested: root.clearWidgetSelection()
@@ -2419,8 +2419,8 @@ Rectangle {
             border.width: 1
             border.color: canvasFrame
             clip: true
-            onWidthChanged: root.autoFitOnce()
-            onHeightChanged: root.autoFitOnce()
+            onWidthChanged: root.viewportChanged()
+            onHeightChanged: root.viewportChanged()
 
             Rectangle {
                 anchors.fill: parent
@@ -3176,8 +3176,7 @@ Rectangle {
                                 z: 25
                                 onPressed: function (mouse) {
                                     root.forceActiveFocus()
-                                    root.selectedWidgetIndex = index
-                                    root.applyWidgetSelection()
+                                    root.setWidgetSelection([modelData.id], false)
                                     canvasContextMenu.popup()
                                     mouse.accepted = true
                                 }
@@ -3228,11 +3227,8 @@ Rectangle {
                                         return
                                     }
                                     if (mouse.modifiers & Qt.ShiftModifier) {
-                                        // Shift+点选：直接加入/移出多选集合（无需先开多选模式）
-                                        root.multiSelect = true
-                                        root.selectedWidgetIndex = -1
+                                        // Shift+点选：在统一选择集上加入/移出，无需先开多选模式。
                                         root.toggleWidgetSelected(modelData.id)
-                                        root.applyWidgetSelection()
                                         return
                                     }
                                     if (root.multiSelect) {
@@ -3241,8 +3237,7 @@ Rectangle {
                                         // 点击组合成员即整体选中同组；不把组拖散。
                                         root.draggingWidgetIndex = -1
                                     } else {
-                                        root.selectedWidgetIndex = index
-                                        root.applyWidgetSelection()
+                                        root.setWidgetSelection([modelData.id], false)
                                         root.draggingWidgetIndex = index
                                     }
                                 }
@@ -3371,6 +3366,7 @@ Rectangle {
                     root.forceActiveFocus()   // 点击画布空白也把键盘焦点交还画布
                     if (root.currentTool === "pan" || mouse.button === Qt.MiddleButton) {
                         panning = true
+                        root.fitMode = false
                         lastX = mouse.x
                         lastY = mouse.y
                         return
@@ -3421,11 +3417,8 @@ Rectangle {
             WheelHandler {
                 target: null
                 onWheel: function(event) {
-                    if (event.angleDelta.y > 0) {
-                        canvasZoom = Math.min(300, canvasZoom + 10)
-                    } else if (event.angleDelta.y < 0) {
-                        canvasZoom = Math.max(25, canvasZoom - 10)
-                    }
+                    if (event.angleDelta.y > 0) root.manualZoom(10)
+                    else if (event.angleDelta.y < 0) root.manualZoom(-10)
                 }
             }
 

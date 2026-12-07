@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace huayan::foundation::schema {
@@ -21,9 +22,10 @@ namespace huayan::foundation::schema {
 //     schemas/ 下的契约多为 draft-2020-12，其中使用 `$defs` / `$ref`（含跨文件
 //     `$ref`）的 schema 无法被 rapidjson 校验，且 SchemaDocument 构造遇到不支持
 //     的关键字会走 RAPIDJSON_ASSERT 直接 abort()，而非抛异常。
-//   * 因此这里采用“探测降级”策略：若 schema 含 `$defs` / `$ref`，则仅做顶层
-//     required 字段存在性检查（纯 DOM，绝不构造 SchemaDocument，避免进程崩溃）；
-//     否则走完整 rapidjson SchemaDocument 校验。
+//   * 因此这里先把本仓库实际使用的本地/相对文件 `$defs` + `$ref` 内联展开为
+//     rapidjson(draft-04) 可完整校验的等价 schema；展开不成功（悬空引用、
+//     未知引用形态、循环引用、文件损坏）一律返回 SchemaLoadError，绝不明知
+//     无法完整校验却降级为部分检查并返回 Valid。
 //   * 运行时通过环境变量 HUAYAN_SCHEMA_DIR 定位 schema 根目录；未设置时所有校验
 //     自动跳过（Skipped），不影响服务启动。
 
@@ -82,17 +84,174 @@ inline bool usesUnsupportedRefs(const rapidjson::Value& v)
     return false;
 }
 
-// 从 schema 根对象收集顶层 "required" 字符串键列表。
-inline std::vector<std::string> topLevelRequired(const rapidjson::Value& schema)
+// 解析 JSON Pointer（只支持对象路径；本仓库 schema 的引用均为命名定义）。
+inline const rapidjson::Value* resolveJsonPointer(const rapidjson::Value& root,
+                                                  std::string_view pointer)
 {
-    std::vector<std::string> out;
-    if (!schema.IsObject()) return out;
-    const auto it = schema.FindMember("required");
-    if (it == schema.MemberEnd() || !it->value.IsArray()) return out;
-    for (const auto& e : it->value.GetArray()) {
-        if (e.IsString()) out.emplace_back(e.GetString(), e.GetStringLength());
+    if (!pointer.empty() && pointer.front() == '#') pointer.remove_prefix(1);
+    const rapidjson::Value *current = &root;
+    while (!pointer.empty()) {
+        if (pointer.front() != '/') return nullptr;
+        pointer.remove_prefix(1);
+        const auto pos = pointer.find('/');
+        std::string token(pointer.substr(0, pos));
+        for (std::size_t i = 0; i + 1 < token.size(); ++i) {
+            if (token[i] == '~' && token[i + 1] == '1') {
+                token.replace(i, 2, "/");
+            } else if (token[i] == '~' && token[i + 1] == '0') {
+                token.replace(i, 2, "~");
+            }
+        }
+        if (!current->IsObject() || !current->HasMember(token.c_str())) return nullptr;
+        current = &(*current)[token.c_str()];
+        if (pos == std::string_view::npos) break;
+        // Keep the separator so the next iteration still starts with '/'.
+        pointer.remove_prefix(pos);
     }
-    return out;
+    return current;
+}
+
+inline bool loadSchemaDocument(const std::filesystem::path& path,
+                               rapidjson::Document& out, std::string& detail)
+{
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        detail = "无法打开引用的 schema: " + path.string();
+        return false;
+    }
+    std::stringstream ss;
+    ss << in.rdbuf();
+    const std::string raw = ss.str();
+    out.Parse(raw.data(), raw.size());
+    if (out.HasParseError()) {
+        detail = "引用的 schema 解析失败: " + path.string() + ": "
+            + rapidjson::GetParseError_En(out.GetParseError());
+        return false;
+    }
+    return true;
+}
+
+// 把 draft-2020-12 的本地/相对文件 $defs/$ref 内联展开成 draft-04 等价 schema。
+// 任何无法证明等价的引用都返回 false，由调用方 fail-closed。
+inline bool normalizeSchemaNode(rapidjson::Value& node,
+                                const rapidjson::Value& root,
+                                const std::filesystem::path& currentPath,
+                                rapidjson::Document::AllocatorType& alloc,
+                                std::vector<std::string>& refStack,
+                                std::string& detail, int depth)
+{
+    if (depth > 64) {
+        detail = "schema $ref 嵌套过深";
+        return false;
+    }
+
+    if (node.IsObject()) {
+        if (node.HasMember("$ref")) {
+            const auto& refValue = node["$ref"];
+            if (!refValue.IsString()) {
+                detail = "$ref 必须是字符串";
+                return false;
+            }
+            const std::string ref(refValue.GetString(), refValue.GetStringLength());
+            const std::string refKey = currentPath.string() + "|" + ref;
+            for (const auto& active : refStack) {
+                if (active == refKey) {
+                    detail = "检测到循环 $ref: " + ref;
+                    return false;
+                }
+            }
+            refStack.push_back(refKey);
+
+            const auto applyTarget = [&](const rapidjson::Value& target,
+                                         const rapidjson::Value& targetRoot,
+                                         const std::filesystem::path& targetPath) {
+                node = rapidjson::Value(target, alloc);
+                return normalizeSchemaNode(node, targetRoot, targetPath,
+                                           alloc, refStack, detail, depth + 1);
+            };
+
+            bool ok = false;
+            if (ref.rfind("#/$defs/", 0) == 0) {
+                const auto* target = resolveJsonPointer(root, std::string_view(ref).substr(1));
+                if (target == nullptr) {
+                    detail = "悬空本地 $ref: " + ref;
+                } else {
+                    ok = applyTarget(*target, root, currentPath);
+                }
+            } else if (ref.front() != '#') {
+                const auto hash = ref.find('#');
+                const std::string pathPart = ref.substr(0, hash);
+                std::string fragment = hash == std::string::npos
+                    ? std::string() : ref.substr(hash + 1);
+                if (!fragment.empty() && fragment.front() == '/') fragment.erase(fragment.begin());
+                if (pathPart.empty()
+                    || pathPart.rfind("http://", 0) == 0
+                    || pathPart.rfind("https://", 0) == 0) {
+                    detail = "不支持的远程 $ref: " + ref;
+                } else {
+                    const auto extPath = (currentPath.parent_path() / pathPart).lexically_normal();
+                    rapidjson::Document extDoc;
+                    if (!loadSchemaDocument(extPath, extDoc, detail)) {
+                        ok = false;
+                    } else if (fragment.empty()) {
+                        ok = applyTarget(extDoc, extDoc, extPath);
+                    } else if (fragment.rfind("$defs/", 0) == 0) {
+                        const auto* target = resolveJsonPointer(extDoc, "/" + fragment);
+                        if (target == nullptr) {
+                            detail = "悬空跨文件 $ref: " + ref;
+                        } else {
+                            ok = applyTarget(*target, extDoc, extPath);
+                        }
+                    } else {
+                        detail = "不支持的跨文件 $ref 片段: " + ref;
+                    }
+                }
+            } else {
+                detail = "不支持的本地 $ref: " + ref;
+            }
+
+            refStack.pop_back();
+            return ok;
+        }
+
+        std::vector<std::string> keys;
+        keys.reserve(node.MemberCount());
+        for (auto it = node.MemberBegin(); it != node.MemberEnd(); ++it) {
+            keys.emplace_back(it->name.GetString(), it->name.GetStringLength());
+        }
+        for (const auto& key : keys) {
+            if (key == "$defs") continue;  // inlined at every use site; never validated directly
+            auto it = node.FindMember(key.c_str());
+            if (it == node.MemberEnd()) continue;
+            if (!normalizeSchemaNode(it->value, root, currentPath,
+                                     alloc, refStack, detail, depth + 1)) return false;
+        }
+        if (node.HasMember("$defs")) node.RemoveMember("$defs");
+    } else if (node.IsArray()) {
+        for (auto& item : node.GetArray()) {
+            if (!normalizeSchemaNode(item, root, currentPath,
+                                     alloc, refStack, detail, depth + 1)) return false;
+        }
+    }
+    return true;
+}
+
+inline bool normalizeDraft2020Refs(rapidjson::Document& schemaDoc,
+                                   const std::filesystem::path& schemaPath,
+                                   std::string& detail)
+{
+    if (!usesUnsupportedRefs(schemaDoc)) return true;
+    std::vector<std::string> refStack;
+    if (!normalizeSchemaNode(schemaDoc, schemaDoc, schemaPath,
+                             schemaDoc.GetAllocator(), refStack, detail, 0)) {
+        detail = "无法展开 schema 的 $defs/$ref（" + schemaPath.string() + "）: " + detail;
+        return false;
+    }
+    if (usesUnsupportedRefs(schemaDoc)) {
+        detail = "schema 仍含未展开的 $defs/$ref: " + schemaPath.string();
+        return false;
+    }
+    return true;
 }
 
 // 用 schema 文件校验 JSON 文档。
@@ -135,19 +294,10 @@ inline SchemaCheckStatus validateDocument(
         return SchemaCheckStatus::DocParseError;
     }
 
-    // 降级分支：rapidjson 无法处理 $defs/$ref，仅做顶层 required 存在性检查。
-    if (usesUnsupportedRefs(schemaDoc)) {
-        if (!doc.IsObject()) {
-            detail = "待校验文档根必须是对象";
-            return SchemaCheckStatus::Invalid;
-        }
-        for (const auto& key : topLevelRequired(schemaDoc)) {
-            if (!doc.HasMember(key.c_str())) {
-                detail = "缺少必需字段: " + key;
-                return SchemaCheckStatus::Invalid;
-            }
-        }
-        return SchemaCheckStatus::Valid;
+    // 只内联本仓库可证明等价的引用；无法展开时 fail-closed，绝不降级为
+    // 顶层 required 检查后返回 Valid。
+    if (!normalizeDraft2020Refs(schemaDoc, schemaPath, detail)) {
+        return SchemaCheckStatus::SchemaLoadError;
     }
 
     // 完整分支：rapidjson SchemaDocument 校验（已排除 $defs/$ref，不会 abort）。
