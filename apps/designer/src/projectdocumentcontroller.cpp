@@ -2713,8 +2713,12 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
             break;
         }
     }
-    // 未关联画面图元的对象仍可复用稳定身份/参数/连接；此时不复制表现引用。
-    // 目标页不存在不是整体失败条件，避免把可选能力变成阻断。
+    // Empty pageId intentionally requests model-only reuse. A nonempty
+    // stale target must not silently turn visual reuse into model-only reuse.
+    if (!pageId.isEmpty() && pageIndex < 0) {
+        setLastError(QStringLiteral("REUSE_TARGET_PAGE_NOT_FOUND"));
+        return {};
+    }
 
     const auto newId = []() { return QUuid::createUuid().toString(QUuid::WithoutBraces); };
     const QString objectId = newId();
@@ -2885,13 +2889,13 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
     int pageHeight = page.value(QStringLiteral("height")).toInt();
     if (pageWidth <= 0) pageWidth = 1920;
     if (pageHeight <= 0) pageHeight = 1080;
-    auto overlapsExisting = [&items](int x, int y, int w, int h) {
+    auto overlapsExisting = [&items](qint64 x, qint64 y, qint64 w, qint64 h) {
         for (const QVariant& iv : items) {
             const QVariantMap im = iv.toMap();
-            const int ix = im.value(QStringLiteral("x")).toInt();
-            const int iy = im.value(QStringLiteral("y")).toInt();
-            int iw = im.value(QStringLiteral("width")).toInt();
-            int ih = im.value(QStringLiteral("height")).toInt();
+            const qint64 ix = im.value(QStringLiteral("x")).toInt();
+            const qint64 iy = im.value(QStringLiteral("y")).toInt();
+            qint64 iw = im.value(QStringLiteral("width")).toInt();
+            qint64 ih = im.value(QStringLiteral("height")).toInt();
             if (iw <= 0) iw = 160;
             if (ih <= 0) ih = 120;
             if (x < ix + iw && x + w > ix && y < iy + ih && y + h > iy) return true;
@@ -2916,17 +2920,18 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
         int h = item.value(QStringLiteral("height")).toInt();
         if (w <= 0) w = 160;
         if (h <= 0) h = 120;
-        int nx = item.value(QStringLiteral("x")).toInt() + w + 24;
-        int ny = item.value(QStringLiteral("y")).toInt();
+        qint64 nx = qint64(item.value(QStringLiteral("x")).toInt()) + w + 24;
+        qint64 ny = item.value(QStringLiteral("y")).toInt();
         if (nx + w > pageWidth) {
             nx = item.value(QStringLiteral("x")).toInt();
-            ny += h + 24;
+            ny += qint64(h) + 24;
         }
-        if (ny + h > pageHeight || overlapsExisting(nx, ny, w, h)) {
+        if (nx < 0 || ny < 0 || nx + w > pageWidth || ny + h > pageHeight
+                || overlapsExisting(nx, ny, w, h)) {
             // 与旧图元或已复制图元相交时按网格寻找空位；无空位则整份拒绝。
             bool found = false;
-            for (int gy = 24; gy + h <= pageHeight && !found; gy += h + 24) {
-                for (int gx = 24; gx + w <= pageWidth; gx += w + 24) {
+            for (qint64 gy = 24; gy + h <= pageHeight && !found; gy += qint64(h) + 24) {
+                for (qint64 gx = 24; gx + w <= pageWidth; gx += qint64(w) + 24) {
                     if (!overlapsExisting(gx, gy, w, h)) {
                         nx = gx; ny = gy; found = true; break;
                     }
@@ -2940,8 +2945,8 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
         copied.insert(QStringLiteral("id"), widgetId);
         copied.insert(QStringLiteral("objectRef"), objectId);
         copied.insert(QStringLiteral("label"), name);
-        copied.insert(QStringLiteral("x"), nx);
-        copied.insert(QStringLiteral("y"), ny);
+        copied.insert(QStringLiteral("x"), static_cast<int>(nx));
+        copied.insert(QStringLiteral("y"), static_cast<int>(ny));
         QVariantList refs = copied.value(QStringLiteral("memberPresentationRefs")).toList();
         for (int j = 0; j < refs.size(); ++j) {
             QVariantMap ref = refs.at(j).toMap();

@@ -401,6 +401,16 @@ int main(int argc, char* argv[])
         "explicit duplicate point name rejects atomically with an accurate reason");
     ++conflictChecks;
 
+    const int beforeStalePage = controller.editingRevision();
+    const QVariantMap stalePageResult = controller.reuseObjectInstanceDraftNamed(
+        sourceId, appId, roleId, QStringLiteral("page-does-not-exist"),
+        QStringLiteral("失效画面测试"), QVariantMap(), QVariantMap(), beforeStalePage);
+    eng::check(stalePageResult.isEmpty()
+            && controller.lastError() == QStringLiteral("REUSE_TARGET_PAGE_NOT_FOUND")
+            && controller.editingRevision() == beforeStalePage
+            && controller.editingObjectInstances().size() == before,
+        "stale nonempty reuse target page rejects atomically instead of silently creating model-only reuse");
+
     reuseTimer.start();
     if (clickItem(window, reuseButton)) {
         ++reuseActions;

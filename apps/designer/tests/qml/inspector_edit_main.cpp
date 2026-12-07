@@ -196,9 +196,10 @@ int main(int argc, char** argv)
     const QString installSha = sha256(src);
     QObject* root = nullptr;
     {
+        // Context object must outlive the QML engine and its loaded objects.
+        ProjectDocumentController controller;
         QQmlApplicationEngine engine;
         engine.addImportPath(QStringLiteral("qrc:/"));
-        ProjectDocumentController controller;
         engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
         engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
         if (engine.rootObjects().isEmpty()) { check(false, QStringLiteral("shell root did not load")); return 1; }
@@ -215,6 +216,7 @@ int main(int argc, char** argv)
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
         check(canvas != nullptr, QStringLiteral("canvas canvas instantiated"));
+        if (!canvas) return 1;
 
         // 反假阳性：样例工程已带 pressure 绑定；先经真实入口建立独立点位，
         // 之后只认这个新点位的完整三元组，旧绑定不能让测试误通过。
@@ -440,9 +442,10 @@ int main(int argc, char** argv)
 
     // ── 重开同一用户工程 ──
     {
+        // Context object must outlive the QML engine and its loaded objects.
+        ProjectDocumentController controller;
         QQmlApplicationEngine engine;
         engine.addImportPath(QStringLiteral("qrc:/"));
-        ProjectDocumentController controller;
         engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
         engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
         if (engine.rootObjects().isEmpty()) { check(false, QStringLiteral("reopen shell root did not load")); return 1; }
@@ -454,6 +457,8 @@ int main(int argc, char** argv)
               QStringLiteral("reopen enters canvas workspace"));
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
+        check(canvas != nullptr, QStringLiteral("reopen canvas instantiated"));
+        if (!canvas) return 1;
         QVariantMap mp = findWidget(canvas, QStringLiteral("metric-pressure"));
         check(mp.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(右栏改)"),
               QStringLiteral("reopen preserves real-label edit: %1").arg(mp.value(QStringLiteral("label")).toString()));
