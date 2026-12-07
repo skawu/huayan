@@ -33,6 +33,9 @@ Rectangle {
     property var activeEditorSession: ({})
     property var typedSelection: ({})
     property var insertableAssets: []
+    property var canvasOutline: ({ projectId: "", screenId: "", title: "", items: [] })
+    property string assetSearchQuery: ""
+    signal canvasOutlineActivated(string projectId, string screenId, string widgetId)
     signal assetActivated(string assetId)
     property string workspaceLabel: ""
     property string workspaceId: ""
@@ -52,6 +55,12 @@ Rectangle {
         ? root.workbench.lifecycle : ({ stage: "未打开工程", summary: "", primaryLabel: "", primaryAction: "welcome", tone: "muted", step: 0 })
     readonly property bool entryContext: (root.workbench && root.workbench.shell && root.workbench.shell.contextPanel)
         ? root.workbench.shell.contextPanel.mode === "entry" : false
+    onEntryContextChanged: {
+        if (root.entryContext) {
+            root.viewMode = "resources"
+            root.assetSearchQuery = ""
+        }
+    }
     signal lifecycleActionRequested(string action)
     signal entryModeRequested(string mode)
 
@@ -106,6 +115,7 @@ Rectangle {
         id: treeRow
         required property string label
         property string meta: ""
+        property url previewSource: ""
         property int indent: 0
         property bool selected: false
         property bool expandable: false
@@ -135,9 +145,17 @@ Rectangle {
                 Layout.preferredWidth: 10
             }
             Item {
-                visible: !treeRow.expandable
+                visible: !treeRow.expandable && String(treeRow.previewSource).length === 0
                 Layout.preferredWidth: 10
                 Layout.preferredHeight: 1
+            }
+            Image {
+                visible: String(treeRow.previewSource).length > 0
+                source: treeRow.previewSource
+                fillMode: Image.PreserveAspectFit
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 32
+                asynchronous: true
             }
 
             Text {
@@ -811,10 +829,33 @@ Rectangle {
                 }
             }
 
-            SectionLabel { label: "同类对象" }
+            SectionLabel {
+                label: root.canvasOutline.title || "当前画面"
+                visible: root.canvasOutline.screenId.length > 0
+            }
+            Repeater {
+                model: root.canvasOutline.screenId.length > 0 ? root.canvasOutline.items : []
+                delegate: TreeRow {
+                    required property var modelData
+                    objectName: "canvasOutlineRow-" + modelData.id
+                    label: modelData.label
+                    selected: modelData.selected
+                    onRowClicked: root.canvasOutlineActivated(modelData.projectId, modelData.screenId, modelData.id)
+                }
+            }
+            Text {
+                visible: root.canvasOutline.screenId.length > 0 && root.canvasOutline.items.length === 0
+                text: "　当前画面暂无图元"
+                color: HyTokens.textDisabled
+                font.pixelSize: HyTokens.fontSizeCaption
+                font.family: HyTokens.fontFamily
+                Layout.fillWidth: true
+            }
+            SectionLabel { label: "同类对象"; visible: root.canvasOutline.screenId.length === 0 }
 
             Repeater {
                 model: {
+                    if (root.canvasOutline.screenId.length > 0) return []
                     const kind = root.activeEditorSession.kind || ""
                     if (!kind) return []
                     const rows = []
@@ -833,7 +874,7 @@ Rectangle {
                 }
             }
             Text {
-                visible: (root.modelObjects || []).length === 0
+                visible: root.canvasOutline.screenId.length === 0 && (root.modelObjects || []).length === 0
                 text: "　工程暂无同类对象"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -864,20 +905,38 @@ Rectangle {
             spacing: 1
 
             SectionLabel { label: "可插入资产" }
+            TextField {
+                objectName: "assetPaletteSearch"
+                Layout.fillWidth: true
+                placeholderText: "搜索资产"
+                text: root.assetSearchQuery
+                onTextEdited: root.assetSearchQuery = text
+                selectByMouse: true
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeControl
+            }
 
             Repeater {
-                model: root.filtered(root.insertableAssets || [], "label", "id")
+                id: assetRows
+                model: {
+                    const query = root.assetSearchQuery.trim().toLocaleLowerCase()
+                    return (root.insertableAssets || []).filter(function (a) {
+                        return !query || String(a.label || "").toLocaleLowerCase().indexOf(query) >= 0
+                               || String(a.id || "").toLocaleLowerCase().indexOf(query) >= 0
+                    })
+                }
                 delegate: TreeRow {
                     required property var modelData
                     objectName: "assetTreeRow-" + String(modelData.id || "")
                     label: modelData.label || modelData.id
-                    meta: "资产"
+                    previewSource: modelData.previewUri || ""
+                    implicitHeight: 42
                     onRowClicked: root.assetActivated(String(modelData.id || ""))
                 }
             }
             Text {
-                visible: (root.insertableAssets || []).length === 0
-                text: "　当前工程无可插入资产"
+                visible: assetRows.count === 0
+                text: root.assetSearchQuery.trim().length > 0 ? "　未找到匹配资产" : "　当前工程无可插入资产"
                 color: HyTokens.textDisabled
                 font.pixelSize: HyTokens.fontSizeCaption
                 font.family: HyTokens.fontFamily

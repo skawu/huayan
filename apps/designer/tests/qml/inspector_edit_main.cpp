@@ -388,7 +388,10 @@ int main(int argc, char** argv)
         QTest::qWait(40);
         // 取面板暴露的第一个可绑定属性作为 targetProperty。
         const QVariantList bpo = panel->property("bindingPropertyOptions").value<QVariantList>();
-        check(bpo.size() > 0, QStringLiteral("binding panel exposes bindable properties: %1").arg(bpo.size()));
+        check(bpo.contains(QVariant(QStringLiteral("value")))
+              && bpo.contains(QVariant(QStringLiteral("status")))
+              && !bpo.contains(QVariant(QStringLiteral("pressure"))),
+              QStringLiteral("binding dropdown exposes formal metric-card targets, not legacy pressure extension"));
         // 正式指标卡的检查器绑定目标是 value；样例遗留的 pressure 属性不能当目标。
         const QString prop = QStringLiteral("value");
         panel->setProperty("bindingProperty", QVariant(prop));

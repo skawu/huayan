@@ -48,6 +48,54 @@ ApplicationWindow {
     // 普通属性而非绑定：pageHost.item 在组件构造期尚未创建，绑定会在加载时抛 ReferenceError。
     property string activeScreenId: ""
 
+    function currentCanvasOutline() {
+        const empty = { projectId: "", screenId: "", title: "", items: [] }
+        const pid = String((root.currentProject || {}).projectId || "")
+        if (!root.projectReady || !root.canvasActive || !pid) return empty
+        const c = root.inspectorCanvas()
+        if (!c || String(c.projectId || "") !== pid) return empty
+        const page = (c._loadedPages || [])[c.currentPageIndex]
+        const sid = String((page || {}).id || "")
+        if (!sid) return empty
+        const widgets = c.canvasWidgets || []
+        const ids = c.selectedWidgetIds || []
+        const rows = []
+        for (let i = 0; i < widgets.length; ++i) {
+            const w = widgets[i]
+            if (!w || !w.id) continue
+            const id = String(w.id)
+            rows.push({ projectId: pid, screenId: sid, id: id,
+                        label: String(w.displayLabel || w.label || "未命名图元"),
+                        selected: c.multiSelect ? ids.indexOf(id) >= 0 : c.selectedWidgetIndex === i })
+        }
+        return ({ projectId: pid, screenId: sid, title: String(page.title || page.name || page.label || "当前画面"), items: rows })
+    }
+    function selectCanvasOutlineWidget(projectId, screenId, widgetId) {
+        const current = root.currentCanvasOutline()
+        if (!projectId || !screenId || !widgetId || current.projectId !== projectId || current.screenId !== screenId)
+            return false
+        const c = root.inspectorCanvas()
+        if (!c) return false
+        const ws = c.canvasWidgets || []
+        let index = -1
+        for (let i = 0; i < ws.length; ++i) {
+            if (ws[i] && String(ws[i].id || "") === widgetId) {
+                if (index >= 0) return false
+                index = i
+            }
+        }
+        if (index < 0) return false
+        const selectionKey = "setWidgetSelection"
+        if (typeof c[selectionKey] === "function") {
+            c[selectionKey]([widgetId], false)
+        } else {
+            c.multiSelect = false
+            c.selectedWidgetIds = []
+            c.selectedWidgetIndex = index
+            c.applyWidgetSelection()
+        }
+        return true
+    }
     function refreshActiveScreenId() {
         const canvas = pageHost.item
         if (!canvas || !canvasActive) { root.activeScreenId = ""; return }
@@ -2517,6 +2565,20 @@ ApplicationWindow {
         if (!session || session.type !== "object") return true
         return root.matchesTypedSelection(session, root.typedSelection)
     }
+    function palettePreviewUri(id) {
+        const equipment = "qrc:/assets/primitives/devices/fluid/"
+        const thumbnails = "qrc:/assets/primitives/industrial-assets/thumbnails/"
+        switch (String(id || "")) {
+        case "component.industrial.pump": return equipment + "device-pump-industrial.svg"
+        case "component.industrial.tank": return equipment + "device-tank-neutral.svg"
+        case "component.industrial.valve": return equipment + "device-valve-industrial-neutral-candidate.svg"
+        case "component.industrial.pipe": return thumbnails + "pipe.svg"
+        case "component.industrial.metric-card": return thumbnails + "metric-card.svg"
+        case "component.industrial.labeled-value": return thumbnails + "labeled-value.svg"
+        case "component.industrial.status-light": return thumbnails + "status-light.svg"
+        default: return ""
+        }
+    }
     // 可插入资产：从 Controller 只读目录实时派生，不缓存第二份资产事实。
     readonly property var insertableAssets: {
         const ctrl = (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
@@ -2527,7 +2589,8 @@ ApplicationWindow {
         for (let i = 0; i < components.length; ++i) {
             const c = components[i] || {}
             const id = String(c.id || "")
-            if (id.length > 0) result.push({ id: id, label: String(c.name || c.label || id) })
+            if (id.length > 0) result.push({ id: id, label: String(c.name || c.label || id),
+                                            previewUri: root.palettePreviewUri(id) })
         }
         return result
     }
@@ -3426,6 +3489,11 @@ ApplicationWindow {
                 activeEditorSession: root.activeEditorSession
                 typedSelection: root.typedSelection
                 insertableAssets: root.insertableAssets
+                canvasOutline: root.currentCanvasOutline()
+                onCanvasOutlineActivated: function(projectId, screenId, widgetId) {
+                    if (!root.selectCanvasOutlineWidget(projectId, screenId, widgetId))
+                        root.showStatus("图元已失效或画面已切换，请重新选择")
+                }
                 workspacePages: root.activePages
                 workspaceLabel: root.activeWorkspace ? root.activeWorkspace.label : ""
                 workspaceId: root.activeWorkspaceId

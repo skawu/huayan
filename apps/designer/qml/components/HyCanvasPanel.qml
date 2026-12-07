@@ -1167,10 +1167,54 @@ Rectangle {
     // 关键不变量：写回必须以稳定 w.id 定位，绝不能以 proxy 创建时、或迟到提交时的
     // selectedWidgetIndex 定位——否则“选中A→编辑A→切到B/重排/删除→A 的迟到提交”会把
     // A 的编辑误写到 B。对象已删除/不存在时拒绝写入（过期代理 fail-closed）。
+    function bindingTargetsForWidget(w) {
+        const old = root.readList(w.bindableProperties, "bindableProperties")
+        const legacy = old.valid ? old.value : []
+        // 历史内置资产只读编辑投影，不修改锁定版本或工程自定义类型。
+        if (w.fromAssetCatalog || w.sourceVersion || w.assetSource
+                || !w.assetId || root.isProjectComponent(w))
+            return legacy
+        const builtins = {
+            "component.industrial.pump": "IndustrialPump",
+            "component.industrial.tank": "IndustrialTank",
+            "component.industrial.valve": "IndustrialValve",
+            "component.industrial.pipe": "IndustrialPipe",
+            "component.industrial.metric-card": "IndustrialMetricCard",
+            "component.industrial.labeled-value": "IndustrialLabeledValue",
+            "component.industrial.status-light": "IndustrialStatusLight"
+        }
+        const id = String(w.assetId)
+        const type = builtins[id]
+        if (typeof type !== "string" || type !== w.type || typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog
+                || !projectDocumentController.componentSchemaFor)
+            return legacy
+        const catalog = projectDocumentController.assetCatalog() || {}
+        const matches = root.readList(catalog.components, "components").value.filter(function (c) {
+            return c && String(c.id || "") === id
+        })
+        if (matches.length !== 1 || matches[0].type !== type
+                || String(matches[0].version || "") !== "0.1.0"
+                || !matches[0].designerEntryUri || !matches[0].runtimeEntryUri)
+            return legacy
+        const schema = projectDocumentController.componentSchemaFor(type) || {}
+        if (schema.type !== type) return legacy
+        const props = root.readList(schema.properties, "componentSchema.properties")
+        if (!props.valid || !props.present) return legacy
+        const targets = []
+        for (let i = 0; i < props.value.length; ++i) {
+            const p = props.value[i]
+            if (!p || p.kind !== "bindable" || typeof p.id !== "string" || !p.id.length) continue
+            if (targets.indexOf(p.id) < 0) targets.push(p.id)
+        }
+        return targets.length > 0 ? targets : legacy
+    }
+
     function applyWidgetSelection() {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
             const stableId = w.id
+            const bindingTargets = root.bindingTargetsForWidget(w)
             // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
             const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
                 ? String(w.displayLabel) : String(w.label || "未命名图元")
@@ -1179,7 +1223,7 @@ Rectangle {
                 nodeKind: w.componentType || "widget",
                 nodeLabel: displayLabel,
                 editableProperties: w.editableProperties || {},
-                bindableProperties: w.bindableProperties || {},
+                bindableProperties: bindingTargets,
                 actions: w.actions || [],
                 actionModels: w.actionModels || [],
                 nodeData: {
@@ -1204,7 +1248,7 @@ Rectangle {
             // 透传给外壳，供 Inspector 编辑（与已有 legacy 节点选中路径同构）。
             root.selectCanvasItem(proxy, "selected widget " + displayLabel)
             // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 bindings 绑定到同一 objectId。
-            root.objectIdentitySelected(stableId, w.bindableProperties || [], w.label)
+            root.objectIdentitySelected(stableId, bindingTargets, displayLabel)
         } else {
             root.selectedItem = null
             root.objectIdentitySelected("", [], "")
