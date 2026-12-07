@@ -6493,6 +6493,11 @@ QVariantMap ProjectDocumentController::assetCatalog()
                 bms.append(b);
             }
             m["bindingModels"] = bms;
+            if (c.bindablePropertyIds) {
+                QVariantList ids;
+                for (const auto& id : *c.bindablePropertyIds) ids.append(fromStd(id));
+                m["bindablePropertyIds"] = ids;
+            }
             return m;
         };
 

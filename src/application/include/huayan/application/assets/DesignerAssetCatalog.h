@@ -77,6 +77,8 @@ struct DesignerComponentCatalogItem {
     int defaultWidth{160};
     int defaultHeight{100};
     std::vector<DesignerComponentBindingModel> bindingModels;  // 模型驱动绑定（sourceRef -> targetProperty）
+    // Present only when the exact package definition supplied the property list.
+    std::optional<std::vector<std::string>> bindablePropertyIds;
 };
 
 struct DesignerAssetCatalogSnapshot {
@@ -244,6 +246,16 @@ struct DesignerAssetCatalogSnapshot {
             }
         }
 
+        std::optional<std::vector<std::string>> bindablePropertyIds;
+        const auto properties = o.value(QStringLiteral("bindableProperties"));
+        if (properties.isArray()) {
+            bindablePropertyIds.emplace();
+            for (const auto& pv : properties.toArray()) {
+                const auto id = pv.toObject().value(QStringLiteral("id")).toString();
+                if (id.isEmpty()) { bindablePropertyIds.reset(); break; }
+                bindablePropertyIds->push_back(id.toStdString());
+            }
+        }
         snapshot.components.push_back(DesignerComponentCatalogItem{
             .id = o.value(QStringLiteral("id")).toString().toStdString(),
             .version = o.value(QStringLiteral("version")).toString().toStdString(),
@@ -256,6 +268,7 @@ struct DesignerAssetCatalogSnapshot {
             .defaultWidth = sz.value(QStringLiteral("width")).toInt(160),
             .defaultHeight = sz.value(QStringLiteral("height")).toInt(100),
             .bindingModels = std::move(bindingModels),
+            .bindablePropertyIds = std::move(bindablePropertyIds),
         });
     }
 

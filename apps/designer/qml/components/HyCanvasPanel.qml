@@ -919,6 +919,31 @@ Rectangle {
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
     // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
+    // Use the exact package's declared targets, not its optional default bindings.
+    // Unknown or legacy catalogs keep the existing compatibility path.
+    function insertedBindingTargets(info) {
+        const legacy = root.readList(info.bindingModels, "bindingModels").value.filter(function (b) {
+            return b && typeof b.targetProperty === "string"
+        }).map(function (b) { return b.targetProperty })
+        if (!info.fromAssetCatalog || info.catalogSource !== "installed"
+                || !info.id || !info.version
+                || typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog)
+            return legacy
+        const cat = projectDocumentController.assetCatalog() || {}
+        const matches = root.readList(cat.components, "components").value.filter(function (c) {
+            return c && c.id === info.id && c.version === info.version
+                && c.type === info.type && c.designerEntryUri === info.designerEntryUri
+                && c.runtimeEntryUri === info.runtimeEntryUri
+        })
+        if (matches.length !== 1) return legacy
+        const ids = root.readList(matches[0].bindablePropertyIds, "bindablePropertyIds")
+        if (!ids.present || !ids.valid || ids.value.some(function (id, i, all) {
+            return typeof id !== "string" || !id.length || all.indexOf(id) !== i
+        })) return legacy
+        return ids.value
+    }
+
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
         root._pushUndo()
         const info = widgetInfo || {}
@@ -1029,7 +1054,7 @@ Rectangle {
             memberRefs: info.memberRefs || [],
             componentProperties: mergedProps,
             bindingModels: effectiveBindings,
-            bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
+            bindableProperties: root.insertedBindingTargets(info)
         })
         canvasWidgets = next
         root.setWidgetSelection([next[next.length - 1].id], false)

@@ -198,7 +198,8 @@ Item {
             defaultSize: entry.defaultSize || { width: 160, height: 100 },
             designerEntryUri: entry.designerEntryUri || "", runtimeEntryUri: entry.runtimeEntryUri || "",
             defaultProperties: entry.defaultProperties || {}, bindingModels: entry.bindingModels || [],
-            version: entry.version || "", fromAssetCatalog: !!entry.fromAssetCatalog
+            version: entry.version || "", catalogSource: entry.catalogSource || "",
+            fromAssetCatalog: !!entry.fromAssetCatalog
         }
     }
     function kitPayload(entry) {

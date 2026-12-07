@@ -783,6 +783,7 @@ ApplicationWindow {
             defaultProperties: c.defaultProperties || {},
             bindingModels: c.bindingModels || [],
             version: String(c.version || ""),
+            catalogSource: "installed",
             fromAssetCatalog: true
         }
     }
