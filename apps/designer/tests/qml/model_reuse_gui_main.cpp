@@ -220,7 +220,6 @@ int main(int argc, char* argv[])
             QStringLiteral("confirmCreateInstanceButton"));
         if (confirmManual && clickItem(window, confirmManual)) ++manualActions;
     }
-    const qint64 manualMs = manualTimer.elapsed();
     const QVariantList afterManual = controller.editingObjectInstances();
     for (const QVariant& v : afterManual) {
         const QVariantMap o = v.toMap();
@@ -359,12 +358,13 @@ int main(int argc, char* argv[])
             "manual GUI path binds its reading widget to the new object's own member connection");
         manualActions += 5;
     }
+    const qint64 manualMs = manualTimer.elapsed();
     QMetaObject::invokeMethod(window, "activatePage",
         Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
     QTest::qWait(300);
     auto* objectsSection = visibleItem(window->contentItem(),
         QStringLiteral("modelSection-objects"));
-    if (objectsSection && clickItem(window, objectsSection)) ++manualActions;
+    if (objectsSection) clickItem(window, objectsSection);
     QTest::qWait(150);
     reuseButton = visibleItem(window->contentItem(),
         QStringLiteral("reuseSameTypeObjectButton"));
@@ -383,9 +383,29 @@ int main(int argc, char* argv[])
     const int before = controller.editingObjectInstances().size();
     revision = controller.editingRevision();
     int reuseActions = 0;
+    int reuseOpens = 0;
+    int recoveryActions = 0;
+    qint64 recoveryMs = 0;
+    int conflictChecks = 0;
     QElapsedTimer reuseTimer;
+
+    QVariantMap conflictingNames;
+    conflictingNames.insert(sourceConnectionId, QStringLiteral("阀位反馈"));
+    const int beforeConflict = controller.editingRevision();
+    const QVariantMap conflictResult = controller.reuseObjectInstanceDraftNamed(
+        sourceId, appId, roleId, pageIdForReuse, QStringLiteral("冲突测试"),
+        QVariantMap(), conflictingNames, beforeConflict);
+    eng::check(conflictResult.isEmpty()
+            && controller.lastError() == QStringLiteral("REUSE_POINT_NAME_EXISTS")
+            && controller.editingRevision() == beforeConflict,
+        "explicit duplicate point name rejects atomically with an accurate reason");
+    ++conflictChecks;
+
     reuseTimer.start();
-    if (clickItem(window, reuseButton)) ++reuseActions;
+    if (clickItem(window, reuseButton)) {
+        ++reuseActions;
+        ++reuseOpens;
+    }
     QTest::qWait(280);
     auto* nameField = visibleItem(window->contentItem(), QStringLiteral("reuseNameField"));
     eng::check(nameField && nameField->isVisible(), "reuse configuration exposes an editable name");
@@ -412,8 +432,15 @@ int main(int argc, char* argv[])
     eng::check(controller.editingObjectInstances().size() == before
             && controller.editingRevision() == revision,
         "cancel leaves the editing authority unchanged");
-    if (clickItem(window, reuseButton)) ++reuseActions;
-    eng::check(reuseActions >= 2, "reuse configuration reopened");
+    if (clickItem(window, reuseButton)) {
+        ++reuseActions;
+        ++reuseOpens;
+    }
+    eng::check(reuseOpens >= 2, "reuse configuration reopened");
+    recoveryActions = reuseActions;
+    recoveryMs = reuseTimer.elapsed();
+    reuseActions = 0;
+    reuseTimer.restart();
     QTest::qWait(280);
     auto* parameterFieldAgain = visibleItem(window->contentItem(),
         QStringLiteral("reuseParameter-") + memberId);
@@ -435,21 +462,11 @@ int main(int argc, char* argv[])
         reuseActions += typeText(window, pointNameField, QStringLiteral("custompoint"));
         QTest::qWait(100);
     }
-    QVariantMap conflictingNames;
-    conflictingNames.insert(sourceConnectionId, QStringLiteral("阀位反馈"));
-    const int beforeConflict = controller.editingRevision();
-    const QVariantMap conflictResult = controller.reuseObjectInstanceDraftNamed(
-        sourceId, appId, roleId, pageIdForReuse, QStringLiteral("冲突测试"),
-        QVariantMap(), conflictingNames, beforeConflict);
-    eng::check(conflictResult.isEmpty()
-            && controller.lastError() == QStringLiteral("REUSE_POINT_NAME_EXISTS")
-            && controller.editingRevision() == beforeConflict,
-        "explicit duplicate point name rejects atomically with an accurate reason");
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
     eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked by real pointer");
     if (confirmButton) ++reuseActions;
-    const qint64 reuseMs = reuseTimer.elapsed();
     QTest::qWait(350);
+    const qint64 reuseMs = reuseTimer.elapsed();
     const QVariantList after = controller.editingObjectInstances();
     eng::check(after.size() == before + 1, "GUI confirm creates exactly one independent object");
     if (after.size() != before + 1) return 1;
@@ -596,12 +613,15 @@ int main(int argc, char* argv[])
     eng::check(window->property("typedSelection").toMap().value(QStringLiteral("revision")).toInt()
             == controller.editingRevision(),
         "re-activating the same object tab refreshes its revision without rebinding identity");
-    std::printf("RAW EVENTS manual=%d elapsed=%lldms "
+    std::printf("AUTOMATION EVENTS manual=%d elapsed=%lldms "
                 "(object+role+connection+widget+ref); "
                 "reuse=%d elapsed=%lldms (object+role+connection+widget+ref); "
-                "no efficiency claim\n",
+                "recovery=%d elapsed=%lldms (cancel+reopen); conflict=%d excluded; "
+                "QTest waits and API setup included; not user efficiency evidence\n",
                 manualActions, static_cast<long long>(manualMs),
-                reuseActions, static_cast<long long>(reuseMs));
+                reuseActions, static_cast<long long>(reuseMs),
+                recoveryActions, static_cast<long long>(recoveryMs),
+                conflictChecks);
 
     std::printf(eng::g_failures == 0 ? "MODEL-REUSE-GUI PASS\n" : "MODEL-REUSE-GUI FAIL (%d)\n",
                 eng::g_failures);
