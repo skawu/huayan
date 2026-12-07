@@ -51,3 +51,6 @@
 - [Shell 单元契约](feedback_shell_unit_contract.md) — 全局/工程/工作区/选择单元边界清楚。
 - [桌面 IDE 视觉语言](feedback_no_html_web_style_prototype.md) — 禁 Web dashboard 大卡片、大留白、右上 CTA 组。
 - [细节工作等于用户交互打磨](feedback_detail_work_means_user_interaction_polishing.md) — 在运行界面逐点改善可见体验。
+<!-- ide-memory-index:start -->
+- [本地 Git 异常时使用 7890 代理](ide-e3098452-f746-4ae6-8050-beb29165c2f6.md)
+<!-- ide-memory-index:end -->
