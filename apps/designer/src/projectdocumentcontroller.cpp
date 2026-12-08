@@ -7,6 +7,7 @@
 #include "objectdraftediting.h"
 #include "applicationdraftediting.h"
 #include "runtimepackageexporter.h"
+#include "designerassetpackagecatalog.h"
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
 #include "runtime_native/RuntimePackageAdmission.h"
@@ -160,7 +161,7 @@ huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAsset
 {
     huayan::application::assets::DesignerAssetCatalogSnapshot merged;
     for (const auto& dir : resolveIndustrialAssetPackageDirs()) {
-        if (auto pkg = huayan::application::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
+        if (auto pkg = huayan::designer::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
             for (const auto& c : pkg->components) {
                 merged.components.push_back(c);
             }
