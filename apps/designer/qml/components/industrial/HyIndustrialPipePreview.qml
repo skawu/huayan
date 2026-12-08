@@ -6,15 +6,17 @@ import Huayan.DesignSystem 1.0
 // 经 tagManager 绑定，不冒充实时工况。属性名对齐资产 bindableProperties。
 Item {
     id: root
+    property bool offlinePreview: false
     property string title: "管道"
     property bool hasAlarm: false
+    readonly property bool observedAlarm: !root.offlinePreview && root.hasAlarm
     property var flowRate: null      // m³/h
     property var pressure: null      // MPa
     property var medium: ""
 
-    readonly property bool hasFlow: root.flowRate !== undefined && root.flowRate !== null && String(root.flowRate) !== ""
+    readonly property bool hasFlow: !root.offlinePreview && root.flowRate !== undefined && root.flowRate !== null && String(root.flowRate) !== ""
     readonly property bool flowing: root.hasFlow && parseFloat(root.flowRate) > 0
-    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
+    readonly property color statusColor: root.observedAlarm ? HyTokens.stateCritical
         : (root.flowing ? HyTokens.stateGood : HyTokens.textDisabled)
 
     Rectangle {
@@ -22,7 +24,7 @@ Item {
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -34,7 +36,7 @@ Item {
             // 故只在非紧凑卡片显示角标。
             visible: !root.hasFlow && root.height >= 120
             Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            Text { text: root.offlinePreview ? "离线只读" : "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
         }
 
         // 权威图形：与 Runtime 共用的 HyPipeSegment（Canvas 管体 + 介质色 + 流动圆点动画）。
@@ -60,7 +62,7 @@ Item {
             Binding { target: pipeGraphic.item; property: "orientation"; value: "horizontal"; when: pipeGraphic.status === Loader.Ready }
             Binding { target: pipeGraphic.item; property: "shape"; value: "straight"; when: pipeGraphic.status === Loader.Ready }
             Binding { target: pipeGraphic.item; property: "isFlowing"; value: root.flowing; when: pipeGraphic.status === Loader.Ready }
-            Binding { target: pipeGraphic.item; property: "currentState"; value: root.hasAlarm ? 2 : 0; when: pipeGraphic.status === Loader.Ready }
+            Binding { target: pipeGraphic.item; property: "currentState"; value: root.observedAlarm ? 2 : 0; when: pipeGraphic.status === Loader.Ready }
 
             Column {
                 width: parent.width - Math.max(60, parent.width * 0.5) - parent.spacing
@@ -73,12 +75,12 @@ Item {
                     Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
-                    text: "流量 " + (root.hasFlow ? root.flowRate : "示例 48.2") + " m³/h"
+                    text: "流量 " + (root.offlinePreview ? "—" : (root.hasFlow ? root.flowRate : "示例 48.2")) + " m³/h"
                     color: root.hasFlow ? HyTokens.textPrimary : HyTokens.textDisabled
                     font.pixelSize: 11
                 }
                 Text {
-                    text: (root.pressure !== undefined && root.pressure !== null && String(root.pressure) !== "")
+                    text: root.offlinePreview ? "压力 — · 无观测数据" : (root.pressure !== undefined && root.pressure !== null && String(root.pressure) !== "")
                         ? ("压力 " + root.pressure + " MPa")
                         : "未连接实时数据（设计态示例）"
                     color: HyTokens.textSecondary

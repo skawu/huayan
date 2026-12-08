@@ -867,7 +867,8 @@ int main(int argc, char *argv[])
                 // environment requirements; resolution failure fails closed (no broker).
                 huayan::infrastructure::runtime::EnvironmentBindingResolver resolver;
                 const auto resolution = resolver.resolveFile(
-                    admittedPackage.environmentRequirements, std::filesystem::path(bindingSetPath), expectedProfile);
+                    admittedPackage.environmentRequirements,
+                    filesystemPathFromQString(parser.value(QStringLiteral("binding-set"))), expectedProfile);
                 if (!resolution.resolved || !resolution.bindingSet) {
                     for (const auto &d : resolution.diagnostics) {
                         qCritical().noquote() << QStringLiteral("BINDING RESOLUTION: ")
@@ -905,7 +906,7 @@ int main(int argc, char *argv[])
                 if (!persisted.active
                     || persisted.active->packageId != candidate.packageId
                     || persisted.active->packageDigest != candidate.packageDigest
-                    || (persisted.environment && *persisted.environment != selection)) {
+                    || !persisted.environment || *persisted.environment != selection) {
                     qCritical().noquote() << QStringLiteral(
                         "Runtime activation recovery: persisted identity/binding drift");
                     appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (identity/binding drift)"));

@@ -19,6 +19,9 @@ Item {
     // 此时加载 Designer 侧已做 live-tag 绑定的运行态变体（复用 tagManager + bindingModels），
     // 使画布资产组件显示真实标签值，而非设计态静态预览。
     property bool livePreview: false
+    property bool offlinePreview: false
+    // Asset cards are type previews, not placed instances with actual bindings.
+    property bool showBindingBadge: true
 
     // 绑定可见化：用户点击图元上的绑定徽标，跳到绑定检查器查看/修改来源。
     signal bindingBadgeClicked()
@@ -72,7 +75,7 @@ Item {
     // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致
     // `qrc:/qrc:/huayan/...` 加载失败。兼容两种写法（带/不带前缀）。
     // live 模式下优先用 liveSource（按 type 映射的 Designer 运行态变体）。
-    readonly property string effectiveSource: (host.livePreview && host.liveSource.length > 0)
+    readonly property string effectiveSource: (!host.offlinePreview && host.livePreview && host.liveSource.length > 0)
                                             ? ("qrc:/" + host.liveSource)
                                             : (designerEntry.length > 0
                                                ? (designerEntry.startsWith("qrc:/")
@@ -80,6 +83,7 @@ Item {
                                                   : ("qrc:/" + designerEntry))
                                                : "")
     readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
+    readonly property bool previewFailed: host.effectiveSource.length === 0 || componentLoader.status === Loader.Error
 
     function applyPropertyMap(target, propertyMap) {
         if (!target || !propertyMap) {
@@ -127,6 +131,8 @@ Item {
             componentLoader.item.theme = host.theme
         }
         applyPropertyMap(componentLoader.item, host.componentProperties)
+        if ("offlinePreview" in componentLoader.item)
+            componentLoader.item.offlinePreview = host.offlinePreview
         // 将构件级绑定（bindingModels：sourceRef -> targetProperty）透传给运行态构件，
         // 使其能经 tagManager 做模型驱动绑定（② 模型驱动看板）。
         if (componentLoader.item && ("bindingModels" in componentLoader.item)
@@ -140,6 +146,7 @@ Item {
         }
     }
 
+    onOfflinePreviewChanged: syncLoadedItem()
     onComponentPropertiesChanged: syncLoadedItem()
     onThemeChanged: syncLoadedItem()
     onWidthChanged: syncLoadedItem()
@@ -165,7 +172,7 @@ Item {
         width: 20
         height: 20
         radius: 10
-        visible: host.bindingCount > 0
+        visible: host.showBindingBadge && host.bindingCount > 0
         color: HyTokens.brandPrimary
         border.width: 1
         border.color: HyTokens.surfacePanel

@@ -321,7 +321,9 @@ Item {
         let anyBad = false
         let uncertain = false
         let anyOffline = false
-        let anyConnected = false
+        let allConnected = true
+        let anyConnecting = false
+        let anyUnknown = false
         for (const tagName of tags) {
             const info = tagSignalSourceRef
                 && typeof tagSignalSourceRef.getTagInfo === "function"
@@ -335,7 +337,9 @@ Item {
             else if (quality !== "good") uncertain = true
             const conn = info && info.connectivity ? String(info.connectivity).toLowerCase() : "unknown"
             if (conn === "disconnected" || conn === "error") anyOffline = true
-            else if (conn === "connected" || conn === "connecting") anyConnected = true
+            if (conn !== "connected") allConnected = false
+            if (conn === "connecting") anyConnecting = true
+            else if (conn !== "connected" && conn !== "disconnected" && conn !== "error") anyUnknown = true
         }
         if ("tagFreshness" in target)
             target.tagFreshness = neverObserved ? "never-observed" : stale ? "stale" : "fresh"
@@ -344,7 +348,7 @@ Item {
         // 连接轴独立投影；「重连后尚未取得新样本」= stale + connected，靠双轴区分而非伪造 Good。
         if ("tagConnectivity" in target) {
             target.tagConnectivity = anyOffline ? "disconnected"
-                : anyConnected ? "connected" : "unknown"
+                : allConnected ? "connected" : anyUnknown ? "unknown" : anyConnecting ? "connecting" : "unknown"
         }
     }
 

@@ -2007,14 +2007,20 @@ QVariantMap ProjectDocumentController::exportEngineeringCopy(const QString &sour
 QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourcePath,
                                                           const QString &outPath)
 {
-    // #1177/#3077：把已保存的 canonical 工程导出为正式 RuntimePackage
-    // （huayan-runtime-package/1.0，含 contentHash + manifestJson）。这是 publish 发布 UI 调用的
-    // 正式发布机制，与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致
-    // 的制品。fail-closed：源非合法 canonical / 写入失败一律不生成 status=built 残包。
+    // #1177：兼容试验 JSON 导出，不是正式签发目录包；CLI 和 UI 共用本入口。
     QVariantMap result;
     result.insert(QStringLiteral("ok"), false);
     result.insert(QStringLiteral("path"), outPath);
     result.insert(QStringLiteral("documentType"), QStringLiteral("huayan-runtime-package"));
+
+    const auto canonical = ::huayan::infrastructure::engineering::ProjectRepository::
+        readDocumentFromPath(toFsPath(sourcePath));
+    if (!canonical.has_value()) {
+        const QString err = QStringLiteral("PROJECT_CANONICAL_INVALID: 源工程不是有效 canonical 文档，拒绝试验导出");
+        result.insert(QStringLiteral("error"), err);
+        setLastError(err);
+        return result;
+    }
 
     QFile src(sourcePath);
     if (!src.open(QIODevice::ReadOnly)) {
@@ -2035,7 +2041,7 @@ QVariantMap ProjectDocumentController::exportRuntimePackage(const QString &sourc
         return result;
     }
 
-    const auto pr = huayan::designer::buildRuntimePackage(raw, outPath);
+    const auto pr = huayan::designer::buildRuntimePackage(raw, outPath, sourcePath);
     if (!pr.ok) {
         result.insert(QStringLiteral("error"), pr.error);
         setLastError(pr.error);
@@ -2185,8 +2191,8 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
 
     // (4) Independent native admission re-verifies the embedded signed baseline.
     const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
-        std::filesystem::path(produced.packageDir));
-    if (!admitted.admitted) {
+        toFsPath(outDir));
+    if (!admitted.admitted || !admitted.package.has_value()) {
         QString diag;
         for (const auto &d : admitted.diagnostics) {
             if (!diag.isEmpty()) diag += QStringLiteral("; ");
@@ -2194,7 +2200,12 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
                     + QString::fromStdString(d.message);
         }
         return fail(QStringLiteral("PACKAGE_NOT_ADMITTED"),
-                    QStringLiteral("独立 Runtime 拒绝该发布包：") + diag);
+                    QStringLiteral("运行包已生成但未通过接纳校验，保留输出目录：") + outDir + QStringLiteral("；") + diag);
+    }
+    if (admitted.package->packageId != produced.packageId ||
+        admitted.package->packageDigest != produced.packageDigest) {
+        return fail(QStringLiteral("PACKAGE_ADMISSION_IDENTITY_MISMATCH"),
+                    QStringLiteral("生成包与接纳包身份不一致，禁止报告发布成功；保留目录：") + outDir);
     }
 
     result.insert(QStringLiteral("ok"), true);

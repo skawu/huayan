@@ -1,4 +1,5 @@
 #include <huayan/infrastructure/engineering/PackageRepository.h>
+#include "runtime_native/PackageDirectoryCommit.h"
 
 #include <algorithm>
 #include <chrono>
@@ -6,18 +7,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
-
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#elif defined(__linux__)
-#include <cerrno>
-#include <fcntl.h>
-#include <sys/syscall.h>
-#include <unistd.h>
-#endif
 
 namespace huayan::infrastructure::engineering {
 
@@ -30,21 +19,8 @@ std::filesystem::path pathFromUtf8(std::string_view value)
     return std::filesystem::path(std::u8string(begin, begin + value.size()));
 }
 
-std::error_code renameDirectoryNoReplace(const std::filesystem::path& from,
-                                         const std::filesystem::path& to)
-{
-#ifdef _WIN32
-    if (::MoveFileExW(from.c_str(), to.c_str(), 0)) return {};
-    return {static_cast<int>(::GetLastError()), std::system_category()};
-#elif defined(__linux__) && defined(SYS_renameat2)
-    constexpr unsigned int noReplace = 1;
-    if (::syscall(SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), noReplace) == 0)
-        return {};
-    return {errno, std::generic_category()};
-#else
-    return std::make_error_code(std::errc::operation_not_supported);
-#endif
-}
+using huayan::infrastructure::runtime::renameDirectoryNoReplace;
+using huayan::infrastructure::runtime::OwnedPackageStage;
 
 std::filesystem::path resolveRelativeExportTarget(const std::filesystem::path& root,
                                                   const std::filesystem::path& relative)
@@ -73,35 +49,6 @@ std::filesystem::path resolveRelativeExportTarget(const std::filesystem::path& r
     }
     throw std::runtime_error("PACKAGE_EXPORT_FAILED: export parent outside root");
 }
-
-class OwnedStage final {
-public:
-    explicit OwnedStage(std::filesystem::path path)
-        : m_path(std::move(path))
-    {
-        std::error_code ec;
-        m_owned = std::filesystem::create_directory(m_path, ec);
-        if (!m_owned || ec) {
-            throw std::runtime_error("PACKAGE_EXPORT_FAILED: staging path unavailable");
-        }
-    }
-    ~OwnedStage() noexcept
-    {
-        if (m_owned) {
-            std::error_code ignored;
-            std::filesystem::remove_all(m_path, ignored);
-        }
-    }
-    OwnedStage(const OwnedStage&) = delete;
-    OwnedStage& operator=(const OwnedStage&) = delete;
-
-    void release() noexcept { m_owned = false; }
-    [[nodiscard]] const std::filesystem::path& path() const noexcept { return m_path; }
-
-private:
-    std::filesystem::path m_path;
-    bool m_owned{false};
-};
 
 std::string readFile(const std::filesystem::path& path)
 {
@@ -788,7 +735,8 @@ bool PackageRepository::exportFormalDirectoryTo(
 
         auto stagePath = target;
         stagePath += ".staging";
-        OwnedStage stage(stagePath);
+        OwnedPackageStage stage(stagePath, ec);
+        if (ec) throw std::runtime_error("PACKAGE_EXPORT_FAILED: staging path unavailable");
         std::filesystem::copy(canonicalSource, stage.path(),
                               std::filesystem::copy_options::recursive
                                   | std::filesystem::copy_options::copy_symlinks,

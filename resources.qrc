@@ -299,6 +299,14 @@
         <file>apps/common/qml/components/equipment/HyPump.qml</file>
         <file>apps/common/qml/components/equipment/HyValve.qml</file>
         <file>apps/common/qml/components/equipment/HyMotor.qml</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialReadOnlyDevice.qml</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialMotor.qml</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-motor.json</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-belt-conveyor.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.conveyor.monitoring-readonly.json</file>
+        <file>assets/primitives/devices/drive/device-motor-industrial-neutral.svg</file>
+        <file>assets/primitives/devices/material/device-belt-conveyor-industrial-neutral.svg</file>
         <file>apps/common/qml/components/equipment/HyTank.qml</file>
         <file>apps/common/qml/components/equipment/HyFan.qml</file>
         <file>apps/common/qml/components/equipment/HyCompressor.qml</file>
@@ -369,8 +377,15 @@
         <file>assets/primitives/industrial-assets/components/component.industrial-tank.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-valve.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-pipe.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-status-light.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-labeled-value.json</file>
         <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.conveyor.monitoring.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.video.linkage.json</file>
         <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.industrial.overview-p0.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.industrial.process-p0.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.industrial.video-p0.json</file>
 
         <!-- primitives/ - connected SVG asset system -->
         <file>assets/primitives/alarm/alarm-ack-badge.svg</file>
@@ -532,11 +547,6 @@
         <file>assets/primitives/icons/wizard/wizard-select-file.svg</file>
         <file>assets/primitives/icons/wizard/wizard-validation.svg</file>
         <file>assets/primitives/industrial-assets/README.md</file>
-        <file>assets/primitives/industrial-assets/catalog.json</file>
-        <file>assets/primitives/industrial-assets/components/component.industrial-metric-card.json</file>
-        <file>assets/primitives/industrial-assets/components/component.industrial-pump.json</file>
-        <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
-        <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
         <file>assets/primitives/overlay/overlay-camera-link.svg</file>
         <file>assets/primitives/overlay/overlay-data-tag.svg</file>
         <file>assets/primitives/overlay/overlay-device-selected.svg</file>

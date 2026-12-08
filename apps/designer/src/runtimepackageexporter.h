@@ -1,7 +1,7 @@
 #pragma once
 
 // RuntimePackage 导出助手（头文件内联，命令行与 ProjectDocumentController 共用，保证
-// CLI --export-runtime-package 与 publish 发布 UI 产出的制品逐字节一致）。
+// CLI --export-runtime-package 与 UI 共用试验 JSON 导出，不代表正式目录包发布）。
 //
 // 输入：canonical 工程文档原始字节（与 Runtime --project 摄取的内容完全一致）。
 // 处理：严格 JSON 解析校验 -> Compact 重序列化（确定性字节，用于内容寻址哈希）-> SHA-256。
@@ -12,7 +12,8 @@
 // 所谓"裸换行导致非法 JSON"并不成立，不属于缺陷。
 
 #include <QByteArray>
-#include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -52,9 +53,30 @@ inline bool hasUnprojectedIndustrialObjects(const QJsonObject &root)
 }
 
 inline RuntimePackageBuildResult buildRuntimePackage(
-    const QByteArray& canonicalSourceJson, const QString& outPath)
+    const QByteArray& canonicalSourceJson, const QString& outPath,
+    const QString& sourcePath)
 {
     RuntimePackageBuildResult r;
+
+    const QString sourceCanonical = QFileInfo(sourcePath).canonicalFilePath();
+    if (sourceCanonical.isEmpty()) {
+        r.error = QStringLiteral("trial export requires an existing source project");
+        return r;
+    }
+    if (QFileInfo(outPath).suffix().compare(QStringLiteral("hy"), Qt::CaseInsensitive) == 0) {
+        r.error = QStringLiteral("refusing to write trial package to a .hy project path");
+        return r;
+    }
+    const QString targetCanonical = QFileInfo(outPath).canonicalFilePath();
+#ifdef _WIN32
+    constexpr auto pathCase = Qt::CaseInsensitive;
+#else
+    constexpr auto pathCase = Qt::CaseSensitive;
+#endif
+    if (!targetCanonical.isEmpty() && sourceCanonical.compare(targetCanonical, pathCase) == 0) {
+        r.error = QStringLiteral("refusing to overwrite source project with trial package");
+        return r;
+    }
 
     // 1) 严格解析校验：源非合法 JSON 对象时 fail-closed。
     QJsonParseError parseErr{};
@@ -85,7 +107,12 @@ inline RuntimePackageBuildResult buildRuntimePackage(
         .value(QStringLiteral("metadata")).toObject()
         .value(QStringLiteral("id")).toString();
 
-    // 4) 组装 huayan-runtime-package/1.0 包。
+    if (projectId.trimmed().isEmpty()) {
+        r.error = QStringLiteral("canonical project metadata.id is missing");
+        return r;
+    }
+
+    // 4) 组装试验格式 huayan-runtime-package/1.0 包。
     QJsonObject manifest;
     manifest.insert(QStringLiteral("schema"), QStringLiteral("huayan-runtime-package/1.0"));
     manifest.insert(QStringLiteral("modelBundleSha256"), contentHash);
@@ -105,16 +132,21 @@ inline RuntimePackageBuildResult buildRuntimePackage(
                QString::fromUtf8(QJsonDocument(manifest).toJson(QJsonDocument::Compact)));
 
     // 5) 写入 + 完整性校验：写盘失败或字节数对不上即 fail-closed。
-    QFile out(outPath);
-    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        r.error = QStringLiteral("cannot open output: ") + outPath;
+    QSaveFile out(outPath);
+    out.setDirectWriteFallback(false);
+    if (!out.open(QIODevice::WriteOnly)) {
+        r.error = QStringLiteral("cannot open output: ") + outPath + QStringLiteral(" (") + out.errorString() + QStringLiteral(")");
         return r;
     }
     const QByteArray pkgBytes = QJsonDocument(pkg).toJson(QJsonDocument::Compact);
     const qint64 written = out.write(pkgBytes);
-    out.close();
-    if (written < 0 || written != pkgBytes.size()) {
+    if (written != pkgBytes.size()) {
+        out.cancelWriting();
         r.error = QStringLiteral("incomplete write to: ") + outPath;
+        return r;
+    }
+    if (!out.commit()) {
+        r.error = QStringLiteral("cannot commit output: ") + outPath + QStringLiteral(" (") + out.errorString() + QStringLiteral(")");
         return r;
     }
 

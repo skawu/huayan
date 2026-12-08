@@ -1,0 +1,61 @@
+{
+  "id": "kit.conveyor.monitoring-readonly",
+  "name": "主运输设备只读监测套件",
+  "version": "0.1.0",
+  "industry": "煤矿",
+  "scenario": "主运输",
+  "description": "带式输送机和驱动电机工程表现及待配置点位；不含控制、联锁或告警规则。",
+  "components": [
+    {
+      "id": "component.industrial.belt-conveyor",
+      "version": "0.1.0"
+    },
+    {
+      "id": "component.industrial.motor",
+      "version": "0.1.0"
+    }
+  ],
+  "tagTemplates": [
+    {
+      "id": "belt.speed",
+      "name": "皮带速度",
+      "dataType": "double",
+      "unit": "m/s"
+    },
+    {
+      "id": "belt.current",
+      "name": "驱动电机电流",
+      "dataType": "double",
+      "unit": "A"
+    },
+    {
+      "id": "belt.deviation",
+      "name": "跑偏反馈",
+      "dataType": "bool"
+    },
+    {
+      "id": "belt.running",
+      "name": "输送机运行反馈",
+      "dataType": "bool"
+    },
+    {
+      "id": "motor.rpm",
+      "name": "电机转速",
+      "dataType": "double",
+      "unit": "RPM"
+    },
+    {
+      "id": "motor.temperature",
+      "name": "电机温度",
+      "dataType": "double",
+      "unit": "°C"
+    },
+    {
+      "id": "motor.running",
+      "name": "电机运行反馈",
+      "dataType": "bool"
+    }
+  ],
+  "alarmRules": [],
+  "trendConfigs": []
+}

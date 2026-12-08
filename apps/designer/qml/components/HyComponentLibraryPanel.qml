@@ -516,18 +516,32 @@ Item {
                         radius: 4
                         clip: true
                         color: root.panelSoftColor
-                        // Reuse the actual design-only asset host; never load live runtime.
+                        // Render the real design component at its declared aspect ratio.
+                        // A ready outer Loader does not imply the inner asset loaded.
+                        readonly property real naturalWidth: {
+                            const v = Number((assetCard.modelData.defaultSize || {}).width)
+                            return isFinite(v) && v > 0 ? v : 160
+                        }
+                        readonly property real naturalHeight: {
+                            const v = Number((assetCard.modelData.defaultSize || {}).height)
+                            return isFinite(v) && v > 0 ? v : 100
+                        }
+                        readonly property real previewFactor: Math.min(1, 400 / naturalWidth, 300 / naturalHeight)
+                        readonly property bool previewReady: thumbnailLoader.status === Loader.Ready
+                            && !!thumbnailLoader.item && thumbnailLoader.item.ready
                         Loader {
                             id: thumbnailLoader
                             anchors.centerIn: parent
-                            width: Math.max(120, Math.min(400, (assetCard.modelData.defaultSize || {}).width || 160))
-                            height: Math.max(80, Math.min(300, (assetCard.modelData.defaultSize || {}).height || 100))
+                            width: thumbnail.naturalWidth * thumbnail.previewFactor
+                            height: thumbnail.naturalHeight * thumbnail.previewFactor
                             scale: Math.min((thumbnail.width - 4) / width, (thumbnail.height - 4) / height)
                             active: !!assetCard.modelData.designerEntryUri
+                            visible: thumbnail.previewReady
                             asynchronous: true
                             sourceComponent: Component {
                                 HyComponentHost {
                                     livePreview: false
+                                    showBindingBadge: false
                                     componentMetadata: root.componentPayload(assetCard.modelData)
                                     componentProperties: assetCard.modelData.defaultProperties || ({})
                                 }
@@ -538,11 +552,13 @@ Item {
                             width: parent.width - 4
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
-                            visible: thumbnailLoader.status !== Loader.Ready
-                            text: thumbnailLoader.status === Loader.Error ? "预览不可用"
-                                : thumbnailLoader.active ? "预览加载中" : "无预览"
+                            visible: !thumbnail.previewReady
+                            text: !thumbnailLoader.active ? "无预览"
+                                : (thumbnailLoader.status === Loader.Error
+                                   || (!!thumbnailLoader.item && thumbnailLoader.item.previewFailed))
+                                    ? "预览不可用" : "预览加载中"
                             color: root.mutedInkColor
-                            font.pixelSize: 10
+                            font.pixelSize: HyTokens.fontSizeCaption
                         }
                     }
 

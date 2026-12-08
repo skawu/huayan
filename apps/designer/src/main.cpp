@@ -294,10 +294,8 @@ int main(int argc, char *argv[]) {
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("export-runtime-package"),
-        QStringLiteral("Export a RuntimePackage artifact (JSON carrying the frozen canonical "
-                      "project document as modelBundleJson) for the given open project, then exit. "
-                      "Completes the Designer publish half of ProjectDocument -> RuntimePackage; "
-                      "pair with `HuayanRuntime --package <file>`. Requires --open."),
+        QStringLiteral("Export a compatibility trial JSON package for the given project, then exit. "
+                      "Not a formal RuntimePackage release or activation. Requires --open."),
         QStringLiteral("file")
     ));
     parser.addOption(QCommandLineOption(
@@ -404,7 +402,7 @@ int main(int argc, char *argv[]) {
     DeviceModelEditorController deviceModelEditorController(&app);
     CanvasController fbCanvasController(&app);
 
-    // #1177 纵向贯通（Designer 发布半程）：从已打开工程导出一个 RuntimePackage 制品。
+    // #1177：从已打开工程导出兼容试验 JSON 包，不是正式发布。
     // modelBundleJson 承载冻结的 canonical 工程文档（与 .hy 同结构），供 Runtime --package 经同一
     // canonical 摄取链消费。用 QJsonDocument 序列化（UTF-8，无 BOM，Qt 原生往返一致）。
     if (parser.isSet(QStringLiteral("export-runtime-package"))) {
@@ -420,27 +418,14 @@ int main(int argc, char *argv[]) {
             qCritical() << "Export failed to load project:" << projectDocumentController.lastError();
             return 1;
         }
-        // modelBundleJson 承载冻结的 canonical 工程文档原文（与 Runtime --project 摄取的内容
-        // 完全一致）。源 .hy 即 Runtime canonical 加载器接受的 canonical 文档；不经由
-        // loadProject() 的 legacy 包装，也不取 canonicalContent.data 内层载荷（Runtime 判为
-        // not-a-canonical-project）。冻结原文经 buildRuntimePackage 严格解析校验后 Compact
-        // 重序列化（确定性字节，用于内容寻址哈希 contentHash）；JSON 序列化本身会正确转义
-        // 字符串内换行，外层包与内层 modelBundle 都是合法 JSON，"裸换行导致非法 JSON" 不成立。
-        QFile src(sourcePath);
-        if (!src.open(QIODevice::ReadOnly)) {
-            qCritical() << "Cannot read project source:" << sourcePath;
+        const QVariantMap pr = projectDocumentController.exportRuntimePackage(sourcePath, outPath);
+        if (!pr.value(QStringLiteral("ok")).toBool()) {
+            qCritical().noquote() << QStringLiteral("Export failed: ") << pr.value(QStringLiteral("error")).toString();
             return 1;
         }
-        const QByteArray rawSource = src.readAll();
-        src.close();
-        // 共用导出助手：CLI 与 publish 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
-        const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath);
-        if (!pr.ok) {
-            qCritical().noquote() << QStringLiteral("Export failed: ") << pr.error;
-            return 1;
-        }
-        qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (bytes=%2, contentHash=%3)")
-                                 .arg(outPath).arg(pr.size).arg(pr.contentHash);
+        qInfo().noquote() << QStringLiteral("Trial package exported to %1 (bytes=%2, contentHash=%3)")
+                                 .arg(outPath).arg(pr.value(QStringLiteral("size")).toLongLong())
+                                 .arg(pr.value(QStringLiteral("contentHash")).toString());
         appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
         return 0;
     }

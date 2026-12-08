@@ -1,0 +1,55 @@
+{
+  "id": "component.industrial.motor",
+  "type": "IndustrialMotor",
+  "name": "工业电机",
+  "version": "0.1.0",
+  "category": "设备组件",
+  "description": "只读工业设备表现；不含现场控制动作或预设实测值。",
+  "designerEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialMotor.qml",
+  "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialMotor.qml",
+  "defaultSize": {
+    "width": 360,
+    "height": 180
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "工业电机"
+    },
+    {
+      "id": "unitName",
+      "name": "设备编号",
+      "valueType": "string",
+      "defaultValue": ""
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "current",
+      "name": "电流",
+      "valueType": "double",
+      "unit": "A"
+    },
+    {
+      "id": "rpm",
+      "name": "转速",
+      "valueType": "double",
+      "unit": "RPM"
+    },
+    {
+      "id": "temperature",
+      "name": "温度",
+      "valueType": "double",
+      "unit": "°C"
+    },
+    {
+      "id": "isRunning",
+      "name": "运行状态",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [],
+  "actions": []
+}

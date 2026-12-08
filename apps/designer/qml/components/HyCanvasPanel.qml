@@ -1067,30 +1067,22 @@ Rectangle {
     }
 
     // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
-    function resolveKitComponentInfo(componentId) {
-        const cat = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-            ? (projectDocumentController.assetCatalog() || {}) : {}
-        const comps = cat.components || []
-        for (let i = 0; i < comps.length; ++i) {
-            if ((comps[i].id || "") === componentId) {
-                const c = comps[i]
-                return {
-                    id: c.id, assetId: c.id,
-                    type: c.type || c.id,
-                    displayName: c.name || c.id,
-                    category: c.category || "工业资产",
-                    description: c.description || "",
-                    runtimeEntryUri: c.runtimeEntryUri || "",
-                    designerEntryUri: c.designerEntryUri || "",
-                    defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
-                    defaultProperties: {},
-                    // #1177 模型驱动复用：套件展开的资产组件同样继承类型默认 bindingModels。
-                    bindingModels: c.bindingModels || [],
-                    fromAssetCatalog: true
-                }
-            }
+    function resolveKitComponentInfo(componentId, componentVersion, catalogComponents) {
+        const matches = catalogComponents.filter(function (c) {
+            return c && c.id === componentId && c.version === componentVersion
+        })
+        if (matches.length !== 1) return null
+        const c = matches[0]
+        if (!c.type || !c.designerEntryUri || !c.runtimeEntryUri) return null
+        return {
+            id: c.id, assetId: c.id,
+            type: c.type, displayName: c.name || c.id,
+            category: c.category || "工业资产", description: c.description || "",
+            runtimeEntryUri: c.runtimeEntryUri, designerEntryUri: c.designerEntryUri,
+            defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
+            defaultProperties: c.defaultProperties || {}, bindingModels: c.bindingModels || [],
+            version: c.version, catalogSource: "installed", fromAssetCatalog: true
         }
-        return null
     }
 
     // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
@@ -1106,16 +1098,31 @@ Rectangle {
         }
         // A kit must insert fully or not at all. Resolve every canonical
         // asset BEFORE changing canvas state or pushing an undo snapshot.
+        const versions = root.readList(kitInfo.componentVersions, "kit.componentVersions")
+        if (!versions.valid || versions.value.length !== ids.value.length) {
+            root.showStatus("无法插入套件：缺少精确组件版本")
+            return false
+        }
+        const cat = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
+            ? (projectDocumentController.assetCatalog() || {}) : {}
+        const catalog = root.readList(cat.components, "components")
+        if (!catalog.valid) {
+            root.showStatus("无法插入套件：组件目录不可用")
+            return false
+        }
         const components = []
         for (let i = 0; i < ids.value.length; ++i) {
             const componentId = ids.value[i]
-            if (typeof componentId !== "string" || componentId.length === 0) {
-                root.showStatus("无法插入套件：组件标识无效")
+            const componentVersion = versions.value[i]
+            if (typeof componentId !== "string" || !componentId.length
+                    || typeof componentVersion !== "string" || !componentVersion.length) {
+                root.showStatus("无法插入套件：组件标识或版本无效")
                 return false
             }
-            const info = root.resolveKitComponentInfo(componentId)
+            const info = root.resolveKitComponentInfo(componentId, componentVersion, catalog.value)
             if (!info) {
-                root.showStatus("无法插入套件：组件资产不存在（" + componentId + "）")
+                root.showStatus("无法插入套件：组件版本不存在、歧义或入口缺失（"
+                                + componentId + "@" + componentVersion + "）")
                 return false
             }
             components.push(info)
@@ -1154,8 +1161,7 @@ Rectangle {
         try {
             for (let i = 0; i < components.length; ++i) {
                 const info = Object.assign({}, components[i], {
-                    kitId: kitId, groupId: groupId,
-                    version: (kitInfo.componentVersions && kitInfo.componentVersions[i]) || ""
+                    kitId: kitId, groupId: groupId
                 })
                 root.addCanvasWidget(info.displayName,
                     columnX[i % cols], rowY[Math.floor(i / cols)], "", info)
@@ -2852,9 +2858,8 @@ Rectangle {
                                 id: designerHost
                                 anchors.fill: parent
                                 objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真正 Ready（非 fallback）
-                                // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
-                                // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
-                                livePreview: !root.simulationPreviewEnabled
+                                // Offline read-only is not a real data connection.
+                                offlinePreview: !root.simulationPreviewEnabled
                                 // #1177 C6：资产实例一律让 host 可见。此前用 host 自身
                                 // `designerEntry` 判断会把解析失败的图元整块隐藏成纯白卡；
                                 // 现在由 host 的「预览未加载」错误态明确告知，不再留白冒充组件。

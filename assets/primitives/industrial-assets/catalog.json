@@ -98,6 +98,24 @@
       "kind": "kit",
       "bytes": 556,
       "sha256": "83b6f79cf0be544546fc56bedda51a028a1162f7cd3372d2ecdbff4efd7f04b9"
+    },
+    {
+      "path": "components/component.industrial-motor.json",
+      "kind": "component",
+      "bytes": 1242,
+      "sha256": "bfc35f13e583c0e0a076686923044ec21fb7f7ee8e38d9c985a58026f1a928e5"
+    },
+    {
+      "path": "components/component.industrial-belt-conveyor.json",
+      "kind": "component",
+      "bytes": 1153,
+      "sha256": "cb0b12fb654e4416ed9ab98b5ce751cee69154d523f34986895e10082001d587"
+    },
+    {
+      "path": "kits/kit.conveyor.monitoring-readonly.json",
+      "kind": "kit",
+      "bytes": 1332,
+      "sha256": "ebab9e4122c7126cd0586ac878bbc30e399f478689d69e70c58e860572160bca"
     }
   ],
   "templates": [
@@ -109,7 +127,8 @@
   "kits": [
     "kits/kit.pump-station-monitoring.json",
     "kits/kit.conveyor.monitoring.json",
-    "kits/kit.video.linkage.json"
+    "kits/kit.video.linkage.json",
+    "kits/kit.conveyor.monitoring-readonly.json"
   ],
   "components": [
     "components/component.industrial-pump.json",
@@ -118,6 +137,8 @@
     "components/component.industrial-labeled-value.json",
     "components/component.industrial-tank.json",
     "components/component.industrial-valve.json",
-    "components/component.industrial-pipe.json"
+    "components/component.industrial-pipe.json",
+    "components/component.industrial-motor.json",
+    "components/component.industrial-belt-conveyor.json"
   ]
 }

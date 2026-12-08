@@ -9,6 +9,7 @@ import "qrc:/apps/common/qml/theme" as SharedTokens
 // 消除设计/运行词汇分叉；HyComponentHost.applyPropertyMap 现对泵为空操作。
 Item {
     id: root
+    property bool offlinePreview: false
     property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "水泵"
@@ -31,11 +32,11 @@ Item {
                                            && String(root.dischargePressure) !== ""
     readonly property bool hasFlow: root.flowRate !== undefined && root.flowRate !== null
                                        && String(root.flowRate) !== ""
-    readonly property bool neverObserved: root.tagFreshness === "never-observed"
+    readonly property bool neverObserved: root.offlinePreview || root.tagFreshness === "never-observed"
         || root.tagConnectivity === "unknown" || root.tagConnectivity === "disconnected"
         || (root.tagFreshness === "" && root.tagConnectivity === "" && !root.hasPressure && !root.hasFlow)
-    readonly property string shownPressure: root.hasPressure ? String(root.dischargePressure) : "—"
-    readonly property string shownFlow: root.hasFlow ? String(root.flowRate) : "—"
+    readonly property string shownPressure: !root.offlinePreview && root.hasPressure ? String(root.dischargePressure) : "—"
+    readonly property string shownFlow: !root.offlinePreview && root.hasFlow ? String(root.flowRate) : "—"
     readonly property bool faulted: !root.neverObserved && (root.hasAlarm || root.currentState === 2)
     readonly property color statusColor: root.neverObserved ? HyTokens.textDisabled
         : root.faulted ? HyTokens.stateCritical
@@ -49,7 +50,7 @@ Item {
         color: HyTokens.surfacePanel
         border.width: 1
         border.color: root.faulted ? HyTokens.stateCritical
-                      : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.borderSubtle
+                      : !root.neverObserved && root.currentState === 3 ? HyTokens.stateWarning : HyTokens.borderSubtle
 
         Row {
             anchors.fill: parent

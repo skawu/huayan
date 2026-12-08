@@ -146,14 +146,20 @@ Rectangle {
     // 不接触任何签名私钥；没有 bundle 时正式发布必须保持拒绝。
     FolderDialog {
         id: formalOutputDirDialog
-        title: "选择正式运行包输出目录"
+        title: "选择正式运行包的父目录"
         onAccepted: {
             const raw = formalOutputDirDialog.selectedFolder.toString()
             const local = (typeof projectDocumentController !== "undefined"
                            && projectDocumentController
                            && typeof projectDocumentController.urlToLocalFile === "function")
                 ? projectDocumentController.urlToLocalFile(raw) : raw
-            formalDirField.text = local
+            const stem = root.defaultFormalDir()
+            const leaf = stem.substring(Math.max(stem.lastIndexOf("/"), stem.lastIndexOf("\\")) + 1)
+            if (local.length > 0 && leaf.length > 0) {
+                const separator = local.endsWith("/") || local.endsWith("\\") ? "" : "/"
+                formalDirField.text = local + separator + leaf
+                root.exportResult = ({})
+            }
             root.exportResult = ({})
         }
     }
@@ -310,8 +316,8 @@ Rectangle {
                         objectName: "formalDirectory"
                         Layout.fillWidth: true
                         Accessible.name: "正式运行包输出目录"
-                        Accessible.description: "正式运行包是验签后的目录，不是兼容 JSON 文件"
-                        placeholderText: "正式运行包目录（独立于兼容 JSON 文件）"
+                        Accessible.description: "请输入尚不存在的完整包目录；选择位置会使用工程名生成可编辑的子目录"
+                        placeholderText: "完整包目录（必须尚不存在）"
                         font.pixelSize: 12
                     }
                     Button {
@@ -319,7 +325,7 @@ Rectangle {
                         onClicked: { formalDirField.text = root.defaultFormalDir(); root.exportResult = ({}) }
                     }
                     Button {
-                        text: "选择目录…"
+                        text: "选择位置…"
                         onClicked: formalOutputDirDialog.open()
                     }
                     Button {
@@ -359,7 +365,7 @@ Rectangle {
                                 const r = root.exportResult || {}
                                 if (!r.ok && !r.error) return "尚未生成运行包。请先保存工程、选择输出位置；正式发布还需有效的已签名凭证。"
                                 if (!r.ok) return "失败" + (r.errorCode ? "（" + r.errorCode + "）" : "") + "：" + (r.error || "未知错误")
-                                if (r.packageDir) return "已验签正式目录包已生成并经独立 Runtime 接纳；尚未取得现场激活授权。"
+                                if (r.packageDir) return "正式运行包已生成并通过接纳校验；尚未启动或激活 Runtime。"
                                 return "兼容 JSON 文件已导出；它不能替代正式目录包接纳与激活。"
                             }
                             color: (function () {

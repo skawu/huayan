@@ -6,20 +6,22 @@ import Huayan.DesignSystem 1.0
 // 经 tagManager 绑定，不冒充实时工况。属性名对齐资产 bindableProperties。
 Item {
     id: root
+    property bool offlinePreview: false
     property string title: "阀门"
     property bool hasAlarm: false
+    readonly property bool observedAlarm: !root.offlinePreview && root.hasAlarm
     property var openPercent: null    // 开度 0~100
     property var medium: ""
 
     // 正式 descriptor 的开度是 double；只接受真正的 number 与有限范围。
     // 数字文本/布尔/数组一律不在这里用 Number 猜测，避免 "0x10"、false、[42.5] 冒充有效开度。
-    readonly property bool openProvided: root.openPercent !== undefined
+    readonly property bool openProvided: !root.offlinePreview && root.openPercent !== undefined
         && root.openPercent !== null && String(root.openPercent).trim() !== ""
-    readonly property bool hasOpen: typeof root.openPercent === "number"
+    readonly property bool hasOpen: !root.offlinePreview && typeof root.openPercent === "number"
         && isFinite(root.openPercent) && root.openPercent >= 0 && root.openPercent <= 100
     readonly property bool openInvalid: root.openProvided && !root.hasOpen
     readonly property real openPct: root.hasOpen ? root.openPercent : 0
-    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
+    readonly property color statusColor: root.observedAlarm ? HyTokens.stateCritical
         : root.openInvalid ? HyTokens.textDisabled
         : !root.hasOpen ? HyTokens.textDisabled
         : (root.openPct > 0 ? HyTokens.stateGood : HyTokens.textSecondary)
@@ -29,7 +31,7 @@ Item {
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -40,7 +42,7 @@ Item {
             visible: true
             Rectangle {
                 width: 6; height: 6; radius: 3
-                color: root.hasAlarm ? HyTokens.stateCritical
+                color: root.observedAlarm ? HyTokens.stateCritical
                     : root.openInvalid ? HyTokens.stateWarning
                     : root.hasOpen ? HyTokens.stateGood : HyTokens.textDisabled
                 anchors.verticalCenter: parent.verticalCenter
@@ -48,7 +50,7 @@ Item {
             Text {
                 objectName: "valveSourceBadge"
                 text: root.hasOpen ? "设计/模拟 · 非现场"
-                    : root.hasAlarm ? "报警 · 开度未知"
+                    : root.observedAlarm ? "报警 · 开度未知"
                     : root.openInvalid ? "无效开度"
                     : "未接入 / 无数据"
                 color: HyTokens.textSecondary; font.pixelSize: 9
@@ -99,14 +101,14 @@ Item {
                 }
                 Text {
                     objectName: "valveStatusText"
-                    text: root.hasAlarm
+                    text: root.observedAlarm
                         ? ("报警：故障 · " + (root.hasOpen
                             ? (root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%")
                             : "开度未知"))
                         : root.hasOpen
                             ? (root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%")
                             : root.openInvalid ? "无效开度，请修正输入" : "未接入 / 无数据"
-                    color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
+                    color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
                     font.pixelSize: 11
                 }
             }

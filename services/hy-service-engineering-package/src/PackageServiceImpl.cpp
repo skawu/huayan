@@ -486,7 +486,7 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     pkg.releaseBaselineId = r.releaseBaselineId;
     pkg.formalPackageDir = pathToUtf8(formalDir);
     pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
-    pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
+    pkg.manifestJson = readTextFile(pathFromUtf8(r.manifestPath));
     // B1 (P0-G): the release author is the approver bound into the SIGNED bundle,
     // not a free parameter supplied by the caller.
     pkg.createdBy = bundle.approval.approver;
@@ -539,7 +539,9 @@ domain::engineering::PackageValidationResult PackageServiceImpl::runValidation(
 
     domain::engineering::PackageValidationResult result;
     result.packageId = pkg.packageId;
-    result.passed = true;
+    result.passed = false;
+    result.items.push_back({"error", "PACKAGE_FORMAL_ADMISSION_UNAVAILABLE",
+        "legacy summary is not a formal RuntimePackage", pkg.packageId});
 
     if (pkg.packageId.empty()) {
         result.passed = false;

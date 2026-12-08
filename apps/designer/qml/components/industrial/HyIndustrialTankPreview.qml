@@ -8,6 +8,7 @@ import "qrc:/apps/common/qml/theme" as SharedTokens
 // 属性名对齐规范词汇（bindableProperties），与运行态共用一套，消除设计/运行词汇分叉。
 Item {
     id: root
+    property bool offlinePreview: false
     property string title: "储罐"
     property bool hasAlarm: false
     property var level: null          // 液位百分比 0~100
@@ -16,16 +17,16 @@ Item {
 
     // 合法 0% 与缺失必须区分；NaN/越界视为缺失，不钳制成正常值。
     readonly property bool hasLevel: {
-        if (root.level === undefined || root.level === null || String(root.level).trim() === "") return false
+        if (root.offlinePreview || root.level === undefined || root.level === null || String(root.level).trim() === "") return false
         const v = Number(root.level)
         return isFinite(v) && v >= 0 && v <= 100
     }
     readonly property bool hasCapacity: root.capacity !== undefined && root.capacity !== null
         && String(root.capacity).trim() !== ""
-    readonly property bool hasTemperature: root.temperature !== undefined && root.temperature !== null
+    readonly property bool hasTemperature: !root.offlinePreview && root.temperature !== undefined && root.temperature !== null
         && String(root.temperature).trim() !== ""
     readonly property real levelPct: root.hasLevel ? Number(root.level) : 0
-    readonly property bool neverObserved: !root.hasLevel && !root.hasCapacity && !root.hasTemperature
+    readonly property bool neverObserved: root.offlinePreview || (!root.hasLevel && !root.hasTemperature)
     // 无观测时不由默认值推断正常或告警；显式 alarm 也只在有观测时生效。
     readonly property color statusColor: root.neverObserved ? HyTokens.textDisabled
         : root.hasAlarm ? HyTokens.stateCritical
@@ -36,7 +37,7 @@ Item {
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: !root.neverObserved && root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {

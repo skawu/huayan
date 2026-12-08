@@ -1,9 +1,9 @@
 #include "RuntimePackageRetention.h"
 
 #include "RuntimePackageAdmission.h"
+#include "PackageDirectoryCommit.h"
 
 #include <chrono>
-#include <random>
 #include <system_error>
 
 namespace huayan::infrastructure::runtime {
@@ -97,45 +97,46 @@ RetainedPackageResult RuntimePackageRetention::retain(
         return existing;
     }
 
+    if (ec) {
+        result.error = "inspect retained target: " + ec.message();
+        return result;
+    }
     const auto seed = std::chrono::steady_clock::now().time_since_epoch().count();
     const auto stageRoot = packagesRoot / (".stage-" + std::to_string(seed));
-    const auto cleanup = [&stageRoot]() {
-        std::error_code ignored;
-        std::filesystem::remove_all(stageRoot, ignored);
-    };
+    OwnedPackageStage stage(stageRoot, ec);
+    if (ec) {
+        result.error = "acquire retention staging: " + ec.message();
+        return result;
+    }
 
     std::filesystem::copy(sourceRoot, stageRoot,
-                          std::filesystem::copy_options::recursive, ec);
+                          std::filesystem::copy_options::recursive
+                              | std::filesystem::copy_options::copy_symlinks, ec);
     if (ec) {
-        cleanup();
         result.error = "copy package into retention: " + ec.message();
         return result;
     }
 
     const auto staged = admitIdentity(stageRoot, expectedPackageId, expectedPackageDigest);
     if (!staged.ok) {
-        cleanup();
         result.error = "staged " + staged.error;
         return result;
     }
 
-    std::filesystem::rename(stageRoot, finalRoot, ec);
+    ec = renameDirectoryNoReplace(stageRoot, finalRoot);
     if (ec) {
-        // Another writer may have completed the same digest path. Re-check it
-        // instead of overwriting; identity must still match exactly.
-        if (std::filesystem::exists(finalRoot, ec)) {
-            cleanup();
+        // Only reuse an independently admitted exact identity; never replace it.
+        std::error_code inspectError;
+        if (std::filesystem::exists(finalRoot, inspectError) && !inspectError) {
             const auto concurrent = admitIdentity(finalRoot, expectedPackageId, expectedPackageDigest);
-            if (concurrent.ok) {
-                return concurrent;
-            }
+            if (concurrent.ok) return concurrent;
             result.error = "concurrent retained path " + concurrent.error;
             return result;
         }
-        cleanup();
         result.error = "publish retained package: " + ec.message();
         return result;
     }
+    stage.release();
 
     return admitIdentity(finalRoot, expectedPackageId, expectedPackageDigest);
 }
