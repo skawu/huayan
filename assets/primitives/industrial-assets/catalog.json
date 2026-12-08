@@ -18,86 +18,86 @@
     {
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
-      "bytes": 1179,
-      "sha256": "5320e1314f5eee897a3d48d9e8c07eb20755aff220ee1e0c81a88158d387af8c"
+      "bytes": 1134,
+      "sha256": "cbee0f8ba68b311e0de8ca74771a2648d569884212506d777706fb8b4ba61c78"
     },
     {
       "path": "components/component.industrial-status-light.json",
       "kind": "component",
-      "bytes": 1197,
-      "sha256": "d80739c0712b13bd99e175c6a985a3c6f8bfff56e10663c421b7aafe4c6af5d6"
+      "bytes": 1150,
+      "sha256": "ea41a3c6d813467e7668ef664e1577ced3b3f894ee3f2e0e143fa6963558d5cb"
     },
     {
       "path": "components/component.industrial-labeled-value.json",
       "kind": "component",
-      "bytes": 1471,
-      "sha256": "5afc414b111df844f8be1fc83fb07673b474214b6fb6e34edb29bd08611ce70e"
+      "bytes": 1408,
+      "sha256": "30f1fea69dda9832b4137e3032eafd32737eedd5b75b0b0a8d1a779e6f3d34d9"
     },
     {
       "path": "components/component.industrial-tank.json",
       "kind": "component",
-      "bytes": 1458,
-      "sha256": "9380e8cff36e27a3177773c041bac957ea04c088377926921c31ec6345fa9eaa"
+      "bytes": 1392,
+      "sha256": "63f8298c5f0b76a606f33e1b8515da219f7ca18c5b10ebddd8da6d99c79a83bf"
     },
     {
       "path": "components/component.industrial-valve.json",
       "kind": "component",
-      "bytes": 1230,
-      "sha256": "f5343461c0a716a0dabd195a54d609984b02561cda31b2581c5f4526b5f589f2"
+      "bytes": 1176,
+      "sha256": "e9868e6b8359bc80d962719cfa29ef241f8177ec91539dbc68d7e6e71d992d97"
     },
     {
       "path": "components/component.industrial-pipe.json",
       "kind": "component",
-      "bytes": 1354,
-      "sha256": "50c23ff7cbd524817e7e1c755d29b7c8ee21ffc1cbe8aaa9db9b164810786f39"
+      "bytes": 1294,
+      "sha256": "aa105135c95b115e70c9103493a3f18a96d45169b0803a0fd5544872fb2e4cfd"
     },
     {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
-      "bytes": 2108,
-      "sha256": "b7cfac8037ef9b2b2291b0c9cb4d045dcd47cde82c726afc5c1d525a03e36bd2"
+      "bytes": 2017,
+      "sha256": "b1b77e42bf5d115c3b3d5bed8e2afe62d4f011c039b7e609532c0cf705abf57b"
     },
     {
       "path": "kits/kit.pump-station-monitoring.json",
       "kind": "kit",
-      "bytes": 1140,
-      "sha256": "d868001200926230f8c69c005524876130fce73a327ebb18f29d8d0b946ce310"
+      "bytes": 1089,
+      "sha256": "1b6fa561b261356528602b584f3a527131251c3aaaf72fc11fe8307eb52c7ba0"
     },
     {
       "path": "templates/template.pump-station-overview.json",
       "kind": "template",
-      "bytes": 861,
-      "sha256": "bb8c68edc3248068ea6451e1eff769bf3f575450097f7c45fe1d968a8b551289"
+      "bytes": 825,
+      "sha256": "4eb3e4c5d7c7ee38c6070228c2554a38dbbbd4381036494e94fd400a82772543"
     },
     {
       "path": "templates/template.industrial.overview-p0.json",
       "kind": "template",
-      "bytes": 792,
-      "sha256": "7025e8dd5d75a41dd316d18a2edbb4b31993d6af5c1ab5d3972486b933697d2e"
+      "bytes": 760,
+      "sha256": "53a8e6187aa40b37e2766b2e804450010a3d713a3bfbed79c03f0e4bd28c8412"
     },
     {
       "path": "templates/template.industrial.process-p0.json",
       "kind": "template",
-      "bytes": 856,
-      "sha256": "1735d4083b015014bc399031c35b8e56282dfd71bddbecf44836d70b4439297c"
+      "bytes": 819,
+      "sha256": "e28ba06a60707007cd0547559c327fc654027c42f9c9d2848d18dca1fbda21f4"
     },
     {
       "path": "templates/template.industrial.video-p0.json",
       "kind": "template",
-      "bytes": 857,
-      "sha256": "ee1fd9b2cdd79c737051147c6d43433c6b0db8de4f95d8f1ed87d980a1559d07"
+      "bytes": 820,
+      "sha256": "3ccb6e07a249f0ce900d1c2c90c8582a548aa133e0dc06876024b98b452a10da"
     },
     {
       "path": "kits/kit.conveyor.monitoring.json",
       "kind": "kit",
-      "bytes": 980,
-      "sha256": "eadda375153f06212a0f6754c6d4db06b2dd8d9d4ddfcc34714f052b1215c838"
+      "bytes": 935,
+      "sha256": "253ceb3a19bf4e1bd804d05a62d37fc059ce51d3a493afe6afe9c0c671c0904f"
     },
     {
       "path": "kits/kit.video.linkage.json",
       "kind": "kit",
-      "bytes": 556,
-      "sha256": "83b6f79cf0be544546fc56bedda51a028a1162f7cd3372d2ecdbff4efd7f04b9"
+      "bytes": 531,
+      "sha256": "4f5017e05f0c7045eb5861c6df5eb2b6bc80b1fd5a161310ce9ce314b53558f7"
     },
     {
       "path": "components/component.industrial-motor.json",

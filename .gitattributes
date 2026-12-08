@@ -4,3 +4,7 @@
 # `set` tokens; LF merges lines and breaks parsing) while Linux checkouts keep LF
 # with a valid `#!/bin/sh` shebang as the first line.
 build.cmd text eol=native
+
+# Installed industrial asset definitions are verified by raw byte SHA-256.
+# Keep their committed LF bytes identical in Windows and Linux checkouts.
+assets/primitives/industrial-assets/**/*.json text eol=lf
