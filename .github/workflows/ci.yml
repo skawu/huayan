@@ -2,7 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [develop, main]
+    # #3109 is an active stacked candidate. Reuse the existing MSVC verify scopes
+    # on its actual base; main/develop keep the full matrix.
+    branches: [develop, main, 'feat/industrial-presentation-member-references']
   push:
     branches: [develop, main]
   workflow_dispatch:
@@ -177,7 +179,7 @@ jobs:
   build-linux:
     name: Build & test (Linux / GCC / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -299,7 +301,7 @@ jobs:
   build-windows-mingw:
     name: Build & test (Windows / MinGW64 / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -393,7 +395,7 @@ jobs:
   build-linux-stdcxx:
     name: Build & test (Linux / GCC / standard C++ / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -438,7 +440,7 @@ jobs:
   build-windows-stdcxx:
     name: Build & test (Windows / standard C++ / ${{ matrix.scope }} / ${{ matrix.platform }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -515,7 +517,7 @@ jobs:
   build-full-platform:
     name: Release & package (full-platform / ${{ matrix.platform }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
     runs-on: ${{ matrix.runs_on }}
     strategy:
       fail-fast: false
