@@ -240,7 +240,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [desktop-core, designer, runtime-minimal]
+        # Stacked DEV candidate: build both product executables and backend service once.
+        scope: ${{ fromJSON(github.base_ref == 'feat/industrial-presentation-member-references' && '["desktop-core","backend-local"]' || '["desktop-core","designer","runtime-minimal"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -282,11 +283,37 @@ jobs:
           where ninja && ninja --version
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / msvc2022_64)
+        if: github.base_ref != 'feat/industrial-presentation-member-references'
         shell: cmd
         run: |
           build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Release --verbose
 
+      - name: Build and verify isolated DEV candidate
+        if: github.base_ref == 'feat/industrial-presentation-member-references'
+        shell: cmd
+        run: |
+          build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Debug --verbose
+
+      - name: Upload DEV install tree (not a release)
+        if: success() && github.base_ref == 'feat/industrial-presentation-member-references'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Huayan-DEV-${{ matrix.scope }}-${{ github.event.pull_request.head.sha }}
+          path: build/win-msvc-debug-${{ matrix.scope }}/install/
+          if-no-files-found: error
+
+      - name: Upload DEV verification reports
+        if: always() && github.base_ref == 'feat/industrial-presentation-member-references'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Huayan-DEV-reports-${{ matrix.scope }}-${{ github.event.pull_request.head.sha }}
+          path: |
+            tmp/reports/
+            build/win-msvc-debug-${{ matrix.scope }}/Testing/Temporary/
+          if-no-files-found: ignore
+
       - name: Verify ccache hit rate (Windows / MSVC / ${{ matrix.scope }})
+        if: github.base_ref != 'feat/industrial-presentation-member-references'
         shell: bash
         run: |
           set -euo pipefail
