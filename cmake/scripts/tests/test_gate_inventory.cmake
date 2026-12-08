@@ -91,11 +91,11 @@ run_inv("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" _rc _out)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "[FAIL] T1 干净夹具应通过，实际 rc=${_rc}\n${_out}")
 endif()
-expect_contains("${_out}" "gate|huayan.alpha|构建体系|cmake/scripts/HuayanAlpha.cmake" "T1 门禁 alpha 派生")
-expect_contains("${_out}" "gate|huayan.beta|构建体系|cmake/scripts/HuayanBeta.cmake" "T1 门禁 beta 派生")
-expect_contains("${_out}" "test|script-test_alpha|构建体系|cmake/scripts/tests/test_alpha.cmake" "T1 脚本测试 alpha 派生")
-expect_contains("${_out}" "test|script-test_beta|构建体系|cmake/scripts/tests/test_beta.cmake" "T1 末条与 `)` 同行的列表项派生")
-expect_contains("${_out}" "governance|tools/ai-governance/check_alpha.py|治理侧" "T1 治理侧资产派生")
+expect_contains("${_out}" "gate|huayan.alpha|build|cmake/scripts/HuayanAlpha.cmake" "T1 门禁 alpha 派生")
+expect_contains("${_out}" "gate|huayan.beta|build|cmake/scripts/HuayanBeta.cmake" "T1 门禁 beta 派生")
+expect_contains("${_out}" "test|script-test_alpha|build|cmake/scripts/tests/test_alpha.cmake" "T1 脚本测试 alpha 派生")
+expect_contains("${_out}" "test|script-test_beta|build|cmake/scripts/tests/test_beta.cmake" "T1 末条与 `)` 同行的列表项派生")
+expect_contains("${_out}" "governance|tools/ai-governance/check_alpha.py|governance" "T1 治理侧资产派生")
 expect_contains("${_out}" "build_gates=2|script_tests=2|governance=1|unclassified=0" "T1 计数准确")
 string(FIND "${_out}" "script-test_foreach" _badtail)
 if(NOT _badtail EQUAL -1)
@@ -114,21 +114,21 @@ file(WRITE "${_fx}/cmake/HuayanTestLabels.cmake"
 add_test(NAME huayan.ghost
          COMMAND \"\${CMAKE_COMMAND}\" -P \"\${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanGhost.cmake\")
 ")
-expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "入口不存在" "T3 门禁入口缺失必须失败")
+expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "GI_ENTRY_MISSING" "T3 门禁入口缺失必须失败")
 message(NOTICE "[OK]   T3 门禁入口缺失被拦下")
 
 # ── T4 Python 调用 ⇒ FAIL ────────────────────────────────────────────────────
 fresh_fixture()
 file(APPEND "${_fx}/cmake/scripts/HuayanAlpha.cmake"
 "find_program(_py NAMES python python3)\nif(_py)\n    message(NOTICE \"has py\")\nendif()\n")
-expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "未登记命中" "T4 构建链 Python 调用必须失败")
+expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "GI_UNREGISTERED_PYTHON" "T4 构建链 Python 调用必须失败")
 message(NOTICE "[OK]   T4 构建链 Python 调用被拦下")
 
 # ── T5 治理侧调用 ⇒ FAIL ─────────────────────────────────────────────────────
 fresh_fixture()
 file(APPEND "${_fx}/cmake/scripts/HuayanBeta.cmake"
 "execute_process(COMMAND \"\${_py}\" \"\${HUAYAN_ROOT}/tools/ai-governance/check_alpha.py\")\n")
-expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "未登记命中" "T5 治理侧调用必须失败")
+expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "GI_UNREGISTERED_GOV" "T5 治理侧调用必须失败")
 message(NOTICE "[OK]   T5 治理侧调用被拦下")
 
 # ── T6 脚本测试入口缺失 ⇒ FAIL ───────────────────────────────────────────────
@@ -138,7 +138,7 @@ file(WRITE "${_fx}/cmake/scripts/tests/CMakeLists.txt"
     test_alpha
     test_missing)
 ")
-expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "test_missing" "T6 脚本测试入口缺失必须失败")
+expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "GI_TEST_ENTRY_MISSING] test=test_missing" "T6 脚本测试入口缺失必须失败")
 message(NOTICE "[OK]   T6 脚本测试入口缺失被拦下")
 
 # ── T7 例外登记制：已登记路径的 Python 调用不失败 ────────────────────────────
@@ -149,13 +149,13 @@ run_inv("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" _rc _out)
 if(NOT _rc EQUAL 0)
     message(FATAL_ERROR "[FAIL] T7 已登记例外（test_doc_links.cmake）不应导致失败，rc=${_rc}\n${_out}")
 endif()
-expect_contains("${_out}" "[登记例外]" "T7 应显式披露所豁免的命中")
+expect_contains("${_out}" "[GI_EXCEPTION]" "T7 应显式披露所豁免的命中")
 message(NOTICE "[OK]   T7 例外登记制生效（已登记项豁免且被披露）")
 
 # ── T8 例外登记过期 ⇒ FAIL ───────────────────────────────────────────────────
 fresh_fixture()
 file(REMOVE "${_fx}/cmake/scripts/tests/test_doc_links.cmake")
-expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "过期" "T8 例外登记过期必须失败")
+expect_fail("-DHUAYAN_GATE_INVENTORY_ASSERT=ON" "GI_EXCEPTION_EXPIRED" "T8 例外登记过期必须失败")
 message(NOTICE "[OK]   T8 例外登记过期被拦下")
 
 file(REMOVE_RECURSE "${_fx}")
