@@ -234,9 +234,10 @@
     ],
     "pr_template_path": ".github/PULL_REQUEST_TEMPLATE.md",
     "required_pr_sections": [
-      "### 文档治理不变量影响",
-      "### 文档事实源与迁移影响",
-      "### 文档治理批准"
+      "## 用户结果",
+      "## 实现",
+      "## 验证",
+      "## 交付与风险"
     ]
   },
   "project_document_redline": {
