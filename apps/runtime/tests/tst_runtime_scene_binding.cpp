@@ -48,6 +48,11 @@ public:
         return info;
     }
     void setSampleQuality(const QString &quality) { m_sampleQuality = quality; }
+    void publishStateOnly(const QString &tag, const QString &quality, const QString &connectivity) {
+        m_sampleQuality = quality;
+        m_connectivity = connectivity;
+        emit tagRuntimeStateChanged(tag);
+    }
     void setConnectivity(const QString &state) { m_connectivity = state; }
     void publishLegacySample(const QString &tag, double value) {
         emit tagValueChanged(tag, QVariant(value));
@@ -67,6 +72,7 @@ public:
     }
 signals:
     void tagValueChanged(const QString &name, const QVariant &value);
+    void tagRuntimeStateChanged(const QString &name);
 private:
     bool m_live = false;
     qulonglong m_sequence = 0;
@@ -465,6 +471,21 @@ int main(int argc, char **argv) {
     } else {
         std::printf("PASS: fresh Good sourceRef restores value and quality\n");
     }
+    // A state-only event must update presentation without any numeric write.
+    int stateOnlyValueWrites = 0;
+    const auto stateConnection = QObject::connect(visualItem, &MockQuickTarget::valueChanged,
+        visualItem, [&]() { ++stateOnlyValueWrites; });
+    bridge.publishStateOnly(QStringLiteral("T3"), QStringLiteral("bad"), QStringLiteral("disconnected"));
+    QCoreApplication::processEvents();
+    if (visualItem->tagQuality() != 1
+        || visualItem->tagConnectivity() != QStringLiteral("disconnected")
+        || qAbs(visualItem->value() - 1.38) > 1e-9 || stateOnlyValueWrites != 0) {
+        std::printf("FAIL: state-only notification did not refresh axes independently of value\n");
+        pass = false;
+    } else {
+        std::printf("PASS: state-only notification refreshes axes without numeric write\n");
+    }
+    QObject::disconnect(stateConnection);
     bridge.setSampleQuality(QStringLiteral("bad"));
     bridge.publishObservedSample(QStringLiteral("T3"), 1.39);
     QCoreApplication::processEvents();

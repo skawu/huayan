@@ -355,6 +355,28 @@ Item {
         }
     }
 
+    // State notifications do not evaluate or write a new value, nor advance
+    // per-binding evidence. Refresh each affected widget once, retaining the
+    // explicit-binding precedence over the legacy tagName projection.
+    function refreshStateForTag(name) {
+        const targets = bindingTargetsByTag[name] || []
+        const refreshed = []
+        for (const entry of targets) {
+            const target = entry && entry.target
+            if (!target || refreshed.indexOf(target) >= 0) continue
+            refreshed.push(target)
+            refreshBoundTagState(target)
+        }
+        for (const widget of runtimeWidgets) {
+            if (widget && widget.tagName === name
+                    && (boundQualityTagsByWidget[widget.objectName] || []).length === 0
+                    && refreshed.indexOf(widget) < 0) {
+                refreshed.push(widget)
+                refreshBoundTagState(widget)
+            }
+        }
+    }
+
     function syncTagValue(target) {
         refreshBoundTagState(target)
         if (!target || !target.tagName || !tagServiceRef || !("tagValue" in target)) {
@@ -1040,6 +1062,14 @@ Item {
                     sceneRoot.refreshBoundTagState(widget)
                 }
             }
+        }
+
+        function onTagRuntimeStateChanged(name) {
+            sceneRoot.refreshStateForTag(name)
+        }
+
+        function onTagRemoved(name) {
+            sceneRoot.refreshStateForTag(name)
         }
 
         // #1177 阶段②诚实合规：连接态变更时重跑每控件状态刷新，使断连(stale)/恢复
