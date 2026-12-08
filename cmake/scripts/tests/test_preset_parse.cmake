@@ -64,13 +64,27 @@ message(NOTICE "[OK] 非法 preset 用例全部被拒绝")
 #
 # 用 HUAYAN_ACTION=clean：冲突在参数归一化阶段（脚本前段）就触发，早于任何
 # 需要 Qt / 编译器 / 依赖检出的阶段，因此本测试对环境无要求。
+set(_fake_root "$ENV{TEMP}")
+if(NOT _fake_root)
+    set(_fake_root "$ENV{TMPDIR}")
+endif()
+if(NOT _fake_root)
+    set(_fake_root "/tmp")
+endif()
+set(_fake_root "${_fake_root}/huayan_preset_test_root")
+
+file(REMOVE_RECURSE "${_fake_root}")
+file(MAKE_DIRECTORY "${_fake_root}")
+file(COPY "${HUAYAN_ROOT}/cmake" DESTINATION "${_fake_root}")
+
+
 function(_expect_build_failure _label)
     execute_process(
         COMMAND "${CMAKE_COMMAND}"
                 ${ARGN}
                 "-DHUAYAN_ACTION=clean"
-                "-DHUAYAN_ROOT=${HUAYAN_ROOT}"
-                -P "${HUAYAN_ROOT}/cmake/scripts/HuayanBuild.cmake"
+                "-DHUAYAN_ROOT=${_fake_root}"
+                -P "${_fake_root}/cmake/scripts/HuayanBuild.cmake"
         RESULT_VARIABLE _rc
         OUTPUT_VARIABLE _out
         ERROR_VARIABLE _err
@@ -113,8 +127,8 @@ execute_process(
             "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
             "-DHUAYAN_CONFIG="
             "-DHUAYAN_ACTION=clean"
-            "-DHUAYAN_ROOT=${HUAYAN_ROOT}"
-            -P "${HUAYAN_ROOT}/cmake/scripts/HuayanBuild.cmake"
+            "-DHUAYAN_ROOT=${_fake_root}"
+            -P "${_fake_root}/cmake/scripts/HuayanBuild.cmake"
     RESULT_VARIABLE _rc_empty
     OUTPUT_VARIABLE _out_empty
     ERROR_VARIABLE _err_empty
@@ -130,18 +144,6 @@ message(NOTICE "[OK]   放行： preset + 空 --config（空串视为未显式�
 # clean 会删除 build/<preset> 目录，因此这里把 HUAYAN_ROOT 指向一个临时仓库根，
 # 绝不触碰真实制品目录。临时根只需提供脚本 include 所需的 cmake/ 目录，
 # 直接复用真实仓库的 cmake/ 内容。
-set(_fake_root "$ENV{TEMP}")
-if(NOT _fake_root)
-    set(_fake_root "$ENV{TMPDIR}")
-endif()
-if(NOT _fake_root)
-    set(_fake_root "/tmp")
-endif()
-set(_fake_root "${_fake_root}/huayan_preset_test_root")
-
-file(REMOVE_RECURSE "${_fake_root}")
-file(MAKE_DIRECTORY "${_fake_root}")
-file(COPY "${HUAYAN_ROOT}/cmake" DESTINATION "${_fake_root}")
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}"
@@ -156,7 +158,6 @@ execute_process(
     OUTPUT_VARIABLE _out_ok
     ERROR_VARIABLE _err_ok
 )
-file(REMOVE_RECURSE "${_fake_root}")
 
 if(NOT _rc_ok EQUAL 0)
     message(FATAL_ERROR
@@ -164,4 +165,38 @@ if(NOT _rc_ok EQUAL 0)
 endif()
 message(NOTICE "[OK]   放行： preset + 完全一致的 scope/config/platform")
 
+# A scope-based clean must preserve other products and shared release artifacts.
+file(MAKE_DIRECTORY "${_fake_root}/build/linux-gcc-debug-designer/install"
+                    "${_fake_root}/build/linux-gcc-debug-runtime-minimal"
+                    "${_fake_root}/build/artifacts")
+file(WRITE "${_fake_root}/build/linux-gcc-debug-designer/install/marker" "designer")
+file(WRITE "${_fake_root}/build/linux-gcc-debug-runtime-minimal/marker" "runtime")
+file(WRITE "${_fake_root}/build/artifacts/runtime.zip" "release fixture")
+execute_process(COMMAND "${CMAKE_COMMAND}"
+    "-DHUAYAN_ACTION=clean" "-DHUAYAN_ROOT=${_fake_root}"
+    "-DHUAYAN_SCOPE=designer" "-DHUAYAN_CONFIG=Debug" "-DHUAYAN_PLATFORM=linux-gcc"
+    -P "${_fake_root}/cmake/scripts/HuayanBuild.cmake"
+    RESULT_VARIABLE _clean_rc)
+if(NOT _clean_rc EQUAL 0 OR EXISTS "${_fake_root}/build/linux-gcc-debug-designer"
+   OR NOT EXISTS "${_fake_root}/build/linux-gcc-debug-runtime-minimal/marker"
+   OR NOT EXISTS "${_fake_root}/build/artifacts/runtime.zip")
+    message(FATAL_ERROR "clean removed another scope/artifact or failed to clean the selected preset")
+endif()
+
+foreach(_action dev verify release test)
+    if(_action STREQUAL "dev")
+        set(_target HuayanRuntime)
+    else()
+        set(_target HuayanDesigner)
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}"
+        "-DHUAYAN_ACTION=${_action}" "-DHUAYAN_ROOT=${_fake_root}"
+        "-DHUAYAN_PRESET=linux-gcc-debug-designer" "-DHUAYAN_TARGET=${_target}"
+        -P "${_fake_root}/cmake/scripts/HuayanBuild.cmake"
+        RESULT_VARIABLE _target_rc OUTPUT_VARIABLE _target_out ERROR_VARIABLE _target_err)
+    if(_target_rc EQUAL 0 OR NOT "${_target_out}${_target_err}" MATCHES "--target")
+        message(FATAL_ERROR "Invalid target request was not rejected before configure: ${_action}/${_target}")
+    endif()
+endforeach()
+file(REMOVE_RECURSE "${_fake_root}")
 message(NOTICE "  [OK] test_preset_parse 通过")

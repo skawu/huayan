@@ -12,6 +12,7 @@
 #   HUAYAN_PLATFORM   win-msvc | win-mingw | linux-gcc（默认按宿主推断）
 #   HUAYAN_PRESET     直接指定 preset，覆盖 platform/config/scope 组合
 #   HUAYAN_QT_PREFIX  Qt 6.8.3 前缀目录
+#   HUAYAN_TARGET     dev 专用：仅编译指定 Scope 产品目标（不安装或测试）
 #   HUAYAN_JOBS       并行任务数
 #   HUAYAN_VERBOSE    ON | OFF
 #   HUAYAN_DIAGNOSE  ON | OFF（#2267 B3：一等诊断模式 = 单线程 + 强制 verbose）
@@ -208,6 +209,22 @@ if(NOT _hy_preset_explicit)
     set(HUAYAN_PRESET "${HUAYAN_PLATFORM}-${_cfg_lower}-${HUAYAN_SCOPE}")
 endif()
 
+# An explicit product-target build is compilation only, not an installation.
+if(DEFINED HUAYAN_TARGET AND NOT HUAYAN_TARGET STREQUAL "")
+    if(NOT HUAYAN_ACTION STREQUAL "dev")
+        message(FATAL_ERROR "[FAIL] --target 仅用于 dev；test/verify/release 保持完整语义。")
+    endif()
+    set(_hy_buildable_targets "")
+    foreach(_product IN LISTS HUAYAN_SCOPE_PRODUCTS_${HUAYAN_SCOPE})
+        list(APPEND _hy_buildable_targets
+            ${HUAYAN_PRODUCT_EXECUTABLES_${_product}}
+            ${HUAYAN_PRODUCT_LIBRARIES_${_product}})
+    endforeach()
+    if(NOT HUAYAN_TARGET IN_LIST _hy_buildable_targets)
+        message(FATAL_ERROR "[FAIL] --target '${HUAYAN_TARGET}' 不属于当前 Scope '${HUAYAN_SCOPE}' 的可构建产品目标：${_hy_buildable_targets}")
+    endif()
+endif()
+
 set(HUAYAN_BUILD_DIR "${HUAYAN_ROOT}/build/${HUAYAN_PRESET}")
 set(HUAYAN_INSTALL_DIR "${HUAYAN_BUILD_DIR}/install")
 set(HUAYAN_REPORT_DIR "${HUAYAN_ROOT}/tmp/reports")
@@ -294,6 +311,9 @@ endfunction()
 function(huayan_stage_build)
     huayan_stage_begin("build")
     set(_args --build --preset "${HUAYAN_PRESET}")
+    if(DEFINED HUAYAN_TARGET AND NOT HUAYAN_TARGET STREQUAL "")
+        list(APPEND _args --target "${HUAYAN_TARGET}")
+    endif()
     if(DEFINED HUAYAN_JOBS AND NOT HUAYAN_JOBS STREQUAL "")
         list(APPEND _args --parallel "${HUAYAN_JOBS}")
     endif()
@@ -600,23 +620,24 @@ elseif(HUAYAN_ACTION STREQUAL "clean")
             file(REMOVE_RECURSE "${_dir}")
         endif()
     endforeach()
-    if(NOT DEFINED HUAYAN_PRESET_EXPLICIT AND EXISTS "${HUAYAN_ARTIFACT_DIR}")
-        message(NOTICE "[CLEAN] 移除 ${HUAYAN_ARTIFACT_DIR}")
-        file(REMOVE_RECURSE "${HUAYAN_ARTIFACT_DIR}")
-    endif()
+    # Shared release artifacts do not belong to a single build preset.
+    # A normal clean must never delete them.
     message(NOTICE "[ OK ] 清理完成。")
 
 elseif(HUAYAN_ACTION STREQUAL "dev")
-    # 对齐旧 pipelines/dev.json；#2750/#2751 后：dev 为快速内环，只构建 + 安装 + 冒烟，
-    # 不再默认跑测试。测试执行已剥离到独立 `test` 动作，避免每次 dev 都拖慢快速内环。
+    # dev does not run tests; inventory stays mandatory for test/verify/release.
     huayan_stage_environment()
     huayan_stage_configure()
-    huayan_stage_test_inventory()
     huayan_stage_build()
-    huayan_stage_install()
-    huayan_stage_install_smoke()
-    huayan_stage_report()
-    message(NOTICE "[ OK ] dev 流水线完成（不含测试；测试请运行 build.cmd test）。")
+    if(DEFINED HUAYAN_TARGET AND NOT HUAYAN_TARGET STREQUAL "")
+        huayan_stage_report()
+        message(NOTICE "[ OK ] dev 目标 ${HUAYAN_TARGET} 编译完成；未安装、未测试。")
+    else()
+        huayan_stage_install()
+        huayan_stage_install_smoke()
+        huayan_stage_report()
+        message(NOTICE "[ OK ] dev 流水线完成（不含测试；测试请运行 build.cmd test）。")
+    endif()
 
 elseif(HUAYAN_ACTION STREQUAL "verify")
     # 对齐旧 pipelines/verify.json + pipelines/ci.json。

@@ -281,7 +281,7 @@ if(_GI_ASSERT)
     set(_GI_ALLOW
         "cmake/scripts/HuayanGateInventory.cmake|本脚本自身必须**提及** `python` / `tools/ai-governance` 才能执行本断言（自指，不构成调用）"
         "cmake/scripts/tests/test_gate_inventory.cmake|本门禁的守卫测试同样必须提及上述词（合成夹具自指）"
-        "cmake/scripts/tests/test_doc_links.cmake|既有：find_program(python) + 调用治理侧 check_doc_links.py（fail-closed）。与指南「构建链不需要 Python」存在张力，已登记待裁定；本轮不擅自改动既有治理入口"
+        "cmake/scripts/tests/test_doc_links.cmake|文档链接严格检查（label: validate），显式执行；不属于 verify/release 的常规构建验证阶段，保留原维护工具和失败判据"
         "cmake/scripts/tests/test_qml_style_scatter_equivalence.cmake|合成夹具内的可选 Python oracle（缺 Python 则跳过），用于交叉校验两实现计数；不构成硬依赖"
         "cmake/scripts/HuayanValidateProjects.cmake|工程数据/契约门禁（label: validate）需 jsonschema（Python）做 canonical 严格 schema 校验；该门禁刻意不参与 verify 的 unit/contract/integration/boundary 阶段，保持 CMake 原生 verify 链 Python-free（符合 D11），仅由 CI / `ctest -L validate` 显式执行；与 D11 既定 Python 校验脚本同属「校验侧 Python」例外登记")
     set(_gi_viol_py "")
