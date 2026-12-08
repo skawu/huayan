@@ -160,19 +160,33 @@ Item {
     property var connectionEditContext: ({})
     property string editingSourceId: ""
     property string editingTagPath: ""
+    onEditingSourceIdChanged: root.persistConnectionEditDraft()
+    onEditingTagPathChanged: root.persistConnectionEditDraft()
+    function persistConnectionEditDraft() {
+        const c = root.connectionEditContext || {}
+        const cid = String(c.connectionId || "")
+        if (!cid || !root.shellRoot
+                || typeof root.shellRoot.saveConnectionEditDraft !== "function") return
+        root.shellRoot.saveConnectionEditDraft(cid, c, root.editingSourceId, root.editingTagPath)
+    }
+    Component.onDestruction: root.persistConnectionEditDraft()
     function openConnectionEdit(row) {
         if (!root.canEdit || !row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
         if (root.mqttSources().length === 0) {
             root.statusMessage = "请先在数据源工作区创建一个已启用的 MQTT 数据源"
             return
         }
-        root.connectionEditContext = {
-            connectionId: row.id, projectId: root.currentProjectIdentity(),
-            expectedRevision: projectDocumentController.editingRevision,
-            pointName: row.pointName || ""
-        }
-        root.editingSourceId = row.dataSourceId || ""
-        root.editingTagPath = row.tagPath || ""
+        const draft = (typeof root.shellRoot.connectionEditDraft === "function")
+            ? root.shellRoot.connectionEditDraft(row.id) : ({})
+        root.connectionEditContext = (draft && draft.context && draft.context.connectionId === row.id)
+            ? Object.assign({}, draft.context)
+            : {
+                connectionId: row.id, projectId: root.currentProjectIdentity(),
+                expectedRevision: projectDocumentController.editingRevision,
+                pointName: row.pointName || ""
+            }
+        root.editingSourceId = draft && draft.sourceId ? String(draft.sourceId) : (row.dataSourceId || "")
+        root.editingTagPath = draft && draft.tagPath ? String(draft.tagPath) : (row.tagPath || "")
         root.statusMessage = ""
         connectionEditDialog.open()
     }
@@ -192,7 +206,10 @@ Item {
             root.statusMessage = "配置失败：" + projectDocumentController.lastError
             return
         }
-        if (root.shellRoot) root.shellRoot.projectDirty = true
+        if (root.shellRoot) {
+            root.shellRoot.clearConnectionEditDraft(c.connectionId)
+            root.shellRoot.projectDirty = true
+        }
         root.statusMessage = "已配置 MQTT 来源与点位路径（设计期草稿，未连接、无现场数据）。"
         root.connectionEditContext = ({})
         root.refreshConnections()
@@ -422,6 +439,13 @@ Item {
         width: 460; modal: true
         title: "配置 MQTT 数据来源"
         standardButtons: Dialog.Cancel
+        onRejected: {
+            const cid = String(root.connectionEditContext.connectionId || "")
+            if (cid && root.shellRoot) root.shellRoot.clearConnectionEditDraft(cid)
+            root.connectionEditContext = ({})
+            root.editingSourceId = ""
+            root.editingTagPath = ""
+        }
         ColumnLayout {
             width: parent.width; spacing: 9
             Text {

@@ -306,6 +306,7 @@ ApplicationWindow {
         if (pid === root._parameterDraftProjectId) return
         root._parameterDraftProjectId = pid
         root.parameterInputDrafts = ({})
+        root.connectionEditDrafts = ({})
     }
     function parameterDraftKey(objectId) {
         return String((root.currentProject || {}).projectId || "") + "|" + String(objectId || "")
@@ -324,6 +325,29 @@ ApplicationWindow {
         const drafts = root.parameterInputDrafts || {}
         const d = drafts[root.parameterDraftKey(objectId)]
         return d ? Object.assign({}, d) : ({})
+    }
+    // 成员连接配置弹窗的未提交输入同样只属于当前编辑会话，不写工程权威。
+    property var connectionEditDrafts: ({})
+    function saveConnectionEditDraft(connectionId, context, sourceId, tagPath) {
+        const id = String(connectionId || "")
+        if (!id || !root.projectReady) return
+        const drafts = Object.assign({}, root.connectionEditDrafts)
+        const key = root.parameterDraftKey(id)
+        if (!context || !context.connectionId) delete drafts[key]
+        else drafts[key] = {
+            context: Object.assign({}, context),
+            sourceId: String(sourceId || ""),
+            tagPath: String(tagPath || "")
+        }
+        root.connectionEditDrafts = drafts
+    }
+    function connectionEditDraft(connectionId) {
+        const drafts = root.connectionEditDrafts || {}
+        const d = drafts[root.parameterDraftKey(connectionId)]
+        return d ? Object.assign({}, d) : ({})
+    }
+    function clearConnectionEditDraft(connectionId) {
+        root.saveConnectionEditDraft(connectionId, {}, "", "")
     }
     // 兼容入口：旧调用方仍传工程画面 id；内部语义已改为领域意图。
     function openCanvasScreen(pageId) {

@@ -349,6 +349,25 @@ int main(int argc, char** argv)
               "[JOURNEY] opened authoritative MQTT source dialog for new connection");
         QQuickItem* pathField = findVisibleItem(root, QStringLiteral("connectionTagPathField"));
         typeInto(window, pathField, QStringLiteral("journey.outlet_pressure"));
+        QVariantMap emptyCtx;
+        check(QMetaObject::invokeMethod(root, "navigateTo",
+                  Q_ARG(QVariant, QVariant(QStringLiteral("tags"))),
+                  Q_ARG(QVariant, QVariant::fromValue(emptyCtx))),
+              "[JOURNEY] left data workspace with connection config open");
+        QTest::qWait(300);
+        QVariantMap locateConn;
+        locateConn.insert(QStringLiteral("objectId"), newConnId);
+        locateConn.insert(QStringLiteral("parentId"), objectId);
+        check(QMetaObject::invokeMethod(root, "navigateTo",
+                  Q_ARG(QVariant, QVariant(QStringLiteral("data.connection.locate"))),
+                  Q_ARG(QVariant, QVariant::fromValue(locateConn))),
+              "[JOURNEY] returned to the same connection");
+        QTest::qWait(400);
+        editor = root->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+        QQuickItem* restoredPath = findVisibleItem(root, QStringLiteral("connectionTagPathField"));
+        check(editor && restoredPath
+                  && restoredPath->property("text").toString() == QStringLiteral("journey.outlet_pressure"),
+              "[JOURNEY] uncommitted connection config survives page switch");
         QQuickItem* sourceCombo = findVisibleItem(root, QStringLiteral("connectionSourceCombo"));
         if (sourceCombo) {
             sourceCombo->forceActiveFocus();
