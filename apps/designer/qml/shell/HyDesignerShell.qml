@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../app/DesignerWorkbench.js" as Workbench
+import "../app/DesignerCatalogs.js" as Catalogs
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
@@ -909,10 +910,15 @@ ApplicationWindow {
         if (!ctrl || !root.projectReady || typeof ctrl.assetCatalog !== "function") return ""
         const catalog = ctrl.assetCatalog()
         const comps = (catalog && catalog.components) ? catalog.components : []
-        for (let i = 0; i < comps.length; ++i) {
-            const c = comps[i] || {}
-            if (String(c.id || "") !== String(assetId || "")) continue
-            const payload = root.catalogComponentPayload(c)
+        const matches = root.asNativeArray(comps).filter(function(c) {
+            return c && String(c.id || "") === String(assetId || "")
+        })
+        if (matches.length !== 1) {
+            root.showStatus("资产不存在或存在多个版本，请从资产库选择明确版本")
+            return ""
+        }
+        {
+            const payload = root.catalogComponentPayload(matches[0])
             // 放置状态不预创建工程对象，也不改 selectedObjectId/检查器；
             // 真正落位由画布点击通过唯一 insertCanvasComponent 完成。
             root.pendingCanvasWidgetLabel = payload.displayName
@@ -922,7 +928,6 @@ ApplicationWindow {
             root.navigateTo("screen.canvas", {})
             return payload.id
         }
-        return ""
     }
     // #1177 版本化模板：modelInstances「变更影响」升级某画布实例到类型当前定义时，记录待升级实例并跳 canvas，
     // 由 canvas 的 loadCanvasLayout 在载入后应用（避免跨页方法调用，qml-lint 友好）。
@@ -1248,6 +1253,16 @@ ApplicationWindow {
         const s = projectDocumentController.componentSchemaFor(String(type))
         return root.asNativeArray((s && s.properties) ? s.properties : [])
     }
+    function instancePropertySchema(w) {
+        if (!w || !projectDocumentController) return []
+        const ctrl = projectDocumentController
+        const a = (ctrl.assetCatalog && ctrl.assetCatalog()) || {}
+        const u = (ctrl.userComponentCatalog && ctrl.userComponentCatalog()) || {}
+        const d = Catalogs.instanceMetadataDecision(w, a.components, u.components)
+        if (d.state === "verified") return d.properties
+        if (d.state === "blocked") return []
+        return root.componentPropertySchema(w.type)
+    }
     function componentPropertyValue(w, id, defaultValue) {
         if (w && w.componentProperties && w.componentProperties[id] !== undefined)
             return w.componentProperties[id]
@@ -1258,13 +1273,13 @@ ApplicationWindow {
     function validatePropertyInput(desc, text) {
         const vt = String((desc && desc.valueType) ? desc.valueType : "string").toLowerCase()
         const raw = String(text === undefined || text === null ? "" : text)
-        if (vt === "double" || vt === "int" || vt === "number" || vt === "float") {
+        if (vt === "double" || vt === "int" || vt === "int64" || vt === "number" || vt === "float") {
             const t = raw.trim()
             if (t.length === 0) return { ok: false, value: 0, message: "数值不能为空" }
             const n = Number(t)
             if (!isFinite(n)) return { ok: false, value: 0, message: "不是有效数值" }
-            if (vt === "int" && !Number.isInteger(n))
-                return { ok: false, value: 0, message: "需要整数" }
+            if ((vt === "int" || vt === "int64") && !Number.isSafeInteger(n))
+                return { ok: false, value: 0, message: "需要可精确表示的整数" }
             return { ok: true, value: n, message: "" }
         }
         if (vt === "bool" || vt === "boolean") {
@@ -4858,8 +4873,7 @@ ApplicationWindow {
                                 // 画布预览与保存重开都随之更新。非资产图元不显示。
                                 Text {
                                     Layout.fillWidth: true
-                                    visible: inspectorContainer.isAsset && root.componentPropertySchema(
-                                        inspectorContainer.w ? inspectorContainer.w.type : "").length > 0
+                                    visible: inspectorContainer.isAsset && root.instancePropertySchema(inspectorContainer.w).length > 0
                                     text: "组件属性（资产定义）"
                                     color: HyTokens.textSecondary
                                     font.pixelSize: HyTokens.fontSizeCaption
@@ -4867,7 +4881,7 @@ ApplicationWindow {
                                 Repeater {
                                     objectName: "inspectorPropRepeater"
                                     model: inspectorContainer.isAsset
-                                        ? root.componentPropertySchema(inspectorContainer.w ? inspectorContainer.w.type : "")
+                                        ? root.instancePropertySchema(inspectorContainer.w)
                                         : []
                                     delegate: Item {
                                         // pragma ComponentBehavior: Bound 下 delegate 的 modelData

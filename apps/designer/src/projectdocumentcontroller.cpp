@@ -6968,6 +6968,15 @@ QVariantMap ProjectDocumentController::assetCatalog()
             m["runtimeEntryUri"]  = fromStd(c.runtimeEntryUri);
             m["defaultWidth"]     = c.defaultWidth;
             m["defaultHeight"]    = c.defaultHeight;
+            if (!c.verifiedDefinitionJson.empty()) {
+                const auto definition = QJsonDocument::fromJson(
+                    QByteArray::fromStdString(c.verifiedDefinitionJson));
+                if (definition.isObject()) {
+                    const auto metadata = ComponentMetadata::fromComponentJson(definition.object());
+                    m["defaultProperties"] = metadata.defaultProperties;
+                    m["propertySchema"] = metadata.propertySchema;
+                }
+            }
             QVariantList bms;
             for (const auto &bm : c.bindingModels) {
                 QVariantMap b;

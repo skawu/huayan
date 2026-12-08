@@ -100,6 +100,21 @@ int main(int argc, char** argv) {
             return called ? out.toMap().value(QStringLiteral("state")).toString() : QString{};
         };
         check(state(probe) == QStringLiteral("current"), "locked installed version resolves uniquely");
+        if (component.contains(QStringLiteral("propertySchema"))) {
+            probe.insert(QStringLiteral("type"), component.value(QStringLiteral("type")));
+            probe.insert(QStringLiteral("fromAssetCatalog"), true);
+            QVariant exactProps;
+            check(QMetaObject::invokeMethod(shell, "instancePropertySchema",
+                      Q_RETURN_ARG(QVariant, exactProps), Q_ARG(QVariant, QVariant(probe)))
+                      && exactProps.toList() == component.value(QStringLiteral("propertySchema")).toList(),
+                  "locked inspector uses exact verified definition");
+            probe.insert(QStringLiteral("sourceVersion"), QStringLiteral("unavailable-version"));
+            QVariant missingProps;
+            check(QMetaObject::invokeMethod(shell, "instancePropertySchema",
+                      Q_RETURN_ARG(QVariant, missingProps), Q_ARG(QVariant, QVariant(probe)))
+                      && missingProps.toList().isEmpty(),
+                  "missing locked version does not borrow property metadata by type");
+        }
         probe.insert(QStringLiteral("sourceVersion"), QString{});
         check(state(probe) == QStringLiteral("unlocked"), "historical unversioned asset is not marked synchronized");
         probe.insert(QStringLiteral("sourceVersion"), component.value(QStringLiteral("version")));

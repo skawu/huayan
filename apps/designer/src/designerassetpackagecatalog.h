@@ -130,7 +130,7 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
         {
             const QString schemaPath = QDir(schemaDir).filePath(kind + QStringLiteral(".schema.json"));
             const auto [ok, errs] = huayan::foundation::schema::validateJsonAgainstSchema(
-                schemaPath.toStdString(),
+                std::filesystem::path(schemaPath.toStdU16String()),
                 std::string_view(reinterpret_cast<const char*>(raw.constData()),
                                  static_cast<size_t>(raw.size())));
             if (!ok) {
@@ -187,6 +187,7 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
             .bindingModels = std::move(bindingModels),
             .bindablePropertyIds = std::move(bindablePropertyIds),
             .contentSha256 = resources.value(v.toString()).sha256.toStdString(),
+            .verifiedDefinitionJson = QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString(),
         });
     }
 

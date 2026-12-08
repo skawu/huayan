@@ -1032,6 +1032,14 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
         const auto valid = load(QJsonArray{entry});
         check(valid && valid->components.size() == 1,
               "asset package: registered exact definition remains available");
+        if (valid && valid->components.size() == 1) {
+            const auto projected = QJsonDocument::fromJson(QByteArray::fromStdString(
+                valid->components.front().verifiedDefinitionJson));
+            const auto original = QJsonDocument::fromJson(
+                QByteArray::fromStdString(readAll(package / relative)));
+            check(projected.isObject() && projected == original,
+                  "asset package: metadata projection comes from the exact verified definition");
+        }
         const auto missing = load(QJsonArray{});
         check(!missing || missing->components.empty(),
               "asset package: missing resource registration rejected");

@@ -72,6 +72,9 @@ struct DesignerComponentCatalogItem {
     // Present only when the exact package definition supplied the property list.
     std::optional<std::vector<std::string>> bindablePropertyIds;
     std::string contentSha256;
+    // In-memory metadata projection input from the same verified definition.
+    // No filesystem lookup or persisted second asset definition.
+    std::string verifiedDefinitionJson;
 };
 
 struct DesignerAssetCatalogSnapshot {
