@@ -171,7 +171,7 @@ Rectangle {
             rows.push({
                 id: c.id || "", objectName: objectName, memberName: memberName,
                 pointName: pointName, pointId: pid,
-                objectId: oid, memberId: mid,
+                objectId: oid, applicationId: c.applicationInstanceId || "", memberId: mid,
                 dataSourceId: src.dataSourceId || "",
                 dataSourceLabel: src.dataSourceId ? (sources[src.dataSourceId] || src.dataSourceId) : "",
                 tagPath: src.tagPath || "",
@@ -868,9 +868,15 @@ Rectangle {
     // 稳定身份定位：模型页只传对象/应用/连接 ID，数据区编辑器据此选择并打开真实配置。
     function goToConnectionInData(row) {
         if (!root.shellRoot || typeof root.shellRoot.locateConnectionInData !== "function") return
-        root.shellRoot.selectedApplicationId = root.selectedApplicationId
-        root.shellRoot.locateConnectionInData(row ? row.id : "",
-            row && row.objectId ? row.objectId : root.selectedObjectId)
+        const oid = String((row && row.objectId) || root.selectedObjectId || "")
+        const aid = String((row && row.applicationId) || root.selectedApplicationId || "")
+        if (!oid) {
+            root.applicationStatus = "请先选择工业对象，再到数据区新增连接"
+            return
+        }
+        root.shellRoot.selectedIndustrialObjectId = oid
+        root.shellRoot.selectedApplicationId = aid
+        root.shellRoot.locateConnectionInData(row ? String(row.id || "") : "", oid, aid)
     }
 
     // 第四层上下文：投影当前选中的工业对象/应用/类型真实事实，不把设计态引用冒充运行值。
@@ -1287,6 +1293,14 @@ Rectangle {
                         text: "更新独立参数"
                         onClicked: root.updateSelectedObjectParams()
                     }
+                }
+                Button {
+                    objectName: "addMemberConnectionFromObjectButton"
+                    Layout.fillWidth: true
+                    visible: !root.creationExpanded && !!root.selectedObject()
+                    text: "为所选对象在数据区新增成员连接"
+                    enabled: root.applications.length > 0
+                    onClicked: root.goToConnectionInData(null)
                 }
                 Repeater {
                     visible: !root.creationExpanded && !!root.selectedObject()

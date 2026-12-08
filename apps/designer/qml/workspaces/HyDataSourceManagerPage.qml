@@ -45,10 +45,19 @@ Rectangle {
         }
     })
     onProjectDataSourcesChanged: { root.sources = root.normalizedSources; root.syncInspector() }
-    Component.onCompleted: { root.sources = root.normalizedSources; root.syncInspector() }
+    Component.onCompleted: {
+        root.sources = root.normalizedSources
+        root.syncInspector()
+        if (root.hostShell) root.hostShell.consumeConnectionFocus(root)
+    }
     property string selectedId: sources.length > 0 ? sources[0].id : ""
     // 数据工作区三类配置集中入口：数据源 / 工程点位 / 成员连接（真实编辑入口，不制造假配置）。
     property string dataSection: "sources"
+    Connections {
+        target: root.hostShell
+        enabled: !!root.hostShell
+        function onPendingConnectionFocusChanged() { root.hostShell.consumeConnectionFocus(root) }
+    }
 
     // 把数据工作区当前选择的真实工程事实投影到 Shell 全局上下文检查器（第四层）。
     function syncInspector() {
@@ -132,7 +141,7 @@ Rectangle {
     }
     function focusConnection(connectionId, objectId) {
         root.dataSection = "connections"
-        if (objectId && hostShell) hostShell.selectedObjectId = objectId
+        if (objectId && hostShell) hostShell.selectedIndustrialObjectId = objectId
         if (memberConnectionEditor)
             Qt.callLater(function () { memberConnectionEditor.focusObject(objectId, connectionId) })
     }
@@ -599,9 +608,9 @@ Rectangle {
                     industrialObjectTypes: projectDocumentController ? projectDocumentController.editingObjectTypes() : []
                     applications: projectDocumentController ? projectDocumentController.editingApplicationInstances() : []
                     measurementConnections: projectDocumentController ? projectDocumentController.editingMeasurementConnections() : []
-                    selectedObjectId: root.hostShell ? root.hostShell.selectedObjectId || "" : ""
+                    selectedObjectId: root.hostShell ? root.hostShell.selectedIndustrialObjectId || "" : ""
                     selectedApplicationId: root.hostShell ? root.hostShell.selectedApplicationId || "" : ""
-                    onSelectedObjectIdChanged: { if (root.hostShell) root.hostShell.selectedObjectId = selectedObjectId }
+                    onSelectedObjectIdChanged: { if (root.hostShell) root.hostShell.selectedIndustrialObjectId = selectedObjectId }
                     onSelectedApplicationIdChanged: { if (root.hostShell) root.hostShell.selectedApplicationId = selectedApplicationId }
                     Component.onCompleted: root.refreshConnectionEditor()
                 }

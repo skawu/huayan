@@ -353,11 +353,22 @@ ApplicationWindow {
         if (target.widgetId) root.selectedObjectId = String(target.widgetId)
         if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
         if (target.libraryMode) root.libraryMode = String(target.libraryMode)
+        if (target.newConnection) {
+            const objectId = String(target.parentId || "")
+            root.selectedIndustrialObjectId = objectId
+            if (target.applicationId) root.selectedApplicationId = String(target.applicationId)
+            if (objectId) root.requestConnectionFocus("", objectId)
+            const ok = root.activatePage(target.pageId)
+            if (ok && objectId) Qt.callLater(function () { root.consumeConnectionFocus(pageHost.item) })
+            return ok
+        }
         if (target.section && target.objectId)
             root.requestModelSection(String(target.section), String(target.objectId), "")
         // 对象级领域意图统一走类型化会话转移，不让导航裸切页面而丢失对象身份。
         if (target.objectId) {
             const kind = String(target.kind || "")
+            if (kind === "connection" && target.parentId)
+                root.selectedIndustrialObjectId = String(target.parentId)
             return root.activateObjectTab(kind, target.objectId, target.pageId,
                                           String(target.title || target.objectId),
                                           String(target.parentId || ""))
@@ -623,8 +634,25 @@ ApplicationWindow {
         if (!root.canvasActive) root.clearContextSelection()
     }
     property string selectedObjectId: ""
+    // 成员连接编辑使用工业对象身份；画布图元身份仍由 selectedObjectId 持有，两者不混用。
+    property string selectedIndustrialObjectId: ""
     // 数据工作区的成员连接编辑器复用应用选择身份；模型工作区跳入时按稳定 ID 预选。
     property string selectedApplicationId: ""
+    // 跨页连接定位请求：数据页创建/就绪后消费，避免只切页而未预选对象。
+    property var pendingConnectionFocus: ({})
+    function requestConnectionFocus(connectionId, objectId) {
+        root.pendingConnectionFocus = ({})
+        root.pendingConnectionFocus = {
+            connectionId: String(connectionId || ""),
+            objectId: String(objectId || "")
+        }
+    }
+    function consumeConnectionFocus(page) {
+        const req = root.pendingConnectionFocus || {}
+        if (!req.objectId || !page || typeof page.focusConnection !== "function") return
+        page.focusConnection(String(req.connectionId || ""), String(req.objectId || ""))
+        root.pendingConnectionFocus = ({})
+    }
     // #1177 F-11 模型页导航请求：跨页把「目标表单分区 + 待选中资源」带给模型定义/实例页。
     // 仅由用户显式导航动作写入；目标页在创建/属性变化时消费，绝不默认选中列表第一项。
     property string pendingModelSection: ""            // objectType|applicationDefinition|objectInstance|applicationInstance
@@ -3046,8 +3074,14 @@ ApplicationWindow {
     }
 
     // 稳定连接定位：模型页传入对象/连接 ID，Shell 切到数据工作区并让正式编辑器选中/打开。
-    function locateConnectionInData(connectionId, objectId) {
-        root.navigateTo("data.connection.locate", { objectId: connectionId, parentId: objectId })
+    // 空 connectionId 表示「为该对象新增连接」：不创建伪连接页签，只把对象身份交给编辑器。
+    function locateConnectionInData(connectionId, objectId, applicationId) {
+        root.selectedIndustrialObjectId = String(objectId || "")
+        if (applicationId) root.selectedApplicationId = String(applicationId)
+        if (connectionId)
+            root.navigateTo("data.connection.locate", { objectId: connectionId, parentId: objectId })
+        else
+            root.navigateTo("data.connection.new", { objectId: objectId, applicationId: applicationId })
     }
 
     // 全局快捷键与菜单/工具栏使用同一命令入口，不新增第二套动作实现。

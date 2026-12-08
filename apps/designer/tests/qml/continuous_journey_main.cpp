@@ -269,6 +269,29 @@ int main(int argc, char** argv)
         check(!objectId.isEmpty() && !appId.isEmpty(),
               "[JOURNEY] new industrial object and monitoring application created via authority");
 
+        check(QMetaObject::invokeMethod(root, "activateObjectTab",
+                  Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
+                  Q_ARG(QVariant, QVariant(objectId)),
+                  Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))),
+                  Q_ARG(QVariant, QVariant(QStringLiteral("连续旅程对象"))),
+                  Q_ARG(QVariant, QVariant(QString()))),
+              "[JOURNEY] opened industrial object session");
+        QTest::qWait(300);
+        QQuickItem* addConnectionButton = findVisibleItem(root, QStringLiteral("addMemberConnectionFromObjectButton"));
+        check(realClick(window, addConnectionButton),
+              "[JOURNEY] real click: add member connection from instance page");
+        QTest::qWait(350);
+        QObject* entryHost = root->findChild<QObject*>(QStringLiteral("pageHost"));
+        QObject* entryDataPage = entryHost ? entryHost->property("item").value<QObject*>() : nullptr;
+        QObject* entryEditor = root->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+        check(entryDataPage
+                  && entryDataPage->property("dataSection").toString() == QStringLiteral("connections")
+                  && entryEditor
+                  && entryEditor->property("selectedObjectId").toString() == objectId
+                  && root->property("selectedIndustrialObjectId").toString() == objectId
+                  && root->property("selectedObjectId").toString() != objectId,
+              "[JOURNEY] add connection entry preselects object without overwriting canvas identity");
+
         const QVariantMap ds = controller.addEditingDataSource(controller.editingRevision());
         const QString dsId = ds.value(QStringLiteral("id")).toString();
         check(!dsId.isEmpty()

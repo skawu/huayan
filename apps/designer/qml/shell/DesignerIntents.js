@@ -95,6 +95,13 @@ function resolve(intent, context) {
             objectId: ctx.objectId ? String(ctx.objectId) : "",
             parentId: ctx.parentId ? String(ctx.parentId) : ""
         }
+    case "data.connection.new":
+        return {
+            pageId: PAGES.dataSources,
+            newConnection: true,
+            parentId: ctx.objectId ? String(ctx.objectId) : "",
+            applicationId: ctx.applicationId ? String(ctx.applicationId) : ""
+        }
     case "data.sources":
         return { pageId: PAGES.dataSources }
     case "data.points":
