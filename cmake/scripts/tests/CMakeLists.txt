@@ -47,6 +47,13 @@ set(HUAYAN_SCRIPT_TESTS
     test_gate_inventory
     test_release_install_secret_gate)
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
+    # Keep the existing explicit documentation check, but do not make Python a
+    # prerequisite of a normal build/verify/release (#1194).
+    if(_t STREQUAL "test_doc_links")
+        set(HUAYAN_TEST_LABEL "validate")
+    else()
+        set(HUAYAN_TEST_LABEL "boundary")
+    endif()
     set(_name "script-${_t}")
     # HUAYAN_ROOT 必须是仓库根。cmake/scripts/tests 相对仓库根是 ../../..，
     # 不能用 ../..（那只到 cmake/），否则测试脚本 include 不到 scripts 下的模块。
