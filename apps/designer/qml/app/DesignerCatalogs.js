@@ -99,3 +99,25 @@ function assetCatalog() {
         { category: "Route Status", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact route exception or interlock badge" }
     ]
 }
+
+// Shared source/version decision for canvas and project impact view. Never pick a
+// first/last version from an ambiguous catalog or infer a version for legacy items.
+function resolveComponentVersion(widget, installed, project) {
+    const w = widget || {}
+    const id = String(w.assetId || w.componentType || "")
+    const version = String(w.sourceVersion || "")
+    const declared = String(w.assetSource || "")
+    const result = (state, source, definition) => ({state: state, source: source, definition: definition || null})
+    if (!id || (!w.assetId && !version && !declared)) return result("untracked", "")
+    if (!version) return result("unlocked", declared)
+    if (declared && declared !== "installed" && declared !== "project") return result("blocked", declared)
+    const match = entries => Array.from(entries || []).filter(c => c && String(c.id || "") === id)
+    const a = declared === "project" ? [] : match(installed)
+    const u = declared === "installed" ? [] : match(project)
+    if (a.length && u.length) return result("blocked", "")
+    const source = declared || (u.length ? "project" : (a.length ? "installed" : ""))
+    const candidates = u.length ? u : a
+    if (candidates.length !== 1 || !candidates[0].version) return result("blocked", source)
+    const def = candidates[0]
+    return result(String(def.version) === version ? "current" : "upgrade", source, def)
+}

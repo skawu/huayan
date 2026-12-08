@@ -7,6 +7,7 @@ import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 import "../../../common/qml/theme" as SharedTokens
 import "../app/CanvasGeometry.js" as Geometry
+import "../app/DesignerCatalogs.js" as Catalogs
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
@@ -319,27 +320,15 @@ Rectangle {
     }
 
     // #1177 版本化模板：实例来源类型版本是否落后于类型当前版本（内置资产目录 + 本工程用户类型均纳入）。
+    function componentVersionDecision(w) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController)
+            return { state: "blocked", definition: null }
+        const a = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+        const u = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+        return Catalogs.resolveComponentVersion(w, a.components, u.components)
+    }
     function isWidgetDrifted(w) {
-        if (!w) return false
-        const key = w.assetId || w.componentType || ""
-        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return false
-        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-        const builtinComps = builtinCat.components || []
-        for (let i = 0; i < builtinComps.length; ++i) {
-            if ((builtinComps[i].id || "") === key) {
-                const cur = builtinComps[i].version || ""
-                return (w.sourceVersion || "") !== cur   // 无版本信息的类型不纳入 drift
-            }
-        }
-        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-        const userComps = userCat.components || []
-        for (let i = 0; i < userComps.length; ++i) {
-            if ((userComps[i].id || "") === key) {
-                const cur = userComps[i].version || ""
-                return (w.sourceVersion || "") !== cur
-            }
-        }
-        return false
+        return root.componentVersionDecision(w).state === "upgrade"
     }
 
     // #1177 版本化模板：把某实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
@@ -354,20 +343,18 @@ Rectangle {
             for (let i = 0; i < arr.length; ++i)
                 if (arr[i].id === widgetId) { arr[i] = root.upgradedWidget(arr[i]); break }
         }
+        if (!arr.some(function (w, i) { return w !== canvasWidgets[i] })) {
+            root.showStatus("无唯一可升级的类型版本，工程未修改")
+            return
+        }
         if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
     function upgradedWidget(w) {
-        const key = String(w.assetId || "")
-        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-        // 显式升级也只在本实例所属的目录内按稳定 id 解析；安装资产与工程内类型不互借。
-        const comps = root.isProjectComponent(w)
-            ? ((userCat.components) || []) : ((builtinCat.components) || [])
-        const matches = comps.filter(function (c) { return c && String(c.id || "") === key })
-        if (matches.length !== 1) return w
-        const typeDef = matches[0]
+        const decision = root.componentVersionDecision(w)
+        if (decision.state !== "upgrade" || !decision.definition) return w
+        const typeDef = decision.definition
         const eff = projectDocumentController.materializeComponentInstance(
             typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, [])
         const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
@@ -378,7 +365,8 @@ Rectangle {
             // 否则 mergeBindingsForSave 仍以旧基线合并，新增 targetProperty 在即时保存中丢失，
             // 重开后又按类型默认物化出来，形成即时态/重开态不一致。
             loadedBindingModels: newBindings.slice(),
-            sourceVersion: typeDef.version || "1.0.0",
+            sourceVersion: String(typeDef.version),
+            assetSource: decision.source,
             inherit: true
         })
     }

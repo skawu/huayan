@@ -8,6 +8,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components"
+import "../app/DesignerCatalogs.js" as Catalogs
 
 Rectangle {
     id: root
@@ -791,7 +792,9 @@ Rectangle {
         return []
     }
     property var instances: []
-    property var typeVersions: ({})     // 类型 id（用户类型 ∪ 内置资产）→ 当前版本
+    property var installedVersionEntries: []
+    property var projectVersionEntries: []
+    property int unresolvedVersionCount: 0
     property var typeNames: ({})        // 类型 id → 显示名
     property var typeSummary: []        // where-used 摘要：按类型分组（实例数 / 待升级数）
     property int driftedCount: 0        // 全部待升级实例数（用于批量升级）
@@ -800,37 +803,38 @@ Rectangle {
     function reload() {
         root.instances = shellRoot && typeof shellRoot.projectModelInstances === "function"
             ? shellRoot.projectModelInstances() : []
-        const map = {}; const names = {}; const byType = {}
+        let installed = [], project = []
         if (typeof projectDocumentController !== "undefined" && projectDocumentController) {
             const uc = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-            const ucComps = uc.components || []
-            for (let i = 0; i < ucComps.length; ++i) {
-                map[ucComps[i].id] = ucComps[i].version || "1.0.0"
-                names[ucComps[i].id] = ucComps[i].name || ucComps[i].id
-            }
             const ac = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-            const acComps = ac.components || []
-            for (let i = 0; i < acComps.length; ++i) {
-                const aid = acComps[i].id || ""
-                if (acComps[i].version) map[aid] = acComps[i].version   // 无版本的内置资产不纳入 drift
-                if (!names[aid]) names[aid] = acComps[i].name || acComps[i].displayName || aid
-            }
+            installed = ac.components || []
+            project = uc.components || []
         }
-        let totalDrifted = 0
+        root.installedVersionEntries = installed
+        root.projectVersionEntries = project
+        const names = {}, byType = {}
+        let totalDrifted = 0, unresolved = 0
         for (let k = 0; k < root.instances.length; ++k) {
             const w = root.instances[k]
-            const id = w.componentType || w.assetId || ""
-            if (!map[id]) continue
-            if (!byType[id]) byType[id] = { id: id, name: names[id] || id, version: map[id], count: 0, drifted: 0 }
-            byType[id].count += 1
-            if (w.sourceVersion && w.sourceVersion !== map[id]) { byType[id].drifted += 1; totalDrifted += 1 }
+            const d = Catalogs.resolveComponentVersion(w, installed, project)
+            if (d.state === "untracked") continue
+            const id = String(w.assetId || w.componentType || "")
+            const key = JSON.stringify([d.source, id])
+            const def = d.definition
+            const name = def ? (def.name || id) : id
+            if (!byType[key]) byType[key] = { id: id, source: d.source, name: name,
+                version: def ? String(def.version) : "—", count: 0, drifted: 0, unresolved: 0 }
+            if (def) names[key] = name
+            byType[key].count += 1
+            if (d.state === "upgrade") { byType[key].drifted += 1; totalDrifted += 1 }
+            if (d.state === "blocked" || d.state === "unlocked") { byType[key].unresolved += 1; unresolved += 1 }
         }
         const summary = []
         for (const key in byType) summary.push(byType[key])
-        root.typeVersions = map
         root.typeNames = names
         root.typeSummary = summary
         root.driftedCount = totalDrifted
+        root.unresolvedVersionCount = unresolved
         root.reloadIndustrialObjects()
         root.reloadApplications()
     }
@@ -847,13 +851,23 @@ Rectangle {
         function onUserComponentsChanged() { root.reload() }
     }
     // #1177 版本化模板：实例是否「待升级」——实例来源类型版本落后于类型当前版本（用户类型 + 内置资产均纳入）。
-    function isDrifted(w) {
-        if (!w) return false
-        const id = w.componentType || w.assetId || ""
-        if (!root.typeVersions[id]) return false
-        return (w.sourceVersion || "") !== root.typeVersions[id]
+    function versionDecision(w) {
+        return Catalogs.resolveComponentVersion(w, root.installedVersionEntries, root.projectVersionEntries)
     }
-    function currentVersionOf(w) { return root.typeVersions[w.componentType || w.assetId || ""] || "" }
+    function isDrifted(w) { return root.versionDecision(w).state === "upgrade" }
+    function currentVersionOf(w) {
+        const d = root.versionDecision(w)
+        return d.definition ? String(d.definition.version) : ""
+    }
+    function versionLabel(w) {
+        const d = root.versionDecision(w)
+        const v = String(w.sourceVersion || "")
+        if (d.state === "untracked") return "普通图元"
+        if (d.state === "unlocked") return "历史资产 · 未锁定版本"
+        if (d.state === "blocked") return "版本不可唯一解析 · 保留原工程 v" + v
+        const label = (w.inherit === false ? "已冻结" : "继承类型") + " · " + (d.definition.name || w.assetId || w.componentType) + " v" + v
+        return d.state === "upgrade" ? label + " → v" + d.definition.version + " 待升级" : label
+    }
     // #1177 模型创作 UI 打磨：实例→画布跳转——点击实例行去 canvas 高亮该实例（按 id）。
     // 同时把该实例的来源类型广播为壳级选中类型，使 canvas 高亮同类型全部实例（类型→实例联动）。
     function goToWidget(w) {
@@ -972,7 +986,7 @@ Rectangle {
                     text: root.screenMode ? "画面图元实例与版本影响" : "工业对象 / 应用实例"
                     color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15
                 }
-                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : " · 全同步"); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
+                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : "") + (root.unresolvedVersionCount > 0 ? " · " + root.unresolvedVersionCount + " 待核对" : (root.driftedCount === 0 ? " · 无待升级" : "")); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
                 // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
                 Button {
@@ -1533,7 +1547,7 @@ Rectangle {
                     Text { text: "v" + modelData.version; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                     Item { Layout.fillWidth: true }
                     Text {
-                        text: modelData.count + " 实例" + (modelData.drifted > 0 ? " · " + modelData.drifted + " 待升级" : " · 已同步")
+                        text: modelData.count + " 实例" + (modelData.drifted > 0 ? " · " + modelData.drifted + " 待升级" : "") + (modelData.unresolved > 0 ? " · " + modelData.unresolved + " 待核对" : (modelData.drifted === 0 ? " · 已同步" : ""))
                         color: modelData.drifted > 0 ? root.accentColor : root.successColor
                         font.family: HyTokens.fontFamily; font.pixelSize: 10
                     }
@@ -1588,10 +1602,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Text { text: (modelData.label || modelData.id || "") + " · " + (modelData._pageTitle || modelData._pageId || "未知画面"); color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Text {
-                            text: (modelData.inherit === false)
-                                ? ("已冻结 · 钉定 v" + (modelData.sourceVersion || "?"))
-                                : ("继承类型：" + (root.typeNames[modelData.componentType || modelData.assetId || ""] || (modelData.componentType || modelData.assetId || modelData.type || "—"))
-                                    + "（v" + (modelData.sourceVersion || "?") + (root.isDrifted(modelData) ? " → 类型 v" + root.currentVersionOf(modelData) + " 待升级" : "）"))
+                            text: root.versionLabel(modelData)
                             color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                         }
                     }

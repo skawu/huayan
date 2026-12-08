@@ -84,6 +84,28 @@ int main(int argc, char** argv) {
     }
     const int original = widgets(canvas).size();
     check(shell->property("projectReady").toBool(), "canonical project is open");
+    // Actual canvas method consumes the shared catalog decision. A missing or
+    // unrecognized source/version is never an invitation to modify the project.
+    const auto catalogComponents = controller.assetCatalog().value(QStringLiteral("components")).toList();
+    check(!catalogComponents.isEmpty(), "installed component catalog available");
+    if (!catalogComponents.isEmpty()) {
+        const auto component = catalogComponents.first().toMap();
+        QVariantMap probe{{QStringLiteral("assetId"), component.value(QStringLiteral("id"))},
+            {QStringLiteral("sourceVersion"), component.value(QStringLiteral("version"))},
+            {QStringLiteral("assetSource"), QStringLiteral("installed")}};
+        const auto state = [&](const QVariantMap& widget) {
+            QVariant out;
+            const bool called = QMetaObject::invokeMethod(canvas, "componentVersionDecision",
+                Q_RETURN_ARG(QVariant, out), Q_ARG(QVariant, QVariant(widget)));
+            return called ? out.toMap().value(QStringLiteral("state")).toString() : QString{};
+        };
+        check(state(probe) == QStringLiteral("current"), "locked installed version resolves uniquely");
+        probe.insert(QStringLiteral("sourceVersion"), QString{});
+        check(state(probe) == QStringLiteral("unlocked"), "historical unversioned asset is not marked synchronized");
+        probe.insert(QStringLiteral("sourceVersion"), component.value(QStringLiteral("version")));
+        probe.insert(QStringLiteral("assetSource"), QStringLiteral("unknown"));
+        check(state(probe) == QStringLiteral("blocked"), "unknown asset source cannot upgrade");
+    }
 
     // An explicit built-in Text choice must never be rotated to Button/Gauge.
     bool invoked = false;
