@@ -188,6 +188,13 @@ public:
     Q_INVOKABLE void endEditing();
     /// 按稳定 objectId 取当前对象的 canonical item（跨页查找，找不到返回空 map）。
     Q_INVOKABLE QVariantMap editingItem(const QString &objectId) const;
+    Q_INVOKABLE QString allocateEditingItemId() const;
+    // Kit insertion and its history commit the page and new independent tags together.
+    // An unsupported asset or a changed document leaves the editing authority untouched.
+    Q_INVOKABLE QVariantMap insertEditingAssetKit(const QString &pageId, const QString &kitId,
+        const QString &kitVersion, const QString &instanceName, int x, int y, int expectedRevision);
+    Q_INVOKABLE bool applyEditingAssetKitHistory(const QVariantMap &receipt, bool redo,
+                                                int expectedRevision);
     /// 按 objectId 增量更新对象（patch 为 canonical item 字段，浅合并；properties 整体替换）。
     /// 成功后发 editingDocumentChanged，QML 据此刷新投影（含组件预览）。
     Q_INVOKABLE bool updateEditingItem(const QString &objectId, const QVariantMap &patch);

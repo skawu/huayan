@@ -477,8 +477,13 @@ Rectangle {
         const stack = root._undoStack.slice()
         const prev = stack.pop()
         const redoStack = root._redoStack.slice()
-        redoStack.push(root._snapshotWidgets())
-        if (!root._restoreSnapshot(prev)) return false
+        if (prev && prev.kitReceipt) {
+            if (!root.applyKitHistory(prev, false)) return false
+            redoStack.push(prev)
+        } else {
+            redoStack.push(root._snapshotWidgets())
+            if (!root._restoreSnapshot(prev)) return false
+        }
         root._undoStack = stack
         root._redoStack = redoStack
         return true
@@ -488,8 +493,13 @@ Rectangle {
         const redoStack = root._redoStack.slice()
         const next = redoStack.pop()
         const stack = root._undoStack.slice()
-        stack.push(root._snapshotWidgets())
-        if (!root._restoreSnapshot(next)) return false
+        if (next && next.kitReceipt) {
+            if (!root.applyKitHistory(next, true)) return false
+            stack.push(next)
+        } else {
+            stack.push(root._snapshotWidgets())
+            if (!root._restoreSnapshot(next)) return false
+        }
         root._redoStack = redoStack
         root._undoStack = stack
         return true
@@ -853,6 +863,9 @@ Rectangle {
     // #1177 缺陷修复：单调唯一 id 生成，绝不依赖数组长度。删除图元后长度变小，
     // 若按长度生成 "wN" 会与现存 wN 碰撞，破坏 objectId 唯一性（选中与逐对象 Binding 存储依赖此契约）。
     function nextUniqueWidgetId() {
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        if (ctrl && ctrl.hasEditingSession && typeof ctrl.allocateEditingItemId === "function")
+            return ctrl.allocateEditingItemId()
         let maxN = 0
         for (let i = 0; i < root.canvasWidgets.length; ++i) {
             const id = root.canvasWidgets[i] && root.canvasWidgets[i].id
@@ -1066,128 +1079,78 @@ Rectangle {
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
     }
 
-    // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
-    function resolveKitComponentInfo(componentId, componentVersion, catalogComponents) {
-        const matches = catalogComponents.filter(function (c) {
-            return c && c.id === componentId && c.version === componentVersion
-        })
-        if (matches.length !== 1) return null
-        const c = matches[0]
-        if (!c.type || !c.designerEntryUri || !c.runtimeEntryUri) return null
-        return {
-            id: c.id, assetId: c.id,
-            type: c.type, displayName: c.name || c.id,
-            category: c.category || "工业资产", description: c.description || "",
-            runtimeEntryUri: c.runtimeEntryUri, designerEntryUri: c.designerEntryUri,
-            defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
-            defaultProperties: c.defaultProperties || {}, bindingModels: c.bindingModels || [],
-            version: c.version, catalogSource: "installed", fromAssetCatalog: true
-        }
-    }
-
-    // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
+    property var pendingKitRequest: null
     function addCanvasKit(kitInfo, baseX, baseY) {
-        // The authoritative catalog originates in C++ QVariantList. QML can
-        // expose it as an array-like object for which Array.isArray is false.
-        // Use the same readList boundary as canonical project pages/items.
-        const ids = root.readList(kitInfo ? kitInfo.componentIds : undefined,
-                                  "kit.componentIds")
-        if (!ids.valid || ids.value.length === 0) {
-            root.showStatus("无法插入套件：缺少有效组件清单")
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!ctrl || !ctrl.hasEditingSession || typeof ctrl.insertEditingAssetKit !== "function"
+                || !page.id || !kitInfo || !kitInfo.id || !kitInfo.version) {
+            root.showStatus("无法插入套件：缺少有效工程、画面或资产版本")
             return false
         }
-        // A kit must insert fully or not at all. Resolve every canonical
-        // asset BEFORE changing canvas state or pushing an undo snapshot.
-        const versions = root.readList(kitInfo.componentVersions, "kit.componentVersions")
-        if (!versions.valid || versions.value.length !== ids.value.length) {
-            root.showStatus("无法插入套件：缺少精确组件版本")
+        root.pendingKitRequest = { kit: kitInfo, pageId: page.id, projectId: root.projectId,
+            revision: ctrl.editingRevision, x: Math.round(baseX), y: Math.round(baseY) }
+        kitInstanceName.text = String(kitInfo.displayName || kitInfo.name || "设备套件")
+        kitInsertDialog.open()
+        // Opening a preview does not constitute an insertion.
+        return false
+    }
+    function kitBindingSnapshot() {
+        const store = root.shellRoot && root.shellRoot.objectBindings
+            ? root.shellRoot.objectBindings : root.objectBindings
+        return JSON.stringify(store || {})
+    }
+    function commitCanvasKit() {
+        const request = root.pendingKitRequest
+        root.pendingKitRequest = null
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!request || !ctrl || root.projectId !== request.projectId
+                || page.id !== request.pageId || ctrl.editingRevision !== request.revision) {
+            root.showStatus("无法插入套件：工程或画面已变化")
+            return
+        }
+        const beforeBindings = root.kitBindingSnapshot()
+        const receipt = ctrl.insertEditingAssetKit(request.pageId, request.kit.id, request.kit.version,
+            kitInstanceName.text, request.x, request.y, request.revision)
+        if (!receipt || !receipt.groupId) {
+            root.showStatus("无法插入套件：" + (ctrl.lastError || "资产或点位配置无效"))
+            return
+        }
+        root.reloadFromEditingDocument()
+        const ids = root.readList(receipt.items, "kit.items").value.map(function (item) { return item.id })
+        const stack = root._undoStack.slice()
+        stack.push({ kitReceipt: receipt, beforeBindings: beforeBindings, afterBindings: root.kitBindingSnapshot() })
+        while (stack.length > 50) stack.shift()
+        root._undoStack = stack
+        root._redoStack = []
+        root.setWidgetSelection(ids, ids.length > 1)
+        root.armedAsset = null
+        libraryOverlay.visible = false
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.showStatus("已插入套件及独立点位；请配置数据来源与绑定")
+    }
+    function applyKitHistory(entry, redo) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!ctrl || !ctrl.hasEditingSession || page.id !== entry.kitReceipt.pageId
+                || root.kitBindingSnapshot() !== (redo ? entry.beforeBindings : entry.afterBindings)
+                || !ctrl.applyEditingAssetKitHistory(entry.kitReceipt, redo, ctrl.editingRevision)) {
+            root.showStatus("无法撤销或重做套件：工程或点位引用已变化")
             return false
         }
-        const cat = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-            ? (projectDocumentController.assetCatalog() || {}) : {}
-        const catalog = root.readList(cat.components, "components")
-        if (!catalog.valid) {
-            root.showStatus("无法插入套件：组件目录不可用")
-            return false
+        const ids = root.readList(entry.kitReceipt.items, "kit.items").value.map(function (item) { return item.id })
+        if (!redo) {
+            // Remove only this batch's empty binding projections, never another object's edits.
+            const store = root.shellRoot && root.shellRoot.objectBindings
+                ? root.shellRoot.objectBindings : root.objectBindings
+            for (let i = 0; store && i < ids.length; ++i) delete store[ids[i]]
         }
-        const components = []
-        for (let i = 0; i < ids.value.length; ++i) {
-            const componentId = ids.value[i]
-            const componentVersion = versions.value[i]
-            if (typeof componentId !== "string" || !componentId.length
-                    || typeof componentVersion !== "string" || !componentVersion.length) {
-                root.showStatus("无法插入套件：组件标识或版本无效")
-                return false
-            }
-            const info = root.resolveKitComponentInfo(componentId, componentVersion, catalog.value)
-            if (!info) {
-                root.showStatus("无法插入套件：组件版本不存在、歧义或入口缺失（"
-                                + componentId + "@" + componentVersion + "）")
-                return false
-            }
-            components.push(info)
-        }
-        // Variable-size industrial devices must not overlap: calculate
-        // column and row extents from the complete resolved kit, not each
-        // component's own width/height (which gave inconsistent offsets).
-        const gap = 24
-        const cols = 2
-        const columnWidths = [0, 0]
-        const rowHeights = []
-        for (let i = 0; i < components.length; ++i) {
-            const col = i % cols
-            const row = Math.floor(i / cols)
-            const size = components[i].defaultSize || {}
-            const width = Math.max(8, Number(size.width) || 160)
-            const height = Math.max(8, Number(size.height) || 100)
-            columnWidths[col] = Math.max(columnWidths[col], width)
-            rowHeights[row] = Math.max(rowHeights[row] || 0, height)
-        }
-        const columnX = [baseX, baseX + columnWidths[0] + gap]
-        const rowY = []
-        let nextY = baseY
-        for (let row = 0; row < rowHeights.length; ++row) {
-            rowY[row] = nextY
-            nextY += rowHeights[row] + gap
-        }
-        // Kit 是层级复用单元：同一次落位的所有成员共用一个稳定 groupId，
-        // 并记下 kitId/version。这样画布上的一组对象仍是一个套件实例，
-        // 而不是可随意拆散的孤立卡片（HY-ARCH-MODEL-DESIGN-001 §16.4）。
-        const kitId = String(kitInfo.id || kitInfo.kitId || "")
-        const groupId = "kitgrp-" + root.nextUniqueWidgetId() + "-" + Date.now()
-        root._pushUndo()
-        const previousSuppression = root._undoSuppressed
-        root._undoSuppressed = true
-        try {
-            for (let i = 0; i < components.length; ++i) {
-                const info = Object.assign({}, components[i], {
-                    kitId: kitId, groupId: groupId
-                })
-                root.addCanvasWidget(info.displayName,
-                    columnX[i % cols], rowY[Math.floor(i / cols)], "", info)
-            }
-        } finally {
-            root._undoSuppressed = previousSuppression
-        }
-        // Kit 随包标签模板一次落到工程事实（走 Shell/Controller 权威接口，不在画布造副本）。
-        // 已存在的同名点位跳过；告警/趋势规则保留在 Kit 元数据中，待监控域接口接入后再落位。
-        const shell = root.shellRoot
-        const templates = root.readList(kitInfo ? kitInfo.tagTemplates : undefined, "kit.tagTemplates")
-        if (shell && typeof shell.addProjectTag === "function" && templates.valid) {
-            for (let i = 0; i < templates.value.length; ++i) {
-                const t = templates.value[i] || {}
-                const nm = String(t.id || t.name || "").trim()
-                if (!nm) continue
-                shell.addProjectTag({
-                    name: nm,
-                    dataType: String(t.valueType || t.dataType || "double"),
-                    unit: String(t.unit || ""),
-                    description: String(t.name || "")
-                })
-            }
-        }
-        root.showStatus("已插入套件「" + String(kitInfo.name || kitId) + "」"
-            + components.length + " 个组件" + (templates.valid ? "，并载入点位模板" : ""))
+        root.reloadFromEditingDocument()
+        root.setWidgetSelection(redo ? ids : [], redo && ids.length > 1)
+        if (redo) entry.afterBindings = root.kitBindingSnapshot()
+        else entry.beforeBindings = root.kitBindingSnapshot()
+        if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
 
@@ -3780,6 +3743,51 @@ Rectangle {
         width: 260; height: 24
         Text { x: 0; y: 2; text: metric.label; color: tokens.pageTextSecondary; font.pixelSize: 13; font.family: root.bodyFont }
         Text { x: 120; y: 2; text: metric.value; color: tokens.pageAccentLight; font.pixelSize: 13; font.bold: true; font.family: root.monoFont }
+    }
+
+    Dialog {
+        id: kitInsertDialog
+        title: "插入资产套件"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(460, Math.max(280, root.width - 40))
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: root.pendingKitRequest ? String(root.pendingKitRequest.kit.displayName || "") : ""
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: "实例名称（独立点位前缀）" }
+            TextField {
+                id: kitInstanceName
+                Layout.fillWidth: true
+                selectByMouse: true
+                maximumLength: 80
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: {
+                    const kit = root.pendingKitRequest ? root.pendingKitRequest.kit : {}
+                    const components = root.readList(kit.componentIds, "kit.componentIds").value
+                    const tags = root.readList(kit.tagTemplates, "kit.tagTemplates").value
+                    return components.length + " 个组件，" + tags.length + " 个独立待配置点位\n"
+                        + tags.map(function(t) { return String(t.id || "") + "  " + String(t.unit || "") }).join("\n")
+                }
+                color: HyTokens.textSecondary
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "不会自动复用同名点位或接通现场数据。含未明确映射的绑定、告警或趋势模板的套件暂不开放整组插入。"
+                color: HyTokens.textSecondary
+            }
+        }
+        onAccepted: root.commitCanvasKit()
+        onRejected: root.pendingKitRequest = null
     }
 
     Dialog {

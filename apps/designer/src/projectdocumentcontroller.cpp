@@ -4248,6 +4248,277 @@ QVariantMap ProjectDocumentController::editingItem(const QString &objectId) cons
     return {};
 }
 
+QString ProjectDocumentController::allocateEditingItemId() const
+{
+    QString id;
+    do {
+        id = QString::fromStdString(huayan::domain::engineering::generateCanonicalId().value);
+    } while (!editingItem(id).isEmpty());
+    return id;
+}
+
+namespace {
+QByteArray kitDocumentDigest(const QVariantMap &document)
+{
+    return QCryptographicHash::hash(
+        QJsonDocument::fromVariant(document).toJson(QJsonDocument::Compact),
+        QCryptographicHash::Sha256).toHex();
+}
+
+int uniqueKitPageIndex(const QVariantList &pages, const QString &pageId)
+{
+    int index = -1;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (pages.at(i).toMap().value(QStringLiteral("id")).toString() != pageId)
+            continue;
+        if (index >= 0) return -1;
+        index = i;
+    }
+    return index;
+}
+
+QVariantMap uniqueKitAsset(const QVariantList &assets, const QString &id, const QString &version)
+{
+    QVariantMap result;
+    for (const QVariant &value : assets) {
+        const QVariantMap asset = value.toMap();
+        if (asset.value(QStringLiteral("id")).toString() != id ||
+            asset.value(QStringLiteral("version")).toString() != version) continue;
+        if (!result.isEmpty()) return {};
+        result = asset;
+    }
+    return result;
+}
+}
+
+QVariantMap ProjectDocumentController::insertEditingAssetKit(
+    const QString &pageId, const QString &kitId, const QString &kitVersion,
+    const QString &instanceName, int x, int y, int expectedRevision)
+{
+    const auto fail = [this](const QString &message) -> QVariantMap {
+        setLastError(message);
+        return {};
+    };
+    if (!hasEditingSession() || expectedRevision != m_editingRevision ||
+        pageId.isEmpty() || kitId.isEmpty() || kitVersion.isEmpty())
+        return fail(QStringLiteral("套件插入失败：工程、画面或修订已变化"));
+    const QString name = instanceName.trimmed();
+    if (name.isEmpty() || name.size() > 80)
+        return fail(QStringLiteral("请输入有效的套件实例名称（1–80 个字符）"));
+    for (const QChar ch : name)
+        if (!ch.isPrint()) return fail(QStringLiteral("实例名称包含无效字符"));
+
+    const QVariantMap catalog = assetCatalog();
+    const QVariantMap kit = uniqueKitAsset(catalog.value(QStringLiteral("kits")).toList(),
+                                          kitId, kitVersion);
+    if (kit.isEmpty()) return fail(QStringLiteral("套件标识或版本不唯一、不可用"));
+    const QVariantList ids = kit.value(QStringLiteral("componentIds")).toList();
+    const QVariantList versions = kit.value(QStringLiteral("componentVersions")).toList();
+    if (ids.isEmpty() || ids.size() != versions.size())
+        return fail(QStringLiteral("套件组件清单或精确版本无效"));
+    if (!kit.value(QStringLiteral("alarmRules")).toList().isEmpty() ||
+        !kit.value(QStringLiteral("trendConfigs")).toList().isEmpty())
+        return fail(QStringLiteral("该套件含尚未支持的告警或趋势模板，请先单独插入所需组件"));
+
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    const int pageIndex = uniqueKitPageIndex(pages, pageId);
+    if (pageIndex < 0) return fail(QStringLiteral("目标画面不存在或标识重复"));
+    QVariantMap page = pages.at(pageIndex).toMap();
+    const int pageWidth = page.value(QStringLiteral("width")).toInt();
+    const int pageHeight = page.value(QStringLiteral("height")).toInt();
+    if (pageWidth <= 0 || pageHeight <= 0)
+        return fail(QStringLiteral("目标画面尺寸无效"));
+    const QVariantList allAssets = catalog.value(QStringLiteral("components")).toList();
+    QVariantList components;
+    int columnWidth[2] = {0, 0};
+    QList<int> rowHeights;
+    const int gap = 24;
+    for (int i = 0; i < ids.size(); ++i) {
+        const QVariantMap component = uniqueKitAsset(allAssets, ids.at(i).toString(),
+                                                    versions.at(i).toString());
+        if (component.isEmpty() || component.value(QStringLiteral("type")).toString().isEmpty() ||
+            component.value(QStringLiteral("designerEntryUri")).toString().isEmpty() ||
+            component.value(QStringLiteral("runtimeEntryUri")).toString().isEmpty())
+            return fail(QStringLiteral("套件组件版本或入口不可用"));
+        // Do not infer mappings from similarly named project tags.
+        if (!component.value(QStringLiteral("bindingModels")).toList().isEmpty())
+            return fail(QStringLiteral("该套件含未明确映射的默认绑定，请先单独插入所需组件"));
+        const int w = component.value(QStringLiteral("defaultWidth")).toInt();
+        const int h = component.value(QStringLiteral("defaultHeight")).toInt();
+        if (w <= 0 || h <= 0 || w > pageWidth || h > pageHeight)
+            return fail(QStringLiteral("组件尺寸超出目标画面"));
+        columnWidth[i % 2] = std::max(columnWidth[i % 2], w);
+        if (i % 2 == 0) rowHeights.append(h);
+        else rowHeights.last() = std::max(rowHeights.last(), h);
+        components.append(component);
+    }
+    const qint64 kitWidth = qint64(columnWidth[0]) + columnWidth[1] +
+                            (columnWidth[1] > 0 ? gap : 0);
+    qint64 kitHeight = -gap;
+    for (const int height : rowHeights) kitHeight += qint64(height) + gap;
+    if (kitWidth > pageWidth || kitHeight > pageHeight)
+        return fail(QStringLiteral("套件整体尺寸超出目标画面"));
+    const int startX = std::clamp(x, 0, pageWidth - int(kitWidth));
+    const int startY = std::clamp(y, 0, pageHeight - int(kitHeight));
+
+    QSet<QString> usedIds;
+    for (const QVariant &p : pages) {
+        for (const QVariant &v : p.toMap().value(QStringLiteral("items")).toList()) {
+            const QString id = v.toMap().value(QStringLiteral("id")).toString();
+            if (id.isEmpty() || usedIds.contains(id))
+                return fail(QStringLiteral("工程已有空白或重复图元标识，请先修正"));
+            usedIds.insert(id);
+        }
+    }
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    QSet<QString> tagNames;
+    for (const QVariant &v : tags) {
+        const QVariantMap tag = v.toMap();
+        tagNames.insert(tag.value(QStringLiteral("name")).toString());
+        usedIds.insert(tag.value(QStringLiteral("id")).toString());
+    }
+    const auto newId = [&usedIds]() {
+        QString id;
+        do {
+            id = QString::fromStdString(huayan::domain::engineering::generateCanonicalId().value);
+        } while (usedIds.contains(id));
+        usedIds.insert(id);
+        return id;
+    };
+    QVariantList addedTags;
+    const QVariantList templates = kit.value(QStringLiteral("tagTemplates")).toList();
+    for (const QVariant &v : templates) {
+        const QVariantMap t = v.toMap();
+        const QString suffix = t.value(QStringLiteral("id")).toString().trimmed();
+        const QString tagName = name + QLatin1Char('.') + suffix;
+        const QString type = t.value(QStringLiteral("valueType")).toString();
+        if (suffix.isEmpty() || tagNames.contains(tagName) ||
+            (type != QLatin1String("double") && type != QLatin1String("int") &&
+             type != QLatin1String("bool") && type != QLatin1String("string")))
+            return fail(QStringLiteral("点位模板无效或实例名称已占用：%1").arg(tagName));
+        tagNames.insert(tagName);
+        QVariantMap tag{
+            {QStringLiteral("id"), newId()},
+            {QStringLiteral("name"), tagName},
+            {QStringLiteral("dataType"), type},
+            {QStringLiteral("unit"), t.value(QStringLiteral("unit")).toString()},
+            {QStringLiteral("description"), t.value(QStringLiteral("name")).toString()}
+        };
+        addedTags.append(tag);
+    }
+
+    const QString groupId = QStringLiteral("kitgrp-") + newId();
+    QVariantList addedItems;
+    int rowY = startY;
+    for (int i = 0; i < components.size(); ++i) {
+        const QVariantMap component = components.at(i).toMap();
+        const QString label = name + QStringLiteral(" · ") +
+                              component.value(QStringLiteral("name")).toString();
+        QVariantMap item{
+            {QStringLiteral("id"), newId()},
+            {QStringLiteral("type"), component.value(QStringLiteral("type"))},
+            {QStringLiteral("label"), label},
+            {QStringLiteral("x"), startX + (i % 2 ? columnWidth[0] + gap : 0)},
+            {QStringLiteral("y"), rowY},
+            {QStringLiteral("width"), component.value(QStringLiteral("defaultWidth"))},
+            {QStringLiteral("height"), component.value(QStringLiteral("defaultHeight"))},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("assetId"), component.value(QStringLiteral("id"))},
+            {QStringLiteral("componentType"), component.value(QStringLiteral("type"))},
+            {QStringLiteral("sourceVersion"), component.value(QStringLiteral("version"))},
+            {QStringLiteral("assetSource"), QStringLiteral("installed")},
+            {QStringLiteral("designerEntryUri"), component.value(QStringLiteral("designerEntryUri"))},
+            {QStringLiteral("runtimeEntryUri"), component.value(QStringLiteral("runtimeEntryUri"))},
+            {QStringLiteral("kitId"), kitId},
+            {QStringLiteral("groupId"), groupId},
+            {QStringLiteral("inherit"), false},
+            {QStringLiteral("properties"), QVariantMap{
+                {QStringLiteral("title"), label},
+                {QStringLiteral("unitName"), name}}},
+            {QStringLiteral("bindableProperties"), component.value(QStringLiteral("bindablePropertyIds")).toList()},
+            {QStringLiteral("bindings"), QVariantList{}},
+            {QStringLiteral("bindingModels"), QVariantList{}}
+        };
+        addedItems.append(item);
+        if (i % 2 == 1) rowY += rowHeights.at(i / 2) + gap;
+    }
+    QVariantList items = page.value(QStringLiteral("items")).toList();
+    items.append(addedItems);
+    tags.append(addedTags);
+    page.insert(QStringLiteral("items"), items);
+    pages[pageIndex] = page;
+    project.insert(QStringLiteral("pages"), pages);
+    project.insert(QStringLiteral("tags"), tags);
+    doc.insert(QStringLiteral("project"), project);
+
+    const QVariantMap receipt{
+        {QStringLiteral("pageId"), pageId},
+        {QStringLiteral("groupId"), groupId},
+        {QStringLiteral("items"), addedItems},
+        {QStringLiteral("tags"), addedTags},
+        {QStringLiteral("beforeDigest"), QString::fromLatin1(kitDocumentDigest(m_editingDocument))},
+        {QStringLiteral("afterDigest"), QString::fromLatin1(kitDocumentDigest(doc))}
+    };
+    // All preflight checks precede the only authoritative write.
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return receipt;
+}
+
+bool ProjectDocumentController::applyEditingAssetKitHistory(
+    const QVariantMap &receipt, bool redo, int expectedRevision)
+{
+    const auto fail = [this]() {
+        setLastError(QStringLiteral("无法撤销或重做套件：工程或点位引用已变化"));
+        return false;
+    };
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) return fail();
+    const QString before = receipt.value(QStringLiteral("beforeDigest")).toString();
+    const QString after = receipt.value(QStringLiteral("afterDigest")).toString();
+    if (before.size() != 64 || after.size() != 64 ||
+        kitDocumentDigest(m_editingDocument) != (redo ? before : after).toLatin1())
+        return fail();
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    const int pageIndex = uniqueKitPageIndex(pages, receipt.value(QStringLiteral("pageId")).toString());
+    const QVariantList addedItems = receipt.value(QStringLiteral("items")).toList();
+    const QVariantList addedTags = receipt.value(QStringLiteral("tags")).toList();
+    if (pageIndex < 0 || addedItems.isEmpty()) return fail();
+    QVariantMap page = pages.at(pageIndex).toMap();
+    QVariantList items = page.value(QStringLiteral("items")).toList();
+    QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    if (redo) {
+        items.append(addedItems);
+        tags.append(addedTags);
+    } else {
+        // Refuse intervening edits/references; only remove the exact appended batch.
+        if (items.size() < addedItems.size() || tags.size() < addedTags.size() ||
+            items.mid(items.size() - addedItems.size()) != addedItems ||
+            tags.mid(tags.size() - addedTags.size()) != addedTags) return fail();
+        for (qsizetype i = 0; i < addedItems.size(); ++i) items.removeLast();
+        for (qsizetype i = 0; i < addedTags.size(); ++i) tags.removeLast();
+    }
+    page.insert(QStringLiteral("items"), items);
+    pages[pageIndex] = page;
+    project.insert(QStringLiteral("pages"), pages);
+    project.insert(QStringLiteral("tags"), tags);
+    doc.insert(QStringLiteral("project"), project);
+    if (kitDocumentDigest(doc) != (redo ? after : before).toLatin1()) return fail();
+
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
 bool ProjectDocumentController::updateEditingItem(const QString &objectId, const QVariantMap &patch)
 {
     if (objectId.isEmpty() || patch.isEmpty() || !hasEditingSession()) return false;
@@ -4311,6 +4582,21 @@ bool ProjectDocumentController::syncEditingPageItems(const QString &pageId,
     if (items.isEmpty() && !baselineItems.isEmpty()) {
         setLastError(QStringLiteral("投影为空但页面仍有对象，拒绝清空（画布可能未加载）"));
         return false;
+    }
+    // The item identity is project-wide, not just local to the active canvas.
+    QSet<QString> occupiedIds;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (i == target) continue;
+        for (const QVariant &v : pages.at(i).toMap().value(QStringLiteral("items")).toList())
+            occupiedIds.insert(v.toMap().value(QStringLiteral("id")).toString());
+    }
+    for (const QVariant &v : items) {
+        const QString id = v.toMap().value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || occupiedIds.contains(id)) {
+            setLastError(QStringLiteral("图元标识为空或跨画面重复，拒绝写入"));
+            return false;
+        }
+        occupiedIds.insert(id);
     }
     // 按稳定 ID 增量合并：保留权威中该对象的未知扩展字段，投影未提到的对象视为删除。
     page.insert(QStringLiteral("items"),
