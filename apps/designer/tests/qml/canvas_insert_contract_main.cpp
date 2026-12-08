@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
     bool invoked = false;
     const QVariantMap chosen{{QStringLiteral("type"), QStringLiteral("Text")},
         {QStringLiteral("displayName"), QStringLiteral("Typed Text")}};
+    const QVariantMap beforeText = controller.editingDocument();
     check(insert(canvas, chosen, 64, 96, invoked) && invoked, "explicit Text insert accepted");
     const QVariantList afterText = widgets(canvas);
     check(afterText.size() == original + 1, "one chosen widget inserted");
@@ -136,6 +137,11 @@ int main(int argc, char** argv) {
                         == QStringLiteral("in"),
                   "canonical projection preserves port-level process connection");
 
+            // mapItems initializes the binding overlay. This synthetic projection
+            // is not a user edit, so retain the original overlay for history checks.
+            QVariant originalOverlay;
+            const bool overlayCaptured = QMetaObject::invokeMethod(canvas, "kitBindingSnapshot",
+                Q_RETURN_ARG(QVariant, originalOverlay));
             QVariant mapped;
             const bool remapped = QMetaObject::invokeMethod(canvas, "mapItems",
                 Q_RETURN_ARG(QVariant, mapped), Q_ARG(QVariant, QVariant(savedItems)));
@@ -145,11 +151,56 @@ int main(int argc, char** argv) {
                         == QStringLiteral("obj.port.test")
                     && mappedItems.last().toMap().value(QStringLiteral("connections")).toList().size() == 1,
                   "reload maps objectRef and port-level connections back into canvas model");
+            check(overlayCaptured && QMetaObject::invokeMethod(canvas, "restoreHistoryBindingProjection",
+                Q_ARG(QVariant, originalOverlay)), "synthetic mapping leaves editing overlay unchanged");
         }
     }
 
-    undo(canvas);
-    check(widgets(canvas).size() == original, "one undo restores original canvas");
+    if (afterText.size() == original + 1) {
+        const QVariantMap insertedText = controller.editingDocument();
+        const QVariantMap textItem = widgets(canvas).value(original).toMap();
+        QVariant moveResult;
+        const bool moved = QMetaObject::invokeMethod(canvas, "updateWidgetPos",
+            Q_RETURN_ARG(QVariant, moveResult),
+            Q_ARG(QVariant, QVariant(original)),
+            Q_ARG(QVariant, QVariant(textItem.value(QStringLiteral("x")).toInt() + 48)),
+            Q_ARG(QVariant, QVariant(textItem.value(QStringLiteral("y")).toInt() + 48)));
+        const QVariantMap movedText = controller.editingDocument();
+        check(moved && moveResult.toBool() && movedText != insertedText,
+              "ordinary insertion followed by movement commits both edits");
+        undo(canvas);
+        check(controller.editingDocument() == insertedText,
+              "ordinary move undo restores exact insertion");
+        undo(canvas);
+        check(controller.editingDocument() == beforeText && widgets(canvas).size() == original,
+              "consecutive undo restores original without inventing binding entries");
+        QMetaObject::invokeMethod(canvas, "redo");
+        check(controller.editingDocument() == insertedText, "ordinary insertion redo is exact");
+        QMetaObject::invokeMethod(canvas, "redo");
+        check(controller.editingDocument() == movedText, "ordinary movement redo is exact");
+
+        const QString textId = textItem.value(QStringLiteral("id")).toString();
+        const int savedX = controller.editingItem(textId).value(QStringLiteral("x")).toInt();
+        check(controller.updateEditingItem(textId, QVariantMap{{QStringLiteral("x"), savedX + 12}}),
+              "independent canonical edit establishes a conflict");
+        const QVariantMap changed = controller.editingDocument();
+        const QVariantList changedView = widgets(canvas);
+        const bool couldUndo = canvas->property("canUndo").toBool();
+        const bool couldRedo = canvas->property("canRedo").toBool();
+        QVariant rejected;
+        const bool rejectInvoked = QMetaObject::invokeMethod(canvas, "undo", Q_RETURN_ARG(QVariant, rejected));
+        check(rejectInvoked && !rejected.toBool()
+              && controller.editingDocument() == changed && widgets(canvas) == changedView
+              && canvas->property("canUndo").toBool() == couldUndo
+              && canvas->property("canRedo").toBool() == couldRedo,
+              "conflicted undo changes neither authority, view nor history");
+        check(controller.updateEditingItem(textId, QVariantMap{{QStringLiteral("x"), savedX}})
+              && controller.editingDocument() == movedText, "fixture restores exact pre-conflict state");
+        undo(canvas);
+        undo(canvas);
+    }
+    check(controller.editingDocument() == beforeText && widgets(canvas).size() == original,
+          "ordinary history restores original engineering document");
 
     // Locked-version assets resolve by assetId + sourceVersion, not by current
     // catalog/type or an explicit URI smuggled into the instance.

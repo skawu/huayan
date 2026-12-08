@@ -414,7 +414,7 @@ Rectangle {
     function commitCanvasEdit(next) {
         const ctrl = projectDocumentController
         const page = root._loadedPages[root.currentPageIndex] || {}
-        if (!ctrl || !ctrl.hasEditingSession || !page.id
+        if (!root.hasProject || !ctrl || !ctrl.hasEditingSession || !page.id
                 || typeof ctrl.commitEditingCanvasItems !== "function") {
             root.showStatus("无法编辑画面：缺少有效工程会话")
             return false
@@ -466,26 +466,17 @@ Rectangle {
             root.showStatus("无法撤销或重做：" + (ctrl.lastError || "工程修订已变化"))
             return false
         }
-        // Restore only the editing projection whose exact precondition was
-        // just checked. The canonical document has already been restored.
-        const store = root.shellRoot && root.shellRoot.objectBindings
-            ? root.shellRoot.objectBindings : root.objectBindings
-        const bindings = JSON.parse(redo ? entry.afterBindings : entry.beforeBindings)
-        if (store) {
-            for (const key in store) {
-                if (!Object.prototype.hasOwnProperty.call(bindings, key)) delete store[key]
-            }
-            for (const key in bindings) store[key] = bindings[key]
-        }
+        // The canonical document has been restored. Reprojection can initialize
+        // absent binding entries; restore the exact history overlay again after it.
+        // Never mutate the receipt, or adjacent undo/redo preconditions diverge.
+        const snapshot = redo ? entry.afterBindings : entry.beforeBindings
+        root.restoreHistoryBindingProjection(snapshot)
         root.reloadFromEditingDocument()
+        root.restoreHistoryBindingProjection(snapshot)
         const restored = root.canvasWidgets.filter(function(w) {
             return w && prevIds.indexOf(w.id) >= 0
         }).map(function(w) { return w.id })
         root.setWidgetSelection(restored, restored.length > 1)
-        // Reload may initialize previously absent empty projection entries.
-        // Remember their actual resulting representation for the reverse step.
-        if (redo) entry.afterBindings = root.kitBindingSnapshot()
-        else entry.beforeBindings = root.kitBindingSnapshot()
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true
             root.shellRoot.inspectorRevision += 1
@@ -521,8 +512,7 @@ Rectangle {
         const i = root.selectedWidgetIndex
         if (i < 0 || i >= root.canvasWidgets.length) return false
         const w = root.canvasWidgets[i]
-        root.updateWidgetPos(i, (w.x || 0) + dx, (w.y || 0) + dy)
-        return true
+        return root.updateWidgetPos(i, (w.x || 0) + dx, (w.y || 0) + dy)
     }
 
     // ── 批量排版：框选、对齐、分布（#1177「组态编辑要能批量排版」）────────────
@@ -1175,7 +1165,17 @@ Rectangle {
     function kitBindingSnapshot() {
         const store = root.shellRoot && root.shellRoot.objectBindings
             ? root.shellRoot.objectBindings : root.objectBindings
-        return JSON.stringify(store || {})
+        // Map key ordering is not binding semantics; absence and [] are.
+        const ordered = Object.create(null)
+        for (const key of Object.keys(store || {}).sort()) ordered[key] = store[key]
+        return JSON.stringify(ordered)
+    }
+    function restoreHistoryBindingProjection(snapshot) {
+        const restored = JSON.parse(snapshot)
+        if (root.shellRoot && root.shellRoot.objectBindings !== undefined)
+            root.shellRoot.objectBindings = restored
+        else
+            root.objectBindings = restored
     }
     function commitCanvasKit() {
         const request = root.pendingKitRequest
@@ -1217,16 +1217,11 @@ Rectangle {
             return false
         }
         const ids = root.readList(entry.kitReceipt.items, "kit.items").value.map(function (item) { return item.id })
-        if (!redo) {
-            // Remove only this batch's empty binding projections, never another object's edits.
-            const store = root.shellRoot && root.shellRoot.objectBindings
-                ? root.shellRoot.objectBindings : root.objectBindings
-            for (let i = 0; store && i < ids.length; ++i) delete store[ids[i]]
-        }
+        const snapshot = redo ? entry.afterBindings : entry.beforeBindings
+        root.restoreHistoryBindingProjection(snapshot)
         root.reloadFromEditingDocument()
+        root.restoreHistoryBindingProjection(snapshot)
         root.setWidgetSelection(redo ? ids : [], redo && ids.length > 1)
-        if (redo) entry.afterBindings = root.kitBindingSnapshot()
-        else entry.beforeBindings = root.kitBindingSnapshot()
         if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
@@ -1360,21 +1355,22 @@ Rectangle {
         }
     }
     function updateWidgetPos(index, x, y) {
-        if (index < 0 || index >= canvasWidgets.length) return
+        if (index < 0 || index >= canvasWidgets.length) return false
         // #1177 GUI 打磨：落盘位置吸附到网格，与拖拽对齐辅助一致。
         const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
         const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
         const cur = root.canvasWidgets[index]
         // 位置未变化（点击/多选误触发）时不产生变更，也不压栈，避免污染撤销历史。
-        if (cur && cur.x === gx && cur.y === gy) return
+        if (cur && cur.x === gx && cur.y === gy) return false
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
-        if (!root.commitCanvasEdit(next)) return
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
             // 试用 F-07：拖动提交后检查器几何必须即时同步，否则画布浮层与检查器坐标矛盾。
             root.shellRoot.inspectorRevision += 1
         }
+        return true
     }
     // 一次手势提交几何（位置+尺寸）：只压一次撤销栈，避免拖动手柄产生两条历史。
     function applyWidgetGeometry(index, x, y, w, h) {
