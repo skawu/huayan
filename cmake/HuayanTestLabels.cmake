@@ -205,12 +205,13 @@ function(huayan_register_source_gates)
                      -P "${CMAKE_SOURCE_DIR}/cmake/scripts/HuayanGateInventory.cmake")
 
     # QML 静态检查门禁（qmllint；裁定 D121-a=A）。**只对声明使用 Qt 的 Scope 注册**
-    # （`HUAYAN_SCOPE_QT_USAGE_<scope>` 非空 = Scope 事实源；非 Qt Scope 无 QML 可言）。
+    # （required/mixed；forbidden 的纯 C++ Scope 不需要 qmllint）。
     # 规则集限定为"不依赖类型解析"的类别（排除缺 `.qmltypes` 造成的 missing-property/
     # unresolved-type/import 伪报族与纯风格 unqualified），按存量基线
     # `cmake/qml_lint_baseline.json` 只挡新增。见 cmake/scripts/HuayanQmlLint.cmake。
     set(_hy_qt_usage "${HUAYAN_SCOPE_QT_USAGE_${HUAYAN_SCOPE}}")
-    if(NOT _hy_qt_usage STREQUAL "")
+    if(_hy_qt_usage STREQUAL "required" OR _hy_qt_usage STREQUAL "mixed" OR
+       (NOT DEFINED HUAYAN_SCOPE AND HUAYAN_HAS_QT))
         # qmllint 路径：优先由 Qt6_DIR 推导（<qt>/lib/cmake/Qt6 ⇒ <qt>/bin/qmllint[.exe]）；
         # 推导失败则由门禁脚本再从子进程 PATH 查找（doctor 已把 Qt Kit bin 注入）。
         set(_hy_qmllint "")
