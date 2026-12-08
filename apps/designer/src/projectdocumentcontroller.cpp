@@ -4444,6 +4444,8 @@ QVariantMap ProjectDocumentController::insertEditingAssetKit(
         addedItems.append(item);
         if (i % 2 == 1) rowY += rowHeights.at(i / 2) + gap;
     }
+    const bool hadItems = page.contains(QStringLiteral("items"));
+    const bool hadTags = project.contains(QStringLiteral("tags"));
     QVariantList items = page.value(QStringLiteral("items")).toList();
     items.append(addedItems);
     tags.append(addedTags);
@@ -4456,6 +4458,10 @@ QVariantMap ProjectDocumentController::insertEditingAssetKit(
     const QVariantMap receipt{
         {QStringLiteral("pageId"), pageId},
         {QStringLiteral("groupId"), groupId},
+        {QStringLiteral("kitId"), kitId},
+        {QStringLiteral("kitVersion"), kitVersion},
+        {QStringLiteral("hadItems"), hadItems},
+        {QStringLiteral("hadTags"), hadTags},
         {QStringLiteral("items"), addedItems},
         {QStringLiteral("tags"), addedTags},
         {QStringLiteral("beforeDigest"), QString::fromLatin1(kitDocumentDigest(m_editingDocument))},
@@ -4494,6 +4500,24 @@ bool ProjectDocumentController::applyEditingAssetKitHistory(
     QVariantList items = page.value(QStringLiteral("items")).toList();
     QVariantList tags = project.value(QStringLiteral("tags")).toList();
     if (redo) {
+        // A previous history entry does not authorize a missing or changed asset.
+        const QVariantMap catalog = assetCatalog();
+        const QVariantMap kit = uniqueKitAsset(catalog.value(QStringLiteral("kits")).toList(),
+            receipt.value(QStringLiteral("kitId")).toString(),
+            receipt.value(QStringLiteral("kitVersion")).toString());
+        if (kit.isEmpty()) return fail();
+        const QVariantList components = catalog.value(QStringLiteral("components")).toList();
+        for (const QVariant &value : addedItems) {
+            const QVariantMap item = value.toMap();
+            const QVariantMap component = uniqueKitAsset(components,
+                item.value(QStringLiteral("assetId")).toString(),
+                item.value(QStringLiteral("sourceVersion")).toString());
+            if (component.isEmpty() ||
+                component.value(QStringLiteral("type")) != item.value(QStringLiteral("type")) ||
+                component.value(QStringLiteral("designerEntryUri")) != item.value(QStringLiteral("designerEntryUri")) ||
+                component.value(QStringLiteral("runtimeEntryUri")) != item.value(QStringLiteral("runtimeEntryUri")) ||
+                !component.value(QStringLiteral("bindingModels")).toList().isEmpty()) return fail();
+        }
         items.append(addedItems);
         tags.append(addedTags);
     } else {
@@ -4504,10 +4528,16 @@ bool ProjectDocumentController::applyEditingAssetKitHistory(
         for (qsizetype i = 0; i < addedItems.size(); ++i) items.removeLast();
         for (qsizetype i = 0; i < addedTags.size(); ++i) tags.removeLast();
     }
-    page.insert(QStringLiteral("items"), items);
+    if (!redo && !receipt.value(QStringLiteral("hadItems")).toBool())
+        page.remove(QStringLiteral("items"));
+    else
+        page.insert(QStringLiteral("items"), items);
     pages[pageIndex] = page;
     project.insert(QStringLiteral("pages"), pages);
-    project.insert(QStringLiteral("tags"), tags);
+    if (!redo && !receipt.value(QStringLiteral("hadTags")).toBool())
+        project.remove(QStringLiteral("tags"));
+    else
+        project.insert(QStringLiteral("tags"), tags);
     doc.insert(QStringLiteral("project"), project);
     if (kitDocumentDigest(doc) != (redo ? after : before).toLatin1()) return fail();
 

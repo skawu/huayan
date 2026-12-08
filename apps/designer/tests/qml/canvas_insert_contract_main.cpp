@@ -272,117 +272,103 @@ int main(int argc, char** argv) {
 
     const QVariantMap nonexistentKit{
         {QStringLiteral("fromAssetKit"), true},
-        {QStringLiteral("componentIds"), QVariantList{QStringLiteral("missing-asset-xyz")}}};
+        {QStringLiteral("id"), QStringLiteral("missing-kit")},
+        {QStringLiteral("version"), QStringLiteral("0.1.0")}};
+    const QVariantMap beforeInvalid = controller.editingDocument();
     check(!insert(canvas, nonexistentKit, 10, 20, invoked) && invoked,
-          "kit with absent canonical asset rejected");
-    check(widgets(canvas).size() == original, "absent asset does not create partial kit");
-    check(canvas->property("statusIsError").toBool(),
-          "missing industrial asset is visibly reported as an error");
-    check(canvas->property("statusText").toString().contains(
-              QStringLiteral("组件资产不存在")),
-          "missing asset rejection is not a false missing-list rejection");
+          "unknown canonical kit rejected");
+    check(widgets(canvas).size() == original && controller.editingDocument() == beforeInvalid,
+          "absent kit cannot change canvas or authority");
+    check(canvas->property("statusIsError").toBool() &&
+          canvas->property("statusText").toString().contains(QStringLiteral("精确版本不可用")),
+          "missing kit has precise rejection reason");
 
     const QVariantMap malformedKit{
         {QStringLiteral("fromAssetKit"), true},
         {QStringLiteral("componentIds"), QVariantList{QVariant(17)}}};
     check(!insert(canvas, malformedKit, 10, 20, invoked) && invoked,
-          "kit rejects non-string component IDs");
-    check(widgets(canvas).size() == original,
-          "malformed kit cannot create an object");
-    check(canvas->property("statusText").toString().contains(
-              QStringLiteral("组件标识无效")),
-          "malformed component ID has precise rejection reason");
+          "unversioned fabricated kit rejected");
+    check(controller.editingDocument() == beforeInvalid,
+          "malformed kit cannot create a partial engineering edit");
 
-    // Use the controller's actual installed asset catalog, not invented IDs.
-    const QVariantList assets = controller.assetCatalog()
-        .value(QStringLiteral("components")).toList();
-    check(assets.size() >= 3, "canonical catalog exposes at least three assets");
-    check(!assets.isEmpty()
-          && !assets.constFirst().toMap().value(QStringLiteral("version")).toString().isEmpty(),
-          "canonical asset projection keeps component version for pinning");
-    if (assets.size() >= 3) {
-        QVariantList ids;
-        for (int i = 0; i < 3; ++i)
-            ids.push_back(assets.at(i).toMap().value(QStringLiteral("id")));
-        const QVariantMap kit{{QStringLiteral("fromAssetKit"), true},
-            {QStringLiteral("componentIds"), ids}};
-        check(insert(canvas, kit, 80, 120, invoked) && invoked,
-              "mixed-size kit inserts from canonical assets");
-        const QVariantList placed = widgets(canvas);
-        check(placed.size() == original + 3, "kit creates exactly three real objects");
-        if (placed.size() == original + 3) {
-            const QVariantMap a = placed.at(original).toMap();
-            const QVariantMap b = placed.at(original + 1).toMap();
-            const QVariantMap c = placed.at(original + 2).toMap();
-            const bool horizontal = b.value(QStringLiteral("x")).toInt()
-                >= a.value(QStringLiteral("x")).toInt() + a.value(QStringLiteral("w")).toInt() + 24;
-            const int firstRowHeight = qMax(a.value(QStringLiteral("h")).toInt(),
-                b.value(QStringLiteral("h")).toInt());
-            const bool vertical = c.value(QStringLiteral("y")).toInt()
-                >= a.value(QStringLiteral("y")).toInt() + firstRowHeight + 24;
-            check(horizontal && vertical, "kit grid avoids overlapping different-size assets");
-            // Real catalog metadata must survive the kit expansion, not turn
-            // into placeholder geometry or a different component identity.
-            bool identityOk = true;
-            bool entryPointsOk = true;
-            for (int i = 0; i < 3; ++i) {
-                const QVariantMap expected = assets.at(i).toMap();
-                const QVariantMap actual = placed.at(original + i).toMap();
-                identityOk = identityOk
-                    && actual.value(QStringLiteral("assetId")).toString()
-                        == expected.value(QStringLiteral("id")).toString()
-                    && actual.value(QStringLiteral("componentType")).toString()
-                        == expected.value(QStringLiteral("type")).toString();
-                entryPointsOk = entryPointsOk
-                    && actual.value(QStringLiteral("designerEntryUri")).toString()
-                        == expected.value(QStringLiteral("designerEntryUri")).toString()
-                    && actual.value(QStringLiteral("runtimeEntryUri")).toString()
-                        == expected.value(QStringLiteral("runtimeEntryUri")).toString();
+    // Use the actual installed catalog rather than treating an arbitrary
+    // drag payload as an authoritative kit. The preview is not a commit.
+    const QVariantMap catalog = controller.assetCatalog();
+    const QVariantList assets = catalog.value(QStringLiteral("components")).toList();
+    const QVariantList canonicalKits = catalog.value(QStringLiteral("kits")).toList();
+    check(assets.size() >= 3 && !canonicalKits.isEmpty(), "canonical catalog exposes assets and kits");
+    QVariantMap kit;
+    bool legacyMetadata = false;
+    for (const QVariant &v : canonicalKits) {
+        const QVariantMap k = v.toMap();
+        if (k.value(QStringLiteral("id")).toString() == QStringLiteral("kit.conveyor.monitoring-readonly"))
+            kit = k;
+        if (!k.value(QStringLiteral("alarmRules")).toList().isEmpty() &&
+            !k.value(QStringLiteral("trendConfigs")).toList().isEmpty() &&
+            !k.value(QStringLiteral("componentVersions")).toList().isEmpty() &&
+            !k.value(QStringLiteral("version")).toString().isEmpty() &&
+            !k.value(QStringLiteral("tagTemplates")).toList().isEmpty()) legacyMetadata = true;
+    }
+    check(legacyMetadata, "legacy kit version and rule metadata preserved");
+    check(!kit.isEmpty(), "installed read-only transport kit available");
+    if (!kit.isEmpty()) {
+        const QVariantMap beforeKit = controller.editingDocument();
+        const auto tagsOf = [](const QVariantMap &document) {
+            return document.value(QStringLiteral("project")).toMap()
+                .value(QStringLiteral("tags")).toList();
+        };
+        const int initialTagCount = tagsOf(beforeKit).size();
+        kit.insert(QStringLiteral("fromAssetKit"), true);
+        // The method return is false because confirmation has not committed.
+        check(!insert(canvas, kit, 80, 120, invoked) && invoked,
+              "kit opens an explicit confirmation instead of immediately mutating");
+        check(controller.editingDocument() == beforeKit && widgets(canvas).size() == original,
+              "kit preview has no side effects");
+        QObject* dialog = canvas->findChild<QObject*>(QStringLiteral("canvasKitInsertDialog"));
+        QObject* name = canvas->findChild<QObject*>(QStringLiteral("canvasKitInstanceName"));
+        check(dialog && name, "kit confirmation and instance name are available");
+        if (dialog && name) {
+            name->setProperty("text", QStringLiteral("transport-test-01"));
+            check(QMetaObject::invokeMethod(dialog, "accept"), "confirm kit insertion");
+            QTest::qWait(100);
+            const QVariantList placed = widgets(canvas);
+            check(placed.size() == original + 2, "canonical kit creates two devices");
+            if (placed.size() == original + 2) {
+                const QVariantMap a = placed.at(original).toMap();
+                const QVariantMap b = placed.at(original + 1).toMap();
+                check(b.value(QStringLiteral("x")).toInt() >=
+                      a.value(QStringLiteral("x")).toInt() + a.value(QStringLiteral("w")).toInt() + 24,
+                      "kit grid avoids overlapping mixed-size assets");
+                const QString group = a.value(QStringLiteral("groupId")).toString();
+                check(!group.isEmpty() && group == b.value(QStringLiteral("groupId")).toString(),
+                      "kit members share a stable group identity");
+                check(a.value(QStringLiteral("assetId")).toString() == QStringLiteral("component.industrial.belt-conveyor") &&
+                      b.value(QStringLiteral("assetId")).toString() == QStringLiteral("component.industrial.motor") &&
+                      !a.value(QStringLiteral("designerEntryUri")).toString().isEmpty() &&
+                      !b.value(QStringLiteral("runtimeEntryUri")).toString().isEmpty(),
+                      "kit keeps canonical device and entry identities");
+                check(a.value(QStringLiteral("bindingModels")).toList().isEmpty() &&
+                      b.value(QStringLiteral("bindingModels")).toList().isEmpty(),
+                      "kit does not guess bindings to existing project tags");
             }
-            check(identityOk, "kit retains every canonical component identity");
-            check(entryPointsOk, "kit retains designer/runtime asset entry points");
-
-            // Kit is a hierarchy unit, not a flat card list: members of one
-            // insertion must share a group id and record their kit origin.
-            // This fails on the old addCanvasKit which called addCanvasWidget
-            // with no kit context, producing disposable isolated widgets.
-            const QString firstGroup = placed.at(original).toMap()
-                .value(QStringLiteral("groupId")).toString();
-            bool grouped = !firstGroup.isEmpty();
-            for (int i = 1; i < 3 && grouped; ++i) {
-                grouped = placed.at(original + i).toMap()
-                    .value(QStringLiteral("groupId")).toString() == firstGroup;
-            }
-            check(grouped, "kit members share one stable groupId after placement");
-
+            const QVariantMap inserted = controller.editingDocument();
+            const QVariantList tags = tagsOf(inserted);
+            check(tags.size() == initialTagCount + 7, "all seven independent points created in the same operation");
+            bool allPrefixed = tags.size() == initialTagCount + 7;
+            for (int t = initialTagCount; t < tags.size(); ++t)
+                allPrefixed = allPrefixed && tags.at(t).toMap().value(QStringLiteral("name")).toString()
+                    .startsWith(QStringLiteral("transport-test-01."));
+            check(allPrefixed, "point names belong to the explicit instance");
+            undo(canvas);
+            check(controller.editingDocument() == beforeKit && widgets(canvas).size() == original,
+                  "single undo removes the complete batch without changing other project data");
+            QMetaObject::invokeMethod(canvas, "redo");
+            check(controller.editingDocument() == inserted && widgets(canvas).size() == original + 2,
+                  "single redo restores the exact batch identities");
+            undo(canvas);
+            check(controller.editingDocument() == beforeKit && widgets(canvas).size() == original,
+                  "kit history leaves the original project available");
         }
-
-        // Canonical kit projection must carry the hierarchy semantics defined
-        // by HY-ARCH-MODEL-DESIGN-001 16.4. The old DesignerKitCatalogItem
-        // dropped version/tagTemplates/alarmRules/trendConfigs entirely.
-        const QVariantList canonicalKits = controller.assetCatalog()
-            .value(QStringLiteral("kits")).toList();
-        check(!canonicalKits.isEmpty(), "canonical catalog exposes kits");
-        if (!canonicalKits.isEmpty()) {
-            const QVariantMap pumpKit = canonicalKits.constFirst().toMap();
-            check(!pumpKit.value(QStringLiteral("version")).toString().isEmpty(),
-                  "kit projection keeps version");
-            check(pumpKit.contains(QStringLiteral("tagTemplates"))
-                  && !pumpKit.value(QStringLiteral("tagTemplates")).toList().isEmpty(),
-                  "kit projection keeps tag templates");
-            check(pumpKit.contains(QStringLiteral("alarmRules"))
-                  && !pumpKit.value(QStringLiteral("alarmRules")).toList().isEmpty(),
-                  "kit projection keeps alarm rules");
-            check(pumpKit.contains(QStringLiteral("trendConfigs"))
-                  && !pumpKit.value(QStringLiteral("trendConfigs")).toList().isEmpty(),
-                  "kit projection keeps trend configs");
-            check(pumpKit.contains(QStringLiteral("componentVersions"))
-                  && !pumpKit.value(QStringLiteral("componentVersions")).toList().isEmpty(),
-                  "kit projection pins component versions");
-        }
-        undo(canvas);
-        check(widgets(canvas).size() == original,
-              "whole industrial kit reverses with one undo");
     }
     // An object instance placed on the canvas must be a projection carrying
     // objectRef/memberRefs, not a blank card copied from a static catalog.

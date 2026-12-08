@@ -318,8 +318,7 @@ Rectangle {
             return false
         }
         const label = widgetInfo.label || widgetInfo.displayName || "组件"
-        root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
-        return true
+        return root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
     }
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
@@ -963,7 +962,6 @@ Rectangle {
     }
 
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
-        root._pushUndo()
         const info = widgetInfo || {}
         const isAsset = !!info.fromAssetCatalog
         const size = info.defaultSize || {}
@@ -1074,9 +1072,28 @@ Rectangle {
             bindingModels: effectiveBindings,
             bindableProperties: root.insertedBindingTargets(info)
         })
-        canvasWidgets = next
+        const ctrl = projectDocumentController
+        if (ctrl && ctrl.hasEditingSession) {
+            const page = root._loadedPages[root.currentPageIndex] || {}
+            let ok = false
+            root._syncingFromController = true
+            try {
+                if (page.id && typeof ctrl.syncEditingPageItems === "function")
+                    ok = ctrl.syncEditingPageItems(String(page.id),
+                        root.projectItemsForWidgets(next), ctrl.editingRevision)
+            } finally {
+                root._syncingFromController = false
+            }
+            if (!ok) {
+                root.showStatus("无法插入组件：" + (ctrl.lastError || "工程画面已变化"))
+                return false
+            }
+        }
+        root._pushUndo()
+        root.setCanvasWidgetsSilently(next)
         root.setWidgetSelection([next[next.length - 1].id], false)
-        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
     }
 
     property var pendingKitRequest: null
@@ -1088,9 +1105,19 @@ Rectangle {
             root.showStatus("无法插入套件：缺少有效工程、画面或资产版本")
             return false
         }
-        root.pendingKitRequest = { kit: kitInfo, pageId: page.id, projectId: root.projectId,
+        // The drag payload is not an authority for the kit's contents.
+        const catalog = ctrl.assetCatalog() || {}
+        const matches = root.readList(catalog.kits, "kits").value.filter(function (kit) {
+            return kit && kit.id === kitInfo.id && kit.version === kitInfo.version
+        })
+        if (matches.length !== 1) {
+            root.showStatus("无法插入套件：资产标识或精确版本不可用")
+            return false
+        }
+        const kit = matches[0]
+        root.pendingKitRequest = { kit: kit, pageId: page.id, projectId: root.projectId,
             revision: ctrl.editingRevision, x: Math.round(baseX), y: Math.round(baseY) }
-        kitInstanceName.text = String(kitInfo.displayName || kitInfo.name || "设备套件")
+        kitInstanceName.text = String(kit.name || kit.id || "设备套件")
         kitInsertDialog.open()
         // Opening a preview does not constitute an insertion.
         return false
@@ -1462,6 +1489,9 @@ Rectangle {
     // #1177 P0-B/#3：把当前画布 widgets 序列化为工程页面 items（与 load 映射对应）。
     // 不发明 page.id：保存时由调用方按当前编辑的真实工程页面 id 包裹。
     function buildItemsFromCanvas() {
+        return root.projectItemsForWidgets(root.canvasWidgets)
+    }
+    function projectItemsForWidgets(widgets) {
         // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
         // width/height/properties（与 load 边界对称）。
         // #1177 ENG-P0：用户绑定编辑投影位于 Shell（root.shellRoot.objectBindings），由 Shell 的
@@ -1470,7 +1500,7 @@ Rectangle {
         const obSrc = (shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings
         const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
             ? shell.mergeBindingsForSave : null
-        return canvasWidgets.map(function (w) {
+        return widgets.map(function (w) {
             const merged = mergeFn ? mergeFn(w, obSrc) : (w.bindingModels || [])
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
@@ -3747,6 +3777,7 @@ Rectangle {
 
     Dialog {
         id: kitInsertDialog
+        objectName: "canvasKitInsertDialog"
         title: "插入资产套件"
         modal: true
         anchors.centerIn: parent
@@ -3756,13 +3787,14 @@ Rectangle {
             spacing: 10
             Label {
                 Layout.fillWidth: true
-                text: root.pendingKitRequest ? String(root.pendingKitRequest.kit.displayName || "") : ""
+                text: root.pendingKitRequest ? String(root.pendingKitRequest.kit.name || "") : ""
                 font.bold: true
                 wrapMode: Text.WordWrap
             }
             Label { text: "实例名称（独立点位前缀）" }
             TextField {
                 id: kitInstanceName
+                objectName: "canvasKitInstanceName"
                 Layout.fillWidth: true
                 selectByMouse: true
                 maximumLength: 80
