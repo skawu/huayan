@@ -2121,6 +2121,37 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     check(hasValue, "UPPF: page2 simple bindings retains original value binding");
     check(it.contains(QStringLiteral("x-review-opaque")) && it.value(QStringLiteral("x-review-opaque")).toString() == QStringLiteral("keep-item"),
           "UPPF: page2 unknown item field preserved");
+    // Without visiting page2, resolve its real bindings in the binding workspace.
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    QTest::qWait(120);
+    root->setProperty("selectedObjectId", QStringLiteral("page2-widget"));
+    QVariant rows;
+    check(QMetaObject::invokeMethod(root, "bindingRowsForItem", Q_RETURN_ARG(QVariant, rows),
+        Q_ARG(QVariant, QVariant(QStringLiteral("page2-widget")))), "UPPF: live cross-page binding rows available");
+    bool unvisitedVisible = false;
+    for (const QVariant& v : rows.toList()) {
+        const auto row = v.toMap();
+        if (row.value(QStringLiteral("propertyName")).toString() == QStringLiteral("value") &&
+            row.value(QStringLiteral("tag")).toString() == QStringLiteral("p2.tag"))
+            unvisitedVisible = true;
+    }
+    check(unvisitedVisible, "UPPF: unvisited page2 binding is visible without canvas hydration");
+    bind(root, QStringLiteral("page2-widget"), QStringLiteral("p2.edited"), QStringLiteral("value"));
+    check(saveActivePage(root), "UPPF: direct edit on unvisited page saves");
+    reopenProject(root, path);
+    QTest::qWait(60);
+    bool directOk = false;
+    const QJsonObject directDoc = readCanonicalFromDisk(path, &directOk);
+    check(directOk && canonicalBindingModel(findCanonicalItem(directDoc, QStringLiteral("page2-widget")),
+        QStringLiteral("value")).value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.edited"),
+        "UPPF: unvisited page edit is persisted");
+    // Restore the original source before running the existing revisit checks.
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    QTest::qWait(120);
+    bind(root, QStringLiteral("page2-widget"), QStringLiteral("p2.tag"), QStringLiteral("value"));
+    check(saveActivePage(root), "UPPF: restore original page2 binding");
+    reopenProject(root, path);
+    QTest::qWait(60);
     // 重新访问 page2：切到 canvas 画布并切到 page2 索引，验证 bindings 可显示原绑定（objectBindings 被填充）。
     ensureCanvasLoaded(root);
     QObject* canvas = findCanvas(root);

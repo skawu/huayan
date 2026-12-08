@@ -214,18 +214,12 @@ Rectangle {
                     shared.push(String(refs[k]))
             }
         }
-        const obs = hostShell.objectBindings || {}
-        for (const oid in obs) {
-            if (oid === hostShell.selectedObjectId) continue
-            const binds = obs[oid] || []
-            for (let i = 0; i < binds.length; ++i) scan([binds[i] && binds[i].sourceRef])
-        }
-        const widgets = hostShell.lastCanvasWidgets || []
-        for (let i = 0; i < widgets.length; ++i) {
-            const item = widgets[i]
+        const instances = typeof hostShell.projectModelInstances === "function"
+            ? hostShell.projectModelInstances() : []
+        for (const item of instances) {
             if (!item || item.id === hostShell.selectedObjectId) continue
-            const bms = item.bindingModels || []
-            for (let j = 0; j < bms.length; ++j) scan([bms[j] && bms[j].sourceRef])
+            const rows = hostShell.bindingRowsForItem(item.id)
+            scan(rows.map(function(b) { return b.tag }))
         }
         return shared
     }
@@ -1103,73 +1097,17 @@ Rectangle {
     }
 
     function bindingEntries() {
-        if (!hostShell) return []
-        const oid = hostShell.selectedObjectId
-        let binds = (oid && hostShell.objectBindings && hostShell.objectBindings[oid])
-            ? hostShell.objectBindings[oid] : []
-        // 工程里既有的 bindingModels 是真实权威；内存 objectBindings 为空时也要如实显示，
-        // 避免用户以为没有绑定而把旧绑定当成可覆盖的空白字段。
-        if (!binds.length && hostShell.lastCanvasWidgets) {
-            const widgets = hostShell.lastCanvasWidgets
-            for (let i = 0; i < widgets.length; ++i) {
-                const w = widgets[i]
-                if (!w || w.id !== oid) continue
-                binds = (w.bindingModels || []).map(function (b) {
-                    return {
-                        targetProperty: b && b.targetProperty,
-                        sourceRef: b && b.sourceRef,
-                        sourcePath: b && b.sourcePath,
-                        fallbackValue: b && b.options ? b.options.fallback : undefined,
-                        options: { valueType: b && b.options ? b.options.valueType : "" },
-                        legacyBindingModel: true
-                    }
-                })
-                break
-            }
-        }
-        const entries = []
-        for (const b of binds) {
-            entries.push({
-                propertyName: b && b.targetProperty ? String(b.targetProperty) : "",
-                tag: b && b.sourceRef ? String(b.sourceRef) : "",
-                sourcePath: b && b.sourcePath ? String(b.sourcePath) : "",
-                fallback: b && b.fallbackValue !== undefined ? String(b.fallbackValue) : "",
-                // #3073 R2：保留原始 typed 值与正式类型约束，不得在列表投影里丢类型。
-                fallbackRaw: b ? b.fallbackValue : undefined,
-                valueType: (b && b.options && b.options.valueType !== undefined)
-                    ? String(b.options.valueType) : (b && b.valueType !== undefined ? String(b.valueType) : ""),
-                legacyBindingModel: !!(b && b.legacyBindingModel)
-            })
-        }
-        return entries
+        return hostShell && typeof hostShell.bindingRowsForItem === "function"
+            ? hostShell.bindingRowsForItem(hostShell.selectedObjectId) : []
     }
 
-    // #3073 R2：从正式 canonical 绑定模型读取 (options.valueType / options.fallback) 作为类型约束，
-    // 而不是凭 UI 文本猜测。bindings 只呈现与编辑，类型事实源在画布 widget 的正式 bindingModels。
+    // Read the same live effective binding as the list and save projection.
+    // The last canvas may represent a different page or may not exist at all.
     function resolveFallbackContract(prop) {
-        let vt = ""
-        let orig = undefined
-        const shell = root.hostShell
-        if (!shell || !shell.lastCanvasWidgets) return { valueType: vt, original: orig }
-        const oid = shell.selectedObjectId
-        const ws = shell.lastCanvasWidgets
-        for (let i = 0; i < ws.length; ++i) {
-            const w = ws[i]
-            if (!w || w.id !== oid) continue
-            const bms = w.bindingModels
-            if (!bms || typeof bms.length !== "number") break
-            for (let j = 0; j < bms.length; ++j) {
-                const m = bms[j]
-                if (!m || m.targetProperty !== prop) continue
-                const opts = m.options || {}
-                if (opts.valueType !== undefined) vt = String(opts.valueType)
-                if (opts.fallback !== undefined) orig = opts.fallback
-                else if (opts.fallbackValue !== undefined) orig = opts.fallbackValue
-                break
-            }
-            break
-        }
-        return { valueType: vt, original: orig }
+        const entries = root.bindingEntries()
+        const entry = entries.find(function(b) { return b.propertyName === prop })
+        return entry ? { valueType: entry.valueType, original: entry.fallbackRaw }
+            : { valueType: "", original: undefined }
     }
 
     // #3073 R2：把一条既有绑定回填进编辑器（用户点列表项），三态复位为「未修改」。
@@ -1412,7 +1350,10 @@ Rectangle {
     }
     function removeBinding(propertyName) {
         if (hostShell) {
-            hostShell.unbindTagFromSelectedObject(propertyName)
+            if (!hostShell.unbindTagFromSelectedObject(propertyName)) {
+                root.bindingFallbackError = hostShell.statusMessage || "解除绑定失败"
+                return
+            }
         } else if (root.selectedItem && root.selectedItem.nodeData && root.selectedItem.nodeData.bindings) {
             delete root.selectedItem.nodeData.bindings[propertyName]
         }

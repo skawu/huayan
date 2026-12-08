@@ -985,6 +985,45 @@ ApplicationWindow {
         return true
     }
 
+    // Binding workspace selection is independent of the last visited canvas.
+    // Resolve stable identity against the live document; never edit a detached
+    // cache entry or create an overlay for a deleted/ambiguous object.
+    function bindingItemForEditing(oid) {
+        const matches = root.projectModelInstances().filter(function(item) {
+            return String(item.id || "") === String(oid || "")
+        })
+        return matches.length === 1 ? matches[0] : null
+    }
+    function bindingOverlayForItem(item) {
+        if (!item) return []
+        const existing = (root.objectBindings || {})[item.id]
+        return root.asNativeArray(existing === undefined ? item.bindings : existing)
+    }
+    function bindingRowsForItem(oid) {
+        const item = root.bindingItemForEditing(oid)
+        if (!item) return []
+        const overlay = root.bindingOverlayForItem(item)
+        // On an unvisited page the saved user overlay has not yet been
+        // hydrated by mapItems; still project every real binding.
+        const projection = Object.assign({}, root.objectBindings)
+        projection[item.id] = overlay
+        const fields = root.bindingFieldsForProjection(item, projection)
+        return root.asNativeArray(fields.bindingModels).filter(function(b) {
+            return b && b.targetProperty
+        }).map(function(b) {
+            const user = overlay.find(function(u) {
+                return u && u.targetProperty === b.targetProperty
+            })
+            const opts = b.options || {}
+            const fb = user && user.fallbackValue !== undefined ? user.fallbackValue
+                : (opts.fallback !== undefined ? opts.fallback : opts.fallbackValue)
+            return { propertyName: String(b.targetProperty),
+                tag: String(b.sourceRef || ""), sourcePath: String(b.sourcePath || ""),
+                fallback: fb === undefined || fb === null ? "" : String(fb),
+                fallbackRaw: fb, valueType: String(opts.valueType || (user && user.valueType) || ""),
+                legacyBindingModel: !user }
+        })
+    }
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
         if (!root.projectReady || root.selectedObjectId.length === 0 || !sourceRef)
             return false
@@ -994,7 +1033,12 @@ ApplicationWindow {
         }
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
         const tgt = targetProperty || String(sourceRef)
-        const prev = root.objectBindings[root.selectedObjectId] || []
+        const item = root.bindingItemForEditing(root.selectedObjectId)
+        if (!item) {
+            root.showStatus("绑定失败：所选图元已不存在或身份不唯一")
+            return false
+        }
+        const prev = root.bindingOverlayForItem(item)
         const prevEntry = prev.find(function (b) { return b && b.targetProperty === tgt }) || null
         const filtered = prev.filter(function (b) { return !(b && b.targetProperty === tgt) })
         // #1177 P0-2：以既有条目为基底（保留未编辑配置：fallback/valueType/transform/enabled），
@@ -1062,8 +1106,16 @@ ApplicationWindow {
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
-        if (root.selectedObjectId.length === 0) return
-        const prev = root.objectBindings[root.selectedObjectId] || []
+        const item = root.bindingItemForEditing(root.selectedObjectId)
+        if (!item || !targetProperty) {
+            root.showStatus("解绑失败：所选图元或目标属性无效")
+            return false
+        }
+        const prev = root.bindingOverlayForItem(item)
+        if (!prev.some(function(b) { return b && b.targetProperty === targetProperty })) {
+            root.showStatus("解绑失败：目标不是当前实例的用户绑定")
+            return false
+        }
         const filtered = prev.filter(b => !(b && b.targetProperty === targetProperty))
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
@@ -1071,6 +1123,7 @@ ApplicationWindow {
         root.bindingEditRevision += 1
         root.projectDirty = true   // #1177 P0-B Task1：bindings 解除绑定产生未保存修改
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
+        return true
     }
     // #1177 展示闭环：右侧检查器编辑（文字/几何/颜色/属性）→ 写回画布当前选中实例，立即重绘并标记未保存。
     property int inspectorRevision: 0
