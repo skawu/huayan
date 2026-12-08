@@ -274,17 +274,14 @@ Item {
     // #1177 阶段②诚实合规：用 canonical getTagInfo 填充每控件的 新鲜度/质量，
     // 使 无样本/陈旧 不被误读为实时 Good（修复此前 tagQuality 恒为默认 0=Good 的缺口）。
     function applyTagState(target) {
-        if (!target || !target.tagName) {
-            return
-        }
-        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function") {
-            return
-        }
-        const info = tagSignalSourceRef.getTagInfo(target.tagName)
+        if (!target) return
+        const info = target.tagName && tagSignalSourceRef
+            && typeof tagSignalSourceRef.getTagInfo === "function"
+            ? tagSignalSourceRef.getTagInfo(target.tagName) : null
         if (!info || Object.keys(info).length === 0) {
-            if ("tagFreshness" in target) {
-                target.tagFreshness = "never-observed"
-            }
+            if ("tagFreshness" in target) target.tagFreshness = "never-observed"
+            if ("tagQuality" in target) target.tagQuality = 2
+            if ("tagConnectivity" in target) target.tagConnectivity = "unknown"
             return
         }
         if ("tagFreshness" in target) {
@@ -315,7 +312,8 @@ Item {
             applyTagState(target)
             return
         }
-        if (!("tagFreshness" in target) && !("tagQuality" in target)) return
+        if (!("tagFreshness" in target) && !("tagQuality" in target)
+                && !("tagConnectivity" in target)) return
         let neverObserved = false
         let stale = false
         let anyBad = false
@@ -358,6 +356,9 @@ Item {
             return
         }
 
+        // Explicit project bindings own the value and its state. The old
+        // tagName/tagValue pair is only a compatibility path for unbound widgets.
+        if ((boundQualityTagsByWidget[target.objectName] || []).length > 0) return
         if (tagServiceRef.hasTag(target.tagName)) {
             target.tagValue = tagServiceRef.getTagValue(target.tagName)
         }
@@ -642,8 +643,7 @@ Item {
                 propertyName: propertyName,
                 bindingSpec: bindingSpec
             })
-            if ((("tagFreshness" in target) || ("tagQuality" in target))
-                    && target.objectName) {
+            if (target.objectName) {
                 const sources = boundQualityTagsByWidget[target.objectName] || []
                 if (sources.indexOf(bindingSpec.tag) < 0) sources.push(bindingSpec.tag)
                 boundQualityTagsByWidget[target.objectName] = sources
@@ -1035,9 +1035,10 @@ Item {
 
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]
-                if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name) {
+                if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name
+                        && (sceneRoot.boundQualityTagsByWidget[widget.objectName] || []).length === 0) {
                     widget.tagValue = newValue
-                    sceneRoot.applyTagState(widget)
+                    sceneRoot.refreshBoundTagState(widget)
                 }
             }
         }
