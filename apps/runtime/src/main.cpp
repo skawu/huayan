@@ -28,6 +28,7 @@
 #include <QtGui/QWindow>
 #include <QFontDatabase>
 #include <QFont>
+#include <cstdio>
 
 #include "core/services/itagservice.h"
 #include "core/services/runtimedatabridge.h"
@@ -368,6 +369,21 @@ int main(int argc, char *argv[])
         QStringLiteral("--package-selftest timeout in milliseconds."), QStringLiteral("ms"),
         QStringLiteral("15000")));
     parser.process(app);
+
+    // Reject ambiguous launch intent before opening a project or mutating
+    // the durable runtime store. --switch only modifies --package-dir.
+    const bool formalDir = parser.isSet(QStringLiteral("package-dir"));
+    const int selectionCount = static_cast<int>(parser.isSet(QStringLiteral("project")))
+        + static_cast<int>(parser.isSet(QStringLiteral("package")))
+        + static_cast<int>(formalDir)
+        + static_cast<int>(parser.isSet(QStringLiteral("rollback")))
+        + static_cast<int>(parser.isSet(QStringLiteral("recover-stored")));
+    if (selectionCount > 1
+        || (parser.isSet(QStringLiteral("switch")) && !formalDir)) {
+        std::fputs("RUNTIME_SELECTION_CONFLICT: choose one project/package/recovery entry;"
+                   " --switch requires --package-dir\n", stderr);
+        return 2;
+    }
     
     // ????QML??
     QQmlApplicationEngine engine;

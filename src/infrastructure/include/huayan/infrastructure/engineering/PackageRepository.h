@@ -41,6 +41,11 @@ public:
     bool exportPackageTo(const domain::engineering::RuntimePackage& pkg,
                          const std::filesystem::path& dir) override;
 
+    bool exportFormalDirectoryTo(
+        const domain::engineering::RuntimePackage& pkg,
+        const std::filesystem::path& relativePath,
+        const std::function<bool(const std::filesystem::path&)>& validateCopy) override;
+
     // ── 公开 JSON 工具 ─────────────────────────────────────
 
     static std::string escapeJson(const std::string& value);

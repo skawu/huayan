@@ -5,10 +5,103 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <system_error>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__linux__)
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 namespace huayan::infrastructure::engineering {
 
 namespace {
+
+std::filesystem::path pathFromUtf8(std::string_view value)
+{
+    if (value.empty()) return {};
+    const auto* begin = reinterpret_cast<const char8_t*>(value.data());
+    return std::filesystem::path(std::u8string(begin, begin + value.size()));
+}
+
+std::error_code renameDirectoryNoReplace(const std::filesystem::path& from,
+                                         const std::filesystem::path& to)
+{
+#ifdef _WIN32
+    if (::MoveFileExW(from.c_str(), to.c_str(), 0)) return {};
+    return {static_cast<int>(::GetLastError()), std::system_category()};
+#elif defined(__linux__) && defined(SYS_renameat2)
+    constexpr unsigned int noReplace = 1;
+    if (::syscall(SYS_renameat2, AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), noReplace) == 0)
+        return {};
+    return {errno, std::generic_category()};
+#else
+    return std::make_error_code(std::errc::operation_not_supported);
+#endif
+}
+
+std::filesystem::path resolveRelativeExportTarget(const std::filesystem::path& root,
+                                                  const std::filesystem::path& relative)
+{
+    if (relative.empty() || relative.has_root_path() || relative.filename().empty()
+        || relative.filename() == "." || relative.filename() == "..") {
+        throw std::runtime_error("PACKAGE_EXPORT_FAILED: invalid relative path");
+    }
+    for (const auto& part : relative) {
+        if (part == "..") throw std::runtime_error("PACKAGE_EXPORT_FAILED: path traversal");
+    }
+    std::error_code ec;
+    const auto base = std::filesystem::canonical(root, ec);
+    if (ec || !std::filesystem::is_directory(base)) {
+        throw std::runtime_error("PACKAGE_EXPORT_FAILED: export root unavailable");
+    }
+    const auto parent = std::filesystem::canonical(base / relative.parent_path(), ec);
+    if (ec || !std::filesystem::is_directory(parent)) {
+        throw std::runtime_error("PACKAGE_EXPORT_FAILED: export parent unavailable");
+    }
+    for (auto p = parent;; p = p.parent_path()) {
+        const bool equal = std::filesystem::equivalent(base, p, ec);
+        if (ec) throw std::runtime_error("PACKAGE_EXPORT_FAILED: export parent identity unavailable");
+        if (equal) return parent / relative.filename();
+        if (p == p.parent_path() || p.empty()) break;
+    }
+    throw std::runtime_error("PACKAGE_EXPORT_FAILED: export parent outside root");
+}
+
+class OwnedStage final {
+public:
+    explicit OwnedStage(std::filesystem::path path)
+        : m_path(std::move(path))
+    {
+        std::error_code ec;
+        m_owned = std::filesystem::create_directory(m_path, ec);
+        if (!m_owned || ec) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: staging path unavailable");
+        }
+    }
+    ~OwnedStage() noexcept
+    {
+        if (m_owned) {
+            std::error_code ignored;
+            std::filesystem::remove_all(m_path, ignored);
+        }
+    }
+    OwnedStage(const OwnedStage&) = delete;
+    OwnedStage& operator=(const OwnedStage&) = delete;
+
+    void release() noexcept { m_owned = false; }
+    [[nodiscard]] const std::filesystem::path& path() const noexcept { return m_path; }
+
+private:
+    std::filesystem::path m_path;
+    bool m_owned{false};
+};
 
 std::string readFile(const std::filesystem::path& path)
 {
@@ -657,6 +750,70 @@ bool PackageRepository::exportPackageTo(
         atomicWrite(target / "model-bundle.json", pkg.modelBundleJson);
         atomicWrite(target / "resource-manifest.json",
                     serializeResources(pkg.resources));
+        return true;
+    } catch (const std::runtime_error&) {
+        throw;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool PackageRepository::exportFormalDirectoryTo(
+    const domain::engineering::RuntimePackage& pkg,
+    const std::filesystem::path& relativePath,
+    const std::function<bool(const std::filesystem::path&)>& validateCopy)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    try {
+        if (pkg.formalPackageDir.empty()) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: formal package directory is empty");
+        }
+        const auto source = pathFromUtf8(pkg.formalPackageDir);
+        std::error_code ec;
+        const auto sourceStatus = std::filesystem::symlink_status(source, ec);
+        if (ec || !std::filesystem::is_directory(sourceStatus)) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: invalid formal source");
+        }
+        const auto canonicalSource = std::filesystem::canonical(source, ec);
+        if (ec) throw std::runtime_error("PACKAGE_EXPORT_FAILED: source resolution failed");
+
+        const auto target = resolveRelativeExportTarget(m_exportRoot, relativePath);
+        const auto existing = std::filesystem::symlink_status(target, ec);
+        if (ec && ec != std::errc::no_such_file_or_directory) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: target status unavailable");
+        }
+        if (existing.type() != std::filesystem::file_type::not_found) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: export path exists");
+        }
+
+        auto stagePath = target;
+        stagePath += ".staging";
+        OwnedStage stage(stagePath);
+        std::filesystem::copy(canonicalSource, stage.path(),
+                              std::filesystem::copy_options::recursive
+                                  | std::filesystem::copy_options::copy_symlinks,
+                              ec);
+        if (ec) throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot copy formal package");
+
+        for (std::filesystem::recursive_directory_iterator it(stage.path(), ec), end;
+             !ec && it != end; it.increment(ec)) {
+            const auto status = it->symlink_status(ec);
+            if (ec || (!std::filesystem::is_regular_file(status)
+                       && !std::filesystem::is_directory(status))) {
+                throw std::runtime_error("PACKAGE_EXPORT_FAILED: non-regular staged entry");
+            }
+        }
+        if (ec) throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot enumerate staged package");
+        if (!validateCopy(stage.path())) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: staged formal package rejected");
+        }
+
+        ec = renameDirectoryNoReplace(stage.path(), target);
+        if (ec) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot publish without replacement: "
+                                     + ec.message());
+        }
+        stage.release();
         return true;
     } catch (const std::runtime_error&) {
         throw;

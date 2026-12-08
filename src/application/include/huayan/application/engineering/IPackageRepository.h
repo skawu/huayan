@@ -4,6 +4,7 @@
 #include <huayan/domain/engineering/ProjectSnapshot.h>
 
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -40,6 +41,12 @@ public:
     [[nodiscard]] virtual bool exportPackageTo(
         const domain::engineering::RuntimePackage& pkg,
         const std::filesystem::path& dir) = 0;
+
+    /// 将原生正式目录包独占暂存、验证后发布到导出根下的相对路径。
+    [[nodiscard]] virtual bool exportFormalDirectoryTo(
+        const domain::engineering::RuntimePackage& pkg,
+        const std::filesystem::path& relativePath,
+        const std::function<bool(const std::filesystem::path&)>& validateCopy) = 0;
 };
 
 }  // namespace huayan::application::engineering

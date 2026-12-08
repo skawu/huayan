@@ -645,6 +645,7 @@ int main()
         const auto root = makeTempRoot("t16");
         auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
             root / "packages", root / "exports");
+        auto* repoRaw = repo.get();
         auto projClient = std::make_unique<MockProjectClient>();
         auto assetClient = std::make_unique<MockAssetClient>();
         huayan::service::engineeringpackage::PackageServiceImpl svc(
@@ -715,14 +716,35 @@ int main()
 
             // E2: export the EXACT directory package and re-admit it independently.
             {
-                const auto savedCwd = std::filesystem::current_path();
-                std::filesystem::current_path(root);
+                const auto staging = root / "exports" / "exported-pkg.staging";
+                std::filesystem::create_directories(staging);
+                writeAll(staging / "guard.txt", "do-not-delete");
+                bool stagingRejected = false;
+                try {
+                    (void)svc.exportRuntimePackage(result.packageId, "exported-pkg", "tester");
+                } catch (const std::exception&) {
+                    stagingRejected = true;
+                }
+                check(stagingRejected, "已有 staging 路径必须拒绝而不是删除");
+                check(std::filesystem::exists(staging / "guard.txt"), "既有 staging 内容未被删除");
+                std::filesystem::remove_all(staging);
+
                 auto exported = svc.exportRuntimePackage(result.packageId, "exported-pkg", "tester");
-                std::filesystem::current_path(savedCwd);
                 check(exported.success, "buildFormal -> export 成功");
                 const auto reAdmit = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
-                    root / "exported-pkg");
+                    root / "exports" / "exported-pkg");
                 check(reAdmit.admitted, "导出的目录包可被原生 admit 再次接纳");
+            }
+
+            // #3091: a persisted record that disagrees with its admitted package must fail.
+            {
+                const auto stored = *pkg;
+                auto tampered = stored;
+                tampered.snapshotId = "tampered-snapshot";
+                (void)repoRaw->savePackage(tampered, tampered.packageVersion);
+                const auto invalid = svc.validateRuntimePackage(result.packageId);
+                check(!invalid.passed, "正式记录身份篡改后校验失败");
+                (void)repoRaw->savePackage(stored, stored.packageVersion);
             }
         }
 

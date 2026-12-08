@@ -119,6 +119,18 @@ inline bool stringMember(const rapidjson::Value& object, const char* key, std::s
     return true;
 }
 
+inline bool validProjectionIdentity(std::string_view value)
+{
+    return !value.empty() && value.find('\0') == std::string_view::npos;
+}
+
+// Preserve the signed string's complete byte sequence, including metadata text.
+inline rapidjson::Value projectionString(std::string_view value, Allocator& alloc)
+{
+    return rapidjson::Value(value.empty() ? "" : value.data(),
+                            static_cast<rapidjson::SizeType>(value.size()), alloc);
+}
+
 inline bool isNonEmpty(const rapidjson::Value& value)
 {
     if (value.IsNull()) return false;
@@ -462,11 +474,11 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
     }
     std::string projectId;
     std::string revisionId;
-    if (!stringMember(*metadata, "id", projectId) || projectId.empty()) {
-        return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "metadata.id is missing");
+    if (!stringMember(*metadata, "id", projectId) || !validProjectionIdentity(projectId)) {
+        return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "metadata.id is missing or invalid");
     }
-    if (!stringMember(*revision, "revisionId", revisionId) || revisionId.empty()) {
-        return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "revision.revisionId is missing");
+    if (!stringMember(*revision, "revisionId", revisionId) || !validProjectionIdentity(revisionId)) {
+        return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "revision.revisionId is missing or invalid");
     }
     const auto sequence = readRevisionSequence(*revision, "sequence");
     if (!sequence || *sequence != signedSequence) {
@@ -533,11 +545,11 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                     return fail("PACKAGE_TAG_DEFINITION_INVALID", "tag entry is not an object");
                 }
                 std::string name, dataType;
-                if (!stringMember(tag, "name", name) || name.empty()) {
-                    return fail("PACKAGE_TAG_DEFINITION_INVALID", "tag has no non-empty name");
+                if (!stringMember(tag, "name", name) || !validProjectionIdentity(name)) {
+                    return fail("PACKAGE_TAG_DEFINITION_INVALID", "tag name is missing or invalid");
                 }
-                if (!stringMember(tag, "dataType", dataType) || dataType.empty()) {
-                    return fail("PACKAGE_TAG_TYPE_MISSING", "tag has no dataType");
+                if (!stringMember(tag, "dataType", dataType) || !validProjectionIdentity(dataType)) {
+                    return fail("PACKAGE_TAG_TYPE_MISSING", "tag dataType is missing or invalid");
                 }
                 if (!tagNames.insert(name).second) {
                     return fail("PACKAGE_TAG_DEFINITION_INVALID", "duplicate tag: " + name);
@@ -557,9 +569,9 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                 }
                 std::string id;
                 if (stringMember(sourceEntry, "id", id)) {
-                    if (id.empty() || !sourceIds.insert(id).second) {
+                    if (!validProjectionIdentity(id) || !sourceIds.insert(id).second) {
                         return fail("PACKAGE_DATA_SOURCE_INVALID",
-                                    "dataSource id is empty or duplicated: " + id);
+                                    "dataSource id is invalid or duplicated: " + id);
                     }
                 }
                 for (const char* key : {"id", "type", "endpoint"}) {
@@ -575,24 +587,34 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
     }
 
     const auto* presentation = member(*content, "presentation");
+    if (presentation != nullptr && !presentation->IsObject()) {
+        return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "content.presentation is not an object");
+    }
     const auto* pages = presentation != nullptr ? member(*presentation, "pages") : nullptr;
     if (pages != nullptr && !pages->IsArray()) {
         return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "content.presentation.pages is not an array");
     }
     if (pages != nullptr) {
         for (const auto& page : pages->GetArray()) {
-            if (!page.IsObject()) continue;
+            if (!page.IsObject()) {
+                return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "presentation page is not an object");
+            }
             const auto* items = member(page, "items");
-            if (items == nullptr || !items->IsArray()) continue;
+            if (items == nullptr) continue;
+            if (!items->IsArray()) {
+                return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "presentation page.items is not an array");
+            }
             for (const auto& item : items->GetArray()) {
-                if (!item.IsObject()) continue;
+                if (!item.IsObject()) {
+                    return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "presentation item is not an object");
+                }
                 std::string itemId;
-                if (!stringMember(item, "id", itemId) || itemId.empty()
+                if (!stringMember(item, "id", itemId) || !validProjectionIdentity(itemId)
                     || !objectIds.insert(itemId).second) {
-                    return fail("PACKAGE_OBJECT_ID_INVALID", "presentation item id is empty or duplicated");
+                    return fail("PACKAGE_OBJECT_ID_INVALID", "presentation item id is invalid or duplicated");
                 }
                 rapidjson::Value object(rapidjson::kObjectType);
-                object.AddMember("id", rapidjson::Value(itemId.c_str(), snapAlloc), snapAlloc);
+                object.AddMember("id", projectionString(itemId, snapAlloc), snapAlloc);
                 for (const char* key : {"type", "assetId"}) {
                     const auto* field = member(item, key);
                     if (field != nullptr && !field->IsString()) {
@@ -621,6 +643,14 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                 object.AddMember("geometry", std::move(geometry), snapAlloc);
                 objects.PushBack(std::move(object), snapAlloc);
 
+                // /1 does not carry object/member presentation reference semantics.
+                // Reject even orphan references when the model domains are absent.
+                const auto* memberRefs = member(item, "memberPresentationRefs");
+                if (memberRefs != nullptr
+                    && (!memberRefs->IsArray() || !memberRefs->Empty())) {
+                    return fail("PACKAGE_PROJECTION_UNSUPPORTED_BINDING",
+                                "memberPresentationRefs are not supported by /1");
+                }
                 for (const char* key : {"bindings", "actions"}) {
                     const auto* unsupported = member(item, key);
                     if (unsupported != nullptr && isNonEmpty(*unsupported)) {
@@ -630,21 +660,24 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                 }
 
                 const auto* models = member(item, "bindingModels");
-                if (models == nullptr || !models->IsArray()) continue;
+                if (models == nullptr) continue;
+                if (!models->IsArray()) {
+                    return fail("PACKAGE_BINDING_INVALID", "item.bindingModels is not an array");
+                }
                 for (const auto& bm : models->GetArray()) {
                     if (!bm.IsObject()) {
                         return fail("PACKAGE_BINDING_INVALID", "bindingModel is not an object");
                     }
                     std::string id, sourceType, sourceRef, sourcePath, targetProperty, transform;
-                    if (!stringMember(bm, "id", id) || id.empty() || !bindingIds.insert(id).second) {
-                        return fail("PACKAGE_BINDING_ID_INVALID", "binding id is empty or duplicated");
+                    if (!stringMember(bm, "id", id) || !validProjectionIdentity(id) || !bindingIds.insert(id).second) {
+                        return fail("PACKAGE_BINDING_ID_INVALID", "binding id is invalid or duplicated");
                     }
                     if (!stringMember(bm, "sourceType", sourceType) || sourceType != "tag") {
                         return fail("PACKAGE_BINDING_SOURCE_UNSUPPORTED",
                                     "only tag bindingModel sourceType is supported by /1");
                     }
-                    if (!stringMember(bm, "sourceRef", sourceRef) || sourceRef.empty()) {
-                        return fail("PACKAGE_BINDING_INVALID", "binding has no sourceRef");
+                    if (!stringMember(bm, "sourceRef", sourceRef) || !validProjectionIdentity(sourceRef)) {
+                        return fail("PACKAGE_BINDING_INVALID", "binding sourceRef is missing or invalid");
                     }
                     sourcePath = "value";
                     if (const auto* path = member(bm, "sourcePath")) {
@@ -713,14 +746,14 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                     hasEnabledBinding = true;
 
                     rapidjson::Value binding(rapidjson::kObjectType);
-                    binding.AddMember("id", rapidjson::Value(id.c_str(), snapAlloc), snapAlloc)
-                        .AddMember("itemId", rapidjson::Value(itemId.c_str(), snapAlloc), snapAlloc)
-                        .AddMember("sourceType", rapidjson::Value(sourceType.c_str(), snapAlloc), snapAlloc)
-                        .AddMember("sourceRef", rapidjson::Value(sourceRef.c_str(), snapAlloc), snapAlloc)
-                        .AddMember("sourcePath", rapidjson::Value(sourcePath.c_str(), snapAlloc), snapAlloc)
-                        .AddMember("targetProperty", rapidjson::Value(targetProperty.c_str(), snapAlloc), snapAlloc)
+                    binding.AddMember("id", projectionString(id, snapAlloc), snapAlloc)
+                        .AddMember("itemId", projectionString(itemId, snapAlloc), snapAlloc)
+                        .AddMember("sourceType", projectionString(sourceType, snapAlloc), snapAlloc)
+                        .AddMember("sourceRef", projectionString(sourceRef, snapAlloc), snapAlloc)
+                        .AddMember("sourcePath", projectionString(sourcePath, snapAlloc), snapAlloc)
+                        .AddMember("targetProperty", projectionString(targetProperty, snapAlloc), snapAlloc)
                         .AddMember("enabled", rapidjson::Value(true), snapAlloc)
-                        .AddMember("transformExpression", rapidjson::Value(transform.c_str(), snapAlloc), snapAlloc)
+                        .AddMember("transformExpression", projectionString(transform, snapAlloc), snapAlloc)
                         .AddMember("options", std::move(options), snapAlloc);
                     bindings.PushBack(std::move(binding), snapAlloc);
                 }
@@ -741,10 +774,10 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                 (void)stringMember(tag, "unit", unit);
                 (void)stringMember(tag, "description", description);
                 rapidjson::Value entry(rapidjson::kObjectType);
-                entry.AddMember("name", rapidjson::Value(name.c_str(), catAlloc), catAlloc)
-                    .AddMember("dataType", rapidjson::Value(dataType.c_str(), catAlloc), catAlloc)
-                    .AddMember("unit", rapidjson::Value(unit.c_str(), catAlloc), catAlloc)
-                    .AddMember("description", rapidjson::Value(description.c_str(), catAlloc), catAlloc);
+                entry.AddMember("name", projectionString(name, catAlloc), catAlloc)
+                    .AddMember("dataType", projectionString(dataType, catAlloc), catAlloc)
+                    .AddMember("unit", projectionString(unit, catAlloc), catAlloc)
+                    .AddMember("description", projectionString(description, catAlloc), catAlloc);
                 tagsArray.PushBack(std::move(entry), catAlloc);
             }
         }
@@ -760,21 +793,21 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
     const std::string snapshotId = std::string(signedRevisionId) + "-snapshot";
     const std::string marker = std::string("huayan-runtime@") + std::string(createdBy);
     rapidjson::Value snapSource(rapidjson::kObjectType);
-    snapSource.AddMember("projectId", rapidjson::Value(projectId.c_str(), snapAlloc), snapAlloc)
+    snapSource.AddMember("projectId", projectionString(projectId, snapAlloc), snapAlloc)
         .AddMember("projectRevision", rapidjson::Value().SetUint64(signedSequence), snapAlloc)
-        .AddMember("releaseBaselineId", rapidjson::Value(std::string(baselineId).c_str(), snapAlloc), snapAlloc);
+        .AddMember("releaseBaselineId", projectionString(baselineId, snapAlloc), snapAlloc);
     rapidjson::Value envArray(rapidjson::kArrayType);
     for (const auto& requirement : result.environmentRequirements) {
         rapidjson::Value entry(rapidjson::kObjectType);
-        entry.AddMember("requirementKey", rapidjson::Value(requirement.requirementKey.c_str(), snapAlloc), snapAlloc)
-            .AddMember("kind", rapidjson::Value(requirement.kind.c_str(), snapAlloc), snapAlloc)
-            .AddMember("contract", rapidjson::Value(requirement.contract.c_str(), snapAlloc), snapAlloc);
+        entry.AddMember("requirementKey", projectionString(requirement.requirementKey, snapAlloc), snapAlloc)
+            .AddMember("kind", projectionString(requirement.kind, snapAlloc), snapAlloc)
+            .AddMember("contract", projectionString(requirement.contract, snapAlloc), snapAlloc);
         envArray.PushBack(std::move(entry), snapAlloc);
     }
     result.snapshot.AddMember("contract", rapidjson::Value("huayan.runtime-snapshot/1", snapAlloc), snapAlloc)
-        .AddMember("snapshotId", rapidjson::Value(snapshotId.c_str(), snapAlloc), snapAlloc)
+        .AddMember("snapshotId", projectionString(snapshotId, snapAlloc), snapAlloc)
         .AddMember("source", std::move(snapSource), snapAlloc)
-        .AddMember("runtimeMarker", rapidjson::Value(marker.c_str(), snapAlloc), snapAlloc)
+        .AddMember("runtimeMarker", projectionString(marker, snapAlloc), snapAlloc)
         .AddMember("objects", std::move(objects), snapAlloc)
         .AddMember("bindings", std::move(bindings), snapAlloc)
         .AddMember("dataConnections", std::move(dataConnections), snapAlloc)

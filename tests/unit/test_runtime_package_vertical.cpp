@@ -20,6 +20,7 @@
 
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QDir>
 #include <QFile>
 #include <QHostAddress>
 #include <QProcess>
@@ -1139,6 +1140,49 @@ private slots:
         QCOMPARE(rolledBack.observedState.generation, 3ULL);
         QCOMPARE(rolledBack.observedState.active->packageId, a.packageId);
         QCOMPARE(rolledBack.observedState.previous->packageId, b.packageId);
+    }
+
+    void rejectsConflictingRuntimeSelection()
+    {
+#ifdef HUAYAN_RUNTIME_EXE
+        const auto root = fsPathFromQString(m_tmp.path()) / "conflicting-selection-store";
+        QVERIFY(!std::filesystem::exists(root));
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("QT_QPA_PLATFORM"), QStringLiteral("offscreen"));
+        const QString path = QString::fromLatin1(HUAYAN_RUNTIME_BIN_DIR)
+            + QDir::listSeparator() + QString::fromLatin1(HUAYAN_QT_BIN_DIR)
+            + QDir::listSeparator() + env.value(QStringLiteral("PATH"));
+        env.insert(QStringLiteral("PATH"), path);
+        const QString unused = QStringLiteral("unused");
+        const QList<QStringList> cases = {
+            {QStringLiteral("--project"), unused, QStringLiteral("--package-dir"), unused},
+            {QStringLiteral("--package"), unused, QStringLiteral("--rollback")},
+            {QStringLiteral("--package-dir"), unused, QStringLiteral("--recover-stored")},
+            {QStringLiteral("--recover-stored"), QStringLiteral("--rollback")},
+            {QStringLiteral("--switch")},
+            {QStringLiteral("--switch"), QStringLiteral("--recover-stored")}
+        };
+        for (const auto& selection : cases) {
+            QProcess process;
+            process.setProcessEnvironment(env);
+            QStringList args = selection;
+            args << QStringLiteral("--runtime-store") << qStringFromFsPath(root);
+            process.start(QString::fromLatin1(HUAYAN_RUNTIME_EXE), args);
+            QVERIFY2(process.waitForStarted(10000), qPrintable(process.errorString()));
+            if (!process.waitForFinished(10000)) {
+                process.kill();
+                process.waitForFinished(5000);
+                QFAIL("ambiguous launch did not reject promptly");
+            }
+            const auto output = process.readAllStandardOutput() + process.readAllStandardError();
+            QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+            QCOMPARE(process.exitCode(), 2);
+            QVERIFY2(output.contains("RUNTIME_SELECTION_CONFLICT"), output.constData());
+            QVERIFY(!std::filesystem::exists(root));
+        }
+#else
+        QSKIP("HUAYAN_RUNTIME_EXE not defined in this scope");
+#endif
     }
 
     /// WP05 process-level acceptance: A enable -> B switch -> restart from retained
