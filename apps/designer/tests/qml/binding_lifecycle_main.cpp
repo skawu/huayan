@@ -2743,9 +2743,9 @@ int main(int argc, char** argv)
     // an explicit empty editor path means the actual value, not an invalid /1 path.
     {
         const QString base = QStringLiteral(
-            "{\"id\":\"path-probe\",\"bindingModels\":[{\"id\":\"bm.path\","
+            "[{\"id\":\"bm.path\","
             "\"targetProperty\":\"value\",\"sourceType\":\"tag\",\"sourceRef\":\"pressure\","
-            "\"sourcePath\":\"quality\",\"enabled\":true}]}");
+            "\"sourcePath\":\"quality\",\"enabled\":true}]");
         const auto checkPath = [&](const QString& overlay, const QString& expected) {
             QVariant returned;
             const bool invoked = QMetaObject::invokeMethod(root, "mergeBindingsForSaveFromJson",
@@ -2756,9 +2756,9 @@ int main(int argc, char** argv)
                 && models.first().toMap().value(QStringLiteral("sourcePath")).toString() == expected,
                 "binding merge preserves omitted path and normalizes explicit value-path selection");
         };
-        checkPath(QStringLiteral("{\"path-probe\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\"}]}"),
+        checkPath(QStringLiteral("{\"obj-p4\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\"}]}"),
                   QStringLiteral("quality"));
-        checkPath(QStringLiteral("{\"path-probe\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\",\"sourcePath\":\"\"}]}"),
+        checkPath(QStringLiteral("{\"obj-p4\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\",\"sourcePath\":\"\"}]}"),
                   QStringLiteral("value"));
     }
     // B) 纯继承资产：解除覆盖后即时态与重开态一致（独立工程，不扰动 R2 场景）。
