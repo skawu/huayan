@@ -719,6 +719,9 @@ ApplicationWindow {
     // #1177 U2：跨页共享编辑对象身份（library 插入 → canvas 编辑 → tags/15 Tag/Binding 同一身份）。
     // 各页围绕同一 objectId 协作：selectedObjectId 持有当前选中身份，objectBindings 存该身份的 Tag 绑定。
     property var objectBindings: ({})            // objectId -> [ {sourceRef, targetProperty, sourcePath, fallbackValue}, ... ]
+    // A dirty project can be edited again after validation. Track each explicit
+    // overlay edit independently of the document revision and dirty boolean.
+    property int bindingEditRevision: 0
     // #1177 ENG-P0/Fix-D：壳持有全部工程页面缓存（由画布在 load/save/切页时发布），
     // 使停留在 bindings 等页（画布被 Loader 销毁）时仍能经 commitProject 把 Binding 编辑合并落盘。
     property var _loadedPages: []
@@ -1010,6 +1013,7 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.bindingEditRevision += 1
         root.projectDirty = true   // #1177 P0-B Task1：bindings 绑定编辑产生未保存修改
         const oid = root.selectedObjectId
         root.syncWidgetBindingsToCanvas(oid)
@@ -1064,6 +1068,7 @@ ApplicationWindow {
         const all = Object.assign({}, root.objectBindings)
         all[root.selectedObjectId] = filtered
         root.objectBindings = all
+        root.bindingEditRevision += 1
         root.projectDirty = true   // #1177 P0-B Task1：bindings 解除绑定产生未保存修改
         root.syncWidgetBindingsToCanvas(root.selectedObjectId)
     }
@@ -1420,7 +1425,8 @@ ApplicationWindow {
             ? Number(projectDocumentController.editingRevision) : -1
         // dirty 纳入基准：未保存的 QML 侧编辑（点位/Binding/主题等）也能立即使结果过期；
         // 保存会推进 rev，故保存后 key 仍与验证时不同——保存不等于重新验证。
-        return pid + "@" + rev + "@" + (root.projectDirty ? "dirty" : "clean")
+        return pid + "@" + rev + "@" + root.bindingEditRevision
+            + "@" + (root.projectDirty ? "dirty" : "clean")
     }
     // 打开新工程/新建工程：不得继承上一工程的验证成功状态或时间。
     function resetValidationState() {
@@ -1439,16 +1445,14 @@ ApplicationWindow {
         const editing = ctrl && ctrl.hasEditingSession ? ctrl.editingDocument : null
         const same = editing && editing.project
             && String(editing.project.projectId || "") === String(cur.projectId || "")
-        const src = same ? editing : (ctrl && root.currentProjectFilePath
-            ? ctrl.loadProject(root.currentProjectFilePath) : null)
-        const project = src && src.project ? src.project : ({})
+        if (!root.projectReady || !same) return null
+        const src = editing
+        const project = src.project
         const entryPageId = String(project.entryPageId || "")
         // Validate current engineering facts, including unsaved bindings binding intent.
         const pages = root.asNativeArray(project.pages).map(function (pg) {
             const items = root.asNativeArray(pg.items).map(function (it) {
-                return Object.assign({}, it, {
-                    bindingModels: root.mergeBindingsForSave(it, root.objectBindings)
-                })
+                return Object.assign({}, it, root.bindingFieldsForProjection(it, root.objectBindings))
             })
             return Object.assign({}, pg, { items: items })
         })
@@ -1461,7 +1465,7 @@ ApplicationWindow {
                 name: cur.name || "",
                 entryPageId: entryPageId,
                 pages: pages,
-                tags: root.projectTags,
+                tags: root.asNativeArray(project.tags),
                 // 采集端点引用保护：校验器必须看到权威数据源投影，否则已配置的
                 // MQTT 来源会被误判为无效。只读取，不在 QML 另建数据源副本。
                 dataSources: project.dataSources || []
@@ -1500,47 +1504,25 @@ ApplicationWindow {
     // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定；
     // 同时调用 C++ 真实分级校验（页面/图元结构、点位定义、入口页），合并呈现。
     function runValidation() {
-        const errs = []
-        const obs = root.objectBindings || {}
-        for (const oid in obs) {
-            const binds = obs[oid] || []
-            for (const b of binds) {
-                const ref = (b && typeof b === "object") ? b.sourceRef : b
-                if (!ref) continue
-                const tagExists = root.projectTagNames().indexOf(String(ref)) >= 0
-                if (!tagExists) {
-                    const shown = root.validationObjectLabel(oid) || "未命名图元"
-                    errs.push({
-                        level: "error",
-                        message: "图元「" + shown + "」绑定的点位 '" + ref + "' 已不存在（点位已被移除）：请重新绑定或删除该绑定。",
-                        sourceFb: ref,
-                        objectId: oid,
-                        targetPageId: "bindings"
-                    })
-                }
-            }
+        // Validate the same authoritative pages and binding projection used
+        // for saving, not detached overlay entries belonging to deleted items.
+        const document = root.buildValidationDocument()
+        const ctrl = projectDocumentController
+        const result = document && ctrl && typeof ctrl.validateDesignerDocument === "function"
+            ? ctrl.validateDesignerDocument(document) : null
+        if (!result || result.errors === undefined || result.warnings === undefined || result.infos === undefined) {
+            root.resetValidationState()
+            root.validationErrors = [{ level: "error", message: "无法校验：当前工程或校验服务不可用。",
+                sourceFb: "", objectId: "", targetPageId: "validation" }]
+            root.showStatus("校验失败：当前工程或校验服务不可用")
+            return root.validationErrors
         }
-        // #1177 真实校验：C++ validateDesignerDocument 只读工程投影，产出
-        // 阻断/警告/提示三级问题；旧的 validateProject(projectId) 是 offline
-        // baseline（工程非空即通过），不得用于 Designer 的生产校验。
-        let structErrors = [], structWarnings = [], structInfos = []
-        if (projectDocumentController
-                && typeof projectDocumentController.validateDesignerDocument === "function") {
-            const result = projectDocumentController.validateDesignerDocument(root.buildValidationDocument())
-            if (result) {
-                structErrors = root.asNativeArray(result.errors)
-                structWarnings = root.asNativeArray(result.warnings)
-                structInfos = root.asNativeArray(result.infos)
-            }
-        }
-        const allErrors = errs.concat(structErrors)
+        const allErrors = root.asNativeArray(result.errors)
+        const structWarnings = root.asNativeArray(result.warnings)
+        const structInfos = root.asNativeArray(result.infos)
         root.validationErrors = allErrors
         root.validationWarnings = structWarnings
-        root.validationInfos = allErrors.length === 0
-            ? (structInfos.length > 0 ? structInfos
-                : [{ level: "info", message: "未检测到悬空绑定：所有跨页数据源绑定均指向已存在的点位。", sourceFb: "", objectId: "", targetPageId: "" }])
-            : []
-        // 仅在真实校验完成后记录事实基准与时间；结果归属本次工程修订。
+        root.validationInfos = allErrors.length === 0 ? structInfos : []
         root.validationFactKey = root.currentValidationFactKey()
         root.validationTime = new Date().toISOString()
         root.validationRan = true
@@ -1630,8 +1612,7 @@ ApplicationWindow {
             const persisted = asNativeArray(item.loadedBindingModels)
             return (pers.length ? pers : persisted).slice()
         }
-        const user = (u0 && (Array.isArray(u0) || (u0 && typeof u0.length === "number")))
-            ? (Array.isArray(u0) ? u0 : [u0]) : []
+        const user = root.asNativeArray(u0)
         // #1177 ENG-P0：基线取纯载入态 loadedBindingModels（与有效视图 bindingModels 分离），
         // 避免编辑/解绑后把「合并结果」误当作基线再次合并，导致解除后旧数据复活或重复叠加。
         const base = (item.loadedBindingModels && typeof item.loadedBindingModels.length === "number") ? item.loadedBindingModels
@@ -1709,6 +1690,27 @@ ApplicationWindow {
         }
         return out
     }
+    // One binding projection for authoritative-page save and validation.
+    // Only a present overlay expresses an edit/explicit unbind; absent entries
+    // preserve the canonical fields without interpreting them as user deletion.
+    function bindingFieldsForProjection(item, overlays) {
+        const overlay = (overlays || {})[item.id]
+        const fields = {}
+        if (overlay === undefined) {
+            if (item.bindingModels !== undefined) fields.bindingModels = item.bindingModels
+            if (item.bindings !== undefined) fields.bindings = item.bindings
+            return fields
+        }
+        const baseline = Object.assign({}, item)
+        if (baseline.loadedBoundTps === undefined && baseline._loadedBoundTps === undefined) {
+            baseline.loadedBoundTps = root.asNativeArray(item.bindings).filter(function(b) {
+                return b && b.targetProperty
+            }).map(function(b) { return b.targetProperty })
+        }
+        fields.bindingModels = root.mergeBindingsForSave(baseline, overlays)
+        fields.bindings = root.asNativeArray(overlay)
+        return fields
+    }
     // #3073 任务二验证辅助：返回 _loadedPages 中指定 item 的 loadedBoundTps（原生数组）。
     // 用于确认画布卸载（bindings）时 Fix C 的 _loadedPages 缓存分支仍能同步 loadedBoundTps——
     // 该分支处理 Qt 嵌套 QVariantList 的 array-like 结构，旧版 Array.isArray 会跳过，导致同步失败。
@@ -1778,32 +1780,39 @@ ApplicationWindow {
             root.showStatus("保存失败：目标路径不属于当前工程")
             return false
         }
-        const srcPages = root._loadedPages || []
+        const hasAuthority = ctrl.hasEditingSession
+                && (typeof ctrl.applyUiProjectionPatch === "function")
+                && (typeof ctrl.saveEditingProject === "function")
+        const authority = hasAuthority ? (ctrl.editingDocument || {}).project : null
+        if (hasAuthority && (!authority || String(authority.projectId || "") !== String(cur.projectId))) {
+            root.showStatus("保存失败：当前编辑工程身份不一致")
+            return false
+        }
+        // Newly inserted/removed pages and kit members may not exist in the
+        // last visited canvas cache. Enumerate the live authority on every save.
+        const srcPages = root.asNativeArray(hasAuthority ? authority.pages : root._loadedPages)
         if (srcPages.length === 0) {
             root.showStatus("保存失败：尚无已加载的页面")
             return false
         }
         const pages = srcPages.map(function (pg) {
-            const items = (pg.items || []).map(function (it) {
+            const items = root.asNativeArray(pg.items).map(function (it) {
                 if (!it || typeof it !== "object") return { saved: it, cached: it }
-                // #3073 任务一：编辑投影未初始化（页面未访问 / 从未编辑）→ 简单 bindings 投影必须原样保留，
-                // 绝不得以 [] 覆盖持久化 simple bindings（与「显式置空投影」u0 为 [] 严格区分）。
-                const projRaw = (root.objectBindings && root.objectBindings[it.id]) ? root.objectBindings[it.id] : undefined
-                const hasProjection = projRaw !== undefined
-                const ob = hasProjection ? (Array.isArray(projRaw) ? projRaw : [projRaw]) : []
-                const merged = root.mergeBindingsForSave(it, root.objectBindings)
-                const simpleBindings = hasProjection ? ob : asNativeArray(it.bindings)
-                // #1177 P0-3：剔除纯内部辅助字段（loadedBoundTps/loadedBindingModels）后方可进入 canonical 项。
+                const fields = root.bindingFieldsForProjection(it, root.objectBindings)
                 const cleanIt = Object.assign({}, it)
                 delete cleanIt.loadedBoundTps
                 delete cleanIt.loadedBindingModels
                 delete cleanIt._loadedBoundTps
+                const saved = Object.assign({}, cleanIt, fields)
+                const loadedTps = root.asNativeArray(saved.bindings).filter(function(b) {
+                    return b && b.targetProperty
+                }).map(function(b) { return b.targetProperty })
                 return {
-                    // 落盘项：剔除内部同步字段。
-                    saved: Object.assign({}, cleanIt, { bindingModels: merged, bindings: simpleBindings }),
-                    // #3073 任务二：缓存写回须保留内部同步字段（loadedBoundTps/loadedBindingModels），
-                    // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增/解除后误判复活。
-                    cached: Object.assign({}, it, { bindingModels: merged, bindings: simpleBindings })
+                    saved: saved,
+                    cached: Object.assign({}, saved, {
+                        loadedBoundTps: loadedTps,
+                        loadedBindingModels: root.asNativeArray(saved.bindingModels)
+                    })
                 }
             })
             return {
@@ -1833,9 +1842,7 @@ ApplicationWindow {
         // 由 Controller 当前权威直接落盘；画布卸载时 stale 缓存不得整份覆盖权威。
         // 无编辑会话（新建工程 / 旧宿主 / 测试替身）回退既有 saveProject 契约；
         // 有会话时只提交受控补丁，由 Controller 当前权威落盘。
-        const hasAuthority = ctrl.hasEditingSession
-                && (typeof ctrl.applyUiProjectionPatch === "function")
-                && (typeof ctrl.saveEditingProject === "function")
+
         const rev = (typeof ctrl.editingRevision === "number") ? ctrl.editingRevision : -1
         // 仅无权威回退路径携带 QML 投影 tags；权威路径由 addEditingTag 写入，
         // 保存补丁不得整表回写缓存，避免抹平 canonical 事实。
@@ -2524,8 +2531,8 @@ ApplicationWindow {
                     // 仅当权威来自同一工程的编辑会话时刷新 tag：资源树/P14/普通绑定
                     // 选择器都读 root.projectTags，复用新点位无需保存重开即可出现。
                     const tsrc = doc.project.tags
-                    if (sameProject && tsrc && typeof tsrc.length === "number")
-                        authorityTags = tsrc
+                    if (sameProject)
+                        authorityTags = root.asNativeArray(tsrc)
                 }
             } catch (e) { /* 只读投影，失败不阻断其它页面 */ }
         }

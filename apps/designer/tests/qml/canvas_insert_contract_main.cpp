@@ -409,6 +409,8 @@ int main(int argc, char** argv) {
                 allPrefixed = allPrefixed && tags.at(t).toMap().value(QStringLiteral("name")).toString()
                     .startsWith(QStringLiteral("transport-test-01."));
             check(allPrefixed, "point names belong to the explicit instance");
+            check(shell->property("projectTags").toList().size() == tags.size(),
+                  "kit points are immediately available to the binding selector");
             // A drag preview must not change the authority, revision, or history.
             const QVariantMap first = widgets(canvas).value(original).toMap();
             const QVariantMap second = widgets(canvas).value(original + 1).toMap();
@@ -475,6 +477,8 @@ int main(int argc, char** argv) {
             undo(canvas);
             check(controller.editingDocument() == beforeKit && widgets(canvas).size() == original,
                   "kit history leaves the original project available");
+            check(shell->property("projectTags").toList().size() == initialTagCount,
+                  "undo also removes kit points from the binding selector");
         }
     }
     // An object instance placed on the canvas must be a projection carrying
@@ -528,11 +532,71 @@ int main(int argc, char** argv) {
     check(widgets(canvas).size() == original,
           "group fixture undone before closed-project checks");
 
+    // Create and bind a new kit, then save from the non-canvas workspace.
+    // The newly inserted device is intentionally not in the old page cache.
+    if (!kit.isEmpty()) {
+        check(!insert(canvas, kit, 120, 140, invoked) && invoked, "open second kit confirmation");
+        QObject* dialog = canvas->findChild<QObject*>(QStringLiteral("canvasKitInsertDialog"));
+        QObject* name = canvas->findChild<QObject*>(QStringLiteral("canvasKitInstanceName"));
+        if (dialog && name) {
+            name->setProperty("text", QStringLiteral("transport-save-02"));
+            check(QMetaObject::invokeMethod(dialog, "accept"), "insert second kit for binding journey");
+            QTest::qWait(100);
+            const QVariantMap conveyor = widgets(canvas).value(original).toMap();
+            const QString conveyorId = conveyor.value(QStringLiteral("id")).toString();
+            QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+            QTest::qWait(150);
+            shell->setProperty("selectedObjectId", conveyorId);
+            const auto bindPoint = [&](const QString& suffix, const QString& property) {
+                QVariant accepted;
+                return QMetaObject::invokeMethod(shell, "bindTagToSelectedObject",
+                    Q_RETURN_ARG(QVariant, accepted),
+                    Q_ARG(QVariant, QVariant(QStringLiteral("transport-save-02.") + suffix)),
+                    Q_ARG(QVariant, QVariant(property)), Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+                    Q_ARG(QVariant, QVariant())) && accepted.toBool();
+            };
+            check(!conveyorId.isEmpty() && bindPoint(QStringLiteral("belt.speed"), QStringLiteral("speed")),
+                  "bind newly created independent belt speed point");
+            check(QMetaObject::invokeMethod(shell, "runValidation") &&
+                  shell->property("validationRan").toBool() && !shell->property("validationStale").toBool(),
+                  "validation records current unsaved binding projection");
+            check(bindPoint(QStringLiteral("belt.deviation"), QStringLiteral("deviation")) &&
+                  shell->property("validationStale").toBool(),
+                  "second binding edit invalidates validation even when already dirty");
+            QVariant saveResult;
+            check(QMetaObject::invokeMethod(shell, "saveActivePage", Q_RETURN_ARG(QVariant, saveResult)) &&
+                  saveResult.toBool(), "save newly bound kit from bindings workspace");
+            const QVariantList persisted = controller.editingItem(conveyorId)
+                .value(QStringLiteral("bindingModels")).toList();
+            const auto hasBinding = [](const QVariantList& values, const QString& target, const QString& source) {
+                for (const QVariant& v : values) {
+                    const QVariantMap b = v.toMap();
+                    if (b.value(QStringLiteral("targetProperty")).toString() == target &&
+                        b.value(QStringLiteral("sourceRef")).toString() == source) return true;
+                }
+                return false;
+            };
+            check(hasBinding(persisted, QStringLiteral("speed"), QStringLiteral("transport-save-02.belt.speed")) &&
+                  hasBinding(persisted, QStringLiteral("deviation"), QStringLiteral("transport-save-02.belt.deviation")),
+                  "both bindings are committed to the newly inserted canonical device");
+            QMetaObject::invokeMethod(shell, "openProjectAt", Q_ARG(QVariant, QVariant(copy)));
+            QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
+            QTest::qWait(500);
+            canvas = canvasOf(shell);
+            const QVariantList reopened = controller.editingItem(conveyorId)
+                .value(QStringLiteral("bindingModels")).toList();
+            check(canvas && hasBinding(reopened, QStringLiteral("speed"), QStringLiteral("transport-save-02.belt.speed")) &&
+                  hasBinding(reopened, QStringLiteral("deviation"), QStringLiteral("transport-save-02.belt.deviation")),
+                  "saved kit bindings survive reopening the engineering file");
+        } else check(false, "second kit confirmation controls available");
+    }
+    if (!canvas) return 1;
+    const int beforeClosed = widgets(canvas).size();
     // A closed project must reject mutation even when a caller provides a valid asset.
     canvas->setProperty("hasProject", false);
     check(!insert(canvas, chosen, 80, 100, invoked) && invoked,
           "closed project refuses insertion");
-    check(widgets(canvas).size() == original,
+    check(widgets(canvas).size() == beforeClosed,
           "closed-project rejection leaves canvas unchanged");
     check(canvas->property("statusIsError").toBool(),
           "closed-project rejection is visibly reported as an error");

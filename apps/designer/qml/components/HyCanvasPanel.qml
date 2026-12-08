@@ -1584,6 +1584,19 @@ Rectangle {
             root.showStatus("保存失败：无工程会话或路径")
             return
         }
+        // All real shell saves enumerate the same live authoritative pages as
+        // validation. A canvas-only save must not omit cross-page binding edits.
+        if (root.shellRoot && projectDocumentController.hasEditingSession
+                && typeof root.shellRoot.commitProject === "function") {
+            const ok = root.shellRoot.commitProject(savePath)
+            if (ok) {
+                const project = (projectDocumentController.editingDocument || {}).project || {}
+                root._loadedPages = root.readList(project.pages, "pages").value
+                root.lastCanvasWidgets = root.canvasWidgets
+                root.shellRoot.lastCanvasWidgets = root.canvasWidgets
+            }
+            return ok
+        }
         const items = buildItemsFromCanvas()
         const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
             ? root.currentPageIndex : 0
