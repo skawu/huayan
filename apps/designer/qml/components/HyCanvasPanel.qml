@@ -199,7 +199,10 @@ Rectangle {
         // 仅在真实 C++ 权威（暴露编辑会话）下启用；测试替身/旧宿主不订阅不存在的信号。
         enabled: (projectDocumentController && projectDocumentController.hasEditingSession !== undefined)
         function onEditingDocumentChanged() {
-            if (!root._syncingFromController) root.reloadFromEditingDocument()
+            if (!root._syncingFromController) {
+                root.cancelGroupDrag()
+                root.reloadFromEditingDocument()
+            }
         }
     }
     // 从 Controller/工程文档重投影画布时必须抑制回写：载入、切页、空页都不是用户编辑。
@@ -402,12 +405,13 @@ Rectangle {
     // ── 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）────────────────────────
     // 快照式实现：画布条目均为纯数据（字符串/数字/数组/对象），深拷贝可安全回放。
     function _resetUndo() {
+        root.cancelGroupDrag()
         root._undoStack = []
         root._redoStack = []
     }
     // All ordinary user edits use the same canonical history as kit insertion.
     // No projection or history is advanced before the Controller accepts it.
-    function commitCanvasEdit(next, coalesceEntry) {
+    function commitCanvasEdit(next) {
         const ctrl = projectDocumentController
         const page = root._loadedPages[root.currentPageIndex] || {}
         if (!ctrl || !ctrl.hasEditingSession || !page.id
@@ -416,15 +420,7 @@ Rectangle {
             return false
         }
         const stack = root._undoStack.slice()
-        if (coalesceEntry && stack[stack.length - 1] !== coalesceEntry) {
-            root.showStatus("画面操作已变化，请重新选择")
-            return false
-        }
         const beforeBindings = root.kitBindingSnapshot()
-        if (coalesceEntry && coalesceEntry.afterBindings !== beforeBindings) {
-            root.showStatus("画面绑定已变化，请重新选择")
-            return false
-        }
         let receipt
         root._syncingFromController = true
         try {
@@ -440,17 +436,7 @@ Rectangle {
         root.setCanvasWidgetsSilently(next)
         if (receipt.beforeDigest === receipt.afterDigest) return true
         const afterBindings = root.kitBindingSnapshot()
-        if (coalesceEntry && coalesceEntry.canvasReceipt.afterDigest === receipt.beforeDigest) {
-            const merged = Object.assign({}, receipt, {
-                beforeDigest: coalesceEntry.canvasReceipt.beforeDigest,
-                beforePresent: coalesceEntry.canvasReceipt.beforePresent,
-                beforeItems: coalesceEntry.canvasReceipt.beforeItems
-            })
-            stack[stack.length - 1] = { canvasReceipt: merged,
-                beforeBindings: coalesceEntry.beforeBindings, afterBindings: afterBindings }
-        } else {
-            stack.push({ canvasReceipt: receipt, beforeBindings: beforeBindings, afterBindings: afterBindings })
-        }
+        stack.push({ canvasReceipt: receipt, beforeBindings: beforeBindings, afterBindings: afterBindings })
         while (stack.length > 50) stack.shift()
         root._undoStack = stack
         root._redoStack = []
@@ -946,6 +932,70 @@ Rectangle {
     property int alignThreshold: 6
     property int draggingWidgetIndex: -1
     property var alignGuides: []
+    // Group drag is a transient visual offset. Never replace the Repeater
+    // model or advance the canonical document while a pointer grab is active.
+    property var groupDragPreview: null
+    function groupDragOffset(widgetId) {
+        const p = root.groupDragPreview
+        return p && p.ids.indexOf(widgetId) >= 0
+            ? { x: p.dx, y: p.dy } : { x: 0, y: 0 }
+    }
+    function widgetForConnectionPreview(w) {
+        if (!w) return null
+        const offset = root.groupDragOffset(w.id)
+        return Object.assign({}, w, { x: w.x + offset.x, y: w.y + offset.y })
+    }
+    function beginGroupDrag(widgetId) {
+        root.cancelGroupDrag()
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        const source = root.widgetById(widgetId)
+        if (!ctrl || !ctrl.hasEditingSession || !page.id || !source || !source.groupId)
+            return false
+        const ids = root.canvasWidgets.filter(function(w) {
+            return w && w.groupId === source.groupId
+        }).map(function(w) { return w.id })
+        if (ids.length < 2) return false
+        root.setWidgetSelection(ids, true)
+        root.groupDragPreview = { ids: ids, groupId: source.groupId, dx: 0, dy: 0,
+            revision: ctrl.editingRevision, projectId: root.projectId, pageId: page.id }
+        return true
+    }
+    function groupDragContextMatches(p) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        return !!p && !!ctrl && ctrl.hasEditingSession && p.projectId === root.projectId
+            && p.pageId === page.id && p.revision === ctrl.editingRevision
+    }
+    function previewGroupDrag(dx, dy) {
+        const p = root.groupDragPreview
+        if (!root.groupDragContextMatches(p) || !isFinite(dx) || !isFinite(dy)) {
+            root.cancelGroupDrag()
+            return false
+        }
+        root.groupDragPreview = Object.assign({}, p, { dx: Math.round(dx), dy: Math.round(dy) })
+        return true
+    }
+    function cancelGroupDrag() {
+        root.groupDragPreview = null
+    }
+    function finishGroupDrag() {
+        const p = root.groupDragPreview
+        root.cancelGroupDrag()
+        if (!root.groupDragContextMatches(p)) return false
+        if (p.dx === 0 && p.dy === 0) return false
+        const next = root.canvasWidgets.slice()
+        for (let i = 0; i < p.ids.length; ++i) {
+            const idx = root.findWidgetIndexById(p.ids[i])
+            if (idx < 0 || next[idx].groupId !== p.groupId) {
+                root.showStatus("组合已变化，请重新拖动")
+                return false
+            }
+            const w = next[idx]
+            next[idx] = Object.assign({}, w, { x: w.x + p.dx, y: w.y + p.dy })
+        }
+        return root.commitCanvasEdit(next)
+    }
     function computeAlignSnap(idx, x, y, w, h) {
         return Geometry.snapPosition(root.canvasWidgets, idx, x, y, w, h,
             root.alignThreshold, root.canvasGridSize,
@@ -2719,8 +2769,8 @@ Rectangle {
                         const cs = root.allConnections
                         for (let i = 0; i < cs.length; ++i) {
                             const c = cs[i]
-                            const a = root.widgetById(c.fromId)
-                            const b = root.widgetById(c.toId)
+                            const a = root.widgetForConnectionPreview(root.widgetById(c.fromId))
+                            const b = root.widgetForConnectionPreview(root.widgetById(c.toId))
                             if (!a || !b) continue
                             const p1 = Geometry.portPoint(a, c.fromPort || "out")
                             const p2 = Geometry.portPoint(b, c.toPort || "in")
@@ -2741,7 +2791,7 @@ Rectangle {
                         }
                         // 未连接的端口也可见：让“可组态”在画面上被看出来。
                         for (let i = 0; i < root.canvasWidgets.length; ++i) {
-                            const w = root.canvasWidgets[i]
+                            const w = root.widgetForConnectionPreview(root.canvasWidgets[i])
                             if (!w) continue
                             const ports = [
                                 { name: "in", p: Geometry.portPoint(w, "in") },
@@ -2759,7 +2809,11 @@ Rectangle {
                             }
                         }
                     }
-                    Connections { target: root; function onCanvasWidgetsChanged() { connectionCanvas.requestPaint() } }
+                    Connections {
+                        target: root
+                        function onCanvasWidgetsChanged() { connectionCanvas.requestPaint() }
+                        function onGroupDragPreviewChanged() { connectionCanvas.requestPaint() }
+                    }
                 }
 
                 Item {
@@ -2814,6 +2868,10 @@ Rectangle {
                             }
                             x: modelData.x
                             y: modelData.y
+                            transform: Translate {
+                                x: root.groupDragOffset(modelData.id).x
+                                y: root.groupDragOffset(modelData.id).y
+                            }
                             width: modelData.w
                             height: modelData.h
                             // #1177 GUI 打磨：拖拽时实时对齐吸附 + 显示对齐线（仅被拖拽实例计算）。
@@ -3253,96 +3311,69 @@ Rectangle {
                                 anchors.fill: parent
                                 objectName: "widgetHitArea"
                                 enabled: root.currentTool === "select" && !root.armedAsset
-                                drag.target: root.multiSelect ? null : widgetCard
+                                drag.target: root.multiSelect || groupGesture ? null : widgetCard
                                 property real startX: 0
                                 property real startY: 0
                                 property real groupPressMouseX: 0
                                 property real groupPressMouseY: 0
-                                property var groupMoveBase: []
-                                property var groupMoveHistory: null
-                                property int groupMoveRevision: -1
-                                function moveGroupBy(dx, dy) {
-                                    const ctrl = projectDocumentController
-                                    if (!ctrl || ctrl.editingRevision !== groupMoveRevision) {
-                                        groupMoveBase = []
-                                        root.showStatus("工程已变化，请重新拖动")
-                                        return
-                                    }
-                                    const next = root.canvasWidgets.slice()
-                                    for (let i = 0; i < groupMoveBase.length; ++i) {
-                                        const b = groupMoveBase[i]
-                                        const idx = root.findWidgetIndexById(b.id)
-                                        if (idx < 0) continue
-                                        const w = next[idx]
-                                        next[idx] = Object.assign({}, w, {
-                                            x: Math.round(b.x + dx), y: Math.round(b.y + dy)
-                                        })
-                                    }
-                                    if (JSON.stringify(next) === JSON.stringify(root.canvasWidgets)) return
-                                    if (!root.commitCanvasEdit(next, groupMoveHistory)) {
-                                        groupMoveBase = []
-                                        return
-                                    }
-                                    groupMoveHistory = root._undoStack[root._undoStack.length - 1]
-                                    groupMoveRevision = ctrl.editingRevision
-                                }
+                                property bool groupGesture: false
                                 onPressed: function (mouse) {
                                     startX = widgetCard.x
                                     startY = widgetCard.y
-                                    root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
-                                    // 整体移动：选中组合成员后按住拖动，按同一 delta 移动全组，
-                                    // 保持套件/组合拓扑不被拖散（HY-ARCH-MODEL-DESIGN-001 §16.4）。
-                                    groupMoveBase = []
-                                    groupMoveHistory = null
-                                    groupMoveRevision = projectDocumentController ? projectDocumentController.editingRevision : -1
-                                    const pressed = root.canvasWidgets.find(function (w) { return w && w.id === modelData.id })
-                                    if (pressed && pressed.groupId && root.selectedWidgetIds.length > 1) {
-                                        groupPressMouseX = mouse.x
-                                        groupPressMouseY = mouse.y
-                                        groupMoveBase = root.canvasWidgets.filter(function (w) {
-                                            return w && w.groupId === pressed.groupId
-                                        }).map(function (w) { return { id: w.id, x: w.x || 0, y: w.y || 0 } })
- 
-                                    }
-                                    // 连接模式：先点起点（beginConnection），再点目标生成工程连接。
+                                    root.forceActiveFocus()
+                                    root.cancelGroupDrag()
+                                    groupGesture = false
+                                    // Connection and Shift selection are not movement gestures.
                                     if (root.connectionSourceId.length > 0) {
                                         root.finishConnection(String(modelData.id || ""))
                                         return
                                     }
                                     if (mouse.modifiers & Qt.ShiftModifier) {
-                                        // Shift+点选：在统一选择集上加入/移出，无需先开多选模式。
                                         root.toggleWidgetSelected(modelData.id)
                                         return
                                     }
-                                    if (root.multiSelect) {
-                                        root.toggleWidgetSelected(modelData.id)
-                                    } else if (root.selectGroupOf(modelData.id)) {
-                                        // 点击组合成员即整体选中同组；不把组拖散。
+                                    // A normal press on a group selects and moves it as one unit.
+                                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                    if (root.beginGroupDrag(modelData.id)) {
+                                        groupGesture = true
+                                        groupPressMouseX = p.x
+                                        groupPressMouseY = p.y
                                         root.draggingWidgetIndex = -1
+                                    } else if (root.multiSelect) {
+                                        root.toggleWidgetSelected(modelData.id)
                                     } else {
                                         root.setWidgetSelection([modelData.id], false)
                                         root.draggingWidgetIndex = index
                                     }
                                 }
                                 onPositionChanged: function (mouse) {
-                                    if (groupMoveBase.length === 0) return
-                                    moveGroupBy(mouse.x - groupPressMouseX, mouse.y - groupPressMouseY)
+                                    if (!groupGesture) return
+                                    // Use a fixed canvas coordinate system, not coordinates
+                                    // relative to the delegate that is itself being translated.
+                                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                    root.previewGroupDrag(p.x - groupPressMouseX, p.y - groupPressMouseY)
                                 }
                                 onReleased: {
-                                    // 多选模式下的点选仅切换选择集，不得移动图元（原缺陷）。
-                                    if (!root.multiSelect && (widgetCard.x !== startX || widgetCard.y !== startY))
-                                        root.updateWidgetPos(index, widgetCard.x, widgetCard.y)
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
-                                    if (groupMoveBase.length > 0 && root.shellRoot) root.shellRoot.projectDirty = true
-                                    groupMoveBase = []
+                                    if (groupGesture) {
+                                        groupGesture = false
+                                        root.finishGroupDrag()
+                                        return
+                                    }
+                                    if (!root.multiSelect && (widgetCard.x !== startX || widgetCard.y !== startY))
+                                        root.updateWidgetPos(index, widgetCard.x, widgetCard.y)
                                 }
                                 onCanceled: {
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
+                                    if (groupGesture) {
+                                        groupGesture = false
+                                        root.cancelGroupDrag()
+                                        return
+                                    }
                                     widgetCard.x = startX
                                     widgetCard.y = startY
-                                    groupMoveBase = []
                                 }
                             }
                         }

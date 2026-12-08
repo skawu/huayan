@@ -358,8 +358,52 @@ int main(int argc, char** argv) {
                 allPrefixed = allPrefixed && tags.at(t).toMap().value(QStringLiteral("name")).toString()
                     .startsWith(QStringLiteral("transport-test-01."));
             check(allPrefixed, "point names belong to the explicit instance");
-            // Mix an ordinary geometry edit with the multi-domain kit history.
+            // A drag preview must not change the authority, revision, or history.
             const QVariantMap first = widgets(canvas).value(original).toMap();
+            const QVariantMap second = widgets(canvas).value(original + 1).toMap();
+            const QVariant firstId = first.value(QStringLiteral("id"));
+            const int dragRevision = controller.editingRevision();
+            QVariant dragResult;
+            const auto beginDrag = [&]() {
+                dragResult.clear();
+                return QMetaObject::invokeMethod(canvas, "beginGroupDrag",
+                    Q_RETURN_ARG(QVariant, dragResult), Q_ARG(QVariant, firstId)) && dragResult.toBool();
+            };
+            const auto previewDrag = [&](int dx, int dy) {
+                dragResult.clear();
+                return QMetaObject::invokeMethod(canvas, "previewGroupDrag",
+                    Q_RETURN_ARG(QVariant, dragResult), Q_ARG(QVariant, QVariant(dx)),
+                    Q_ARG(QVariant, QVariant(dy))) && dragResult.toBool();
+            };
+            check(beginDrag() && previewDrag(24, 36) && previewDrag(48, 60),
+                  "group gesture can preview multiple pointer moves");
+            check(controller.editingDocument() == inserted && controller.editingRevision() == dragRevision,
+                  "group preview does not change engineering data or revision");
+            check(QMetaObject::invokeMethod(canvas, "cancelGroupDrag"), "cancel group gesture");
+            check(controller.editingDocument() == inserted && controller.editingRevision() == dragRevision,
+                  "canceled group gesture leaves canonical state untouched");
+            check(beginDrag() && previewDrag(48, 60), "second group gesture previews movement");
+            dragResult.clear();
+            check(QMetaObject::invokeMethod(canvas, "finishGroupDrag",
+                      Q_RETURN_ARG(QVariant, dragResult)) && dragResult.toBool(),
+                  "group release commits one successful operation");
+            const QVariantList shifted = widgets(canvas);
+            check(controller.editingRevision() == dragRevision + 1 &&
+                  shifted.value(original).toMap().value(QStringLiteral("x")).toInt() ==
+                      first.value(QStringLiteral("x")).toInt() + 48 &&
+                  shifted.value(original + 1).toMap().value(QStringLiteral("y")).toInt() ==
+                      second.value(QStringLiteral("y")).toInt() + 60 &&
+                  tagsOf(controller.editingDocument()) == tags,
+                  "release moves both members once and preserves independent points");
+            const QVariantMap shiftedDocument = controller.editingDocument();
+            undo(canvas);
+            check(controller.editingDocument() == inserted, "one undo restores group gesture");
+            QMetaObject::invokeMethod(canvas, "redo");
+            check(controller.editingDocument() == shiftedDocument, "one redo restores group gesture");
+            undo(canvas);
+            check(controller.editingDocument() == inserted, "group history restores the original kit before ordinary edit");
+
+            // Mix an ordinary geometry edit with the multi-domain kit history.
             const bool moved = QMetaObject::invokeMethod(canvas, "updateWidgetPos",
                 Q_ARG(QVariant, QVariant(original)),
                 Q_ARG(QVariant, QVariant(first.value(QStringLiteral("x")).toInt() + 48)),
