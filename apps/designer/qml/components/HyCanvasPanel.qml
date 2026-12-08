@@ -142,7 +142,6 @@ Rectangle {
     // 载入与权威重投影不入栈（由 _resetUndo 清理），避免「撤销把载入也撤掉」。
     property var _undoStack: []
     property var _redoStack: []
-    property bool _undoSuppressed: false
     readonly property bool canUndo: _undoStack.length > 0
     readonly property bool canRedo: _redoStack.length > 0
     property bool _initialFitDone: false
@@ -233,25 +232,6 @@ Rectangle {
     }
     // A user deletion that empties the page must be explicit. Never grant
     // empty-page permission to generic load/reprojection events.
-    function allowExplicitEmptyPage(nextWidgets) {
-        if (nextWidgets.length !== 0 || canvasWidgets.length === 0) return true
-        const ctrl = projectDocumentController
-        if (!ctrl || !ctrl.hasEditingSession) return true
-        const page = root._loadedPages[root.currentPageIndex] || {}
-        if (!page.id || typeof ctrl.clearEditingPageItems !== "function") {
-            root.showStatus("删除失败：找不到当前工程画面")
-            return false
-        }
-        root._syncingFromController = true
-        let ok = false
-        try {
-            ok = ctrl.clearEditingPageItems(page.id, ctrl.editingRevision)
-        } finally {
-            root._syncingFromController = false
-        }
-        if (!ok) root.showStatus("删除失败：" + (ctrl.lastError || "工程页面已发生变化"))
-        return ok
-    }
     function reloadFromEditingDocument() {
         if (!projectDocumentController || !projectDocumentController.hasEditingSession) return
         const doc = projectDocumentController.editingDocument
@@ -371,7 +351,7 @@ Rectangle {
             for (let i = 0; i < arr.length; ++i)
                 if (arr[i].id === widgetId) { arr[i] = root.upgradedWidget(arr[i]); break }
         }
-        canvasWidgets = arr
+        if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
@@ -404,7 +384,6 @@ Rectangle {
     // 解冻后恢复继承（下次重载按当前目录重算）。冻结时以当前类型版本作钉定基准。
     function setWidgetPinned(widgetId, pinned) {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
-        root._pushUndo()
         const arr = canvasWidgets.slice()
         for (let i = 0; i < arr.length; ++i) {
             if (arr[i].id === widgetId) {
@@ -415,74 +394,126 @@ Rectangle {
                 break
             }
         }
-        canvasWidgets = arr
+        if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
 
     // ── 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）────────────────────────
     // 快照式实现：画布条目均为纯数据（字符串/数字/数组/对象），深拷贝可安全回放。
-    function _snapshotWidgets() {
-        try {
-            return JSON.parse(JSON.stringify(root.canvasWidgets))
-        } catch (e) {
-            return root.canvasWidgets.slice()
-        }
-    }
     function _resetUndo() {
         root._undoStack = []
         root._redoStack = []
     }
-    function _pushUndo() {
-        if (root._undoSuppressed) return
+    // All ordinary user edits use the same canonical history as kit insertion.
+    // No projection or history is advanced before the Controller accepts it.
+    function commitCanvasEdit(next, coalesceEntry) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!ctrl || !ctrl.hasEditingSession || !page.id
+                || typeof ctrl.commitEditingCanvasItems !== "function") {
+            root.showStatus("无法编辑画面：缺少有效工程会话")
+            return false
+        }
         const stack = root._undoStack.slice()
-        stack.push(root._snapshotWidgets())
+        if (coalesceEntry && stack[stack.length - 1] !== coalesceEntry) {
+            root.showStatus("画面操作已变化，请重新选择")
+            return false
+        }
+        const beforeBindings = root.kitBindingSnapshot()
+        if (coalesceEntry && coalesceEntry.afterBindings !== beforeBindings) {
+            root.showStatus("画面绑定已变化，请重新选择")
+            return false
+        }
+        let receipt
+        root._syncingFromController = true
+        try {
+            receipt = ctrl.commitEditingCanvasItems(String(page.id),
+                root.projectItemsForWidgets(next), ctrl.editingRevision)
+        } finally {
+            root._syncingFromController = false
+        }
+        if (!receipt || !receipt.pageId) {
+            root.showStatus("无法编辑画面：" + (ctrl.lastError || "工程修订已变化"))
+            return false
+        }
+        root.setCanvasWidgetsSilently(next)
+        if (receipt.beforeDigest === receipt.afterDigest) return true
+        const afterBindings = root.kitBindingSnapshot()
+        if (coalesceEntry && coalesceEntry.canvasReceipt.afterDigest === receipt.beforeDigest) {
+            const merged = Object.assign({}, receipt, {
+                beforeDigest: coalesceEntry.canvasReceipt.beforeDigest,
+                beforePresent: coalesceEntry.canvasReceipt.beforePresent,
+                beforeItems: coalesceEntry.canvasReceipt.beforeItems
+            })
+            stack[stack.length - 1] = { canvasReceipt: merged,
+                beforeBindings: coalesceEntry.beforeBindings, afterBindings: afterBindings }
+        } else {
+            stack.push({ canvasReceipt: receipt, beforeBindings: beforeBindings, afterBindings: afterBindings })
+        }
         while (stack.length > 50) stack.shift()
         root._undoStack = stack
-        root._redoStack = []          // 新编辑使重做历史失效
+        root._redoStack = []
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
     }
-    function _restoreSnapshot(snap) {
-        if (!root.allowExplicitEmptyPage(snap)) return false
-        // 撤销/重做后按图元 id 恢复选中（试用观察：撤销后选中态与检查器一起消失，
-        // 用户需重新点选才能继续编辑，上下文中断）；被撤销删除的图元自然不再选中。
-        const prevIds = (root.selectedWidgetIds || []).slice()
-        // 单选拖动只设置 selectedWidgetIndex，selectedWidgetIds 为空，须把该 id 一并保留。
-        if (root.selectedWidgetIndex >= 0
-                && root.canvasWidgets[root.selectedWidgetIndex]
-                && root.canvasWidgets[root.selectedWidgetIndex].id) {
-            const singleId = String(root.canvasWidgets[root.selectedWidgetIndex].id)
-            if (singleId.length > 0 && prevIds.indexOf(singleId) === -1) prevIds.push(singleId)
+    function applyCanvasHistory(entry, redo) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        const receipt = entry.canvasReceipt
+        if (!ctrl || !ctrl.hasEditingSession || !receipt || page.id !== receipt.pageId
+                || root.kitBindingSnapshot() !== (redo ? entry.beforeBindings : entry.afterBindings)) {
+            root.showStatus("无法撤销或重做：工程或绑定已变化")
+            return false
         }
-        root._undoSuppressed = true
+        const prevIds = (root.selectedWidgetIds || []).slice()
+        const single = root.canvasWidgets[root.selectedWidgetIndex]
+        if (single && prevIds.indexOf(single.id) < 0) prevIds.push(single.id)
+        let ok = false
+        root._syncingFromController = true
         try {
-            root.canvasWidgets = snap
-            const restored = []
-            for (let i = 0; i < snap.length; ++i) {
-                const wid = String((snap[i] && snap[i].id) || "")
-                if (wid.length > 0 && prevIds.indexOf(wid) !== -1) restored.push(wid)
-            }
-            root.setWidgetSelection(restored, restored.length > 1)
-            if (root.shellRoot) {
-                root.shellRoot.projectDirty = true
-                root.shellRoot.inspectorRevision += 1   // 恢复选中后检查器同步
-            }
+            ok = ctrl.applyEditingCanvasHistory(receipt, redo, ctrl.editingRevision)
         } finally {
-            root._undoSuppressed = false
+            root._syncingFromController = false
+        }
+        if (!ok) {
+            root.showStatus("无法撤销或重做：" + (ctrl.lastError || "工程修订已变化"))
+            return false
+        }
+        // Restore only the editing projection whose exact precondition was
+        // just checked. The canonical document has already been restored.
+        const store = root.shellRoot && root.shellRoot.objectBindings
+            ? root.shellRoot.objectBindings : root.objectBindings
+        const bindings = JSON.parse(redo ? entry.afterBindings : entry.beforeBindings)
+        if (store) {
+            for (const key in store) {
+                if (!Object.prototype.hasOwnProperty.call(bindings, key)) delete store[key]
+            }
+            for (const key in bindings) store[key] = bindings[key]
+        }
+        root.reloadFromEditingDocument()
+        const restored = root.canvasWidgets.filter(function(w) {
+            return w && prevIds.indexOf(w.id) >= 0
+        }).map(function(w) { return w.id })
+        root.setWidgetSelection(restored, restored.length > 1)
+        // Reload may initialize previously absent empty projection entries.
+        // Remember their actual resulting representation for the reverse step.
+        if (redo) entry.afterBindings = root.kitBindingSnapshot()
+        else entry.beforeBindings = root.kitBindingSnapshot()
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.inspectorRevision += 1
         }
         return true
     }
     function undo() {
         if (root._undoStack.length === 0) return false
         const stack = root._undoStack.slice()
-        const prev = stack.pop()
+        const entry = stack.pop()
         const redoStack = root._redoStack.slice()
-        if (prev && prev.kitReceipt) {
-            if (!root.applyKitHistory(prev, false)) return false
-            redoStack.push(prev)
-        } else {
-            redoStack.push(root._snapshotWidgets())
-            if (!root._restoreSnapshot(prev)) return false
-        }
+        if (!(entry.kitReceipt ? root.applyKitHistory(entry, false)
+                              : root.applyCanvasHistory(entry, false))) return false
+        redoStack.push(entry)
         root._undoStack = stack
         root._redoStack = redoStack
         return true
@@ -490,15 +521,11 @@ Rectangle {
     function redo() {
         if (root._redoStack.length === 0) return false
         const redoStack = root._redoStack.slice()
-        const next = redoStack.pop()
+        const entry = redoStack.pop()
         const stack = root._undoStack.slice()
-        if (next && next.kitReceipt) {
-            if (!root.applyKitHistory(next, true)) return false
-            stack.push(next)
-        } else {
-            stack.push(root._snapshotWidgets())
-            if (!root._restoreSnapshot(next)) return false
-        }
+        if (!(entry.kitReceipt ? root.applyKitHistory(entry, true)
+                              : root.applyCanvasHistory(entry, true))) return false
+        stack.push(entry)
         root._redoStack = redoStack
         root._undoStack = stack
         return true
@@ -602,7 +629,7 @@ Rectangle {
         }
         const pageId = root.currentPageId ? String(root.currentPageId) : ""
         if (!pageId) return false
-        const items = root.buildItemsFromCanvas()
+        const items = root.canvasWidgets.slice()
         let changed = false
         for (let i = 0; i < items.length; ++i) {
             if (items[i].id !== src) continue
@@ -615,14 +642,13 @@ Rectangle {
                 cs.push({ id: "conn-" + src + "-" + srcPort + "-" + targetId + "-" + dstPort,
                           fromId: src, toId: targetId, fromPort: srcPort, toPort: dstPort,
                           medium: "water", kind: "process" })
-                items[i].connections = cs
+                items[i] = Object.assign({}, items[i], { connections: cs })
                 changed = true
             }
             break
         }
         if (!changed) return false
-        const ok = ctrl.syncEditingPageItems(pageId, items, ctrl.editingRevision)
-        if (!ok) { root.showStatus("连接写入失败：" + (ctrl.lastError || "修订冲突")); return false }
+        if (!root.commitCanvasEdit(items)) return false
         root.showStatus("已连接两个图元；可保存重开核对拓扑")
         return true
     }
@@ -632,14 +658,13 @@ Rectangle {
     function groupSelection() {
         const idx = root._selectedIndexes()
         if (idx.length < 2) return false
-        root._pushUndo()
         const next = root.canvasWidgets.slice()
         const groupId = "group-" + root.nextUniqueWidgetId() + "-" + Date.now()
         for (let k = 0; k < idx.length; ++k) {
             const w = next[idx[k]]
             next[idx[k]] = Object.assign({}, w, { groupId: groupId })
         }
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) root.shellRoot.projectDirty = true
         root.showStatus("已组合 " + idx.length + " 个图元")
         return true
@@ -661,8 +686,7 @@ Rectangle {
             }
         }
         if (changed === 0) return false
-        root._pushUndo()
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) root.shellRoot.projectDirty = true
         root.showStatus("已拆散 " + changed + " 个图元的组合")
         return true
@@ -684,7 +708,6 @@ Rectangle {
     function alignSelected(mode) {
         const idx = root._selectedIndexes()
         if (idx.length === 0) return false
-        root._pushUndo()
         const next = root.canvasWidgets.slice()
         const positions = Geometry.alignPositions(next, idx, mode,
             root.currentPageWidth || 1920, root.currentPageHeight || 1080)
@@ -692,7 +715,7 @@ Rectangle {
             const p = positions[k]
             next[p.index] = Object.assign({}, next[p.index], { x: p.x, y: p.y })
         }
-        root.canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
@@ -701,7 +724,6 @@ Rectangle {
     function distributeSelected(axis) {
         const idx = root._selectedIndexes()
         if (idx.length < 3) return false
-        root._pushUndo()
         const next = root.canvasWidgets.slice()
         const patches = Geometry.distributePositions(next, idx, axis)
         for (let k = 0; k < patches.length; ++k) {
@@ -709,7 +731,7 @@ Rectangle {
             next[p.index] = Object.assign({}, next[p.index])
             next[p.index][p.key] = p.value
         }
-        root.canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
@@ -851,9 +873,7 @@ Rectangle {
     function removeCanvasWidgetsByType(typeId) {
         if (!typeId) return
         const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
-        if (!root.allowExplicitEmptyPage(arr)) return
-        root._pushUndo()
-        canvasWidgets = arr
+        if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
@@ -898,10 +918,8 @@ Rectangle {
         for (const id of ids) set[id] = true
         const before = root.canvasWidgets.length
         const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
-        if (!root.allowExplicitEmptyPage(arr)) return false
         if (arr.length === before) return false
-        root._pushUndo()
-        canvasWidgets = arr
+        if (!root.commitCanvasEdit(arr)) return false
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
@@ -1072,25 +1090,7 @@ Rectangle {
             bindingModels: effectiveBindings,
             bindableProperties: root.insertedBindingTargets(info)
         })
-        const ctrl = projectDocumentController
-        if (ctrl && ctrl.hasEditingSession) {
-            const page = root._loadedPages[root.currentPageIndex] || {}
-            let ok = false
-            root._syncingFromController = true
-            try {
-                if (page.id && typeof ctrl.syncEditingPageItems === "function")
-                    ok = ctrl.syncEditingPageItems(String(page.id),
-                        root.projectItemsForWidgets(next), ctrl.editingRevision)
-            } finally {
-                root._syncingFromController = false
-            }
-            if (!ok) {
-                root.showStatus("无法插入组件：" + (ctrl.lastError || "工程画面已变化"))
-                return false
-            }
-        }
-        root._pushUndo()
-        root.setCanvasWidgetsSilently(next)
+        if (!root.commitCanvasEdit(next)) return false
         root.setWidgetSelection([next[next.length - 1].id], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
@@ -1282,10 +1282,9 @@ Rectangle {
     }
     function renameSelectedWidget(newLabel) {
         if (selectedWidgetIndex < 0 || !newLabel) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         applyWidgetSelection()
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
@@ -1293,20 +1292,17 @@ Rectangle {
         if (selectedWidgetIndex < 0) return
         const next = canvasWidgets.slice()
         next.splice(selectedWidgetIndex, 1)
-        if (!root.allowExplicitEmptyPage(next)) return
-        root._pushUndo()
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         root.clearWidgetSelection()
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function duplicateSelectedWidget() {
         if (selectedWidgetIndex < 0) return
-        root._pushUndo()
         const w = canvasWidgets[selectedWidgetIndex]
         const next = canvasWidgets.slice()
         const copy = Object.assign({}, w, { id: root.nextUniqueWidgetId(), x: w.x + 24, y: w.y + 24 })
         next.push(copy)
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         root.setWidgetSelection([copy.id], false)
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
@@ -1321,10 +1317,9 @@ Rectangle {
         const cur = root.canvasWidgets[index]
         // 位置未变化（点击/多选误触发）时不产生变更，也不压栈，避免污染撤销历史。
         if (cur && cur.x === gx && cur.y === gy) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
             // 试用 F-07：拖动提交后检查器几何必须即时同步，否则画布浮层与检查器坐标矛盾。
@@ -1340,10 +1335,9 @@ Rectangle {
         const gh = Math.max(16, Math.round(h))
         const cur = root.canvasWidgets[index]
         if (cur && cur.x === gx && cur.y === gy && cur.w === gw && cur.h === gh) return false
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy, w: gw, h: gh })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true
             root.shellRoot.inspectorRevision += 1   // 试用 F-07：缩放提交后检查器几何同步
@@ -1354,10 +1348,9 @@ Rectangle {
     // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
     function resizeWidget(index, w, h) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { w: w, h: h })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true
             root.shellRoot.inspectorRevision += 1   // 试用 F-07：检查器几何同步
@@ -1366,20 +1359,18 @@ Rectangle {
     // #1177 P0-B Task1：属性修改标记未保存（tags/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
     function updateWidgetProperties(index, props) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         const merged = Object.assign({}, next[index].componentProperties || {}, props || {})
         next[index] = Object.assign({}, next[index], { componentProperties: merged })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     // #1177 展示闭环：右侧检查器改颜色（非资产 mock 图元的填充色），立即重绘并标记未保存。
     function setWidgetColor(index, color) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { color: String(color) })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     // #1177 工作台：统计画布上已真正加载（Loader.Ready）的工业构件数，用于无头回归断言
@@ -1403,31 +1394,28 @@ Rectangle {
     // #1177 P0-B Task1：Binding 修改标记未保存。
     function updateWidgetBindings(index, bindings) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { bindingModels: bindings || [] })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     function bringToFront() {
         if (selectedWidgetIndex < 0) return
         const stableId = canvasWidgets[selectedWidgetIndex].id
-        root._pushUndo()
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.push(w)
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         root.setWidgetSelection([stableId], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function sendToBack() {
         if (selectedWidgetIndex < 0) return
         const stableId = canvasWidgets[selectedWidgetIndex].id
-        root._pushUndo()
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.unshift(w)
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         root.setWidgetSelection([stableId], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
@@ -3271,7 +3259,15 @@ Rectangle {
                                 property real groupPressMouseX: 0
                                 property real groupPressMouseY: 0
                                 property var groupMoveBase: []
+                                property var groupMoveHistory: null
+                                property int groupMoveRevision: -1
                                 function moveGroupBy(dx, dy) {
+                                    const ctrl = projectDocumentController
+                                    if (!ctrl || ctrl.editingRevision !== groupMoveRevision) {
+                                        groupMoveBase = []
+                                        root.showStatus("工程已变化，请重新拖动")
+                                        return
+                                    }
                                     const next = root.canvasWidgets.slice()
                                     for (let i = 0; i < groupMoveBase.length; ++i) {
                                         const b = groupMoveBase[i]
@@ -3282,7 +3278,13 @@ Rectangle {
                                             x: Math.round(b.x + dx), y: Math.round(b.y + dy)
                                         })
                                     }
-                                    root.canvasWidgets = next
+                                    if (JSON.stringify(next) === JSON.stringify(root.canvasWidgets)) return
+                                    if (!root.commitCanvasEdit(next, groupMoveHistory)) {
+                                        groupMoveBase = []
+                                        return
+                                    }
+                                    groupMoveHistory = root._undoStack[root._undoStack.length - 1]
+                                    groupMoveRevision = ctrl.editingRevision
                                 }
                                 onPressed: function (mouse) {
                                     startX = widgetCard.x
@@ -3291,6 +3293,8 @@ Rectangle {
                                     // 整体移动：选中组合成员后按住拖动，按同一 delta 移动全组，
                                     // 保持套件/组合拓扑不被拖散（HY-ARCH-MODEL-DESIGN-001 §16.4）。
                                     groupMoveBase = []
+                                    groupMoveHistory = null
+                                    groupMoveRevision = projectDocumentController ? projectDocumentController.editingRevision : -1
                                     const pressed = root.canvasWidgets.find(function (w) { return w && w.id === modelData.id })
                                     if (pressed && pressed.groupId && root.selectedWidgetIds.length > 1) {
                                         groupPressMouseX = mouse.x
@@ -3298,7 +3302,7 @@ Rectangle {
                                         groupMoveBase = root.canvasWidgets.filter(function (w) {
                                             return w && w.groupId === pressed.groupId
                                         }).map(function (w) { return { id: w.id, x: w.x || 0, y: w.y || 0 } })
-                                        if (groupMoveBase.length > 0) root._pushUndo()
+ 
                                     }
                                     // 连接模式：先点起点（beginConnection），再点目标生成工程连接。
                                     if (root.connectionSourceId.length > 0) {

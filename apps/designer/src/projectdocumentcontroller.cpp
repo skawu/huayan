@@ -4549,6 +4549,89 @@ bool ProjectDocumentController::applyEditingAssetKitHistory(
     return true;
 }
 
+QVariantMap ProjectDocumentController::commitEditingCanvasItems(
+    const QString &pageId, const QVariantList &items, int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision || pageId.isEmpty()) {
+        setLastError(QStringLiteral("画布或工程修订已变化"));
+        return {};
+    }
+    const QVariantMap before = m_editingDocument;
+    const QVariantList beforePages = before.value(QStringLiteral("project")).toMap()
+        .value(QStringLiteral("pages")).toList();
+    const int index = uniqueKitPageIndex(beforePages, pageId);
+    if (index < 0) {
+        setLastError(QStringLiteral("画面不存在或标识不唯一"));
+        return {};
+    }
+    const QVariantMap beforePage = beforePages.at(index).toMap();
+    // Only this explicit user edit may clear a page. Generic projection sync
+    // retains its existing empty-page protection.
+    const bool ok = items.isEmpty() ? clearEditingPageItems(pageId, expectedRevision)
+                                    : syncEditingPageItems(pageId, items, expectedRevision);
+    if (!ok) return {};
+    const QVariantMap afterPage = m_editingDocument.value(QStringLiteral("project")).toMap()
+        .value(QStringLiteral("pages")).toList().at(index).toMap();
+    setLastError(QString());
+    return {
+        {QStringLiteral("pageId"), pageId},
+        {QStringLiteral("beforePresent"), beforePage.contains(QStringLiteral("items"))},
+        {QStringLiteral("afterPresent"), afterPage.contains(QStringLiteral("items"))},
+        {QStringLiteral("beforeItems"), beforePage.value(QStringLiteral("items")).toList()},
+        {QStringLiteral("afterItems"), afterPage.value(QStringLiteral("items")).toList()},
+        {QStringLiteral("beforeDigest"), QString::fromLatin1(kitDocumentDigest(before))},
+        {QStringLiteral("afterDigest"), QString::fromLatin1(kitDocumentDigest(m_editingDocument))}
+    };
+}
+
+bool ProjectDocumentController::applyEditingCanvasHistory(
+    const QVariantMap &receipt, bool redo, int expectedRevision)
+{
+    const auto fail = [this]() {
+        setLastError(QStringLiteral("无法撤销或重做：工程内容已变化"));
+        return false;
+    };
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) return fail();
+    const QString before = receipt.value(QStringLiteral("beforeDigest")).toString();
+    const QString after = receipt.value(QStringLiteral("afterDigest")).toString();
+    if (before.size() != 64 || after.size() != 64 ||
+        kitDocumentDigest(m_editingDocument) != (redo ? before : after).toLatin1())
+        return fail();
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    const int index = uniqueKitPageIndex(pages, receipt.value(QStringLiteral("pageId")).toString());
+    if (index < 0) return fail();
+    QVariantMap page = pages.at(index).toMap();
+    const QVariantList items = receipt.value(redo ? QStringLiteral("afterItems")
+                                                : QStringLiteral("beforeItems")).toList();
+    const bool present = receipt.value(redo ? QStringLiteral("afterPresent")
+                                           : QStringLiteral("beforePresent")).toBool();
+    QSet<QString> occupied;
+    for (int i = 0; i < pages.size(); ++i) {
+        if (i == index) continue;
+        for (const QVariant &v : pages.at(i).toMap().value(QStringLiteral("items")).toList())
+            occupied.insert(v.toMap().value(QStringLiteral("id")).toString());
+    }
+    for (const QVariant &v : items) {
+        const QString id = v.toMap().value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || occupied.contains(id)) return fail();
+        occupied.insert(id);
+    }
+    if (present) page.insert(QStringLiteral("items"), items);
+    else page.remove(QStringLiteral("items"));
+    pages[index] = page;
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    if (kitDocumentDigest(doc) != (redo ? after : before).toLatin1()) return fail();
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
 bool ProjectDocumentController::updateEditingItem(const QString &objectId, const QVariantMap &patch)
 {
     if (objectId.isEmpty() || patch.isEmpty() || !hasEditingSession()) return false;

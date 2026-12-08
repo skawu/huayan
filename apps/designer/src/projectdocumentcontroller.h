@@ -195,6 +195,12 @@ public:
         const QString &kitVersion, const QString &instanceName, int x, int y, int expectedRevision);
     Q_INVOKABLE bool applyEditingAssetKitHistory(const QVariantMap &receipt, bool redo,
                                                 int expectedRevision);
+    // User-initiated canvas edits capture the exact canonical page items,
+    // including field absence. History is conditional on the full document state.
+    Q_INVOKABLE QVariantMap commitEditingCanvasItems(const QString &pageId,
+        const QVariantList &items, int expectedRevision);
+    Q_INVOKABLE bool applyEditingCanvasHistory(const QVariantMap &receipt, bool redo,
+                                               int expectedRevision);
     /// 按 objectId 增量更新对象（patch 为 canonical item 字段，浅合并；properties 整体替换）。
     /// 成功后发 editingDocumentChanged，QML 据此刷新投影（含组件预览）。
     Q_INVOKABLE bool updateEditingItem(const QString &objectId, const QVariantMap &patch);

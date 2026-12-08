@@ -113,10 +113,9 @@ int main(int argc, char** argv) {
         last.insert(QStringLiteral("connections"), portedConnections);
         last.insert(QStringLiteral("objectRef"), QStringLiteral("obj.port.test"));
         pinned[pinned.size() - 1] = last;
-        canvas->setProperty("canvasWidgets", pinned);
         QVariant savedProjection;
-        const bool serialized = QMetaObject::invokeMethod(canvas, "buildItemsFromCanvas",
-            Q_RETURN_ARG(QVariant, savedProjection));
+        const bool serialized = QMetaObject::invokeMethod(canvas, "projectItemsForWidgets",
+            Q_RETURN_ARG(QVariant, savedProjection), Q_ARG(QVariant, QVariant(pinned)));
         check(serialized, "canvas canonical item projection method available");
         const QVariantList savedItems = savedProjection.toList();
         check(savedItems.size() == original + 1,
@@ -148,6 +147,9 @@ int main(int argc, char** argv) {
                   "reload maps objectRef and port-level connections back into canvas model");
         }
     }
+
+    undo(canvas);
+    check(widgets(canvas).size() == original, "one undo restores original canvas");
 
     // Locked-version assets resolve by assetId + sourceVersion, not by current
     // catalog/type or an explicit URI smuggled into the instance.
@@ -259,9 +261,6 @@ int main(int argc, char** argv) {
     check(!hasStatusDefault(QStringLiteral("9.9.9")),
           "version-mismatched installed asset does not silently inherit current defaults");
 
-    undo(canvas);
-    check(widgets(canvas).size() == original, "one undo restores original canvas");
-
     QVariantMap malformed;
     malformed.insert(QStringLiteral("displayName"), QStringLiteral("No type"));
     check(!insert(canvas, malformed, 10, 20, invoked) && invoked,
@@ -359,12 +358,25 @@ int main(int argc, char** argv) {
                 allPrefixed = allPrefixed && tags.at(t).toMap().value(QStringLiteral("name")).toString()
                     .startsWith(QStringLiteral("transport-test-01."));
             check(allPrefixed, "point names belong to the explicit instance");
+            // Mix an ordinary geometry edit with the multi-domain kit history.
+            const QVariantMap first = widgets(canvas).value(original).toMap();
+            const bool moved = QMetaObject::invokeMethod(canvas, "updateWidgetPos",
+                Q_ARG(QVariant, QVariant(original)),
+                Q_ARG(QVariant, QVariant(first.value(QStringLiteral("x")).toInt() + 48)),
+                Q_ARG(QVariant, QVariant(first.value(QStringLiteral("y")).toInt() + 48)));
+            const QVariantMap movedDocument = controller.editingDocument();
+            check(moved && movedDocument != inserted, "ordinary geometry edit updates canonical authority");
+            undo(canvas);
+            check(controller.editingDocument() == inserted, "ordinary undo restores exact kit document, including field absence");
             undo(canvas);
             check(controller.editingDocument() == beforeKit && widgets(canvas).size() == original,
-                  "single undo removes the complete batch without changing other project data");
+                  "mixed history undo removes the complete batch without changing other project data");
             QMetaObject::invokeMethod(canvas, "redo");
             check(controller.editingDocument() == inserted && widgets(canvas).size() == original + 2,
                   "single redo restores the exact batch identities");
+            QMetaObject::invokeMethod(canvas, "redo");
+            check(controller.editingDocument() == movedDocument, "ordinary redo restores exact edited document");
+            undo(canvas);
             undo(canvas);
             check(controller.editingDocument() == beforeKit && widgets(canvas).size() == original,
                   "kit history leaves the original project available");
