@@ -388,6 +388,14 @@ int main(int argc, char** argv)
         QMetaObject::invokeMethod(editor, "connectionRows", Qt::DirectConnection, Q_RETURN_ARG(QVariant, rowsVar));
         for (const QVariant& r : rowsVar.toList())
             if (r.toMap().value(QStringLiteral("id")).toString() == newConnId) targetRow = r.toMap();
+        QVariant deletedKey;
+        QMetaObject::invokeMethod(root, "objectTabKey", Q_RETURN_ARG(QVariant, deletedKey),
+            Q_ARG(QVariant, QVariant(QStringLiteral("connection"))),
+            Q_ARG(QVariant, QVariant(newConnId)),
+            Q_ARG(QVariant, QVariant(QStringLiteral("dataSources"))),
+            Q_ARG(QVariant, QVariant(objectId)));
+        check(root->property("activeSessionKey").toString() == deletedKey.toString(),
+              "[JOURNEY] connection being deleted is the active editor session");
         check(!targetRow.isEmpty() && QMetaObject::invokeMethod(editor, "openConnectionRemove",
                   Q_ARG(QVariant, QVariant(targetRow))),
               "[JOURNEY] opened authoritative remove dialog");
@@ -396,6 +404,12 @@ int main(int argc, char** argv)
         QTest::qWait(180);
         check(callList(&controller, "editingMeasurementConnections").size() == beforeConns,
               "[JOURNEY] temporary connection removed; original two preserved");
+        bool staleTab = false;
+        for (const QVariant& t : root->property("objectTabs").toList())
+            if (t.toMap().value(QStringLiteral("key")).toString() == deletedKey.toString()) staleTab = true;
+        check(!staleTab && root->property("activeSessionKey").toString() != deletedKey.toString()
+                  && root->property("duplicateEditorSessionCount").toInt() == 0,
+              "[JOURNEY] deleting connection closes its tab and leaves a valid successor");
 
         check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas")))),
               "[JOURNEY] navigated to canvas workspace");

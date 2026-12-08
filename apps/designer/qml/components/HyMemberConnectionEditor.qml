@@ -223,6 +223,7 @@ Item {
         root.connectionRemoveContext = {
             connectionId: row.id, projectId: root.currentProjectIdentity(),
             expectedRevision: projectDocumentController.editingRevision,
+            objectInstanceId: row.objectId || "",
             label: (row.objectName || "") + " · " + (row.memberName || "")
         }
         root.statusMessage = ""
@@ -245,7 +246,16 @@ Item {
         }
         const doc = projectDocumentController.editingDocument || {}
         if (root.shellRoot && doc.project) root.shellRoot.projectTags = doc.project.tags || []
-        if (root.shellRoot) root.shellRoot.projectDirty = true
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.clearConnectionEditDraft(c.connectionId)
+            if (typeof root.shellRoot.objectTabKey === "function"
+                    && typeof root.shellRoot.closeObjectTab === "function") {
+                const key = root.shellRoot.objectTabKey("connection", c.connectionId,
+                    "dataSources", String(c.objectInstanceId || ""))
+                root.shellRoot.closeObjectTab(key)
+            }
+        }
         root.statusMessage = "成员连接已删除；共享点位与已有绑定按引用保留。"
         root.connectionRemoveContext = ({})
         root.refreshConnections()
