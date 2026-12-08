@@ -16,6 +16,8 @@ Rectangle {
     // them masquerade as a live Good measurement.
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
+    // Presentation evaluation outcome, independent of sample quality.
+    property bool bindingEvaluationFailed: false
     // 连接轴由 HyRuntimeScene 独立投影；stale+connected=重连待新样本，offline=断线。
     property string tagConnectivity: "unknown"
     readonly property bool __offline: tagConnectivity === "disconnected" || tagConnectivity === "error"
@@ -36,7 +38,7 @@ Rectangle {
         return HyThemeTokens.pageSuccess
     }
     readonly property bool __hasObservedValue:
-        tagFreshness === "fresh" || tagFreshness === "stale"
+        !bindingEvaluationFailed && (tagFreshness === "fresh" || tagFreshness === "stale")
     function __formatReading(v) {
         const n = Number(v)
         if (isNaN(n) || v === "" || v === null || v === undefined) return String(v === null || v === undefined ? "—" : v)
@@ -48,8 +50,9 @@ Rectangle {
             ? __formatReading(value) + " · 历史"
             : __formatReading(value))
     readonly property bool __statusVisible:
-        tagFreshness === "fresh" && tagQuality === 0 && !__offline && status.length > 0
+        !bindingEvaluationFailed && tagConnectivity === "connected" && tagFreshness === "fresh" && tagQuality === 0 && !__offline && status.length > 0
     readonly property string __qualityLabel:
+        bindingEvaluationFailed ? (tagQuality === 1 ? "绑定失败·BAD" : "绑定求值失败") :
         tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
         __offline ? "离线·保留值" :
         __reconnectPending ? "重连待新样本" :
@@ -57,6 +60,7 @@ Rectangle {
         tagQuality === 0 ? "新鲜·Good" :
         tagQuality === 1 ? "新鲜·BAD" : "Uncertain"
     readonly property color __qualityColor:
+        bindingEvaluationFailed ? HyThemeTokens.pageWarning :
         tagFreshness === "never-observed" ? HyThemeTokens.colorTextSecondary :
         __offline ? HyThemeTokens.pageDangerSoft :
         __reconnectPending ? HyThemeTokens.pageWarning :

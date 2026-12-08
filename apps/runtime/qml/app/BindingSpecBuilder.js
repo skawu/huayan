@@ -81,17 +81,19 @@ function convertBindingValue(rawValue, valueType) {
         if (s === "false" || s === "no" || s === "0" || s === "off" || s === "f") return false
         return undefined
     }
-    if (valueType === "number") {
-        if (rawValue === null || rawValue === undefined) return undefined
+    if (rawValue === null || rawValue === undefined) return undefined
+    if (valueType === "number" || valueType === "double") {
+        if (typeof rawValue !== "number" && typeof rawValue !== "string"
+                && typeof rawValue !== "boolean") return undefined
         if (typeof rawValue === "string" && rawValue.trim() === "") return undefined
         const n = Number(rawValue)
-        if (Number.isNaN(n)) return undefined
-        return n
+        return Number.isFinite(n) ? n : undefined
     }
+    if (typeof rawValue === "number" && !Number.isFinite(rawValue)) return undefined
     if (valueType === "string") return String(rawValue)
-    if (valueType === "array") return Array.isArray(rawValue) ? rawValue : []
+    if (valueType === "array") return Array.isArray(rawValue) ? rawValue : undefined
     if (valueType === "object") {
-        return (rawValue && typeof rawValue === "object" && !Array.isArray(rawValue)) ? rawValue : ({})
+        return (typeof rawValue === "object" && !Array.isArray(rawValue)) ? rawValue : undefined
     }
     return rawValue
 }

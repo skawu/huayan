@@ -64,6 +64,8 @@ Item {
     // a live running/normal claim until fresh Good evidence arrives.
     property int tagQuality: 2
     property string tagFreshness: "never-observed"
+    // Presentation evaluation outcome, independent of sample quality.
+    property bool bindingEvaluationFailed: false
     // 连接轴（TagConnectivity 字符串），由 HyRuntimeScene 独立投影。
     property string tagConnectivity: "unknown"
     readonly property bool __offline: tagConnectivity === "disconnected" || tagConnectivity === "error"
@@ -74,10 +76,11 @@ Item {
     implicitHeight: 120
 
     readonly property bool __hasLiveQuality:
-        tagFreshness === "fresh" && tagQuality === 0 && tagConnectivity === "connected"
+        !bindingEvaluationFailed && tagFreshness === "fresh" && tagQuality === 0 && tagConnectivity === "connected"
     readonly property int __effectiveCurrentState:
         tagFreshness === "never-observed" || __offline ? 1 :
         tagQuality === 1 ? 2 :
+        bindingEvaluationFailed ? 3 :
         tagFreshness !== "fresh" || tagConnectivity !== "connected" || tagQuality !== 0 ? 3 :
         currentState
     readonly property bool __effectiveIsRunning: __hasLiveQuality && isRunning
@@ -87,6 +90,7 @@ Item {
         tagFreshness !== "never-observed" && hasAlarm && (!__hasBindings || __isBound("hasAlarm"))
     readonly property bool __effectiveHasAlarm: __hasLiveQuality && __observedAlarm
     readonly property string __qualityLabel:
+        bindingEvaluationFailed ? (tagQuality === 1 ? "绑定失败·BAD" : "绑定求值失败") :
         tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
         __offline ? (tagQuality === 1 ? "离线·BAD保留值" : "离线·保留值") :
         __reconnectPending ? "重连待新样本" :
@@ -96,6 +100,7 @@ Item {
         tagQuality === 0 ? "新鲜·Good" :
         tagQuality === 1 ? "新鲜·BAD" : "Uncertain"
     readonly property color __qualityColor:
+        bindingEvaluationFailed ? themeColor("themeWarning", "#FFA500") :
         tagFreshness === "never-observed" ? themeColor("themeMuted", "#9E9E9E") :
         __offline ? themeColor("themeDanger", "#B71C1C") :
         __reconnectPending ? themeColor("themeWarning", "#FFA500") :
@@ -180,6 +185,7 @@ Item {
         with an explicit suffix, fresh Good -> the observed value.
     */
     function __valueText(name, observedText) {
+        if (root.bindingEvaluationFailed) return "—"
         if (!root.__hasBindings)
             return observedText
         if (!root.__isBound(name) || root.tagFreshness === "never-observed")

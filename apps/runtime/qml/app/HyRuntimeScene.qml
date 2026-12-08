@@ -312,6 +312,14 @@ Item {
             applyTagState(target)
             return
         }
+        if ("bindingEvaluationFailed" in target) {
+            // Evaluation failure is not a Bad sample; preserve the source axes.
+            target.bindingEvaluationFailed = tags.some(function (tag) {
+                return (bindingTargetsByTag[tag] || []).some(function (entry) {
+                    return entry.target === target && entry.evaluationFailed
+                })
+            })
+        }
         if (!("tagFreshness" in target) && !("tagQuality" in target)
                 && !("tagConnectivity" in target)) return
         let neverObserved = false
@@ -375,9 +383,11 @@ Item {
             return tagSignalSourceRef.readTagValue(
                         bindingSpec.tag,
                         bindingSpec.sourcePath || "value",
-                        bindingSpec.fallback)
+                        null)
         }
 
+        // Without a path-aware authority, only the actual value may be read.
+        if (bindingSpec.sourcePath && bindingSpec.sourcePath !== "value") return undefined
         return tagServiceRef.getTagValue(bindingSpec.tag)
     }
 
@@ -541,50 +551,62 @@ Item {
         return parseExpression() && current().kind === "end"
     }
 
+    // True means the source value reached the target, not a presentation fallback.
     function applyBindingValue(target, propertyName, bindingSpec, rawValue) {
-        if (!target || !(propertyName in target)) {
-            return
-        }
-
-        let value = rawValue
-        if (bindingSpec && bindingSpec.transformExpression) {
-            const expr = String(bindingSpec.transformExpression)
-            if (isApprovedTransformExpression(expr)) {
-                try {
-                    value = (new Function("value", "return (" + expr + ");"))(rawValue)
-                } catch (e) {
-                    console.warn("transformExpression failed", expr, e)
-                }
-            } else {
-                console.warn("transformExpression rejected: outside the approved expression subset", expr)
-            }
-        }
-        if ((value === undefined || value === null) && bindingSpec && bindingSpec.fallback !== undefined) {
-            value = bindingSpec.fallback
-        }
-
+        if (!target || !(propertyName in target)) return false
+        const valueType = bindingSpec ? bindingSpec.valueType : undefined
         try {
-            target[propertyName] = BindingSpecBuilder.convertBindingValue(value, bindingSpec ? bindingSpec.valueType : undefined)
-            if (bindingSpec && bindingSpec.fromStructuredModel) {
-                console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
+            if (rawValue === undefined || rawValue === null) throw new Error("binding source unavailable")
+            let value = rawValue
+            if (bindingSpec && bindingSpec.transformExpression) {
+                const expr = String(bindingSpec.transformExpression)
+                if (!isApprovedTransformExpression(expr))
+                    throw new Error("transform outside approved subset")
+                value = (new Function("value", "return (" + expr + ");"))(rawValue)
             }
+            value = BindingSpecBuilder.convertBindingValue(value, valueType)
+            if (value === undefined || value === null)
+                throw new Error("binding result cannot be converted")
+            target[propertyName] = value
+            if (bindingSpec && bindingSpec.fromStructuredModel)
+                console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
             return true
         } catch (error) {
-            console.warn("Failed to apply binding", propertyName, error)
+            console.warn("Failed to evaluate binding", propertyName, error)
+            // Failure-aware components keep their last observation and display
+            // the explicit evaluation diagnostic. Legacy targets may use their
+            // configured presentation fallback, but it is never a live proof.
+            if (!("bindingEvaluationFailed" in target) && bindingSpec && bindingSpec.fallback !== undefined) {
+                try {
+                    const fallback = BindingSpecBuilder.convertBindingValue(bindingSpec.fallback, valueType)
+                    if (fallback !== undefined && fallback !== null)
+                        target[propertyName] = fallback
+                } catch (fallbackError) {
+                    console.warn("Failed to apply binding fallback", propertyName, fallbackError)
+                }
+            }
             return false
         }
     }
 
-    function noteLiveBindingApplied(tagName) {
-        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
-            return
-        const info = tagSignalSourceRef.getTagInfo(tagName)
+    function evaluateBoundTarget(entry) {
+        if (!entry || !entry.target) return false
+        entry.appliedLiveSequence = 0
+        const value = resolveRuntimeBindingValue(entry.bindingSpec)
+        const applied = applyBindingValue(entry.target, entry.propertyName, entry.bindingSpec, value)
+        entry.evaluationFailed = !applied
+        if (!applied || !tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
+            return applied
+        const info = tagSignalSourceRef.getTagInfo(entry.bindingSpec.tag)
         if (!info || info.source !== "mqtt" || info.observation !== "observed"
             || info.freshness !== "fresh")
-            return
+            return applied
         const sequence = Number(info.sequence)
-        if (Number.isFinite(sequence) && sequence > 0)
-            lastAppliedLiveSequenceByTag[tagName] = sequence
+        if (Number.isFinite(sequence) && sequence > 0) {
+            entry.appliedLiveSequence = sequence
+            lastAppliedLiveSequenceByTag[entry.bindingSpec.tag] = sequence
+        }
+        return applied
     }
 
     // Invoked only by the opt-in native live-screenshot evidence gate.
@@ -599,7 +621,8 @@ Item {
         const targets = bindingTargetsByTag[tagName] || []
         for (let i = 0; i < targets.length; ++i) {
             const b = targets[i]
-            if (!b || !b.target || runtimeWidgets.indexOf(b.target) < 0
+            if (!b || b.evaluationFailed || b.appliedLiveSequence !== sequence
+                || !b.target || runtimeWidgets.indexOf(b.target) < 0
                 || !(b.propertyName in b.target) || !b.target.visible)
                 continue
             const actual = Number(b.target[b.propertyName])
@@ -638,11 +661,14 @@ Item {
                 bindingTargetsByTag[bindingSpec.tag] = []
             }
 
-            bindingTargetsByTag[bindingSpec.tag].push({
+            const entry = {
                 target: target,
                 propertyName: propertyName,
-                bindingSpec: bindingSpec
-            })
+                bindingSpec: bindingSpec,
+                evaluationFailed: true,
+                appliedLiveSequence: 0
+            }
+            bindingTargetsByTag[bindingSpec.tag].push(entry)
             if (target.objectName) {
                 const sources = boundQualityTagsByWidget[target.objectName] || []
                 if (sources.indexOf(bindingSpec.tag) < 0) sources.push(bindingSpec.tag)
@@ -663,13 +689,7 @@ Item {
                 sceneRoot.bindingEngineRef.registerBinding(cppBinding, target)
             }
 
-            const runtimeValue = resolveRuntimeBindingValue(bindingSpec)
-            if (runtimeValue !== undefined) {
-                if (applyBindingValue(target, propertyName, bindingSpec, runtimeValue))
-                    noteLiveBindingApplied(bindingSpec.tag)
-            } else if (bindingSpec.fallback !== undefined) {
-                applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
-            }
+            evaluateBoundTarget(entry)
         }
         refreshBoundTagState(target)
     }
@@ -1016,22 +1036,13 @@ Item {
 
         function onTagValueChanged(name, newValue) {
             const boundTargets = sceneRoot.bindingTargetsByTag[name] || []
-            let appliedToVisual = false
             for (let i = 0; i < boundTargets.length; ++i) {
                 const bindingTarget = boundTargets[i]
                 if (bindingTarget && bindingTarget.target) {
-                    const resolvedValue = sceneRoot.resolveRuntimeBindingValue(bindingTarget.bindingSpec)
-                    if (sceneRoot.applyBindingValue(
-                            bindingTarget.target,
-                            bindingTarget.propertyName,
-                            bindingTarget.bindingSpec,
-                            resolvedValue !== undefined ? resolvedValue : newValue))
-                        appliedToVisual = true
+                    sceneRoot.evaluateBoundTarget(bindingTarget)
                     sceneRoot.refreshBoundTagState(bindingTarget.target)
                 }
             }
-            if (appliedToVisual)
-                sceneRoot.noteLiveBindingApplied(name)
 
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]

@@ -13,12 +13,15 @@ Item {
     property var boundProperties: null
     property int tagQuality: 2
     property string tagFreshness: "never-observed"
+    // Presentation evaluation outcome, independent of sample quality.
+    property bool bindingEvaluationFailed: false
     property string tagConnectivity: "unknown"
-    readonly property bool liveObserved: root.boundProperties !== null && root.boundProperties !== undefined && !root.offlinePreview && root.tagFreshness === "fresh" && root.tagQuality === 0 && root.tagConnectivity === "connected"
+    readonly property bool liveObserved: root.boundProperties !== null && root.boundProperties !== undefined && !root.offlinePreview && !root.bindingEvaluationFailed && root.tagFreshness === "fresh" && root.tagQuality === 0 && root.tagConnectivity === "connected"
     readonly property string observationText: {
         if (root.offlinePreview) return "离线只读 · 无观测"
         if (!root.boundProperties) return "设计态 · 未观测"
         if (Object.keys(root.boundProperties).length === 0) return "未配置绑定"
+        if (root.bindingEvaluationFailed) return root.tagQuality === 1 ? "绑定失败 · BAD" : "绑定求值失败"
         if (root.tagConnectivity === "disconnected" || root.tagConnectivity === "error") return "连接中断"
         if (root.tagConnectivity !== "connected") return "连接待确认"
         if (root.tagFreshness === "never-observed") return "从未观测"

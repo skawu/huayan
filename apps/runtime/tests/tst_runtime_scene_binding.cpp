@@ -276,12 +276,20 @@ int main(int argc, char **argv) {
         QStringLiteral("value + transformProbe.mark()"),
         rejectedTarget);
     if (!rejectedOk || transformProbe.markCount != 0
-        || qAbs(rejectedTarget.value() - 2.0) > 1e-9) {
+        || qAbs(rejectedTarget.value() - 0.0) > 1e-9) {
         std::printf("FAIL: rejected transformExpression was evaluated (marks=%d, value=%f)\n",
                     transformProbe.markCount, rejectedTarget.value());
         pass = false;
     } else {
-        std::printf("PASS: out-of-subset transformExpression rejected before evaluation\n");
+        std::printf("PASS: out-of-subset transform rejected; only explicit presentation fallback used\n");
+    }
+
+    MockTarget divideByZeroTarget;
+    const bool divideByZeroOk = registerExpressionBinding(
+        QStringLiteral("w-invalid-result"), QStringLiteral("value / 0"), divideByZeroTarget);
+    if (!divideByZeroOk || qAbs(divideByZeroTarget.value()) > 1e-9) {
+        std::printf("FAIL: non-finite transform result did not use the presentation fallback\n");
+        pass = false;
     }
 
     // 断言 3（逆向路由）：非 transform 绑定须路由到 C++ BindingEngine，且初始值仍由场景写入。
