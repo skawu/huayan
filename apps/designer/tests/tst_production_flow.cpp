@@ -13,6 +13,7 @@
 // 只读断言，不改产品行为。
 
 #include "projectdocumentcontroller.h"
+#include "designerassetpackagecatalog.h"
 #include "ReleaseAuthority.h"
 
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
@@ -997,6 +998,50 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
                   "B3: sequence above 2^53 reaches signature verification as exact integer");
         }
 
+        std::filesystem::remove_all(root);
+    }
+
+    // AssetPackage adapter: real definition and schema; reject missing manifest identity.
+    {
+        const auto root = makeRoot("asset-package");
+        const auto source = std::filesystem::path(HUAYAN_SOURCE_ROOT);
+        const auto package = source / "assets/primitives/industrial-assets";
+        const std::string relative = "components/component.industrial-metric-card.json";
+        std::filesystem::create_directories(root / "components");
+        std::filesystem::create_directories(root / "schemas/assets");
+        std::filesystem::copy_file(package / relative, root / relative);
+        std::filesystem::copy_file(source / "schemas/assets/component.schema.json",
+                                   root / "schemas/assets/component.schema.json");
+        const QString rootPath = QString::fromStdString(root.string());
+        QJsonObject catalog = QJsonDocument::fromJson(
+            QByteArray::fromStdString(readAll(package / "catalog.json"))).object();
+        QJsonObject entry;
+        for (const auto& value : catalog.value(QStringLiteral("resources")).toArray()) {
+            const QJsonObject resource = value.toObject();
+            if (resource.value(QStringLiteral("path")).toString() == QString::fromStdString(relative))
+                entry = resource;
+        }
+        catalog.insert(QStringLiteral("components"), QJsonArray{QString::fromStdString(relative)});
+        catalog.insert(QStringLiteral("kits"), QJsonArray{});
+        catalog.insert(QStringLiteral("templates"), QJsonArray{});
+        auto load = [&](const QJsonArray& resources) {
+            catalog.insert(QStringLiteral("resources"), resources);
+            writeText(root / "catalog.json", QJsonDocument(catalog).toJson().toStdString());
+            return huayan::designer::makeDesignerAssetCatalogSnapshotFromPackage(rootPath);
+        };
+        const auto valid = load(QJsonArray{entry});
+        check(valid && valid->components.size() == 1,
+              "asset package: registered exact definition remains available");
+        const auto missing = load(QJsonArray{});
+        check(!missing || missing->components.empty(),
+              "asset package: missing resource registration rejected");
+        QJsonObject wrong = entry;
+        wrong.insert(QStringLiteral("bytes"), entry.value(QStringLiteral("bytes")).toInteger() + 1);
+        const auto wrongLength = load(QJsonArray{wrong});
+        check(!wrongLength || wrongLength->components.empty(),
+              "asset package: wrong resource length rejected");
+        const auto duplicate = load(QJsonArray{entry, entry});
+        check(!duplicate, "asset package: duplicate registration rejected");
         std::filesystem::remove_all(root);
     }
 

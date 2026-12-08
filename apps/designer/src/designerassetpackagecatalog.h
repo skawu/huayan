@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -33,7 +34,7 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
 // components/、kits/、templates/ 下的定义 JSON）离线解析出只读目录投影。
 // 仅由 C++ 侧调用一次；QML 只消费返回的快照，不读磁盘、不解析深层 JSON、
 // 不建立第二目录（满足 ADR-HY-012 §8 / §兼容要求 5）。
-// 包目录缺失或 manifest 无效时返回 std::nullopt，调用方回退到 bootstrap。
+// 包目录缺失或 manifest 无效时返回 std::nullopt；存在无效安装包时不得以 bootstrap 冒充已验证资产。
 [[nodiscard]] inline std::optional<DesignerAssetCatalogSnapshot> makeDesignerAssetCatalogSnapshotFromPackage(const QString& packageDir)
 {
     const QDir dir(packageDir);
@@ -49,14 +50,23 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
     const QJsonObject catalog = catalogDoc.object();
 
     // 完整性基准：catalog.resources[].sha256 作为每个定义文件的预期摘要（ADR-HY-012 §兼容要求）。
-    QHash<QString, QString> expectedSha256;
+    struct ResourceExpectation {
+        QString sha256;
+        QString kind;
+        qint64 bytes;
+    };
+    QHash<QString, ResourceExpectation> resources;
     for (const auto& r : catalog.value(QStringLiteral("resources")).toArray()) {
         const QJsonObject o = r.toObject();
         const QString p = o.value(QStringLiteral("path")).toString();
         const QString h = o.value(QStringLiteral("sha256")).toString().toLower();
-        if (!p.isEmpty() && !h.isEmpty()) {
-            expectedSha256.insert(p, h);
+        const QString kind = o.value(QStringLiteral("kind")).toString();
+        const qint64 bytes = o.value(QStringLiteral("bytes")).toInteger(-1);
+        if (p.isEmpty() || h.size() != 64 || kind.isEmpty() || bytes < 0 || resources.contains(p)) {
+            qWarning() << "[AssetPackage] 资源清单缺失、无效或重复:" << p;
+            return std::nullopt;
         }
+        resources.insert(p, ResourceExpectation{h, kind, bytes});
     }
 
     // schema 目录候选：仓库布局（包外 schemas/assets）、安装布局与包内自带。
@@ -76,10 +86,33 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
         }
     }
 
-    // 读取单条定义：先做完整性（sha256）+ 契约（schema）校验，再解析为只读投影。
-    // 任一校验失败则跳过该条目（满足 ADR-HY-012 的完整性 / 契约硬要求）。
-    auto readValidated = [&dir, &expectedSha256, &schemaDir](const QString& relativePath, const QString& kind) -> QJsonObject {
-        const QString abs = dir.filePath(relativePath);
+    if (schemaDir.isEmpty()) {
+        qWarning() << "[AssetPackage] 缺少资产 Schema，拒绝加载:" << packageDir;
+        return std::nullopt;
+    }
+    const QString canonicalRoot = dir.canonicalPath();
+    if (canonicalRoot.isEmpty()) {
+        return std::nullopt;
+    }
+    const QString rootPrefix = canonicalRoot.endsWith(u'/') ? canonicalRoot : canonicalRoot + u'/';
+
+    // 读取单条定义：登记身份、路径、字节数、摘要、Schema 均须通过。
+    // 保留既有按条目跳过策略，不以缺失校验条件作为成功。
+    auto readValidated = [&dir, &resources, &schemaDir, &rootPrefix](const QString& relativePath, const QString& kind) -> QJsonObject {
+        const auto it = resources.constFind(relativePath);
+        if (it == resources.constEnd() || it->kind != kind
+            || relativePath.isEmpty() || QDir::isAbsolutePath(relativePath)
+            || QDir::cleanPath(relativePath) != relativePath
+            || relativePath == QStringLiteral("..") || relativePath.startsWith(QStringLiteral("../"))
+            || relativePath.contains(u'\\')) {
+            qWarning() << "[AssetPackage] 未登记、类型不符或非法资源路径，跳过:" << relativePath;
+            return {};
+        }
+        const QString abs = QFileInfo(dir.filePath(relativePath)).canonicalFilePath();
+        if (abs.isEmpty() || !abs.startsWith(rootPrefix)) {
+            qWarning() << "[AssetPackage] 资源不存在或超出包根目录，跳过:" << relativePath;
+            return {};
+        }
         QFile f(abs);
         if (!f.open(QIODevice::ReadOnly)) {
             qWarning() << "[AssetPackage] 无法打开定义文件，跳过:" << abs;
@@ -89,13 +122,12 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
 
         const QString actual = QString::fromLatin1(
             QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex()).toLower();
-        const auto it = expectedSha256.constFind(relativePath);
-        if (it != expectedSha256.constEnd() && it.value() != actual) {
-            qWarning() << "[AssetPackage] sha256 校验失败，跳过:" << relativePath;
+        if (it->sha256 != actual || it->bytes != raw.size()) {
+            qWarning() << "[AssetPackage] 字节数或 sha256 校验失败，跳过:" << relativePath;
             return {};
         }
 
-        if (!schemaDir.isEmpty()) {
+        {
             const QString schemaPath = QDir(schemaDir).filePath(kind + QStringLiteral(".schema.json"));
             const auto [ok, errs] = huayan::foundation::schema::validateJsonAgainstSchema(
                 schemaPath.toStdString(),

@@ -157,10 +157,10 @@ QStringList resolveIndustrialAssetPackageDirs()
     return result;
 }
 
-huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog()
+huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog(const QStringList& packageDirs)
 {
     huayan::application::assets::DesignerAssetCatalogSnapshot merged;
-    for (const auto& dir : resolveIndustrialAssetPackageDirs()) {
+    for (const auto& dir : packageDirs) {
         if (auto pkg = huayan::designer::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
             for (const auto& c : pkg->components) {
                 merged.components.push_back(c);
@@ -6891,8 +6891,11 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
 QVariantMap ProjectDocumentController::assetCatalog()
 {
     try {
-        auto snapshot = resolveIndustrialAssetPackageCatalog();
-        if (snapshot.templates.empty() && snapshot.kits.empty() && snapshot.components.empty()) {
+        const auto packageDirs = resolveIndustrialAssetPackageDirs();
+        auto snapshot = resolveIndustrialAssetPackageCatalog(packageDirs);
+        if (packageDirs.isEmpty()) {
+            // Legacy bootstrap only when no installation package was discovered.
+            // A discovered but invalid package must not silently become a different catalog.
             snapshot = huayan::application::assets::makeBuiltinDesignerAssetCatalogSnapshot();
         }
 
