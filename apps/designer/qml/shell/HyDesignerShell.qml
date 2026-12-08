@@ -306,6 +306,8 @@ ApplicationWindow {
         if (target.widgetId) root.selectedObjectId = String(target.widgetId)
         if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
         if (target.libraryMode) root.libraryMode = String(target.libraryMode)
+        if (target.section && target.objectId)
+            root.requestModelSection(String(target.section), String(target.objectId), "")
         // 对象级领域意图统一走类型化会话转移，不让导航裸切页面而丢失对象身份。
         if (target.objectId) {
             const kind = String(target.kind || "")
@@ -591,6 +593,16 @@ ApplicationWindow {
         root.pendingModelObjectId = String(objectId || "")
         root.pendingModelApplicationId = String(applicationId || "")
         root.pendingModelSection = String(section || "")
+    }
+    // 画布工业对象投影 → 工业实例/参数/应用角色：只传稳定 objectRef，
+    // 复用资源树的对象会话入口，不把图元 id 或外壳状态复制成第二份对象事实。
+    function openIndustrialObjectFromCanvas(widget) {
+        const w = widget || root.activeInspectorWidget
+        if (!w) return false
+        const objectRef = String(w.objectRef || "")
+        if (!objectRef) return false
+        const title = String(w.objectName || w.displayLabel || objectRef)
+        return root.navigateTo("model.instance.open", { objectId: objectRef, title: title })
     }
     function openModelCategory(category) {
         const section = root.modelSectionFor(category)
@@ -4560,6 +4572,13 @@ ApplicationWindow {
                                         color: HyTokens.textSecondary
                                         font.pixelSize: HyTokens.fontSizeCaption
                                         wrapMode: Text.Wrap
+                                    }
+                                    HyButton {
+                                        objectName: "inspectorOpenIndustrialObject"
+                                        Layout.fillWidth: true
+                                        text: "编辑工业实例与成员"
+                                        variant: "secondary"
+                                        onClicked: root.openIndustrialObjectFromCanvas(inspectorContainer.w)
                                     }
                                     Text {
                                         Layout.fillWidth: true

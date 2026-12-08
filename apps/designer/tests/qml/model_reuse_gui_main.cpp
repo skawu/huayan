@@ -2,8 +2,10 @@
 // 工程模型由 Controller 夹具构造；复用动作、保存与读回必须由真实控件/权威链完成。
 #include "engineering_helpers.h"
 
+#include <QDir>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QPointF>
@@ -356,6 +358,35 @@ int main(int argc, char* argv[])
         QTest::qWait(150);
         eng::check(linkOk && linked.toBool(),
             "manual GUI path binds its reading widget to the new object's own member connection");
+
+        QMetaObject::invokeMethod(window, "selectWidgetById",
+            Q_ARG(QVariant, QVariant(manualReadingId)));
+        QTest::qWait(150);
+        auto* openInstanceButton = visibleItem(window->contentItem(),
+            QStringLiteral("inspectorOpenIndustrialObject"));
+        eng::check(openInstanceButton && openInstanceButton->isEnabled(),
+            "canvas industrial object exposes an inspector action to open its instance");
+        const QByteArray evidenceDir = qgetenv("HUAYAN_MODEL_REUSE_EVIDENCE_DIR");
+        if (!evidenceDir.isEmpty()) {
+            const QString dir = QString::fromLocal8Bit(evidenceDir);
+            QDir().mkpath(dir);
+            window->grabWindow().save(dir + QStringLiteral("/inspector-industrial-object-action.png"), "PNG");
+        }
+        if (clickItem(window, openInstanceButton)) {
+            QVariant openedKey;
+            QMetaObject::invokeMethod(window, "objectTabKey", Q_RETURN_ARG(QVariant, openedKey),
+                Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
+                Q_ARG(QVariant, QVariant(manualId)),
+                Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))),
+                Q_ARG(QVariant, QVariant(QString())));
+            const QVariantMap typed = window->property("typedSelection").toMap();
+            eng::check(window->property("activePageId").toString() == QStringLiteral("modelInstances")
+                    && window->property("activeSessionKey").toString() == openedKey.toString()
+                    && typed.value(QStringLiteral("resourceId")).toString() == manualId
+                    && window->property("pendingModelSection").toString() == QStringLiteral("objectInstance")
+                    && window->property("pendingModelObjectId").toString() == manualId,
+                "inspector action opens the same object instance in a stable editor session");
+        }
         manualActions += 5;
     }
     const qint64 manualMs = manualTimer.elapsed();

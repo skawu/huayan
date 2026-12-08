@@ -80,6 +80,14 @@ function resolve(intent, context) {
             widgetId: ctx.widgetId ? String(ctx.widgetId) : "",
             inspectorTab: ctx.inspectorTab ? String(ctx.inspectorTab) : "properties"
         }
+    case "model.instance.open":
+        return {
+            pageId: PAGES.modelInstances,
+            kind: "industrialObject",
+            objectId: ctx.objectId ? String(ctx.objectId) : "",
+            title: ctx.title ? String(ctx.title) : "",
+            section: "objectInstance"
+        }
     case "data.connection.locate":
         return {
             pageId: PAGES.dataSources,
