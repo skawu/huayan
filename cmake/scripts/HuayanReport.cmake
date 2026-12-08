@@ -122,6 +122,7 @@ function(huayan_write_report _out_path)
     get_property(_stages GLOBAL PROPERTY HUAYAN_COMPLETED_STAGES)
     huayan_json_string_array("${_stages}" _stages_json)
 
+    huayan_json_escape("${HUAYAN_TARGET}" _target_e)
     huayan_json_escape("${HUAYAN_ROOT}" _root_e)
     huayan_json_escape("${HUAYAN_BUILD_DIR}" _bdir_e)
     huayan_json_escape("${HUAYAN_INSTALL_DIR}" _idir_e)
@@ -138,6 +139,7 @@ function(huayan_write_report _out_path)
   \"schemaVersion\": \"${HUAYAN_REPORT_SCHEMA_VERSION}\",
   \"command\": \"${HUAYAN_ACTION}\",
   \"scope\": \"${HUAYAN_SCOPE}\",
+  \"buildTarget\": \"${_target_e}\",
   \"buildType\": \"${HUAYAN_CONFIG}\",
   \"platform\": \"${HUAYAN_PLATFORM}\",
   \"preset\": \"${HUAYAN_PRESET}\",
