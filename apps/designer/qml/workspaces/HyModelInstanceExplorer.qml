@@ -424,7 +424,15 @@ Rectangle {
         if (value === undefined || value === "") delete next[memberId]
         else next[memberId] = value
         if (creating) root.newParameterInputs = next
-        else root.parameterInputs = next
+        else {
+            root.parameterInputs = next
+            root.persistParameterDraft()
+        }
+    }
+    // 未点「更新独立参数」前只保留页面临时草稿；由 Shell ViewModel 暂存，不写工程权威。
+    function persistParameterDraft() {
+        if (root.shellRoot && typeof root.shellRoot.saveParameterInputDraft === "function")
+            root.shellRoot.saveParameterInputDraft(root.selectedObjectId, root.parameterInputs)
     }
     function reuseSourceObject() {
         const sourceId = (root.reuseCandidates || [])[root.reuseTargetIndex]
@@ -765,6 +773,7 @@ Rectangle {
         root.shellRoot.projectDirty = true
         root.industrialObjectStatus = "已更新 " + object.name + " 的独立参数（保存工程后持久化）。"
         root.parameterInputs = ({})
+        root.persistParameterDraft()
         root.reloadIndustrialObjects()
         root.selectedObjectId = object.id
         root.resyncIndicesFromIds()
@@ -892,7 +901,8 @@ Rectangle {
         root.shellRoot.setContextSelection("模型实例上下文", fields)
     }
     onSelectedObjectIdChanged: {
-        root.parameterInputs = ({})
+        root.parameterInputs = (root.shellRoot && typeof root.shellRoot.parameterInputDraft === "function")
+            ? root.shellRoot.parameterInputDraft(root.selectedObjectId) : ({})
         root.syncInspector()
         if (!!root.selectedObjectId) {
             root.modelSection = "objects"
@@ -941,6 +951,7 @@ Rectangle {
         if (root.shellRoot) root.requestedSection = String(root.shellRoot.pendingModelSection || "")
         root.reload(); root.syncInspector(); root.applyRequestedSection()
     }
+    Component.onDestruction: root.persistParameterDraft()
 
     ColumnLayout {
         anchors.fill: parent

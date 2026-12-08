@@ -386,6 +386,38 @@ int main(int argc, char* argv[])
                     && window->property("pendingModelSection").toString() == QStringLiteral("objectInstance")
                     && window->property("pendingModelObjectId").toString() == manualId,
                 "inspector action opens the same object instance in a stable editor session");
+
+            QObject *draftHost = window->findChild<QObject *>(QStringLiteral("pageHost"));
+            QObject *draftPage = draftHost ? draftHost->property("item").value<QObject *>() : nullptr;
+            QVariant draftSet;
+            const bool draftWritten = draftPage && QMetaObject::invokeMethod(draftPage,
+                "setParameterInput", Q_RETURN_ARG(QVariant, draftSet),
+                Q_ARG(QVariant, QVariant(memberId)),
+                Q_ARG(QVariant, QVariant(QStringLiteral("77.5"))),
+                Q_ARG(QVariant, QVariant(false)));
+            const int revisionBeforeDraft = controller.editingRevision();
+            QVariantMap locateBack;
+            locateBack.insert(QStringLiteral("screenId"), pageIdForReuse);
+            locateBack.insert(QStringLiteral("widgetId"), manualReadingId);
+            QMetaObject::invokeMethod(window, "navigateTo",
+                Q_ARG(QVariant, QVariant(QStringLiteral("model.instance.locate"))),
+                Q_ARG(QVariant, QVariant::fromValue(locateBack)));
+            QTest::qWait(450);
+            QMetaObject::invokeMethod(window, "activateObjectTab",
+                Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
+                Q_ARG(QVariant, QVariant(manualId)),
+                Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))),
+                Q_ARG(QVariant, QVariant(QStringLiteral("调节阀 B"))),
+                Q_ARG(QVariant, QVariant(QString())));
+            QTest::qWait(450);
+            QObject *returnHost = window->findChild<QObject *>(QStringLiteral("pageHost"));
+            QObject *returnPage = returnHost ? returnHost->property("item").value<QObject *>() : nullptr;
+            const QVariantMap restoredInputs = returnPage
+                ? returnPage->property("parameterInputs").toMap() : QVariantMap();
+            eng::check(draftWritten
+                    && restoredInputs.value(memberId).toString() == QStringLiteral("77.5")
+                    && controller.editingRevision() == revisionBeforeDraft,
+                "uncommitted parameter input survives canvas roundtrip without touching authority");
         }
         manualActions += 5;
     }

@@ -278,6 +278,53 @@ ApplicationWindow {
     readonly property string overviewSavedAt: root.projectModifiedAt || ""
     property string pendingCanvasPageId: ""
     property string pendingCanvasWidgetId: ""
+    // 跨页往返只保留临时 UI 状态：手动视口与未提交参数输入，不写进工程权威。
+    property var canvasViewState: ({})
+    function captureCanvasViewState() {
+        const c = root.inspectorCanvas()
+        if (!c) return
+        root.canvasViewState = {
+            zoom: Number(c.canvasZoom || 100),
+            panX: Number(c.canvasPanX || 0),
+            panY: Number(c.canvasPanY || 0),
+            fitMode: !!c.fitMode
+        }
+    }
+    function restoreCanvasViewState() {
+        const s = root.canvasViewState || {}
+        const c = root.inspectorCanvas()
+        if (!c || !(Number(s.zoom) > 0)) return
+        c.fitMode = !!s.fitMode
+        c.canvasZoom = Number(s.zoom)
+        c.canvasPanX = Number(s.panX || 0)
+        c.canvasPanY = Number(s.panY || 0)
+    }
+    property var parameterInputDrafts: ({})
+    property string _parameterDraftProjectId: ""
+    onCurrentProjectChanged: {
+        const pid = String((root.currentProject || {}).projectId || "")
+        if (pid === root._parameterDraftProjectId) return
+        root._parameterDraftProjectId = pid
+        root.parameterInputDrafts = ({})
+    }
+    function parameterDraftKey(objectId) {
+        return String((root.currentProject || {}).projectId || "") + "|" + String(objectId || "")
+    }
+    function saveParameterInputDraft(objectId, values) {
+        const id = String(objectId || "")
+        if (!id) return
+        const drafts = Object.assign({}, root.parameterInputDrafts)
+        const key = root.parameterDraftKey(id)
+        const v = values || {}
+        if (Object.keys(v).length > 0) drafts[key] = Object.assign({}, v)
+        else delete drafts[key]
+        root.parameterInputDrafts = drafts
+    }
+    function parameterInputDraft(objectId) {
+        const drafts = root.parameterInputDrafts || {}
+        const d = drafts[root.parameterDraftKey(objectId)]
+        return d ? Object.assign({}, d) : ({})
+    }
     // 兼容入口：旧调用方仍传工程画面 id；内部语义已改为领域意图。
     function openCanvasScreen(pageId) {
         return root.navigateTo("screen.canvas", { screenId: pageId })
@@ -347,9 +394,11 @@ ApplicationWindow {
         }
         // applyPageIndex 会重建 widget 选择态；对象定位必须在其完成之后再恢复。
         if (matched && root.pendingCanvasWidgetId) {
-            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, 8)
+            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, 20)
             root.pendingCanvasWidgetId = ""
         }
+        // 页面切换可能再次触发视口适配，选择恢复后再确认一次手动视口。
+        if (matched) Qt.callLater(root.restoreCanvasViewState)
     }
     // 最近工程的「继续编辑」：只持久化导航上下文（工作区页/画面/选中对象），
     // 工程事实仍由 ProjectDocumentController 单独持有，QML 不建第二份工程权威。
@@ -2902,6 +2951,9 @@ ApplicationWindow {
             return false
         const asObject = String(sessionReason || "") === "object"
 
+        if (activePageId === root.canvasPageKey)
+            root.captureCanvasViewState()
+
         const workspaceId = workspaceIdForPage(pageId)
         const nextLastPages = Object.assign({}, lastPageByWorkspace)
         const nextLastSessions = Object.assign({}, lastSessionByPage)
@@ -2975,7 +3027,11 @@ ApplicationWindow {
         if (pageId !== root.canvasPageKey) root._canvasLoadedProjectId = ""
 
         // #1177 闭环：进入画布时按需从 .hy 恢复几何/绑定（仅工程身份变化时），实现重开核对。
-        if (pageId === root.canvasPageKey) Qt.callLater(root.ensureCanvasLoaded)
+        // 手动视口是页内临时状态：先重新投影画布，再恢复离开前保存的缩放/平移。
+        if (pageId === root.canvasPageKey) {
+            Qt.callLater(root.ensureCanvasLoaded)
+            Qt.callLater(root.restoreCanvasViewState)
+        }
 
         // #1177 模型创作 UI 打磨：离开 canvas 时清除跳转高亮/删除线索（进入 canvas 时保留，供画布处理）。
         if (pageId !== root.canvasPageKey) {

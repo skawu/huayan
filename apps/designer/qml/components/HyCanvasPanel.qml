@@ -203,6 +203,11 @@ Rectangle {
             if (!root._syncingFromController) root.reloadFromEditingDocument()
         }
     }
+    // 从 Controller/工程文档重投影画布时必须抑制回写：载入、切页、空页都不是用户编辑。
+    function setCanvasWidgetsSilently(next) {
+        root._syncingFromController = true
+        try { root.canvasWidgets = next } finally { root._syncingFromController = false }
+    }
     // 画布本地增删/拖拽结果在检查器编辑前提交给 Controller，避免属性编辑覆盖未提交的几何变更。
     // 提交期间抑制投影重建（syncEditingPageItems 会发信号），不打断当前交互。
     function syncCanvasToController() {
@@ -2137,8 +2142,16 @@ Rectangle {
         const page = root._loadedPages[i] || {}
         const items = page.items
         // 以 length 判定（同 loadCanvasLayout：QJSValue 类数组 Array.isArray 为 false）。
-        if (!items || items.length === 0) {
-            canvasWidgets = []
+        const hasItems = !!(items && items.length > 0)
+        // 页切换只是投影既有工程事实，不是用户编辑；必须与 loadCanvasLayout 一样
+        // 抑制 onCanvasWidgetsChanged 回写，否则仅切页就会推进 Controller 修订。
+        root._syncingFromController = true
+        try {
+            canvasWidgets = hasItems ? mapItems(items) : []
+        } finally {
+            root._syncingFromController = false
+        }
+        if (!hasItems) {
             root.clearWidgetSelection()
             // Other workspaces must see this EMPTY page, not the previous
             // page's cached objects after the user changes tabs.
@@ -2148,7 +2161,6 @@ Rectangle {
             root.switchPage(i)
             return
         }
-        canvasWidgets = mapItems(items)
         root.clearWidgetSelection()
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
@@ -2180,7 +2192,7 @@ Rectangle {
         const doc = reuseEditing ? editing : projectDocumentController.loadProject(src)
         if (!doc || !doc.project) {
             // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
-            canvasWidgets = []
+            root.setCanvasWidgetsSilently([])
             root.clearWidgetSelection()
             root._loadedPages = []
             root.pageModel = []
@@ -2226,7 +2238,7 @@ Rectangle {
         if (pages.length === 0) {
             // #1177 #4：工程没有画面（presentation 无 pages）——真实状态，非失败。
             root.currentPageIndex = 0
-            canvasWidgets = []
+            root.setCanvasWidgetsSilently([])
             root.clearWidgetSelection()
             root.showStatus("工程没有画面（presentation 无 pages）")
             return true
@@ -2239,13 +2251,13 @@ Rectangle {
         const itemsRes = readList(target.items, "items")
         if (!itemsRes.valid) {
             root.showStatus("载入失败：页面 " + (target.title || target.id || "?") + " 的 items 字段类型错误（非数组）")
-            canvasWidgets = []
+            root.setCanvasWidgetsSilently([])
             root.clearWidgetSelection()
             return false   // #1177 P0-B #3：类型错误必须失败关闭，不得标记成功
         }
         if (itemsRes.value.length === 0) {
             // #1177 #4：画面存在但为空——真实空画布，非加载失败。
-            canvasWidgets = []
+            root.setCanvasWidgetsSilently([])
             root.clearWidgetSelection()
             root.lastCanvasWidgets = []
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []

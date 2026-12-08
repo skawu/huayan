@@ -3,6 +3,7 @@
 // 证据边界：offscreen、真实 QML/Controller；非人工可见 GUI 验收。
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
 #include <QGuiApplication>
@@ -16,6 +17,7 @@
 #include <QVariant>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
 #include <iostream>
 
 #include "projectdocumentcontroller.h"
@@ -26,6 +28,17 @@ void spin(int ms)
     QEventLoop loop;
     QTimer::singleShot(ms, &loop, &QEventLoop::quit);
     loop.exec();
+}
+
+bool waitUntil(const std::function<bool()> &ready, int timeoutMs)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        if (ready()) return true;
+        spin(50);
+    }
+    return ready();
 }
 
 bool step(QObject *root, const char *name, const QString &intent, const QVariantMap &ctx)
@@ -109,7 +122,9 @@ int main(int argc, char *argv[])
     locate.insert(QStringLiteral("screenId"), entry);
     locate.insert(QStringLiteral("widgetId"), QStringLiteral("pump-01"));
     all &= step(root, "locate-instance", "model.instance.locate", locate);
-    spin(1200);
+    waitUntil([&]() {
+        return root->property("selectedObjectId").toString() == QStringLiteral("pump-01");
+    }, 3000);
     QObject *canvasHost = root->findChild<QObject *>(QStringLiteral("pageHost"));
     QObject *canvas = canvasHost ? canvasHost->property("item").value<QObject *>() : nullptr;
     const QString loaded = canvas
@@ -123,6 +138,43 @@ int main(int argc, char *argv[])
                  QString("page=%1 screen=%2 entry=%3 selected=%4")
                      .arg(root->property("activePageId").toString(), loaded, entry,
                           root->property("selectedObjectId").toString()));
+
+    // 回程不得把用户手动视口重置为自动适应，也不能丢掉画布选择。
+    QObject *viewportHost = root->findChild<QObject *>(QStringLiteral("pageHost"));
+    QObject *manualCanvas = viewportHost ? viewportHost->property("item").value<QObject *>() : nullptr;
+    const bool viewportReady = manualCanvas && manualCanvas->property("canvasZoom").isValid();
+    if (viewportReady) {
+        manualCanvas->setProperty("fitMode", false);
+        manualCanvas->setProperty("canvasZoom", 173);
+        manualCanvas->setProperty("canvasPanX", 37.0);
+        manualCanvas->setProperty("canvasPanY", -19.0);
+    }
+    all &= check(viewportReady, "manual-viewport-set",
+                 QString("ready=%1").arg(viewportReady ? 1 : 0));
+    all &= step(root, "leave-canvas-for-model", "model.instances", noCtx);
+    spin(300);
+    all &= step(root, "return-canvas-with-location", "model.instance.locate", locate);
+    waitUntil([&]() {
+        return root->property("selectedObjectId").toString() == QStringLiteral("pump-01");
+    }, 3000);
+    QObject *returnHost = root->findChild<QObject *>(QStringLiteral("pageHost"));
+    QObject *returnedCanvas = returnHost ? returnHost->property("item").value<QObject *>() : nullptr;
+    const QVariantMap restoredSelection = returnedCanvas
+        ? returnedCanvas->property("selectedWidget").toMap() : QVariantMap();
+    all &= check(returnedCanvas
+                     && returnedCanvas->property("canvasZoom").toInt() == 173
+                     && qAbs(returnedCanvas->property("canvasPanX").toDouble() - 37.0) < 0.01
+                     && qAbs(returnedCanvas->property("canvasPanY").toDouble() + 19.0) < 0.01
+                     && !returnedCanvas->property("fitMode").toBool(),
+                 "return-canvas-restores-manual-viewport",
+                 QString("zoom=%1 pan=%2,%3 fit=%4")
+                     .arg(returnedCanvas ? returnedCanvas->property("canvasZoom").toInt() : -1)
+                     .arg(returnedCanvas ? returnedCanvas->property("canvasPanX").toDouble() : 0.0)
+                     .arg(returnedCanvas ? returnedCanvas->property("canvasPanY").toDouble() : 0.0)
+                     .arg(returnedCanvas && returnedCanvas->property("fitMode").toBool() ? 1 : 0));
+    all &= check(restoredSelection.value(QStringLiteral("id")).toString() == QStringLiteral("pump-01"),
+                 "return-canvas-restores-widget-selection",
+                 QString("selected=%1").arg(restoredSelection.value(QStringLiteral("id")).toString()));
 
     QVariantMap issue;
     issue.insert(QStringLiteral("pageId"), entry);
