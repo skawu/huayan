@@ -1000,7 +1000,9 @@ ApplicationWindow {
         return root.asNativeArray(existing === undefined ? item.bindings : existing)
     }
     function bindingRowsForItem(oid) {
-        const item = root.bindingItemForEditing(oid)
+        return root.bindingRowsForInstance(root.bindingItemForEditing(oid))
+    }
+    function bindingRowsForInstance(item) {
         if (!item) return []
         const overlay = root.bindingOverlayForItem(item)
         // On an unvisited page the saved user overlay has not yet been

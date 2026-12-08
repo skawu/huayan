@@ -181,7 +181,8 @@ Rectangle {
     }
 
     readonly property string objectTypeName: {
-        const w = hostShell && hostShell.activeInspectorWidget
+        const w = hostShell && typeof hostShell.bindingItemForEditing === "function"
+            ? hostShell.bindingItemForEditing(hostShell.selectedObjectId) : null
         if (!w) return ""
         if (w.componentType && String(w.componentType).length > 0) return String(w.componentType)
         return w.type ? String(w.type) : ""
@@ -196,9 +197,6 @@ Rectangle {
         }
         const list = root.bindingEntries()
         for (let i = 0; i < list.length; ++i) add(list[i].tag)
-        const w = hostShell && hostShell.activeInspectorWidget
-        const bms = w && w.bindingModels ? w.bindingModels : []
-        for (let j = 0; j < bms.length; ++j) add(bms[j] && bms[j].sourceRef)
         return out
     }
 
@@ -216,9 +214,13 @@ Rectangle {
         }
         const instances = typeof hostShell.projectModelInstances === "function"
             ? hostShell.projectModelInstances() : []
+        const counts = Object.create(null)
         for (const item of instances) {
-            if (!item || item.id === hostShell.selectedObjectId) continue
-            const rows = hostShell.bindingRowsForItem(item.id)
+            if (item && item.id) counts[item.id] = (counts[item.id] || 0) + 1
+        }
+        for (const item of instances) {
+            if (!item || !item.id || counts[item.id] !== 1 || item.id === hostShell.selectedObjectId) continue
+            const rows = hostShell.bindingRowsForInstance(item)
             scan(rows.map(function(b) { return b.tag }))
         }
         return shared
