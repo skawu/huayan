@@ -356,36 +356,30 @@ function(huayan_doctor_run _out_ok)
                # Qt 链接的测试以 0xC0000135（STATUS_DLL_NOT_FOUND）退出，表现为 dev/verify
                # 在 CTest 阶段失败，而调用方只能手改 PATH 绕过（指南·禁止事项）。
                # Debug Kit 的 DLL 带 d 后缀（Qt6Cored.dll），故按"候选组至少其一存在"判定。
-               # The DLL check is specific to a Windows Qt Kit; Linux uses shared objects.
                if(CMAKE_HOST_WIN32)
-                   set(_qt_runtime_groups "Qt6Core.dll;Qt6Cored.dll" "Qt6Gui.dll;Qt6Guid.dll")
-               else()
-                   set(_qt_runtime_groups "")
-               endif()
-               set(_qt_bin_missing "")
-               # On Linux the configure/link stage validates Qt shared objects; do not require DLLs.
-               if(CMAKE_HOST_WIN32)
-               foreach(_grp IN ITEMS ${_qt_runtime_groups})
-                   set(_grp_found FALSE)
-                   foreach(_n IN LISTS _grp)
-                       if(EXISTS "${_qt_prefix}/bin/${_n}")
-                           set(_grp_found TRUE)
+                   set(_qt_bin_missing "")
+                   foreach(_grp IN ITEMS "Qt6Core.dll;Qt6Cored.dll" "Qt6Gui.dll;Qt6Guid.dll")
+                       set(_grp_found FALSE)
+                       foreach(_n IN LISTS _grp)
+                           if(EXISTS "${_qt_prefix}/bin/${_n}")
+                               set(_grp_found TRUE)
+                           endif()
+                       endforeach()
+                       if(NOT _grp_found)
+                           list(APPEND _qt_bin_missing "${_grp}")
                        endif()
                    endforeach()
-                   if(NOT _grp_found)
-                       list(APPEND _qt_bin_missing "${_grp}")
+                   if(_qt_bin_missing STREQUAL "")
+                       _hy_check("Qt runtime bin" TRUE "已注入且可解析：${_qt_prefix}/bin")
+                   else()
+                       string(REPLACE ";" "/" _qt_bin_missing_text "${_qt_bin_missing}")
+                       _hy_check("Qt runtime bin" FALSE
+                                 "Qt Kit bin 缺少运行时 DLL（${_qt_bin_missing_text}）：${_qt_prefix}/bin。"
+                                 "缺失会让 Qt 链接的测试以 0xC0000135 退出；请确认 Qt Kit 完整安装"
+                                 "（非仅 headers，也非静态 Kit）")
                    endif()
-               endforeach()
-               if(_qt_bin_missing STREQUAL "")
-                   _hy_check("Qt runtime bin" TRUE "已注入且可解析：${_qt_prefix}/bin")
                else()
-                   string(REPLACE ";" "/" _qt_bin_missing_text "${_qt_bin_missing}")
-                   _hy_check("Qt runtime bin" FALSE
-                             "Qt Kit bin 缺少运行时 DLL（${_qt_bin_missing_text}）：${_qt_prefix}/bin。"
-                             "缺失会让 Qt 链接的测试以 0xC0000135 退出；请确认 Qt Kit 完整安装"
-                             "（非仅 headers，也非静态 Kit）")
-               endif()
-               else()
+                   # Linux shared-object availability is checked by configure/link.
                    _hy_check("Qt runtime bin" TRUE "已注入 ${_qt_prefix}/bin；共享库由 configure/link 验证")
                endif()
            endif()
