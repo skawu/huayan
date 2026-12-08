@@ -43,6 +43,28 @@ if(NOT _configured EQUAL 0)
     message(FATAL_ERROR "Release install scanner cannot configure:\n${_cout}\n${_cerr}")
 endif()
 
+# Unchanged trust content must not invalidate dependent C++ objects on every configure.
+set(_anchor_header "${_build}/generated/huayan/HuayanReleaseTrustAnchors.h")
+set(_anchor_json "${_build}/generated/huayan/release-trust-anchors.json")
+foreach(_kind header json)
+    file(SHA256 "${_anchor_${_kind}}" _before_hash_${_kind})
+    file(TIMESTAMP "${_anchor_${_kind}}" _before_time_${_kind} UTC)
+endforeach()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1.1)
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_src}" -B "${_build}"
+                RESULT_VARIABLE _again OUTPUT_VARIABLE _cout ERROR_VARIABLE _cerr)
+if(NOT _again EQUAL 0)
+    message(FATAL_ERROR "Repeated configure failed:\n${_cout}\n${_cerr}")
+endif()
+foreach(_kind header json)
+    file(SHA256 "${_anchor_${_kind}}" _after_hash)
+    file(TIMESTAMP "${_anchor_${_kind}}" _after_time UTC)
+    if(NOT _after_hash STREQUAL _before_hash_${_kind}
+       OR NOT _after_time STREQUAL _before_time_${_kind})
+        message(FATAL_ERROR "Unchanged trust ${_kind} was rewritten by configure")
+    endif()
+endforeach()
+
 function(_expect_install label mustPass)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" --install "${_build}" --prefix "${_stage}"
