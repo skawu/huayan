@@ -3,7 +3,9 @@
 #include <huayan/application/assets/AssetRegistry.h>
 #include <huayan/application/assets/IndustrialAssetCatalog.h>
 
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,6 +23,8 @@ struct DesignerTemplateCatalogItem {
     int height{1080};
     std::string key;                              // 模板键（供 DesignerAssetTemplateFactory 查表），缺省由 id 推导
     std::vector<std::string> requiredKits;        // 模板依赖的套件 id 列表（供新建工程启用套件）
+    std::string version;
+    std::string contentSha256; // verified package definition; empty for bootstrap only
 };
 
 // Kit 是层级复用资产：除组件清单外，必须携带版本、组件钉定版本和
@@ -45,6 +49,7 @@ struct DesignerKitCatalogItem {
     std::vector<DesignerKitTagTemplate> tagTemplates;
     std::vector<std::string> alarmRules;
     std::vector<std::string> trendConfigs;
+    std::string contentSha256;
 };
 
 struct DesignerComponentBindingModel {
@@ -66,6 +71,7 @@ struct DesignerComponentCatalogItem {
     std::vector<DesignerComponentBindingModel> bindingModels;  // 模型驱动绑定（sourceRef -> targetProperty）
     // Present only when the exact package definition supplied the property list.
     std::optional<std::vector<std::string>> bindablePropertyIds;
+    std::string contentSha256;
 };
 
 struct DesignerAssetCatalogSnapshot {
@@ -73,6 +79,36 @@ struct DesignerAssetCatalogSnapshot {
     std::vector<DesignerKitCatalogItem> kits;
     std::vector<DesignerComponentCatalogItem> components;
 };
+
+// Only for verified package projections, never bootstrap. Retain the original
+// order of distinct identities; byte-identical copies are one definition.
+// Conflicting digests for the same id/version invalidate every copy, including
+// a third copy matching either of the conflicting definitions.
+template<class Item>
+[[nodiscard]] inline std::vector<std::pair<std::string, std::string>>
+collapseVerifiedCatalogEntries(std::vector<Item>& entries)
+{
+    using Key = std::pair<std::string, std::string>;
+    std::map<Key, std::string> digests;
+    std::set<Key> conflicts;
+    std::set<Key> emitted;
+    for (const auto& entry : entries) {
+        if (entry.id.empty() || entry.version.empty() || entry.contentSha256.empty())
+            continue;
+        const Key key{entry.id, entry.version};
+        const auto [it, inserted] = digests.emplace(key, entry.contentSha256);
+        if (!inserted && it->second != entry.contentSha256)
+            conflicts.insert(key);
+    }
+    std::erase_if(entries, [&](const Item& entry) {
+        const Key key{entry.id, entry.version};
+        if (entry.id.empty() || entry.version.empty() || entry.contentSha256.empty()
+            || conflicts.contains(key))
+            return true;
+        return !emitted.insert(key).second;
+    });
+    return {conflicts.begin(), conflicts.end()};
+}
 
 [[nodiscard]] inline DesignerAssetCatalogSnapshot makeDesignerAssetCatalogSnapshot(const AssetRegistry& registry)
 {

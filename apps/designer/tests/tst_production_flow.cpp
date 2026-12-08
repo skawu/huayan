@@ -1042,6 +1042,24 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
               "asset package: wrong resource length rejected");
         const auto duplicate = load(QJsonArray{entry, entry});
         check(!duplicate, "asset package: duplicate registration rejected");
+        if (valid && valid->components.size() == 1) {
+            using huayan::application::assets::collapseVerifiedCatalogEntries;
+            const auto original = valid->components.front();
+            auto copies = valid->components;
+            copies.push_back(original);
+            check(collapseVerifiedCatalogEntries(copies).empty() && copies.size() == 1,
+                  "asset catalog: byte-identical installed copies resolve uniquely");
+            auto differentVersion = original;
+            differentVersion.version += "-candidate";
+            auto conflict = original;
+            conflict.contentSha256 = std::string(64, 'f');
+            copies = {original, conflict, original, differentVersion};
+            const auto rejected = collapseVerifiedCatalogEntries(copies);
+            check(rejected.size() == 1 && rejected.front().first == original.id
+                      && rejected.front().second == original.version
+                      && copies.size() == 1 && copies.front().version == differentVersion.version,
+                  "asset catalog: conflicting exact version rejected; distinct version preserved");
+        }
         std::filesystem::remove_all(root);
     }
 

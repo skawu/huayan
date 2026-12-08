@@ -147,8 +147,8 @@ QStringList resolveIndustrialAssetPackageDirs()
         for (const auto& sub : primitivesDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
             const QString pkgDir = primitivesDir.filePath(sub);
             if (QFile::exists(QDir(pkgDir).filePath(QStringLiteral("catalog.json")))) {
-                const QString abs = QDir(pkgDir).absolutePath();
-                if (!result.contains(abs)) {
+                const QString abs = QDir(pkgDir).canonicalPath();
+                if (!abs.isEmpty() && !result.contains(abs)) {
                     result.append(abs);
                 }
             }
@@ -173,6 +173,15 @@ huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAsset
             }
         }
     }
+    const auto collapse = [](auto& entries) {
+        for (const auto& key : huayan::application::assets::collapseVerifiedCatalogEntries(entries)) {
+            qWarning() << "[AssetPackage] conflicting asset identity rejected:"
+                       << QString::fromStdString(key.first) << QString::fromStdString(key.second);
+        }
+    };
+    collapse(merged.components);
+    collapse(merged.kits);
+    collapse(merged.templates);
     return merged;
 }
 

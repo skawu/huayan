@@ -186,6 +186,7 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
             .defaultHeight = sz.value(QStringLiteral("height")).toInt(100),
             .bindingModels = std::move(bindingModels),
             .bindablePropertyIds = std::move(bindablePropertyIds),
+            .contentSha256 = resources.value(v.toString()).sha256.toStdString(),
         });
     }
 
@@ -198,6 +199,7 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
         kit.id = o.value(QStringLiteral("id")).toString().toStdString();
         kit.name = o.value(QStringLiteral("name")).toString().toStdString();
         kit.version = o.value(QStringLiteral("version")).toString().toStdString();
+        kit.contentSha256 = resources.value(v.toString()).sha256.toStdString();
         kit.industry = o.value(QStringLiteral("industry")).toString().toStdString();
         kit.scenario = o.value(QStringLiteral("scenario")).toString().toStdString();
         kit.description = o.value(QStringLiteral("description")).toString().toStdString();
@@ -267,6 +269,8 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
             .height = res.value(QStringLiteral("height")).toInt(1080),
             .key = tplKey.toStdString(),
             .requiredKits = std::move(requiredKits),
+            .version = o.value(QStringLiteral("version")).toString().toStdString(),
+            .contentSha256 = resources.value(v.toString()).sha256.toStdString(),
         });
     }
 
