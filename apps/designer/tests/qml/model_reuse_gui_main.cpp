@@ -474,6 +474,19 @@ int main(int argc, char* argv[])
             && controller.editingObjectInstances().size() == before,
         "stale nonempty reuse target page rejects atomically instead of silently creating model-only reuse");
 
+    const QVariantMap beforeStaleOverride = controller.editingDocument();
+    const int staleOverrideRevision = controller.editingRevision();
+    const QVariantMap staleNames{{QStringLiteral("connection-does-not-exist"),
+                                 QStringLiteral("过期点位名称")}};
+    const QVariantMap staleOverrideResult = controller.reuseObjectInstanceDraftNamed(
+        sourceId, appId, roleId, pageIdForReuse, QStringLiteral("过期命名测试"),
+        QVariantMap(), staleNames, staleOverrideRevision);
+    eng::check(staleOverrideResult.isEmpty()
+            && controller.lastError() == QStringLiteral("REUSE_POINT_OVERRIDE_NOT_FOUND")
+            && controller.editingRevision() == staleOverrideRevision
+            && controller.editingDocument() == beforeStaleOverride,
+        "stale point name override rejects without modifying any engineering state");
+
     reuseTimer.start();
     if (clickItem(window, reuseButton)) {
         ++reuseActions;

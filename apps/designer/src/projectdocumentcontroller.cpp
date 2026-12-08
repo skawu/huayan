@@ -2927,6 +2927,14 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
         tags.append(tag);
         createdTags.append(tag);
     }
+    // A name override belongs to one of the connections actually copied.
+    // A stale dialog selection must not silently fall back to a generated name.
+    for (auto it = pointNameOverrides.constBegin(); it != pointNameOverrides.constEnd(); ++it) {
+        if (!connectionMap.contains(it.key())) {
+            setLastError(QStringLiteral("REUSE_POINT_OVERRIDE_NOT_FOUND"));
+            return {};
+        }
+    }
     data.insert(QStringLiteral("objectMemberConnections"), newConnections);
     QJsonArray dataTags = data.value(QStringLiteral("tags")).toArray();
     for (const QVariant& tag : createdTags) dataTags.append(QJsonValue::fromVariant(tag));
@@ -3019,10 +3027,14 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
         copied.insert(QStringLiteral("memberPresentationRefs"), refs);
         // 混合普通 tag 绑定与成员引用不属于当前支持的同型复用范围；
         // 整份拒绝，不静默删除用户已有绑定。
-        for (const QVariant& bv : copied.value(QStringLiteral("bindingModels")).toList()) {
-            if (!bv.toMap().value(QStringLiteral("sourceRef")).toString().isEmpty()) {
-                setLastError(QStringLiteral("REUSE_MIXED_TAG_REFERENCE"));
-                return {};
+        // The editor overlay can contain a new Tag reference before save folds
+        // it into bindingModels. Check both representations before copying.
+        for (const QString &key : {QStringLiteral("bindingModels"), QStringLiteral("bindings")}) {
+            for (const QVariant& bv : copied.value(key).toList()) {
+                if (!bv.toMap().value(QStringLiteral("sourceRef")).toString().isEmpty()) {
+                    setLastError(QStringLiteral("REUSE_MIXED_TAG_REFERENCE"));
+                    return {};
+                }
             }
         }
         items.append(copied);
