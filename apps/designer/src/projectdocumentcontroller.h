@@ -88,6 +88,9 @@ public:
     /// FormalRuntimePackageProducer 冻结 #2966 目录包，最后由原生
     /// RuntimePackageAdmission 独立再接纳。Designer 全程不加载任何签名私钥。
     /// 返回 { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode }。
+    // Read-only check of saved bytes using the actual frozen /1 projection.
+    // This is not approval, package creation, activation or a complete release check.
+    Q_INVOKABLE QVariantMap checkReleaseProjection(const QString &sourcePath);
     Q_INVOKABLE QVariantMap publishSignedRuntimePackage(const QString &sourcePath,
                                                         const QString &outDir,
                                                         const QString &bundlePath);

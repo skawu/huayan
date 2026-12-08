@@ -29,6 +29,7 @@ Rectangle {
     property var publishFormalHandler: null
     property var publishSignedHandler: null
     property var exportResult: ({})
+    property var projectionCheck: ({})
     property bool exporting: false
 
     function defaultTarget() {
@@ -59,6 +60,7 @@ Rectangle {
         formalDirField.text = root.defaultFormalDir()
         bundleField.text = ""
         root.exportResult = ({})
+        root.projectionCheck = ({})
     }
 
     onProjectFilePathChanged: Qt.callLater(root.resetTargetsForProject)
@@ -68,7 +70,28 @@ Rectangle {
             // Re-select a valid bundle once the modified project is saved.
             bundleField.text = ""
             root.exportResult = ({})
+            root.projectionCheck = ({})
         }
+    }
+
+    function runProjectionCheck() {
+        root.projectionCheck = ({})
+        if (root.projectDirty || !root.projectFilePath) {
+            root.projectionCheck = ({ ok: false, error: "请先保存当前工程" })
+            return false
+        }
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController
+                || typeof projectDocumentController.checkReleaseProjection !== "function") {
+            root.projectionCheck = ({ ok: false, error: "正式投影检查不可用" })
+            return false
+        }
+        try {
+            root.projectionCheck = projectDocumentController.checkReleaseProjection(root.projectFilePath)
+                || ({ ok: false, error: "正式投影检查未返回结果" })
+        } catch (e) {
+            root.projectionCheck = ({ ok: false, error: "正式投影检查异常：" + e })
+        }
+        return root.projectionCheck.ok === true
     }
 
     function runExport(target) {
@@ -208,7 +231,7 @@ Rectangle {
                 anchors.margins: 12
                 wrapMode: Text.WordWrap
                 text: "兼容 JSON：用于旧版数据交换，不等同于正式运行包。"
-                      + "\n正式发布：先保存工程、选择已签名发布凭证，再指定目录生成经验证的运行包。"
+                      + "\n正式发布：先保存工程、检查正式投影兼容性，再申请审批与签名凭证，最后指定目录发布。"
                       + "\n运行包生成后仍需独立的环境授权与运行验收，不会自动连接现场设备。"
                 color: HyTokens.textPrimary
                 font.pixelSize: 12
@@ -286,6 +309,29 @@ Rectangle {
                         text: root.exporting ? "处理中…" : "兼容 JSON 导出"
                         enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
                         onClicked: root.runExport(targetField.text)
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Button {
+                        objectName: "checkReleaseProjection"
+                        text: "检查正式投影"
+                        enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
+                        onClicked: root.runProjectionCheck()
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                        color: HyTokens.textPrimary
+                        text: {
+                            const r = root.projectionCheck || {}
+                            if (r.ok === true) return "当前保存工程与正式投影 /1 兼容；仍需独立审批、签名及接纳。"
+                            if (r.error) return "正式投影不兼容：" + (r.errorCode ? r.errorCode + " — " : "") + r.error
+                            return "申请发布凭证前检查；不修改工程，不产生运行包。"
+                        }
+                        font.pixelSize: 12
                     }
                 }
 

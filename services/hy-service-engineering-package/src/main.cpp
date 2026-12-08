@@ -21,6 +21,7 @@
 #include "runtime_native/ReleaseAuthorityCrypto.h"
 #include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/RuntimePackageAdmission.h"
+#include "runtime_native/FormalRuntimeProjection.h"
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
@@ -155,6 +156,12 @@ int main(int argc, char** argv)
             std::cerr << "issue-approval rejected: cannot derive project identity from source\n";
             return 3;
         }
+        huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+        if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+            std::cerr << "issue-approval rejected: " << projection.errorCode
+                      << ": " << projection.errorMessage << '\n';
+            return 3;
+        }
         using huayan::infrastructure::runtime::ecdsaSignSha256;
         using huayan::infrastructure::runtime::releaseApprovalTicketFactString;
         using huayan::service::engineeringpackage::ReleaseAuthority;
@@ -253,6 +260,12 @@ int main(int argc, char** argv)
             if (!ecdsaVerifySha256(kApproverPublicKeyPem(), approvalFact, approverSig)) {
                 std::cerr << "sign-release rejected: APPROVAL_NOT_AUTHORIZED: approver "
                              "signature is invalid or absent\n";
+                return 3;
+            }
+            huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+            if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+                std::cerr << "sign-release rejected: " << projection.errorCode
+                          << ": " << projection.errorMessage << '\n';
                 return 3;
             }
             if (!huayan::service::engineeringpackage::ReleaseAuthority::loadSigningKey(

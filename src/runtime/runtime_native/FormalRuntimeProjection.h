@@ -655,7 +655,8 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                     const auto* unsupported = member(item, key);
                     if (unsupported != nullptr && isNonEmpty(*unsupported)) {
                         return fail("PACKAGE_PROJECTION_UNSUPPORTED_BINDING",
-                                    std::string("non-empty unsupported item semantics: ") + key);
+                                    std::string("non-empty unsupported item semantics: ") + key
+                                        + " (item=" + itemId + ")");
                     }
                 }
 
@@ -715,7 +716,8 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
                             const std::string_view key(it->name.GetString(), it->name.GetStringLength());
                             if (key != "fallback" && key != "valueType") {
                                 return fail("PACKAGE_BINDING_OPTIONS_UNSUPPORTED",
-                                            "binding options carry unsupported semantics");
+                                            std::string("binding options carry unsupported semantics: ")
+                                                + std::string(key) + " (item=" + itemId + ", binding=" + id + ")");
                             }
                             if (key == "valueType") {
                                 if (!it->value.IsString()
@@ -815,6 +817,37 @@ inline bool buildFormalRuntimeProjection(const rapidjson::Value& source,
 
     result.ok = true;
     return true;
+}
+
+// Read-only compatibility preflight for the exact saved engineering bytes,
+// BEFORE approval/signing. It does not create a release identity, modify the
+// project, grant authority or produce a package. A positive result is only
+// /1 projection compatibility; freeze, signatures and admission remain required.
+inline bool checkFormalRuntimeProjection(std::string_view source,
+                                         RuntimeFormalProjectionResult& result)
+{
+    using namespace formal_projection_detail;
+    const auto fail = [&result](const char* code, const char* message) {
+        result.ok = false;
+        result.errorCode = code;
+        result.errorMessage = message;
+        return false;
+    };
+    rapidjson::Document doc;
+    doc.Parse(source.data(), source.size());
+    if (doc.HasParseError() || !doc.IsObject())
+        return fail("PACKAGE_PROJECT_INVALID_JSON", "project is not a valid JSON object");
+    const auto* metadata = member(doc, "metadata");
+    const auto* revision = member(doc, "revision");
+    std::string projectId, revisionId;
+    if (!metadata || !revision || !stringMember(*metadata, "id", projectId)
+        || !stringMember(*revision, "revisionId", revisionId))
+        return fail("PACKAGE_PROJECTION_SHAPE_INVALID", "project or revision identity is missing");
+    const auto sequence = readRevisionSequence(*revision, "sequence");
+    if (!sequence || *sequence == 0)
+        return fail("PACKAGE_CANDIDATE_NOT_RELEASED", "formal /1 requires an exact positive committed revision sequence");
+    return buildFormalRuntimeProjection(doc, projectId, *sequence, revisionId,
+                                        "", "", result);
 }
 
 }  // namespace huayan::infrastructure::runtime

@@ -825,6 +825,52 @@ int main()
                 }
             }
 
+            // Read-only preflight is the same frozen projection used by Producer
+            // and Admission. It cannot normalize signed source or grant approval.
+            {
+                const std::string source = readAll(base / "projection-pump.hy");
+                rt::RuntimeFormalProjectionResult compatible;
+                check(rt::checkFormalRuntimeProjection(source, compatible),
+                      "saved supported source passes projection preflight");
+                auto doc = parse(source);
+                auto* item = findItem(doc, "pump-01");
+                check(item != nullptr, "preflight fixture contains pump");
+                if (item != nullptr) {
+                    auto& alloc = doc.GetAllocator();
+                    rapidjson::Value overlay(rapidjson::kArrayType);
+                    rapidjson::Value simple(rapidjson::kObjectType);
+                    simple.AddMember("targetProperty", "value", alloc);
+                    simple.AddMember("sourceRef", "pressure", alloc);
+                    overlay.PushBack(std::move(simple), alloc);
+                    if (item->HasMember("bindings")) (*item)["bindings"] = std::move(overlay);
+                    else item->AddMember("bindings", std::move(overlay), alloc);
+                    const std::string unsupported = serialize(doc);
+                    rt::RuntimeFormalProjectionResult rejected;
+                    check(!rt::checkFormalRuntimeProjection(unsupported, rejected)
+                          && rejected.errorCode == "PACKAGE_PROJECTION_UNSUPPORTED_BINDING"
+                          && rejected.errorMessage.find("pump-01") != std::string::npos,
+                          "non-empty editor overlay rejected with exact item identity");
+                    item->RemoveMember("bindings");
+                    auto& model = (*item)["bindingModels"][0];
+                    if (!model.HasMember("options"))
+                        model.AddMember("options", rapidjson::Value(rapidjson::kObjectType), alloc);
+                    auto& options = model["options"];
+                    if (options.HasMember("fallbackValue")) options["fallbackValue"].SetInt(0);
+                    else options.AddMember("fallbackValue", 0, alloc);
+                    rt::RuntimeFormalProjectionResult alias;
+                    check(!rt::checkFormalRuntimeProjection(serialize(doc), alias)
+                          && alias.errorCode == "PACKAGE_BINDING_OPTIONS_UNSUPPORTED"
+                          && alias.errorMessage.find("fallbackValue") != std::string::npos,
+                          "unsupported fallback alias rejected before approval");
+                }
+                auto draft = parse(source);
+                draft["revision"]["sequence"].SetUint64(0);
+                rt::RuntimeFormalProjectionResult candidate;
+                check(!rt::checkFormalRuntimeProjection(serialize(draft), candidate)
+                      && candidate.errorCode == "PACKAGE_CANDIDATE_NOT_RELEASED",
+                      "draft is not promoted by projection preflight");
+            }
+
             // A disabled binding is signed source semantics but must not require a
             // data source or appear in the active runtime projection.
             {

@@ -10,6 +10,7 @@
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
 #include "runtime_native/RuntimePackageAdmission.h"
+#include "runtime_native/FormalRuntimeProjection.h"
 #include "core/metadata/componentmetadata.h"
 
 #include <filesystem>
@@ -2071,6 +2072,32 @@ QVariantMap ProjectDocumentController::publishFormalPackage(const QString &sourc
         "正式发布等待经核验的批准记录；本地操作者名称不能作为发布授权");
     result.insert(QStringLiteral("error"), error);
     setLastError(error);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::checkReleaseProjection(const QString &sourcePath)
+{
+    QVariantMap result{{QStringLiteral("ok"), false}};
+    QFile file(sourcePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        result.insert(QStringLiteral("errorCode"), QStringLiteral("PACKAGE_PARAM_ERROR"));
+        result.insert(QStringLiteral("error"), QStringLiteral("无法读取已保存工程：") + sourcePath);
+        return result;
+    }
+    const QByteArray bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        result.insert(QStringLiteral("errorCode"), QStringLiteral("PACKAGE_PARAM_ERROR"));
+        result.insert(QStringLiteral("error"), QStringLiteral("无法完整读取已保存工程"));
+        return result;
+    }
+    huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+    const std::string source = bytes.toStdString();
+    if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+        result.insert(QStringLiteral("errorCode"), QString::fromStdString(projection.errorCode));
+        result.insert(QStringLiteral("error"), QString::fromStdString(projection.errorMessage));
+        return result;
+    }
+    result.insert(QStringLiteral("ok"), true);
     return result;
 }
 
