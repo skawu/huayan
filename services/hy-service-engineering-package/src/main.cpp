@@ -119,6 +119,31 @@ void printConfig(const ServiceConfig& config)
 
 int main(int argc, char** argv)
 {
+    // Independent read-only check for the approver/signer. The displayed
+    // source digest uses the same authority as the actual approval signature.
+    // This command cannot be combined with a signing or publication command.
+    if (hasCommand(argc, argv, "--check-release-source")) {
+        if (argc != 4 || std::string_view(argv[1]) != "--check-release-source"
+            || std::string_view(argv[2]) != "--project" || std::string_view(argv[3]).empty()) {
+            std::cerr << "--check-release-source requires exactly --project <p.hy>\n";
+            return 2;
+        }
+        const std::string source = readFileText(argv[3]);
+        huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+        if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+            std::cerr << "release-source-check rejected: " << projection.errorCode
+                      << ": " << projection.errorMessage << '\n';
+            return 3;
+        }
+        std::cout << "projectId=" << projection.checkedProjectId << '\n'
+                  << "revisionId=" << projection.checkedRevisionId << '\n'
+                  << "revisionSequence=" << projection.checkedRevisionSequence << '\n'
+                  << "sourceDigest="
+                  << huayan::service::engineeringpackage::ReleaseAuthority::canonicalSourceDigest(source)
+                  << "\nprojection=compatible; approval/signature/package=not-issued\n";
+        return 0;
+    }
+
     // B1 (P0-G): TRUSTED APPROVAL SOURCE (step 1 of the positive publish flow).
     // The approver is a separate off-line principal holding the APPROVER private key
     // (--key, never embedded). It signs the approval facts for ONE exact project

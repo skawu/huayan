@@ -2107,6 +2107,12 @@ QVariantMap ProjectDocumentController::checkReleaseProjection(const QString &sou
         result.insert(QStringLiteral("error"), QString::fromStdString(projection.errorMessage));
         return result;
     }
+    result.insert(QStringLiteral("projectId"), QString::fromStdString(projection.checkedProjectId));
+    result.insert(QStringLiteral("revisionId"), QString::fromStdString(projection.checkedRevisionId));
+    // A decimal string preserves uint64 identity through QML/JavaScript.
+    result.insert(QStringLiteral("revisionSequence"), QString::fromStdString(projection.checkedRevisionSequence));
+    result.insert(QStringLiteral("sourceDigest"), QString::fromStdString(
+        huayan::service::engineeringpackage::ReleaseAuthority::canonicalSourceDigest(source)));
     result.insert(QStringLiteral("ok"), true);
     return result;
 }

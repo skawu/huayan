@@ -832,6 +832,9 @@ int main()
                 rt::RuntimeFormalProjectionResult compatible;
                 check(rt::checkFormalRuntimeProjection(source, compatible),
                       "saved supported source passes projection preflight");
+                check(!compatible.checkedProjectId.empty() && !compatible.checkedRevisionId.empty()
+                      && !compatible.checkedRevisionSequence.empty(),
+                      "preflight returns source identity for independent approval comparison");
                 auto doc = parse(source);
                 auto* item = findItem(doc, "pump-01");
                 check(item != nullptr, "preflight fixture contains pump");
@@ -863,8 +866,17 @@ int main()
                           && alias.errorMessage.find("fallbackValue") != std::string::npos,
                           "unsupported fallback alias rejected before approval");
                 }
+                auto exact = parse(source);
+                exact["revision"]["sequence"].SetUint64(9007199254740993ULL);
+                check(rt::checkFormalRuntimeProjection(serialize(exact), compatible)
+                      && compatible.checkedRevisionSequence == "9007199254740993",
+                      "preflight identity preserves revision above JS safe integer");
                 auto draft = parse(source);
                 draft["revision"]["sequence"].SetUint64(0);
+                check(!rt::checkFormalRuntimeProjection(serialize(draft), compatible)
+                      && compatible.checkedRevisionSequence.empty()
+                      && compatible.checkedRevisionId.empty() && compatible.checkedProjectId.empty(),
+                      "failed recheck clears previous successful source identity");
                 rt::RuntimeFormalProjectionResult candidate;
                 check(!rt::checkFormalRuntimeProjection(serialize(draft), candidate)
                       && candidate.errorCode == "PACKAGE_CANDIDATE_NOT_RELEASED",

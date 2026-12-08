@@ -335,6 +335,24 @@ Rectangle {
                     }
                 }
 
+                TextArea {
+                    objectName: "checkedReleaseIdentity"
+                    Layout.fillWidth: true
+                    visible: root.projectionCheck.ok === true
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.WrapAnywhere
+                    font.pixelSize: 12
+                    text: {
+                        const r = root.projectionCheck || {}
+                        if (r.ok !== true) return ""
+                        return "已检查工程：" + r.projectId
+                            + "\n修订：" + r.revisionId + "（" + r.revisionSequence + "）"
+                            + "\n源摘要：" + r.sourceDigest
+                    }
+                    Accessible.name: "供审批方核对的已保存工程修订及源摘要"
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8

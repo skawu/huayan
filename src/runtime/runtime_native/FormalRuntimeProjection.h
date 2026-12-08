@@ -437,6 +437,10 @@ struct RuntimeFormalProjectionResult {
     rapidjson::Document snapshot;
     rapidjson::Document tagCatalog;
     std::vector<RuntimeEnvironmentRequirement> environmentRequirements;
+    // Read-only preflight identity, not part of the frozen snapshot format.
+    std::string checkedProjectId;
+    std::string checkedRevisionId;
+    std::string checkedRevisionSequence;
 };
 
 inline std::string canonicalFormalJson(const rapidjson::Value& value)
@@ -827,6 +831,9 @@ inline bool checkFormalRuntimeProjection(std::string_view source,
                                          RuntimeFormalProjectionResult& result)
 {
     using namespace formal_projection_detail;
+    result.checkedProjectId.clear();
+    result.checkedRevisionId.clear();
+    result.checkedRevisionSequence.clear();
     const auto fail = [&result](const char* code, const char* message) {
         result.ok = false;
         result.errorCode = code;
@@ -846,8 +853,13 @@ inline bool checkFormalRuntimeProjection(std::string_view source,
     const auto sequence = readRevisionSequence(*revision, "sequence");
     if (!sequence || *sequence == 0)
         return fail("PACKAGE_CANDIDATE_NOT_RELEASED", "formal /1 requires an exact positive committed revision sequence");
-    return buildFormalRuntimeProjection(doc, projectId, *sequence, revisionId,
-                                        "", "", result);
+    if (!buildFormalRuntimeProjection(doc, projectId, *sequence, revisionId,
+                                      "", "", result))
+        return false;
+    result.checkedProjectId = projectId;
+    result.checkedRevisionId = revisionId;
+    result.checkedRevisionSequence = std::to_string(*sequence);
+    return true;
 }
 
 }  // namespace huayan::infrastructure::runtime
