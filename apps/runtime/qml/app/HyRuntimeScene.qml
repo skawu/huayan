@@ -47,9 +47,6 @@ Item {
                                                   widgetMeta: function() { return null },
                                                   componentMetadata: function() { return ({}) }
                                               })
-    readonly property var bindingEngineRef: (typeof bindingEngine !== "undefined" && bindingEngine)
-                                            ? bindingEngine
-                                            : null
     readonly property var actionExecutorRef: (typeof actionExecutor !== "undefined" && actionExecutor)
                                              ? actionExecutor
                                              : null
@@ -675,20 +672,11 @@ Item {
                 boundQualityTagsByWidget[target.objectName] = sources
             }
 
-            // ── 注册到 C++ BindingEngine（带 transform 的绑定由场景侧 JS 求值，跳过 C++ 引擎以免重复/竞态）──
-            if (sceneRoot.bindingEngineRef && !bindingSpec.transformExpression) {
-                const cppBinding = ({
-                    "id": bindingSpec.modelId || (target.objectName + "." + propertyName),
-                    "tagName": bindingSpec.tag,
-                    "sourceRef": bindingSpec.tag,
-                    "sourcePath": bindingSpec.sourcePath,
-                    "property": propertyName,
-                    "fallback": bindingSpec.fallback,
-                    "valueType": bindingSpec.valueType || ""
-                })
-                sceneRoot.bindingEngineRef.registerBinding(cppBinding, target)
-            }
-
+            // Scene-owned bindings have one writer for both identity and
+            // transformed values. FlowRuntime/BindingEngine remains available
+            // to its other clients but must not register these same properties:
+            // its independent refresh could overwrite a converted value or an
+            // unavailable presentation before/after this scene's evaluation.
             evaluateBoundTarget(entry)
         }
         refreshBoundTagState(target)

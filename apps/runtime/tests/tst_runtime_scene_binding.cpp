@@ -6,7 +6,7 @@
 // 真实场景侧的 new Function 求值 + 写入路径未端到端验证。本测试从源树加载真实场景
 // （相对导入解析磁盘，无需 qrc/install），注入 mock 上下文后直接调用场景函数，断言：
 //   1) transformExpression 被求值（raw 2 → 2*10 = 20）后写入控件 value 属性；
-//   2) 带 transform 的绑定不路由到 C++ BindingEngine（场景侧 JS 求值，避免重复/竞态）。
+//   2) 普通与转换绑定均由场景唯一求值，不重复注册至 C++ BindingEngine。
 //
 // 纯 offscreen（QGuiApplication + QT_QPA_PLATFORM=offscreen），不依赖桌面/渲染。
 #include <QGuiApplication>
@@ -292,7 +292,7 @@ int main(int argc, char **argv) {
         pass = false;
     }
 
-    // 断言 3（逆向路由）：非 transform 绑定须路由到 C++ BindingEngine，且初始值仍由场景写入。
+    // 断言 3：普通绑定与转换绑定共用场景唯一写入路径。
     bindingEngine.registerBindingCallCount = 0;
     MockTarget target2;
     target2.setObjectName(QStringLiteral("w2"));
@@ -318,10 +318,10 @@ int main(int argc, char **argv) {
         std::printf("FAIL: registerBindings(itemData2) invocation failed\n");
         pass = false;
     } else {
-        if (bindingEngine.registerBindingCallCount == 1) {
-            std::printf("PASS: non-transform binding routed to C++ BindingEngine (registerBinding called once)\n");
+        if (bindingEngine.registerBindingCallCount == 0) {
+            std::printf("PASS: non-transform binding has only the scene writer\n");
         } else {
-            std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 1 for non-transform)\n",
+            std::printf("FAIL: duplicate binding engine registration count=%d (expected 0)\n",
                         bindingEngine.registerBindingCallCount);
             pass = false;
         }
@@ -411,7 +411,8 @@ int main(int argc, char **argv) {
 
     bridge.publishObservedSample(QStringLiteral("T3"), 1.37);
     QCoreApplication::processEvents();
-    if (qAbs(visualItem->value() - 1.37) > 1e-9
+    if (bindingEngine.registerBindingCallCount != 0
+        || qAbs(visualItem->value() - 1.37) > 1e-9
         || !visualProof(QStringLiteral("T3"), 1.37, 2)
         || visualItem->tagFreshness() != QStringLiteral("fresh")
         || visualItem->tagQuality() != 2) {
