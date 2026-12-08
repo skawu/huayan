@@ -199,6 +199,30 @@ void BindingEngine::refreshBinding(const QString &bindingId)
         }
     };
 
+    const auto writePresentation = [&](const QVariant &value) -> bool {
+        if (!entry.target || !value.isValid() || value.isNull() || property.isEmpty()) return false;
+        const QByteArray name = property.toUtf8();
+        const int index = entry.target->metaObject()->indexOfProperty(name.constData());
+        if (index >= 0) {
+            const QMetaProperty meta = entry.target->metaObject()->property(index);
+            return meta.isWritable() && meta.write(entry.target, value);
+        }
+        // Qt documents false for a newly created dynamic property even when
+        // the value was stored. Confirm actual readback instead.
+        entry.target->setProperty(name.constData(), value);
+        return entry.target && entry.target->dynamicPropertyNames().contains(name)
+            && entry.target->property(name.constData()) == value;
+    };
+    const auto presentFallback = [&]() {
+        // Failure-aware scene components own their historical projection;
+        // never overwrite it with a fallback via the compatibility engine.
+        if (entry.target && entry.target->metaObject()->indexOfProperty("bindingEvaluationFailed") >= 0)
+            return;
+        if (fallback.isValid() && writePresentation(fallback)) {
+            qDebug().noquote() << "[BindingEngine] presentation fallback for" << bindingId;
+        }
+    };
+
     if (property.isEmpty()) {
         const QString error = QStringLiteral("InvalidProperty: targetProperty is empty");
         qWarning().noquote()
@@ -257,17 +281,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
         // A configured fallback is a presentation fallback only. The missing
         // Runtime fact remains explicit through bindingFailed and is never
         // promoted into the Runtime authority.
-        if (fallback.isValid()) {
-            const bool ok = entry.target
-                ? entry.target->setProperty(property.toUtf8().constData(), fallback)
-                : false;
-            emit bindingUpdated(bindingId, tagName, fallback);
-            qDebug().noquote()
-                << "[BindingEngine] presentation fallback for" << bindingId
-                << "property =" << property
-                << "fallback =" << fallback
-                << "ok =" << ok;
-        }
+        presentFallback();
         // Fallback is presentation-only; the missing Runtime fact stays explicit
         // and the binding is NOT authoritative, so mark it unavailable.
         markAvailable(false);
@@ -292,58 +306,33 @@ void BindingEngine::refreshBinding(const QString &bindingId)
 
         // A configured fallback is presentation-only; the negative Runtime fact
         // stays explicit through bindingFailed and is never promoted to truth.
-        if (fallback.isValid()) {
-            const bool ok = entry.target
-                ? entry.target->setProperty(property.toUtf8().constData(), fallback)
-                : false;
-            emit bindingUpdated(bindingId, tagName, fallback);
-            qDebug().noquote()
-                << "[BindingEngine] presentation fallback for" << bindingId
-                << "property =" << property
-                << "fallback =" << fallback
-                << "ok =" << ok;
-        }
+        presentFallback();
         markAvailable(false);
         return;
     }
 
-    const QVariant value = m_dataBridge->readTagValue(tagName, sourcePath, fallback);
-    qDebug().noquote()
-        << "[BindingEngine] refreshBinding:"
-        << diagnosticContext(b)
-        << "tag =" << tagName
-        << "sourcePath =" << sourcePath
-        << "property =" << property
-        << "value =" << value
-        << "(from RuntimeDataBridge)";
-
-    if (entry.target) {
-        entry.target->setProperty(property.toUtf8().constData(), value);
-        markAvailable(true);
-        qDebug().noquote()
-            << "[BindingEngine]  >> setProperty: target =" << entry.target
-            << "property =" << property
-            << "value =" << value;
+    // Do not pass a fallback to the authority read: an absent source path
+    // must remain distinguishable from a real value equal to the fallback.
+    const QVariant value = m_dataBridge->readTagValue(tagName, sourcePath, QVariant{});
+    if (!value.isValid() || value.isNull()) {
+        const QString error = QStringLiteral("SourceValueUnavailable: tag=") + tagName
+                            + QStringLiteral(" path=") + sourcePath;
+        markAvailable(false);
+        presentFallback();
+        qWarning().noquote() << "[BindingEngine]" << diagnosticContext(b) << error;
+        emit bindingFailed(bindingId, error);
+        return;
     }
 
-    if (entry.target) {
-        const int propIndex = entry.target->metaObject()->indexOfProperty(property.toUtf8().constData());
-        if (propIndex >= 0) {
-            const QMetaProperty metaProp = entry.target->metaObject()->property(propIndex);
-            const QVariant::Type expectedType = static_cast<QVariant::Type>(metaProp.type());
-            if (expectedType != QVariant::Invalid && value.isValid()
-                && value.type() != expectedType
-                && !value.canConvert(static_cast<int>(expectedType))) {
-                const QString error = QStringLiteral("TypeMismatch: property=")
-                    + property + QStringLiteral(" expected=") + QString::number(expectedType)
-                    + QStringLiteral(" got=") + value.typeName();
-                qWarning().noquote()
-                    << "[BindingEngine]" << diagnosticContext(b)
-                    << "warn =" << error;
-            }
-        }
+    if (!writePresentation(value)) {
+        const QString error = QStringLiteral("TypeMismatchOrTargetWriteFailed: property=")
+                            + property + QStringLiteral(" tag=") + tagName;
+        markAvailable(false);
+        qWarning().noquote() << "[BindingEngine]" << diagnosticContext(b) << error;
+        emit bindingFailed(bindingId, error);
+        return;
     }
-
+    markAvailable(true);
     emit bindingUpdated(bindingId, tagName, value);
 }
 
