@@ -984,9 +984,19 @@ static void foldItemSimpleBindingsIntoBindingModels(
             ? QString::fromUtf8(sb["sourceRef"].GetString(), static_cast<int>(sb["sourceRef"].GetStringLength()))
             : QString();
         setStr(model, "sourceRef", srcRef);
-        QString srcPath = (sb.HasMember("sourcePath") && sb["sourcePath"].IsString())
-            ? QString::fromUtf8(sb["sourcePath"].GetString(), static_cast<int>(sb["sourcePath"].GetStringLength()))
-            : QStringLiteral("value");
+        // An omitted overlay path preserves the existing formal path.
+        // An explicitly empty path has always meant the Tag's value in Runtime.
+        QString srcPath = QStringLiteral("value");
+        if (sb.HasMember("sourcePath") && sb["sourcePath"].IsString()) {
+            srcPath = QString::fromUtf8(sb["sourcePath"].GetString(),
+                                        static_cast<int>(sb["sourcePath"].GetStringLength()));
+        } else if (byTarget.count(tp)) {
+            const rapidjson::Value& existing = (*bm)[byTarget[tp]];
+            if (existing.HasMember("sourcePath") && existing["sourcePath"].IsString())
+                srcPath = QString::fromUtf8(existing["sourcePath"].GetString(),
+                                           static_cast<int>(existing["sourcePath"].GetStringLength()));
+        }
+        if (srcPath.isEmpty()) srcPath = QStringLiteral("value");
         setStr(model, "sourcePath", srcPath);
         setStr(model, "targetProperty", tp);
         // 仅当简单绑定显式提供 transformExpression 时才覆盖；否则保留正式模型的原值。

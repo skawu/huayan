@@ -2739,6 +2739,28 @@ int main(int argc, char** argv)
     testFormalValueTypeConsistency(root, typedPath);
     // A') 绕过 UI 的 QML 保存层守卫独立反例（直接注入矛盾 valueType/fallback 对）。
     testQmlMergeTypeGuard(root);
+    // Ordinary Tag path semantics: absence preserves a formal quality path;
+    // an explicit empty editor path means the actual value, not an invalid /1 path.
+    {
+        const QString base = QStringLiteral(
+            "{\"id\":\"path-probe\",\"bindingModels\":[{\"id\":\"bm.path\","
+            "\"targetProperty\":\"value\",\"sourceType\":\"tag\",\"sourceRef\":\"pressure\","
+            "\"sourcePath\":\"quality\",\"enabled\":true}]}");
+        const auto checkPath = [&](const QString& overlay, const QString& expected) {
+            QVariant returned;
+            const bool invoked = QMetaObject::invokeMethod(root, "mergeBindingsForSaveFromJson",
+                Q_RETURN_ARG(QVariant, returned), Q_ARG(QVariant, QVariant(base)),
+                Q_ARG(QVariant, QVariant(overlay)));
+            const QVariantList models = QJsonDocument::fromJson(returned.toString().toUtf8()).array().toVariantList();
+            check(invoked && models.size() == 1
+                && models.first().toMap().value(QStringLiteral("sourcePath")).toString() == expected,
+                "binding merge preserves omitted path and normalizes explicit value-path selection");
+        };
+        checkPath(QStringLiteral("{\"path-probe\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\"}]}"),
+                  QStringLiteral("quality"));
+        checkPath(QStringLiteral("{\"path-probe\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\",\"sourcePath\":\"\"}]}"),
+                  QStringLiteral("value"));
+    }
     // B) 纯继承资产：解除覆盖后即时态与重开态一致（独立工程，不扰动 R2 场景）。
     writePureInheritanceScenario(pureAssetPath);
     testAssetUnbindOverrideConsistency(root, pureAssetPath);

@@ -1049,9 +1049,11 @@ ApplicationWindow {
         const entry = prevEntry ? Object.assign({}, prevEntry) : {}
         entry.sourceRef = sourceRef
         entry.targetProperty = tgt
-        entry.sourcePath = (sourcePath !== undefined)
-            ? sourcePath
-            : (prevEntry && prevEntry.sourcePath !== undefined ? prevEntry.sourcePath : "")
+        // An omitted path is not an explicit clear. Preserve the inherited
+        // formal path on an existing binding; a new binding defaults to value.
+        if (sourcePath !== undefined) entry.sourcePath = sourcePath
+        // sourceRef was selected from the current project's real Tag catalog.
+        entry.sourceType = "tag"
         // fallbackValue：仅当调用方显式提供（值 !== undefined）才覆盖；undefined 表示「字段未修改」保留原值，
         // 显式空串 "" 表示「用户明确清空」。三种情况：未修改/清空/设新值。
         if (fallbackValue !== undefined) entry.fallbackValue = fallbackValue
@@ -1696,8 +1698,12 @@ ApplicationWindow {
                 model.id = baseM.id || (item.id + "-binding-" + tp)
                 model.sourceRef = userB.sourceRef
                 if (userB.sourceType) model.sourceType = userB.sourceType
-                model.sourcePath = (userB.sourcePath !== undefined && userB.sourcePath !== null)
-                    ? userB.sourcePath : (baseM.sourcePath || "value")
+                else if (!model.sourceType) model.sourceType = "tag"
+                // Empty is the explicit default-value-path selection in the
+                // editor; the persisted executable model names it explicitly.
+                const path = (userB.sourcePath !== undefined && userB.sourcePath !== null)
+                    ? userB.sourcePath : baseM.sourcePath
+                model.sourcePath = (path === undefined || path === null || path === "") ? "value" : path
                 model.targetProperty = tp
                 if (typeof userB.enabled === "boolean") model.enabled = userB.enabled
                 if (userB.transformExpression !== undefined) model.transformExpression = userB.transformExpression
