@@ -487,6 +487,45 @@ int main(int argc, char* argv[])
             && controller.editingDocument() == beforeStaleOverride,
         "stale point name override rejects without modifying any engineering state");
 
+    // Both formal and unsaved editor Tag bindings must block mixed reuse.
+    for (const QString &bindingKey : {QStringLiteral("bindingModels"), QStringLiteral("bindings")}) {
+        QVariantMap mixedSeed = beforeStaleOverride;
+        QVariantMap mixedProject = mixedSeed.value(QStringLiteral("project")).toMap();
+        QVariantList mixedPages = mixedProject.value(QStringLiteral("pages")).toList();
+        bool injected = false;
+        for (QVariant &pv : mixedPages) {
+            QVariantMap page = pv.toMap();
+            if (idOf(page) != pageIdForReuse) continue;
+            QVariantList items = page.value(QStringLiteral("items")).toList();
+            for (QVariant &iv : items) {
+                QVariantMap item = iv.toMap();
+                if (idOf(item) != QStringLiteral("valve-widget")) continue;
+                item.insert(bindingKey, QVariantList{QVariantMap{
+                    {QStringLiteral("sourceRef"), QStringLiteral("阀位反馈")},
+                    {QStringLiteral("targetProperty"), QStringLiteral("value")}}});
+                iv = item;
+                injected = true;
+            }
+            page.insert(QStringLiteral("items"), items);
+            pv = page;
+        }
+        mixedProject.insert(QStringLiteral("pages"), mixedPages);
+        mixedSeed.insert(QStringLiteral("project"), mixedProject);
+        ProjectDocumentController mixedController;
+        eng::check(injected && mixedController.beginEditing(mixedSeed),
+            "mixed reuse fixture retains the selected source widget");
+        const QVariantMap mixedBefore = mixedController.editingDocument();
+        const int mixedRevision = mixedController.editingRevision();
+        const QVariantMap mixedResult = mixedController.reuseObjectInstanceDraftNamed(
+            sourceId, appId, roleId, pageIdForReuse, QStringLiteral("混合绑定测试"),
+            QVariantMap(), QVariantMap(), mixedRevision);
+        eng::check(mixedResult.isEmpty()
+                && mixedController.lastError() == QStringLiteral("REUSE_MIXED_TAG_REFERENCE")
+                && mixedController.editingRevision() == mixedRevision
+                && mixedController.editingDocument() == mixedBefore,
+            "mixed ordinary Tag binding rejects atomically before reuse");
+    }
+
     reuseTimer.start();
     if (clickItem(window, reuseButton)) {
         ++reuseActions;
