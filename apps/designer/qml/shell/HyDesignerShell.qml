@@ -1551,43 +1551,47 @@ ApplicationWindow {
     // 类型默认来自 assetCatalog 的正式 component bindingModels，经 materializeComponentInstance
     // 物化（与画布 mapItems 同一事实源），不另造默认值、不新增 Schema 字段。
     function typeDefaultBindingFor(item, tp) {
-        if (!projectDocumentController || !item.assetId) return null
-        let builtin = {}
-        let user = {}
-        try { builtin = projectDocumentController.assetCatalog() || {} } catch (e) { return null }
-        if (projectDocumentController.userComponentCatalog) {
-            try { user = projectDocumentController.userComponentCatalog() || {} }
-            catch (e) { /* 用户目录不可用时仅用内置目录 */ }
+        if (!projectDocumentController || !item.assetId || item.inherit === false) return null
+        const id = String(item.assetId)
+        const version = String(item.sourceVersion || "")
+        const source = String(item.assetSource || "")
+        if (source && source !== "installed" && source !== "project") return null
+        const matches = function(catalog) {
+            return root.asNativeArray((catalog || {}).components).filter(function(c) {
+                return c && String(c.id || "") === id &&
+                    (!version || String(c.version || "") === version)
+            })
         }
-        const groups = [builtin.components, user.components]
-        for (let g = 0; g < groups.length; ++g) {
-            const comps = groups[g]
-            if (!comps || typeof comps.length !== "number") continue
-            for (let i = 0; i < comps.length; ++i) {
-                const comp = comps[i]
-                if (!comp || (comp.id || "") !== item.assetId) continue
-                let eff = {}
-                try {
-                    eff = projectDocumentController.materializeComponentInstance(
-                        comp.defaultProperties || {}, comp.bindingModels || [], {}, []) || {}
-                } catch (e) { return null }
-                const defs = eff.bindingModels
-                if (!defs || typeof defs.length !== "number") return null
-                for (let k = 0; k < defs.length; ++k) {
-                    const d = defs[k]
-                    if (d && d.targetProperty === tp)
-                        return {
-                            id: item.id + "-default-binding-" + tp,
-                            sourceType: "tag", sourceRef: d.sourceRef,
-                            sourcePath: "value", targetProperty: tp, enabled: true
-                        }
-                }
-                return null
-            }
+        let installed = [], project = []
+        try {
+            if (source !== "project") installed = matches(projectDocumentController.assetCatalog())
+            if (source !== "installed" && projectDocumentController.userComponentCatalog)
+                project = matches(projectDocumentController.userComponentCatalog())
+        } catch (e) { return null }
+        // Match the canvas origin rule for old versioned project components.
+        // An explicit origin never borrows a definition from another catalog.
+        // Unversioned historical items may use a unique candidate, never the
+        // first arbitrary version or an ambiguous cross-catalog identity.
+        const candidates = source === "project" ? project : source === "installed" ? installed
+            : version && project.length ? project : project.concat(installed)
+        if (candidates.length !== 1) return null
+        const comp = candidates[0]
+        if (item.componentType && comp.type && String(item.componentType) !== String(comp.type)) return null
+        let eff
+        try {
+            eff = projectDocumentController.materializeComponentInstance(
+                comp.defaultProperties || {}, comp.bindingModels || [], {}, []) || {}
+        } catch (e) { return null }
+        const defaults = root.asNativeArray(eff.bindingModels).filter(function(d) {
+            return d && d.targetProperty === tp
+        })
+        if (defaults.length !== 1 || !defaults[0].sourceRef) return null
+        return {
+            id: item.id + "-default-binding-" + tp,
+            sourceType: "tag", sourceRef: defaults[0].sourceRef,
+            sourcePath: "value", targetProperty: tp, enabled: true
         }
-        return null
     }
-
     // #1177 ENG-P0：绑定合并（统一在根级，供画布保存与跨页保存共用）。
     // item：画布 widget 或已缓存页面 item（含 bindingModels / loadedBoundTps / id / fromAssetCatalog / inherit）。
     // ob：shell.objectBindings（按 objectId 索引的编辑投影）。
