@@ -140,7 +140,8 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     # environment self-contained so real-event QTest runs don't depend on the
     # caller's PATH (0xC0000135 otherwise).
     set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])

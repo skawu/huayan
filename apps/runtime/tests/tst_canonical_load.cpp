@@ -880,6 +880,7 @@ void canonicalRoundTripFidelityCase()
     const auto reloaded =
         huayan::infrastructure::engineering::ProjectRepository::readDocumentFromPath(tmp);
     check(reloaded.has_value(), "fidelity: reopen ok");
+    if (!reloaded.has_value()) return;
     const auto& doc1 = reloaded.value();
 
     // 保真：用户创作内容逐字节一致（content 不被派生 model 镜像覆盖）。
@@ -892,7 +893,7 @@ void canonicalRoundTripFidelityCase()
     const auto t0 = huayan::infrastructure::engineering::extractTags(doc0);
     const auto t1 = huayan::infrastructure::engineering::extractTags(doc1);
     check(t0.size() == t1.size() && t0.size() == 3, "fidelity: tag count preserved (3)");
-    for (std::size_t i = 0; i < t0.size(); ++i) {
+    for (std::size_t i = 0; i < t0.size() && i < t1.size(); ++i) {
         const bool same = t0[i].name == t1[i].name
                           && t0[i].dataType == t1[i].dataType
                           && t0[i].valueJson == t1[i].valueJson;
@@ -908,6 +909,7 @@ void canonicalRoundTripFidelityCase()
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
+    std::cout << std::unitbuf;
     std::cout << "== #983 Runtime canonical load chain regression ==\n";
     canonicalSuccessCase();
     referencePumpCase();

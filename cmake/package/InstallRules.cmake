@@ -128,6 +128,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets")
         DESTINATION "assets/primitives"
     )
 endif()
+# Static browsing thumbnails are not versioned asset definitions.
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-thumbnails")
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-thumbnails"
+            DESTINATION "assets/primitives")
+endif()
 
 # ── User docs (authored separately; may be absent in minimal checkouts) ────
 # Never fail the install when these docs are missing.
