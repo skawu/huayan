@@ -17,8 +17,9 @@ ApplicationWindow {
     id: root
     objectName: "HyDesignerShell"
 
-    width: 1920
-    height: 1080
+    // 初始尺寸只设一次，不把 width/height 绑定成常量：否则原生窗口被外部 resize
+    // （如低分辨率证据的 --geometry）后，QML 绑定会把逻辑宽度拉回 1920，导致
+    // root.width < 1500 的窄屏适配永不触发、顶栏命令被裁切。
     minimumWidth: 1280
     minimumHeight: 720
     visible: true
@@ -619,7 +620,15 @@ ApplicationWindow {
         return true
     }
 
-    Component.onCompleted: root.ensureCurrentProject()
+    Component.onCompleted: {
+        // 初始尺寸只设一次，不把 width/height 绑定成常量：否则原生窗口被外部 resize
+        // （低分辨率证据的 --geometry）后，QML 绑定会把逻辑宽度拉回 1920，
+        // 使 root.width < 1500 的窄屏适配永不触发、顶栏命令被裁切。
+        // 外部 geometry 由 main.cpp 在 show 后同步设置 root 的 width/height（晚于此处）。
+        width = 1920
+        height = 1080
+        root.ensureCurrentProject()
+    }
     // 窄屏/高 DPI 下第四层会挤占编辑器：首次获得有效宽度时决定默认折叠状态，
     // 之后用户可通过顶栏「显示/隐藏检查器」自行控制，结构保持四层。
     property bool _inspectorAutoSized: false

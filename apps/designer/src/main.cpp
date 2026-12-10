@@ -806,6 +806,16 @@ int main(int argc, char *argv[]) {
                     if (okW && okH && gw > 0 && gh > 0) {
                         window->setVisibility(QWindow::Windowed);
                         window->resize(gw, gh);
+                        // QML 侧不再把 width/height 绑定为常量；这里同步逻辑尺寸，
+                        // 使 root.width < 1500 的窄屏适配与原生窗口尺寸一致，顶栏不被裁切。
+                        if (rootObject) {
+                            rootObject->setProperty("width", gw);
+                            rootObject->setProperty("height", gh);
+                        }
+                        appendStartupLog(QStringLiteral("window geometry set to %1x%2 (qml %3x%4)")
+                                             .arg(gw).arg(gh)
+                                             .arg(rootObject ? rootObject->property("width").toInt() : -1)
+                                             .arg(rootObject ? rootObject->property("height").toInt() : -1));
                         qInfo() << "Window geometry set to" << gw << "x" << gh;
                     }
                 }
