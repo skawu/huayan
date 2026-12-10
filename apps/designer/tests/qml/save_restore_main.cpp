@@ -150,11 +150,12 @@ int main(int argc, char** argv)
     presentation[QStringLiteral("pages")] = pagesOut;
     content[QStringLiteral("presentation")] = presentation;
     raw[QStringLiteral("content")] = content;
-    // 设定确定性元数据，便于验证描述/创建时间不被清零。
+    // 设定确定性描述，验证保存后不被清零。
+    // createdAt/updatedAt 依 R3/#2199/TD-03 属 canonical 不持久化的 legacy 字段，
+    // 不再注入 metadata：当前 canonical 契约对该 envelope 严格校验，注入整数时间值
+    // 会让夹具被分类为 PROJECT_CANONICAL_INVALID 而 fail-closed（测试自身也不断言它们）。
     QJsonObject meta = raw.value(QStringLiteral("metadata")).toObject();
     meta[QStringLiteral("description")] = QJsonValue(QStringLiteral("参考泵样例描述"));
-    meta[QStringLiteral("createdAt")] = QJsonValue(1000);
-    meta[QStringLiteral("updatedAt")] = QJsonValue(2000);
     raw[QStringLiteral("metadata")] = meta;
     const QString tmp2 = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
         + QStringLiteral("/huayan-saverestore-B.hy");
@@ -168,8 +169,14 @@ int main(int argc, char** argv)
 
     ProjectDocumentController C;
     const QVariantMap docC = C.loadProject(tmp2);
+    // fail-closed：夹具若不符合 canonical 契约，明确报失败而不是在空列表上 .at(0) 崩溃。
+    check(docC.contains(QStringLiteral("project")),
+          QStringLiteral("C load canonical fixture ok: %1").arg(C.lastError()));
     const QVariantMap projC = docC.value(QStringLiteral("project")).toMap();
-    QVariantList itemsC = projC.value(QStringLiteral("pages")).toList().at(0).toMap().value(QStringLiteral("items")).toList();
+    const QVariantList pagesC = projC.value(QStringLiteral("pages")).toList();
+    check(!pagesC.isEmpty(), QStringLiteral("C fixture has at least one page"));
+    QVariantList itemsC = pagesC.isEmpty() ? QVariantList()
+        : pagesC.at(0).toMap().value(QStringLiteral("items")).toList();
     for (QVariant& v : itemsC) {
         QVariantMap it = v.toMap();
         if (it.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { it.insert(QStringLiteral("x"), 300); v = it; }
@@ -192,7 +199,7 @@ int main(int argc, char** argv)
     check(projD.value(QStringLiteral("description")).toString() == QStringLiteral("参考泵样例描述"),
           QStringLiteral("D description preserved (not zeroed): %1").arg(projD.value(QStringLiteral("description")).toString()));
     // createdAt/updatedAt 同上，canonical 不持久化（R3/#2199），仅记录实际值。
-    std::printf("INFO: D createdAt=%lld (set 1000 in fixture, canonical 不持久化)\n",
+    std::printf("INFO: D createdAt=%lld (canonical 不持久化)\n",
                 projD.value(QStringLiteral("createdAt")).toString().toLongLong());
     std::printf("INFO: D modifiedAt=%lld (canonical 不持久化)\n",
                 projD.value(QStringLiteral("modifiedAt")).toString().toLongLong());
