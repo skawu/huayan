@@ -418,19 +418,32 @@ int main()
             const QVariantList errs = res.value(QStringLiteral("errors")).toList();
             bool conflictOnPump = false;
             bool badPropOnMetric = false;
+            bool pumpShownNamed = false;
+            bool metricShownNamed = false;
             for (const QVariant& v : errs) {
                 const QVariantMap m = v.toMap();
                 const QString code = m.value(QStringLiteral("code")).toString();
                 const QString oid = m.value(QStringLiteral("objectId")).toString();
+                const QString msg = m.value(QStringLiteral("message")).toString();
                 if (code == QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")
-                    && oid == QStringLiteral("pump-01")) conflictOnPump = true;
+                    && oid == QStringLiteral("pump-01")) {
+                    conflictOnPump = true;
+                    pumpShownNamed = msg.contains(QStringLiteral("1# 排水泵"))
+                        && !msg.contains(QStringLiteral("未命名图元"));
+                }
                 if (code == QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE")
-                    && oid == QStringLiteral("metric-pressure")) badPropOnMetric = true;
+                    && oid == QStringLiteral("metric-pressure")) {
+                    badPropOnMetric = true;
+                    metricShownNamed = msg.contains(QStringLiteral("出口压力"))
+                        && !msg.contains(QStringLiteral("未命名图元"));
+                }
             }
             check(conflictOnPump,
                   "real dual-pump: pump-01 dischargePressure cross-source conflict diagnosed");
             check(badPropOnMetric,
                   "real dual-pump: metric-pressure non-bindable member target diagnosed");
+            check(pumpShownNamed && metricShownNamed,
+                  "real dual-pump: diagnostics show properties.title display name, not '未命名图元'");
         }
     }
 

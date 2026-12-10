@@ -6398,8 +6398,13 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             const QVariantMap item = iv.toMap();
             const QString itemId = item.value(QStringLiteral("id")).toString();
             ++itemCount;
-            // 用户语言：问题文本使用图元显示名（canonical label），定位仍绑定稳定 id。
-            const QString itemLabel = item.value(QStringLiteral("label")).toString().trimmed();
+            // 用户语言：问题文本使用图元显示名，定位仍绑定稳定 id。
+            // 真实工程图元常用 properties.title 承载显示名（canvas 检查器也据此呈现），
+            // label 可能不存在；回退到 title 避免所有校验文案退化成「未命名图元」。
+            QString itemLabel = item.value(QStringLiteral("label")).toString().trimmed();
+            if (itemLabel.isEmpty())
+                itemLabel = item.value(QStringLiteral("properties")).toMap()
+                    .value(QStringLiteral("title")).toString().trimmed();
             const QString itemShown = itemLabel.isEmpty()
                 ? QStringLiteral("未命名图元") : itemLabel;
             if (itemId.isEmpty()) {
