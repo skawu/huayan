@@ -423,10 +423,10 @@
         <file>assets/primitives/devices/fluid/device-tank-neutral.svg</file>
         <file>assets/primitives/devices/fluid/device-valve-industrial.svg</file>
         <file>assets/primitives/devices/fluid/device-valve-industrial-neutral-candidate.svg</file>
-        <file>assets/primitives/industrial-assets/thumbnails/pipe.svg</file>
-        <file>assets/primitives/industrial-assets/thumbnails/metric-card.svg</file>
-        <file>assets/primitives/industrial-assets/thumbnails/labeled-value.svg</file>
-        <file>assets/primitives/industrial-assets/thumbnails/status-light.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/pipe.svg">assets/primitives/industrial-thumbnails/pipe.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/metric-card.svg">assets/primitives/industrial-thumbnails/metric-card.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/labeled-value.svg">assets/primitives/industrial-thumbnails/labeled-value.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/status-light.svg">assets/primitives/industrial-thumbnails/status-light.svg</file>
         <file>assets/primitives/devices/fluid/device-reducer.svg</file>
         <file>assets/primitives/devices/fluid/device-solenoid-valve.svg</file>
         <file>assets/primitives/devices/fluid/device-tank.svg</file>
