@@ -206,9 +206,9 @@ int main(int argc, char* argv[])
                    reopened.editingApplicationDefinitions().size() == 1 &&
                    reopened.editingApplicationInstances().size() == 1,
             "seeded model and application siblings retained");
-        const QVariantMap slots = loaded.value(QStringLiteral("canonicalContent")).toMap();
+        const QVariantMap loadedCanonicalContent = loaded.value(QStringLiteral("canonicalContent")).toMap();
         const QVariantMap originalSlots = seed.value(QStringLiteral("canonicalContent")).toMap();
-        const QJsonDocument data = QJsonDocument::fromJson(slots.value(QStringLiteral("data")).toString().toUtf8());
+        const QJsonDocument data = QJsonDocument::fromJson(loadedCanonicalContent.value(QStringLiteral("data")).toString().toUtf8());
         const QJsonDocument originalData = QJsonDocument::fromJson(originalSlots.value(QStringLiteral("data")).toString().toUtf8());
         eng::check(data.isObject() && originalData.isObject() && data.object() == originalData.object() &&
                    data.object().value(QStringLiteral("objectMemberConnections")).toArray().size() == 1,
