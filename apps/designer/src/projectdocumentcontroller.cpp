@@ -3754,6 +3754,28 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
                     return {};
                 }
             }
+            // 跨表示同目标冲突：普通绑定已占用该属性时，不静默并入成员引用来源，
+            // 原子拒绝并要求用户先显式解除其一（#2917 双泵实证）。不删除既有工程事实。
+            for (const QVariant &bv : item.value(QStringLiteral("bindingModels")).toList()) {
+                if (bv.toMap().value(QStringLiteral("targetProperty")).toString() == property) {
+                    setLastError(QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT"));
+                    return {};
+                }
+            }
+            const QVariant simpleBindings = item.value(QStringLiteral("bindings"));
+            if (simpleBindings.metaType().id() == QMetaType::QVariantMap) {
+                if (simpleBindings.toMap().contains(property)) {
+                    setLastError(QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT"));
+                    return {};
+                }
+            } else if (simpleBindings.metaType().id() == QMetaType::QVariantList) {
+                for (const QVariant &sv : simpleBindings.toList()) {
+                    if (sv.toMap().value(QStringLiteral("targetProperty")).toString() == property) {
+                        setLastError(QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT"));
+                        return {};
+                    }
+                }
+            }
             // This is a design reference, not bindingModels. Runtime cannot
             // render it as a Good sample before the authoritative projection exists.
             authored = QVariantMap{
@@ -6408,12 +6430,28 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             // A stale connection must be shown as a broken engineering link,
             // rather than silently rendering an old sourceRef/fallback value.
             const QVariant memberRefs = item.value(QStringLiteral("memberPresentationRefs"));
+            // 成员引用目标集合提升到外层：下面要与普通绑定的 targetProperty 比对，
+            // 检出「同一目标属性同时有成员引用来源与普通点位绑定来源」的跨表示冲突。
+            QSet<QString> referencedProperties;
             if (memberRefs.isValid() && !memberRefs.canConvert<QVariantList>()) {
                 errors.append(issue(QStringLiteral("error"),
                     QStringLiteral("PRESENTATION_MEMBER_REFERENCE_INVALID"),
                     QStringLiteral("图元的工业对象成员引用结构非法。"), pageId, itemId));
             } else {
-                QSet<QString> referencedProperties;
+                // 成员引用的目标属性必须属于该图元真实资产的「可绑定」schema，
+                // 与写入命令 attachEditingMemberToWidgetDraft 使用同一事实源。
+                // 存量/导入工程不会被写入路径校验，必须在全局校验中补齐诊断，
+                // 否则非法 targetProperty 会以「已关联但永不生效」的状态留在工程里。
+                const QString widgetType = item.value(QStringLiteral("type")).toString();
+                const QVariantMap memberRefSchema = componentSchemaFor(widgetType);
+                QSet<QString> schemaBindableProperties;
+                for (const QVariant &spv : memberRefSchema.value(QStringLiteral("properties")).toList()) {
+                    const QVariantMap sp = spv.toMap();
+                    if (sp.value(QStringLiteral("kind")).toString() == QLatin1String("editable"))
+                        continue;
+                    const QString spId = sp.value(QStringLiteral("id")).toString();
+                    if (!spId.isEmpty()) schemaBindableProperties.insert(spId);
+                }
                 for (const QVariant &refValue : memberRefs.toList()) {
                     const QVariantMap ref = refValue.toMap();
                     const QString property = ref.value(QStringLiteral("targetProperty")).toString();
@@ -6446,6 +6484,16 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                             QStringLiteral("图元成员引用已失效或重复，请重新关联具体工程对象测量成员。"),
                             pageId, itemId));
                     } else {
+                        // 结构合法≠语义合法：目标属性必须属于真实资产的可绑定 schema。
+                        // 与写入命令同一事实源，覆盖存量/导入工程的非法 targetProperty。
+                        if (!schemaBindableProperties.isEmpty() &&
+                            !schemaBindableProperties.contains(property)) {
+                            errors.append(issue(QStringLiteral("error"),
+                                QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE"),
+                                QStringLiteral("图元「%1」的成员引用指向不可绑定属性「%2」，请改用该组件真实支持的属性。")
+                                    .arg(itemShown, property),
+                                pageId, itemId, property));
+                        }
                         warnings.append(issue(QStringLiteral("warning"),
                             QStringLiteral("PRESENTATION_MEMBER_DRAFT_UNRESOLVED"),
                             QStringLiteral("图元已关联工业对象测量成员，但尚未获得有效现场数据；显示仍属于设计态。"),
@@ -6468,8 +6516,22 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                 const QVariantMap sm = simpleBindings.toMap();
                 for (auto it = sm.cbegin(); it != sm.cend(); ++it) allBindings.append(it.value());
             }
+            QSet<QString> reportedCrossSourceTargets;
             for (const QVariant &bv : allBindings) {
                 const QVariantMap bm = bv.toMap();
+                const QString bindTarget = bm.value(QStringLiteral("targetProperty")).toString().trimmed();
+                // 跨表示同目标冲突：同一 targetProperty 既有成员引用来源又有普通绑定来源，
+                // 两个来源不自动合并也不静默裁决；阻断并要求用户显式选择其一（#2917 实证）。
+                if (!bindTarget.isEmpty() && referencedProperties.contains(bindTarget)
+                    && !reportedCrossSourceTargets.contains(bindTarget)) {
+                    reportedCrossSourceTargets.insert(bindTarget);
+                    errors.append(issue(QStringLiteral("error"),
+                        QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT"),
+                        QStringLiteral("图元「%1」的属性「%2」同时存在对象成员引用与普通点位绑定两个来源，"
+                                       "请显式选择保留其一后重新校验。")
+                            .arg(itemShown, bindTarget),
+                        pageId, itemId, bindTarget));
+                }
                 const QString srcRef = bm.value(QStringLiteral("sourceRef")).toString().trimmed();
                 const QString srcTag = bm.value(QStringLiteral("tag")).toString().trimmed();
                 const QString src = !srcRef.isEmpty() ? srcRef : srcTag;

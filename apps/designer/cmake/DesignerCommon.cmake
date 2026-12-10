@@ -157,6 +157,8 @@ function(huayan_designer_add_unit_test _suffix _main_src)
         ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
     )
     huayan_designer_test_common(${_target})
+    # 与 QML 测试宏一致暴露源码根：纯 C++ 测试可读取随仓库提供的 canonical 样例做实证。
+    target_compile_definitions(${_target} PRIVATE HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")
     add_test(NAME Designer.Persistence.${_suffix} COMMAND ${_target})
     if(_arg_TIMEOUT)
         set_tests_properties(Designer.Persistence.${_suffix} PROPERTIES

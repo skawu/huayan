@@ -16,6 +16,11 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QString>
+#include <QStringList>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QFile>
 #include <iostream>
 #include <string>
 
@@ -98,6 +103,147 @@ QVariantMap makeDocument(bool dangling, bool duplicateItem, bool outOfBounds,
 
     QVariantMap doc;
     doc[QStringLiteral("project")] = proj;
+    return doc;
+}
+
+// #2917 实证反例：同一图元既有普通点位绑定、又有成员引用，且其中一条成员引用
+// 的目标属性不属于真实资产 schema。两项都必须在全局校验中暴露，不能静默留在工程里。
+QVariantMap makeMemberDiagnosticDocument()
+{
+    QVariantMap tag;
+    tag[QStringLiteral("name")] = QStringLiteral("tank.pressure");
+    tag[QStringLiteral("unit")] = QStringLiteral("kPa");
+    QVariantList tags;
+    tags.append(tag);
+
+    QVariantMap bm;
+    bm[QStringLiteral("id")] = QStringLiteral("bm.value");
+    bm[QStringLiteral("targetProperty")] = QStringLiteral("value");
+    bm[QStringLiteral("sourceRef")] = QStringLiteral("tank.pressure");
+    bm[QStringLiteral("enabled")] = true;
+    QVariantList bindingModels;
+    bindingModels.append(bm);
+
+    // 两条成员引用：value 与普通绑定冲突；pressure 不在 IndustrialMetricCard 可绑定 schema 内。
+    const QString ids[2] = {
+        QStringLiteral("11111111-1111-4111-8111-111111111111"),
+        QStringLiteral("22222222-2222-4222-8222-222222222222")
+    };
+    const QString conns[2] = {
+        QStringLiteral("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        QStringLiteral("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+    };
+    const QString objId = QStringLiteral("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    const QString memberId = QStringLiteral("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+    const QString props[2] = { QStringLiteral("value"), QStringLiteral("pressure") };
+    QVariantList refs;
+    QJsonArray connections;
+    for (int i = 0; i < 2; ++i) {
+        QVariantMap ref;
+        ref[QStringLiteral("id")] = ids[i];
+        ref[QStringLiteral("connectionId")] = conns[i];
+        ref[QStringLiteral("objectInstanceId")] = objId;
+        ref[QStringLiteral("memberId")] = memberId;
+        ref[QStringLiteral("status")] = QStringLiteral("draft");
+        ref[QStringLiteral("targetProperty")] = props[i];
+        refs.append(ref);
+        QJsonObject conn;
+        conn[QStringLiteral("id")] = conns[i];
+        QJsonObject target;
+        target[QStringLiteral("objectInstanceId")] = objId;
+        target[QStringLiteral("memberId")] = memberId;
+        conn[QStringLiteral("target")] = target;
+        connections.append(conn);
+    }
+
+    QVariantMap item;
+    item[QStringLiteral("id")] = QStringLiteral("metric-pressure");
+    item[QStringLiteral("label")] = QStringLiteral("出口压力表");
+    item[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+    item[QStringLiteral("x")] = 10;
+    item[QStringLiteral("y")] = 10;
+    item[QStringLiteral("width")] = 200;
+    item[QStringLiteral("height")] = 120;
+    item[QStringLiteral("bindingModels")] = bindingModels;
+    item[QStringLiteral("memberPresentationRefs")] = refs;
+
+    QVariantMap page;
+    page[QStringLiteral("id")] = QStringLiteral("page-1");
+    page[QStringLiteral("title")] = QStringLiteral("泵站总览");
+    page[QStringLiteral("width")] = 1920;
+    page[QStringLiteral("height")] = 1080;
+    QVariantList diagnosticItems;
+    diagnosticItems.append(item);
+    page[QStringLiteral("items")] = diagnosticItems;
+    QVariantList diagnosticPages;
+    diagnosticPages.append(page);
+
+    QVariantMap proj;
+    proj[QStringLiteral("projectId")] = QStringLiteral("member-diagnostic-probe");
+    proj[QStringLiteral("entryPageId")] = QStringLiteral("page-1");
+    proj[QStringLiteral("pages")] = diagnosticPages;
+    proj[QStringLiteral("tags")] = tags;
+
+    QVariantMap doc;
+    doc[QStringLiteral("project")] = proj;
+    QJsonObject data;
+    data[QStringLiteral("objectMemberConnections")] = connections;
+    QVariantMap content;
+    content[QStringLiteral("data")] =
+        QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact));
+    // definitions/objects 为空对象是合法的（无工业对象 draft 也要能校验图元层）。
+    content[QStringLiteral("definitions")] = QStringLiteral("{}");
+    content[QStringLiteral("objects")] = QStringLiteral("{}");
+    doc[QStringLiteral("canonicalContent")] = content;
+    return doc;
+}
+
+// 读取真实双泵 canonical 工程，构造与 save/QML buildValidationDocument 同形状的投影，
+// 以实证 #2917 指出的 pump-01 跨表示双来源与 metric-pressure 资产属性不匹配。
+QVariantMap makeDualPumpDocument(bool* loaded)
+{
+    const QString path = QStringLiteral(HUAYAN_SOURCE_ROOT)
+        + QStringLiteral("/examples/projects/dual-pump-monitoring-canonical.hy");
+    QFile f(path);
+    if (loaded) *loaded = false;
+    if (!f.open(QIODevice::ReadOnly)) return {};
+    const QJsonDocument parsed = QJsonDocument::fromJson(f.readAll());
+    f.close();
+    if (!parsed.isObject()) return {};
+    const QJsonObject root = parsed.object();
+    const QJsonObject content = root.value(QStringLiteral("content")).toObject();
+
+    QVariantMap canonical;
+    QVariantList slotNames;
+    slotNames.append(QStringLiteral("definitions"));
+    slotNames.append(QStringLiteral("objects"));
+    slotNames.append(QStringLiteral("applications"));
+    slotNames.append(QStringLiteral("data"));
+    slotNames.append(QStringLiteral("monitoring"));
+    for (const QVariant& slotValue : slotNames) {
+        const QString slotName = slotValue.toString();
+        canonical.insert(slotName, QString::fromUtf8(
+            QJsonDocument(content.value(slotName).toObject()).toJson(QJsonDocument::Compact)));
+    }
+
+    const QJsonObject presentation = content.value(QStringLiteral("presentation")).toObject();
+    QVariantMap proj;
+    proj[QStringLiteral("projectId")] = root.value(QStringLiteral("metadata")).toObject()
+        .value(QStringLiteral("id")).toString();
+    proj[QStringLiteral("entryPageId")] = presentation.value(QStringLiteral("entryPageId")).toString();
+    proj[QStringLiteral("pages")] =
+        QJsonDocument(presentation.value(QStringLiteral("pages")).toArray()).toVariant();
+    proj[QStringLiteral("tags")] =
+        QJsonDocument(content.value(QStringLiteral("data")).toObject()
+                          .value(QStringLiteral("tags")).toArray()).toVariant();
+    proj[QStringLiteral("dataSources")] =
+        QJsonDocument(content.value(QStringLiteral("data")).toObject()
+                          .value(QStringLiteral("dataSources")).toArray()).toVariant();
+
+    QVariantMap doc;
+    doc[QStringLiteral("canonicalContent")] = canonical;
+    doc[QStringLiteral("project")] = proj;
+    if (loaded) *loaded = true;
     return doc;
 }
 
@@ -246,6 +392,46 @@ int main()
               "user language: dangling binding shows widget name and missing point name");
         check(!msg.contains(QStringLiteral("widget-a")),
               "user language: dangling binding hides raw widget id");
+    }
+
+    // 5) #2917 实证反例：跨表示同目标冲突 + 成员引用目标属性不属于资产 schema。
+    {
+        const QVariantMap res = controller.validateDesignerDocument(makeMemberDiagnosticDocument());
+        const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+        check(hasCode(errs, QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")),
+              "member diagnostics: cross-representation same-target conflict is blocked");
+        check(hasCode(errs, QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE")),
+              "member diagnostics: target property outside asset bindable schema is blocked");
+        const QString conflictMsg = messageOf(errs, QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT"));
+        check(conflictMsg.contains(QStringLiteral("出口压力表")) && !conflictMsg.contains(QStringLiteral("metric-pressure")),
+              "member diagnostics: conflict message uses widget display name, hides raw id");
+    }
+
+    // 6) 真实双泵工程实证（#2917 下一出口）：两项诊断必须在真实 canonical 投影上命中，
+    //    而不只是合成夹具。pump-01 跨表示双来源；metric-pressure 成员引用目标属性非资产可绑定。
+    {
+        bool loaded = false;
+        const QVariantMap doc = makeDualPumpDocument(&loaded);
+        check(loaded, "dual-pump fixture: real canonical project readable");
+        if (loaded) {
+            const QVariantMap res = controller.validateDesignerDocument(doc);
+            const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+            bool conflictOnPump = false;
+            bool badPropOnMetric = false;
+            for (const QVariant& v : errs) {
+                const QVariantMap m = v.toMap();
+                const QString code = m.value(QStringLiteral("code")).toString();
+                const QString oid = m.value(QStringLiteral("objectId")).toString();
+                if (code == QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")
+                    && oid == QStringLiteral("pump-01")) conflictOnPump = true;
+                if (code == QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE")
+                    && oid == QStringLiteral("metric-pressure")) badPropOnMetric = true;
+            }
+            check(conflictOnPump,
+                  "real dual-pump: pump-01 dischargePressure cross-source conflict diagnosed");
+            check(badPropOnMetric,
+                  "real dual-pump: metric-pressure non-bindable member target diagnosed");
+        }
     }
 
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");
