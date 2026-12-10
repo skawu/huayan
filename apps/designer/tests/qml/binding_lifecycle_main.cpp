@@ -752,7 +752,10 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
               "R2-bindings(非法数值): existing numeric fallback 12 preserved after rejection");
     }
 
-    // 场景 8：磁盘 canonical 的 boolean 类型保真（bool 输入 → 保存）。
+    // 场景 8：正式 valueType=double 的对象上，绕过式 bool fallback 必须被持久化层拒绝，
+    // 磁盘保留原数值 fallback，不落盘「double + bool」矛盾 canonical。
+    // 真实 UI 路径下 ComboBox 选择不兼容类型同样被 parseFallbackValue 拒绝（见 R3-TYPE 阶段1）；
+    // 这里用 setProperty 绕过 UI 直接构造矛盾态，验证保存层这道防线仍成立。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("bool"));
@@ -764,12 +767,15 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
         bool ok = false;
         const QJsonObject doc = readCanonicalFromDisk(tmpPath, &ok);
         const QJsonObject model = canonicalBindingModel(findCanonicalItem(doc, oid), tp);
-        const QJsonValue fb = model.value(QStringLiteral("options")).toObject().value(QStringLiteral("fallback"));
-        check(ok && !model.isEmpty() && fb.isBool() && fb.toBool(),
-              "R2-bindings(磁盘布尔): disk canonical options.fallback is JSON bool true");
+        const QJsonObject opts = model.value(QStringLiteral("options")).toObject();
+        const QJsonValue fb = opts.value(QStringLiteral("fallback"));
+        check(ok && !model.isEmpty() && opts.value(QStringLiteral("valueType")).toString() == QStringLiteral("double")
+              && fb.isDouble() && fb.toDouble() == 12.0,
+              "R2-bindings(磁盘布尔): inconsistent bool fallback rejected, disk keeps double fallback 12");
     }
-    // 场景 9：磁盘 canonical 的 string 类型保真（合法字符串不被改写）。
-    seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), QStringLiteral("normal"));
+    // 场景 9：同样地，正式 valueType=double 的对象上绕过式 string fallback 被拒绝，
+    // 磁盘保留原数值 fallback；合法字符串类型的磁盘保真由 R3-TYPE 阶段2 用真实下拉覆盖。
+    seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("string"));
     field->setProperty("text", QStringLiteral("normal"));
@@ -780,9 +786,11 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
         bool ok = false;
         const QJsonObject doc = readCanonicalFromDisk(tmpPath, &ok);
         const QJsonObject model = canonicalBindingModel(findCanonicalItem(doc, oid), tp);
-        const QJsonValue fb = model.value(QStringLiteral("options")).toObject().value(QStringLiteral("fallback"));
-        check(ok && !model.isEmpty() && fb.isString() && fb.toString() == QStringLiteral("normal"),
-              "R2-bindings(磁盘字符串): disk canonical options.fallback stays JSON string \"normal\"");
+        const QJsonObject opts = model.value(QStringLiteral("options")).toObject();
+        const QJsonValue fb = opts.value(QStringLiteral("fallback"));
+        check(ok && !model.isEmpty() && opts.value(QStringLiteral("valueType")).toString() == QStringLiteral("double")
+              && fb.isDouble() && fb.toDouble() == 12.0,
+              "R2-bindings(磁盘字符串): inconsistent string fallback rejected, disk keeps double fallback 12");
     }
     // 清理本函数注入的类型状态，避免污染后续 canonical 审计/资产场景。
     panel->setProperty("bindingFallbackValueType", QString());

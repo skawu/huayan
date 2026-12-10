@@ -466,18 +466,21 @@ int main(int argc, char** argv)
               "[JOURNEY] real click: run validation on stale binding fixture");
         QVariantMap realIssue;
         for (const QVariant& e : root->property("validationErrors").toList())
-            if (e.toMap().value(QStringLiteral("sourceFb")).toString() == QStringLiteral("journey.removed.tag")
+            if (e.toMap().value(QStringLiteral("sourceRef")).toString() == QStringLiteral("journey.removed.tag")
                     && e.toMap().value(QStringLiteral("objectId")).toString() == sel) realIssue = e.toMap();
         check(!realIssue.isEmpty(), "[JOURNEY] C++ validator produced real object-scoped error");
+        // 当前语义：带 pageId+objectId 的问题直接回到所属画面并选中对象（binding 检查器），
+        // 不再跳到独立 bindings 页；断言同时检查页面与选中对象，强于旧的单页断言。
         check(QMetaObject::invokeMethod(root, "jumpToIssue", Q_ARG(QVariant, QVariant(realIssue)))
-              && root->property("activePageId").toString() == QStringLiteral("bindings"),
-              "[JOURNEY] validation issue navigated back to owning object");
+              && root->property("activePageId").toString() == QStringLiteral("canvas")
+              && root->property("selectedObjectId").toString() == sel,
+              "[JOURNEY] validation issue navigated back to owning object on canvas");
         root->setProperty("objectBindings", cleanBindings);
         QMetaObject::invokeMethod(root, "runValidation");
         QTest::qWait(120);
         bool staleCleared = true;
         for (const QVariant& e : root->property("validationErrors").toList())
-            if (e.toMap().value(QStringLiteral("sourceFb")).toString() == QStringLiteral("journey.removed.tag"))
+            if (e.toMap().value(QStringLiteral("sourceRef")).toString() == QStringLiteral("journey.removed.tag"))
                 staleCleared = false;
         check(staleCleared, "[JOURNEY] stale binding removed after locate");
 
