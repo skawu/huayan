@@ -6,6 +6,8 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QImage>
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QMetaObject>
 #include <QPointF>
@@ -168,6 +170,54 @@ int main(int argc, char* argv[])
         eng::check(!sourceConnectionId.isEmpty() && !idOf(ref).isEmpty(),
             "S3 GUI fixture has a real member connection and presentation reference");
         eng::check(c.saveEditingProject(path), "S3 GUI fixture saved");
+    }
+
+    // First-save from a populated engineering seed: the new target has no
+    // disk predecessor, even though the editing baseline contains instances.
+    // A parameter edit must not discard definitions, application assignments,
+    // member connections or the source file.
+    {
+        ProjectDocumentController seeded;
+        QVariantMap seed = seeded.openProjectCanonical(path);
+        if (seed.isEmpty()) {
+            eng::check(false, "source seed opens through canonical authority");
+            return 1;
+        }
+        QVariantMap project = seed.value(QStringLiteral("project")).toMap();
+        project.remove(QStringLiteral("projectId"));
+        project.insert(QStringLiteral("name"), QStringLiteral("S3 seeded first save"));
+        seed.insert(QStringLiteral("project"), project);
+        if (!seeded.beginEditing(seed)) {
+            eng::check(false, "seeded first save has a populated editing authority");
+            return 1;
+        }
+        const QVariantMap changed = seeded.updateEditingObjectInstanceDraft(
+            sourceId, QVariantMap{{memberId, QVariant(47.5)}}, seeded.editingRevision());
+        eng::check(!changed.isEmpty(), "seeded first save changes a real model parameter");
+        const QString seededPath = dir.filePath(QStringLiteral("s3-seeded-first-save.hy"));
+        eng::check(seeded.saveEditingProject(seededPath), "populated edited seed saves to a new target");
+        ProjectDocumentController reopened;
+        const QVariantMap loaded = reopened.openProjectCanonical(seededPath);
+        eng::check(!loaded.isEmpty() && reopened.beginEditing(loaded), "populated seed reopens");
+        const QVariantMap instance = findById(reopened.editingObjectInstances(), sourceId);
+        eng::check(instance.value(QStringLiteral("parameterValues")).toMap().value(memberId).toDouble() == 47.5,
+            "seeded parameter preserved after reopening");
+        eng::check(reopened.editingObjectTypes().size() == 1 &&
+                   reopened.editingApplicationDefinitions().size() == 1 &&
+                   reopened.editingApplicationInstances().size() == 1,
+            "seeded model and application siblings retained");
+        const QVariantMap slots = loaded.value(QStringLiteral("canonicalContent")).toMap();
+        const QVariantMap originalSlots = seed.value(QStringLiteral("canonicalContent")).toMap();
+        const QJsonDocument data = QJsonDocument::fromJson(slots.value(QStringLiteral("data")).toString().toUtf8());
+        const QJsonDocument originalData = QJsonDocument::fromJson(originalSlots.value(QStringLiteral("data")).toString().toUtf8());
+        eng::check(data.isObject() && originalData.isObject() && data.object() == originalData.object() &&
+                   data.object().value(QStringLiteral("objectMemberConnections")).toArray().size() == 1,
+            "unmodified member connection and data slot retained");
+        const QVariantMap oldDoc = reopened.openProjectCanonical(path);
+        eng::check(!oldDoc.isEmpty() && reopened.beginEditing(oldDoc), "original project still opens");
+        eng::check(findById(reopened.editingObjectInstances(), sourceId).value(QStringLiteral("parameterValues"))
+                       .toMap().value(memberId).toDouble() == 42.5,
+            "first save never changes source project parameter");
     }
 
     ProjectDocumentController controller;

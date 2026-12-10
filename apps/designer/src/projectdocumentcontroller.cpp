@@ -1618,6 +1618,10 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     const std::optional<::huayan::domain::engineering::ProjectDocument> baseline =
         ProjectRepository::readDocumentFromPath(targetPath);
     const bool hasExistingTarget = baseline.has_value();
+    // A first save of the authority-owned editing session has no on-disk
+    // predecessor. Its explicit seed carries the edited domain and siblings.
+    // The repository still rejects an occupied invalid target at commit.
+    const bool firstEditingSave = !hasExistingTarget && m_authorizedEditingSave;
     const QVariantMap canonicalContent =
         document.value(QStringLiteral("canonicalContent")).toMap();
 
@@ -1670,9 +1674,11 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
                         QStringLiteral("releaseConfig"), QStringLiteral("provenance")};
                     for (const QString& key : slotKeys) {
                         if (!contentObject.contains(key)) continue;
-                        // 四个受 subkey 并发校验保护的 slot 只由 mergeEditedSubkey 写入。
-                        if (key == QStringLiteral("definitions") || key == QStringLiteral("objects")
-                                || key == QStringLiteral("applications") || key == QStringLiteral("data"))
+                        // 唯一 encoder 的 objects/data 仅含兼容 model 键（objects、
+                        // tagBindings、adapterMappings），不含受并发校验保护的 instances/
+                        // objectMemberConnections。首存必须保留这些独立事实；definitions/
+                        // applications 仍由专用编辑路径负责。
+                        if (key == QStringLiteral("definitions") || key == QStringLiteral("applications"))
                             continue;
                         const QByteArray slotBytes = QJsonDocument(
                             contentObject.value(key).toObject()).toJson(QJsonDocument::Compact);
@@ -1712,11 +1718,20 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
             "semantics", "resources", "releaseConfig", "provenance"};
         for (const char* slot : kCarriedSlots) {
             const QString key = QString::fromLatin1(slot);
-            // definitions/objects/applications/data 由下方 mergeEditedSubkey 按
-            // baseline 权威合并；这里若先把编辑态全量 slot 写进 canonical，会让
-            // 磁盘 slot 签名与 baseline 不等而被误判为并发修改。
-            if (key == QStringLiteral("definitions") || key == QStringLiteral("objects")
-                    || key == QStringLiteral("applications") || key == QStringLiteral("data"))
+            // 只跳过确有待合并编辑的受保护 slot：不能先把编辑态全量写入
+            // canonical 而覆盖 mergeEditedSubkey 的原始签名。未编辑的显式种子
+            // 则必须正常保留，避免首次保存丢失对象、数据或定义事实。
+            if (!firstEditingSave &&
+                ((key == QStringLiteral("definitions") &&
+                    (m_objectTypesDirty || m_applicationDefinitionsDirty ||
+                     (m_hasLoadedDefinitions && m_userComponentTypesDirty))) ||
+                 (key == QStringLiteral("objects") && m_objectInstancesDirty) ||
+                 (key == QStringLiteral("applications") && m_applicationInstancesDirty) ||
+                 (key == QStringLiteral("data") && m_measurementConnectionsDirty)))
+                continue;
+            if ((key == QStringLiteral("definitions") || key == QStringLiteral("objects") ||
+                 key == QStringLiteral("applications") || key == QStringLiteral("data")) &&
+                !explicitSlots.contains(key))
                 continue;
             std::string* dst = nullptr;
             if (key == QStringLiteral("settings")) dst = &canonical.content.settings;
@@ -1751,7 +1766,7 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         m_authorizedEditingSave ? m_deletedEditingPageIds : QStringList{});
     // If this session created a point together with an object-member
     // connection, reject intervening edits to the canonical point catalog.
-    if (m_measurementConnectionsDirty) {
+    if (m_measurementConnectionsDirty && !firstEditingSave) {
         namespace dr = huayan::designer::objectdraft;
         QJsonObject diskData;
         if (!dr::parseSlot(canonical.content.data, &diskData) ||
@@ -1841,41 +1856,57 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         m_measurementConnectionsDirty) {
         namespace draft = huayan::designer::objectdraft;
         QString mergeError;
+        auto mergeOwnedSubkey = [&](std::string *slot, const QString &slotName,
+                                    const QString &key, const QByteArray &original) {
+            if (!firstEditingSave)
+                return draft::mergeEditedSubkey(slot, document, slotName, key, original, &mergeError);
+            // On a new target the authoritative explicit seed already carries
+            // the edited subkey. Retain siblings; validate the edited array
+            // through the same merge routine. Never take this path for an
+            // existing canonical target or an ordinary caller-provided map.
+            QJsonObject seed;
+            if (!draft::parseSlot(*slot, &seed)) {
+                mergeError = QStringLiteral("INVALID_CANONICAL_OBJECT_SLOT");
+                return false;
+            }
+            return draft::mergeEditedSubkey(slot, document, slotName, key,
+                                           draft::subkeySignature(seed, key), &mergeError);
+        };
         if (m_objectTypesDirty &&
-            !draft::mergeEditedSubkey(&canonical.content.definitions, document,
+            !mergeOwnedSubkey(&canonical.content.definitions,
                                      QStringLiteral("definitions"), QStringLiteral("objectTypes"),
-                                     m_objectTypesBaseline, &mergeError)) {
+                                     m_objectTypesBaseline)) {
             setLastError(mergeError);
             return false;
         }
         if (m_objectInstancesDirty &&
-            !draft::mergeEditedSubkey(&canonical.content.objects, document,
+            !mergeOwnedSubkey(&canonical.content.objects,
                                      QStringLiteral("objects"), QStringLiteral("instances"),
-                                     m_objectInstancesBaseline, &mergeError)) {
+                                     m_objectInstancesBaseline)) {
             setLastError(mergeError);
             return false;
         }
         if (m_applicationDefinitionsDirty &&
-            !draft::mergeEditedSubkey(&canonical.content.definitions, document,
+            !mergeOwnedSubkey(&canonical.content.definitions,
                                      QStringLiteral("definitions"),
                                      QStringLiteral("applicationDefinitions"),
-                                     m_applicationDefinitionsBaseline, &mergeError)) {
+                                     m_applicationDefinitionsBaseline)) {
             setLastError(mergeError);
             return false;
         }
         if (m_applicationInstancesDirty &&
-            !draft::mergeEditedSubkey(&canonical.content.applications, document,
+            !mergeOwnedSubkey(&canonical.content.applications,
                                      QStringLiteral("applications"),
                                      QStringLiteral("applicationInstances"),
-                                     m_applicationInstancesBaseline, &mergeError)) {
+                                     m_applicationInstancesBaseline)) {
             setLastError(mergeError);
             return false;
         }
         if (m_measurementConnectionsDirty &&
-            !draft::mergeEditedSubkey(&canonical.content.data, document,
+            !mergeOwnedSubkey(&canonical.content.data,
                                      QStringLiteral("data"),
                                      QStringLiteral("objectMemberConnections"),
-                                     m_measurementConnectionsBaseline, &mergeError)) {
+                                     m_measurementConnectionsBaseline)) {
             setLastError(mergeError);
             return false;
         }

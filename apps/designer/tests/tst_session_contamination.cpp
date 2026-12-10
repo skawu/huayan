@@ -77,10 +77,10 @@ void writeCanonicalProject(const std::filesystem::path& target,
 {
     const std::string json =
         "{\"schemaVersion\":\"1.0.0\","
-        "\"metadata\":{\"id\":\"" + id + "\",\"name\":\"" + name + "\","
-        "\"createdAt\":1700000000,\"updatedAt\":1700000000},"
+        "\"metadata\":{\"id\":\"" + id + "\",\"name\":\"" + name + "\"},"
         "\"revision\":{\"revisionId\":\"aaaaaaaa-0000-4000-8000-000000000001\","
-        "\"sequence\":1,\"committedAt\":1700000000,\"committedBy\":\"test\"},"
+        "\"sequence\":0,\"committedAt\":\"2023-11-14T22:13:20Z\","
+        "\"committedBy\":\"test\",\"changeSummary\":\"session fixture\"},"
         "\"content\":{"
         "\"objects\":{\"objects\":[]},"
         "\"data\":{\"dataSources\":[{\"id\":\"" + marker + "-ds\"}]},"
@@ -148,6 +148,10 @@ int main(int argc, char** argv)
     /// 走真实生产安装器安装一个 canonical 会话。
     auto openPath = [&](const std::filesystem::path& p) {
         const QVariantMap doc = loadCanonical(p);
+        const bool opened = !doc.isEmpty() && doc.value(QStringLiteral("persistenceState")).toString()
+            == QStringLiteral("canonical-opened");
+        check(opened, "fixture opens through strict canonical authority: " + p.filename().string());
+        if (!opened) return;
         QMetaObject::invokeMethod(
             driver.get(), "installCanonical", Qt::DirectConnection,
             Q_ARG(QVariant, QVariant(QString::fromStdString(p.string()))),

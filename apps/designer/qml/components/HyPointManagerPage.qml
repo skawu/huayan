@@ -353,7 +353,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: root.healthSummary
-                    color: root.danglingCount > 0 ? "#e0533d" : "#5fd39b"
+                    color: root.danglingCount > 0 ? HyTokens.stateBad : HyTokens.stateGood
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 11
                     wrapMode: Text.WordWrap
@@ -364,7 +364,7 @@ Rectangle {
                     delegate: Text {
                         Layout.fillWidth: true
                         text: "⚠ 对象 " + modelData.objectId + " 的 " + (modelData.propertyName || "?") + " 绑定到已不存在的点位 " + modelData.sourceRef + "：请在绑定编辑器中重新绑定或删除。"
-                        color: "#e0533d"
+                        color: HyTokens.stateBad
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 10
                         wrapMode: Text.WordWrap

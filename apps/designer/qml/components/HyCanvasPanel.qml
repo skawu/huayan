@@ -2771,8 +2771,8 @@ Rectangle {
                             if (!a || !b) continue
                             const p1 = Geometry.portPoint(a, c.fromPort || "out")
                             const p2 = Geometry.portPoint(b, c.toPort || "in")
-                            const color = c.medium === "air" ? "#00BCD4"
-                                : c.medium === "oil" ? "#FFC107" : "#2196F3"
+                            const color = c.medium === "air" ? root.tokens.chartSeries2
+                                : c.medium === "oil" ? root.tokens.pageWarningAmber : root.tokens.chartSeries1
                             const bend = Math.max(24, Math.abs(p2.x - p1.x) * 0.45)
                             ctx.beginPath()
                             ctx.moveTo(p1.x, p1.y)
@@ -2798,10 +2798,10 @@ Rectangle {
                                 const pp = ports[k].p
                                 ctx.beginPath()
                                 ctx.arc(pp.x, pp.y, 4, 0, Math.PI * 2)
-                                ctx.fillStyle = "#FFFFFF"
+                                ctx.fillStyle = HyTokens.surfacePanel
                                 ctx.fill()
                                 ctx.lineWidth = 1.5
-                                ctx.strokeStyle = "#607D8B"
+                                ctx.strokeStyle = HyTokens.textSecondary
                                 ctx.stroke()
                             }
                         }
@@ -2926,7 +2926,7 @@ Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 12; height: 12; radius: 6
                                 color: "transparent"
-                                border.width: 1; border.color: "#607D8B"
+                                border.width: 1; border.color: HyTokens.textSecondary
                                 ToolTip.visible: !!maIn.hovered
                                 ToolTip.text: "入口端口 · 点击可连接或作为目标"
                                 MouseArea {
@@ -2943,7 +2943,7 @@ Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: 12; height: 12; radius: 6
                                 color: "transparent"
-                                border.width: 1; border.color: "#2196F3"
+                                border.width: 1; border.color: root.tokens.chartSeries1
                                 ToolTip.visible: !!maOut.hovered
                                 ToolTip.text: "出口端口 · 点击可作为连接起点"
                                 MouseArea {
@@ -2977,19 +2977,19 @@ Rectangle {
                                     spacing: 8
                                     Text {
                                         text: "X " + Math.round(widgetCard.x)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                     Text {
                                         text: "Y " + Math.round(widgetCard.y)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                     Text {
                                         text: "W " + Math.round(widgetCard.width)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                     Text {
                                         text: "H " + Math.round(widgetCard.height)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                 }
                             }

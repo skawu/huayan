@@ -316,6 +316,8 @@ int main()
             check(reopened.has_value(), "m12: reopen via canonical seam succeeds");
             if (reopened.has_value()) {
                 // R3 五域必须round-trip 存在（防「open→edit→save 擦除」）
+                check(reopened->model.objects.size() == 1,
+                      "m12: objects survive first canonical save");
                 check(reopened->model.actions.size() == 1,
                       "m12: actions survive round-trip");
                 check(reopened->model.rules.size() == 1,
@@ -364,7 +366,8 @@ int main()
                       "m12(r3): new revisionId minted for the new revision");
                 // content 仍完好
                 check(second->model.objects.size() == 1
-                          && second->model.actions.size() == 1,
+                          && second->model.actions.size() == 1
+                          && second->model.adapterMappings.size() == 1,
                       "m12(r3): content preserved across revision advance");
             }
         }

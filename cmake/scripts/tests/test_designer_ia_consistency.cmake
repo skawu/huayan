@@ -294,9 +294,14 @@ else()
     endif()
 endif()
 
-# 10.2 编辑器页签（三层导航的第三层）必须存在并绑定 openTabs。
-if(NOT _shell_text MATCHES "model: root\\.openTabs")
-    _fail("编辑器页签条缺失（应存在 model: root.openTabs）——不得以隐藏内部编号为由删除已批准的三层导航")
+# 10.2 编辑器页签绑定统一会话投影；投影必须继续消费已打开页面和对象会话。
+# 不把旧的直接 openTabs model 绑定当成唯一合法实现，也不允许仅删除第三层导航。
+if(NOT _shell_text MATCHES "objectName: \"editorTabBar\""
+        OR NOT _shell_text MATCHES "model: root\\.editorSessions"
+        OR NOT _shell_text MATCHES "readonly property var editorSessions:"
+        OR NOT _shell_text MATCHES "const pages = root\\.openTabs"
+        OR NOT _shell_text MATCHES "const objects = root\\.objectTabs")
+    _fail("编辑器页签或统一会话投影缺失（editorTabBar / editorSessions / openTabs / objectTabs）")
 endif()
 
 # 10.3 顶栏必须是"命令或明确导航"：打开=真实命令，发布=显式导航到 publish 发布工作区。

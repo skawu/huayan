@@ -72,7 +72,8 @@ RuntimeStoreLock::RuntimeStoreLock(std::filesystem::path root)
         ::close(fd);
         m_error = reason;
     };
-    struct stat info{};
+    using RuntimeLockFileStat = struct stat;
+    RuntimeLockFileStat info{};
     if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_nlink != 1) {
         reject("runtime store lock is not a single-link regular file");
         return;
@@ -97,7 +98,7 @@ RuntimeStoreLock::RuntimeStoreLock(std::filesystem::path root)
     }
     // A trusted store directory must not be externally renamed or modified while
     // in use. Check the opened inode still names the expected lock file.
-    struct stat named{};
+    RuntimeLockFileStat named{};
     if (::lstat(m_lockPath.c_str(), &named) != 0 || !S_ISREG(named.st_mode)
         || named.st_dev != info.st_dev || named.st_ino != info.st_ino
         || named.st_nlink != 1) {

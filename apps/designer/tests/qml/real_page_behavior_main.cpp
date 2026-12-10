@@ -134,7 +134,7 @@ int main(int argc, char* argv[])
         const QString fileName = overview ? overview->property("projectFileName").toString() : QString();
         const QString filePath = overview ? overview->property("projectFilePath").toString() : QString();
         check(saveAsUsable && !fileName.isEmpty() && !filePath.isEmpty(),
-              QStringLiteral("PROBE(overview) 工程位置可见且另存为可达：saveAs=%1 file=%2 path=%3")
+              QStringLiteral("PROBE(projectOverview) 工程位置可见且另存为可达：saveAs=%1 file=%2 path=%3")
                   .arg(saveAsUsable).arg(fileName).arg(filePath.isEmpty() ? QStringLiteral("(空)") : filePath));
     }
 
