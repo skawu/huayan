@@ -3814,6 +3814,200 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
     return authored;
 }
 
+QVariantMap ProjectDocumentController::resolveEditingBindingSourceConflict(
+    const QString &pageId, const QString &widgetId,
+    const QString &targetProperty, const QString &mode,
+    const QString &bindingId, const QString &refId, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_STALE_REVISION"));
+        return {};
+    }
+    const QString property = targetProperty.trimmed();
+    const bool keepTag = mode == QLatin1String("keepTag");
+    const bool keepMember = mode == QLatin1String("keepMember");
+    if (pageId.isEmpty() || widgetId.isEmpty() || property.isEmpty()
+            || bindingId.isEmpty() || refId.isEmpty() || (!keepTag && !keepMember)) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_REQUEST_INVALID"));
+        return {};
+    }
+
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    int pageMatches = 0;
+    int widgetMatches = 0;
+    QVariantMap widget;
+    for (int pi = 0; pi < pages.size(); ++pi) {
+        QVariantMap page = pages.at(pi).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        ++pageMatches;
+        const QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (const QVariant &iv : items) {
+            QVariantMap item = iv.toMap();
+            if (item.value(QStringLiteral("id")).toString() != widgetId) continue;
+            ++widgetMatches;
+            widget = item;
+        }
+    }
+    if (pageMatches != 1 || widgetMatches != 1) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_TARGET_NOT_UNIQUE"));
+        return {};
+    }
+
+    // 两类表示都必须是数组；bindings 允许兼容的空 map，但不允许非空 map 的旧格式，
+    // 不借 toList() 空结果静默丢失来源或复制共享来源。
+    const QVariant modelsV = widget.value(QStringLiteral("bindingModels"));
+    const QVariant refsV = widget.value(QStringLiteral("memberPresentationRefs"));
+    const QVariant simpleV = widget.value(QStringLiteral("bindings"));
+    if (!modelsV.isValid() || !refsV.isValid()
+            || modelsV.metaType().id() != QMetaType::QVariantList
+            || refsV.metaType().id() != QMetaType::QVariantList) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_REPRESENTATION_INVALID"));
+        return {};
+    }
+    if (simpleV.isValid() && simpleV.metaType().id() == QMetaType::QVariantMap
+            && !simpleV.toMap().isEmpty()) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_LEGACY_MAP_REJECTED"));
+        return {};
+    }
+
+    QVariantList models = modelsV.toList();
+    QVariantList refs = refsV.toList();
+    QVariantList simple = simpleV.metaType().id() == QMetaType::QVariantList ? simpleV.toList() : QVariantList();
+    auto rowsFor = [&property](const QVariantList &rows) {
+        QVariantList out;
+        for (const QVariant &rv : rows) {
+            QVariantMap r = rv.toMap();
+            if (r.value(QStringLiteral("targetProperty")).toString() == property)
+                out.append(r);
+        }
+        return out;
+    };
+    const QVariantList propModels = rowsFor(models);
+    const QVariantList propRefs = rowsFor(refs);
+    const QVariantList propSimple = rowsFor(simple);
+    if (propModels.size() != 1 || propRefs.size() != 1 || propSimple.size() > 1) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_NOT_UNIQUE"));
+        return {};
+    }
+    const QVariantMap model = propModels.first().toMap();
+    const QVariantMap ref = propRefs.first().toMap();
+    if (model.value(QStringLiteral("id")).toString() != bindingId
+            || ref.value(QStringLiteral("id")).toString() != refId) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_ID_MISMATCH"));
+        return {};
+    }
+    if (model.value(QStringLiteral("sourceType")).toString() != QLatin1String("tag")) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_UNSUPPORTED_SOURCE"));
+        return {};
+    }
+    const QString tagName = model.value(QStringLiteral("sourceRef")).toString();
+    const QVariantList tags = project.value(QStringLiteral("tags")).toList();
+    int tagMatches = 0;
+    for (const QVariant &tv : tags)
+        if (tv.toMap().value(QStringLiteral("name")).toString() == tagName) ++tagMatches;
+    if (tagName.isEmpty() || tagMatches != 1) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_TAG_UNRESOLVED"));
+        return {};
+    }
+    if (propSimple.size() == 1
+            && propSimple.first().toMap().value(QStringLiteral("sourceRef")).toString() != tagName) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_MISMATCH"));
+        return {};
+    }
+
+    // 成员引用必须是尚未配置的只读 Direct 草稿连接，且目标与引用自身一致。
+    QJsonObject data;
+    if (!dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_DATA_INVALID"));
+        return {};
+    }
+    const QString connectionId = ref.value(QStringLiteral("connectionId")).toString();
+    QJsonValue matchedConnection;
+    int connectionMatches = 0;
+    for (const QJsonValue &cv : data.value(QStringLiteral("objectMemberConnections")).toArray()) {
+        if (cv.isObject() && cv.toObject().value(QStringLiteral("id")).toString() == connectionId) {
+            matchedConnection = cv;
+            ++connectionMatches;
+        }
+    }
+    if (connectionMatches != 1 || !matchedConnection.isObject()) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_CONNECTION_UNRESOLVED"));
+        return {};
+    }
+    const QJsonObject connection = matchedConnection.toObject();
+    const QJsonObject target = connection.value(QStringLiteral("target")).toObject();
+    if (connection.value(QStringLiteral("direction")).toString() != QLatin1String("Read")
+            || connection.value(QStringLiteral("resolution")).toString() != QLatin1String("Unresolved")
+            || connection.value(QStringLiteral("formation")).toString() != QLatin1String("Direct")
+            || target.value(QStringLiteral("objectInstanceId")).toString()
+                    != ref.value(QStringLiteral("objectInstanceId")).toString()
+            || target.value(QStringLiteral("memberId")).toString()
+                    != ref.value(QStringLiteral("memberId")).toString()) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_MEMBER_UNSUPPORTED"));
+        return {};
+    }
+
+    // keepMember 时若该图元来自资产目录且带继承默认，无法证明删除普通覆盖后
+    // 回退值保真，拒绝并交由完整继承分析流程，不暗中禁用继承。
+    if (keepMember && widget.value(QStringLiteral("inherit")).toBool()
+            && (widget.contains(QStringLiteral("fromAssetCatalog"))
+                || widget.contains(QStringLiteral("assetSource"))
+                || widget.contains(QStringLiteral("sourceVersion")))) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_INHERITED_DEFAULT_REQUIRES_ANALYSIS"));
+        return {};
+    }
+
+    // 全部校验通过后只改目标属性来源，不触碰共享 connection/point/对象/其他引用。
+    QVariantList nextModels, nextRefs, nextSimple;
+    for (const QVariant &mv : models)
+        if (mv.toMap().value(QStringLiteral("id")).toString() != bindingId
+                || mv.toMap().value(QStringLiteral("targetProperty")).toString() != property)
+            nextModels.append(mv);
+    for (const QVariant &rv : refs)
+        if (rv.toMap().value(QStringLiteral("id")).toString() != refId
+                || rv.toMap().value(QStringLiteral("targetProperty")).toString() != property)
+            nextRefs.append(rv);
+    for (const QVariant &sv : simple)
+        if (sv.toMap().value(QStringLiteral("targetProperty")).toString() != property)
+            nextSimple.append(sv);
+    if (keepTag) {
+        widget.insert(QStringLiteral("memberPresentationRefs"), nextRefs);
+    } else {
+        widget.insert(QStringLiteral("bindingModels"), nextModels);
+        widget.insert(QStringLiteral("bindings"), nextSimple);
+    }
+
+    for (int pi = 0; pi < pages.size(); ++pi) {
+        QVariantMap page = pages.at(pi).toMap();
+        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
+        QVariantList items = page.value(QStringLiteral("items")).toList();
+        for (int wi = 0; wi < items.size(); ++wi) {
+            if (items.at(wi).toMap().value(QStringLiteral("id")).toString() != widgetId) continue;
+            items[wi] = widget;
+        }
+        page.insert(QStringLiteral("items"), items);
+        pages[pi] = page;
+    }
+    project.insert(QStringLiteral("pages"), pages);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    QVariantMap receipt;
+    receipt.insert(QStringLiteral("ok"), true);
+    receipt.insert(QStringLiteral("pageId"), pageId);
+    receipt.insert(QStringLiteral("widgetId"), widgetId);
+    receipt.insert(QStringLiteral("targetProperty"), property);
+    receipt.insert(QStringLiteral("mode"), mode);
+    receipt.insert(QStringLiteral("revision"), m_editingRevision);
+    return receipt;
+}
+
 QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
     const QString &applicationId, const QString &objectInstanceId,
     const QString &memberId, const QString &pointName, int expectedRevision)

@@ -447,6 +447,152 @@ int main()
         }
     }
 
+    // C03/C04: 绑定来源冲突的单一事务。保留其一、失败零变更、修订只推进一次。
+    {
+        const QString tagName = QStringLiteral("tank.pressure");
+        QVariantMap tag;
+        tag[QStringLiteral("name")] = tagName;
+        tag[QStringLiteral("unit")] = QStringLiteral("kPa");
+        QVariantList tags;
+        tags.append(tag);
+
+        QVariantMap bm;
+        bm[QStringLiteral("id")] = QStringLiteral("bm-value");
+        bm[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        bm[QStringLiteral("sourceType")] = QStringLiteral("tag");
+        bm[QStringLiteral("sourceRef")] = tagName;
+        bm[QStringLiteral("enabled")] = true;
+        QVariantList models;
+        models.append(bm);
+
+        QVariantMap sb;
+        sb[QStringLiteral("id")] = QStringLiteral("sb-value");
+        sb[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        sb[QStringLiteral("sourceRef")] = tagName;
+        QVariantList simple;
+        simple.append(sb);
+
+        const QString connId = QStringLiteral("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+        const QString objId = QStringLiteral("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+        const QString memId = QStringLiteral("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+        QVariantMap ref;
+        ref[QStringLiteral("id")] = QStringLiteral("ref-value");
+        ref[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        ref[QStringLiteral("connectionId")] = connId;
+        ref[QStringLiteral("objectInstanceId")] = objId;
+        ref[QStringLiteral("memberId")] = memId;
+        ref[QStringLiteral("status")] = QStringLiteral("draft");
+        QVariantList refs;
+        refs.append(ref);
+
+        QVariantMap item;
+        item[QStringLiteral("id")] = QStringLiteral("metric-pressure");
+        item[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+        item[QStringLiteral("bindingModels")] = models;
+        item[QStringLiteral("bindings")] = simple;
+        item[QStringLiteral("memberPresentationRefs")] = refs;
+        QVariantList items;
+        items.append(item);
+        QVariantMap page;
+        page[QStringLiteral("id")] = QStringLiteral("page-1");
+        page[QStringLiteral("items")] = items;
+        QVariantList pages;
+        pages.append(page);
+
+        QVariantMap proj;
+        proj[QStringLiteral("projectId")] = QStringLiteral("binding-conflict-tx");
+        proj[QStringLiteral("entryPageId")] = QStringLiteral("page-1");
+        proj[QStringLiteral("pages")] = pages;
+        proj[QStringLiteral("tags")] = tags;
+        QVariantMap doc;
+        doc[QStringLiteral("project")] = proj;
+        QJsonObject conn;
+        conn[QStringLiteral("id")] = connId;
+        conn[QStringLiteral("direction")] = QStringLiteral("Read");
+        conn[QStringLiteral("resolution")] = QStringLiteral("Unresolved");
+        conn[QStringLiteral("formation")] = QStringLiteral("Direct");
+        QJsonObject target;
+        target[QStringLiteral("objectInstanceId")] = objId;
+        target[QStringLiteral("memberId")] = memId;
+        conn[QStringLiteral("target")] = target;
+        QJsonArray connections;
+        connections.append(conn);
+        QJsonObject data;
+        data[QStringLiteral("objectMemberConnections")] = connections;
+        QVariantMap content;
+        content[QStringLiteral("data")] =
+            QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact));
+        content[QStringLiteral("definitions")] = QStringLiteral("{}");
+        content[QStringLiteral("objects")] = QStringLiteral("{}");
+        doc[QStringLiteral("canonicalContent")] = content;
+
+        // keepTag: 移除该属性成员引用，普通绑定与共享连接/点位保持不变。
+        ProjectDocumentController keepTagCtl;
+        check(keepTagCtl.beginEditing(doc), "conflict tx: beginEditing for keepTag");
+        const int revBefore = keepTagCtl.editingRevision();
+        const QVariantMap keptTag = keepTagCtl.resolveEditingBindingSourceConflict(
+            QStringLiteral("page-1"), QStringLiteral("metric-pressure"),
+            QStringLiteral("value"), QStringLiteral("keepTag"),
+            QStringLiteral("bm-value"), QStringLiteral("ref-value"), revBefore);
+        check(keptTag.value(QStringLiteral("ok")).toBool()
+              && keepTagCtl.editingRevision() == revBefore + 1,
+              "conflict tx: keepTag commits once and bumps revision once");
+        const QVariantMap afterKeepTag = keepTagCtl.editingItem(QStringLiteral("metric-pressure"));
+        check(afterKeepTag.value(QStringLiteral("memberPresentationRefs")).toList().isEmpty(),
+              "conflict tx: keepTag removes only the conflicting member reference");
+        check(afterKeepTag.value(QStringLiteral("bindingModels")).toList().size() == 1
+              && afterKeepTag.value(QStringLiteral("bindings")).toList().size() == 1,
+              "conflict tx: keepTag preserves ordinary tag binding in both representations");
+
+        // keepMember: 移除该属性普通绑定（两种表示），成员引用与共享连接保持不变。
+        ProjectDocumentController keepMemberCtl;
+        check(keepMemberCtl.beginEditing(doc), "conflict tx: beginEditing for keepMember");
+        const int revBefore2 = keepMemberCtl.editingRevision();
+        const QVariantMap keptMember = keepMemberCtl.resolveEditingBindingSourceConflict(
+            QStringLiteral("page-1"), QStringLiteral("metric-pressure"),
+            QStringLiteral("value"), QStringLiteral("keepMember"),
+            QStringLiteral("bm-value"), QStringLiteral("ref-value"), revBefore2);
+        check(keptMember.value(QStringLiteral("ok")).toBool()
+              && keepMemberCtl.editingRevision() == revBefore2 + 1,
+              "conflict tx: keepMember commits once and bumps revision once");
+        const QVariantMap afterKeepMember = keepMemberCtl.editingItem(QStringLiteral("metric-pressure"));
+        check(afterKeepMember.value(QStringLiteral("bindingModels")).toList().isEmpty()
+              && afterKeepMember.value(QStringLiteral("bindings")).toList().isEmpty(),
+              "conflict tx: keepMember removes ordinary binding in both representations");
+        check(afterKeepMember.value(QStringLiteral("memberPresentationRefs")).toList().size() == 1,
+              "conflict tx: keepMember preserves the member reference");
+
+        // 反例：过期修订、未知模式、错误来源身份、无效 mode 均零变更拒绝。
+        ProjectDocumentController rejectCtl;
+        check(rejectCtl.beginEditing(doc), "conflict tx: beginEditing for rejects");
+        const int revReject = rejectCtl.editingRevision();
+        const QVariantMap beforeReject = rejectCtl.editingItem(QStringLiteral("metric-pressure"));
+        check(rejectCtl.resolveEditingBindingSourceConflict(
+                QStringLiteral("page-1"), QStringLiteral("metric-pressure"),
+                QStringLiteral("value"), QStringLiteral("keepTag"),
+                QStringLiteral("bm-value"), QStringLiteral("ref-value"), revReject - 1).isEmpty()
+              && rejectCtl.lastError() == QStringLiteral("BINDING_CONFLICT_STALE_REVISION"),
+              "conflict tx: stale revision rejected with zero change");
+        check(rejectCtl.resolveEditingBindingSourceConflict(
+                QStringLiteral("page-1"), QStringLiteral("metric-pressure"),
+                QStringLiteral("value"), QStringLiteral("auto"),
+                QStringLiteral("bm-value"), QStringLiteral("ref-value"), revReject).isEmpty(),
+              "conflict tx: unknown mode rejected");
+        check(rejectCtl.resolveEditingBindingSourceConflict(
+                QStringLiteral("page-1"), QStringLiteral("metric-pressure"),
+                QStringLiteral("value"), QStringLiteral("keepTag"),
+                QStringLiteral("bm-wrong"), QStringLiteral("ref-value"), revReject).isEmpty(),
+              "conflict tx: wrong binding identity rejected");
+        check(rejectCtl.resolveEditingBindingSourceConflict(
+                QStringLiteral("page-1"), QStringLiteral("missing-widget"),
+                QStringLiteral("value"), QStringLiteral("keepTag"),
+                QStringLiteral("bm-value"), QStringLiteral("ref-value"), revReject).isEmpty(),
+              "conflict tx: missing target rejected");
+        check(rejectCtl.editingRevision() == revReject
+              && rejectCtl.editingItem(QStringLiteral("metric-pressure")) == beforeReject,
+              "conflict tx: all rejects leave document and revision untouched");
+    }
+
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");
     return g_failures == 0 ? 0 : 1;
 }

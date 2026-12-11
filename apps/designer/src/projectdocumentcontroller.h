@@ -157,6 +157,12 @@ public:
         const QString &pageId, const QString &widgetId,
         const QString &targetProperty, const QString &connectionId,
         int expectedRevision);
+    // C03/C04: 同一属性同时存在普通点位绑定与设计期成员引用时，用户显式选择保留其一，
+    // 在单一事务中移除另一来源并一次提交修订；取消或任一步失败保持原工程零变更。
+    Q_INVOKABLE QVariantMap resolveEditingBindingSourceConflict(
+        const QString &pageId, const QString &widgetId,
+        const QString &targetProperty, const QString &mode,
+        const QString &bindingId, const QString &refId, int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,

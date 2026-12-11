@@ -223,13 +223,24 @@ Rectangle {
                     clip: true
 
                     delegate: Rectangle {
+                        id: errorRow
                         required property var modelData
+                        readonly property bool sourceConflict: modelData.code === "PRESENTATION_BINDING_SOURCE_CONFLICT"
                         width: ListView.view.width
-                        implicitHeight: 48
+                        implicitHeight: errorRow.sourceConflict ? 74 : 48
                         color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
                         border.color: tokens.pageSurfaceAlarmDeep
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.controller && root.controller.jumpToIssue)
+                                    root.controller.jumpToIssue(modelData)
+                            }
+                        }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -250,17 +261,36 @@ Rectangle {
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: !!modelData.objectId
+                                visible: !!modelData.objectId && !errorRow.sourceConflict
                                 Layout.fillWidth: true
                             }
-                        }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.controller && root.controller.jumpToIssue)
-                                    root.controller.jumpToIssue(modelData)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: errorRow.sourceConflict
+                                spacing: 6
+                                Button {
+                                    objectName: "conflictKeepTagButton"
+                                    text: "保留点位绑定"
+                                    font.pixelSize: 10
+                                    Layout.preferredWidth: 96
+                                    Layout.preferredHeight: 22
+                                    onClicked: {
+                                        if (root.controller && root.controller.resolveBindingSourceConflict)
+                                            root.controller.resolveBindingSourceConflict(modelData, "keepTag")
+                                    }
+                                }
+                                Button {
+                                    objectName: "conflictKeepMemberButton"
+                                    text: "保留成员引用"
+                                    font.pixelSize: 10
+                                    Layout.preferredWidth: 96
+                                    Layout.preferredHeight: 22
+                                    onClicked: {
+                                        if (root.controller && root.controller.resolveBindingSourceConflict)
+                                            root.controller.resolveBindingSourceConflict(modelData, "keepMember")
+                                    }
+                                }
                             }
                         }
                     }

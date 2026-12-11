@@ -330,23 +330,60 @@ Rectangle {
     function isWidgetDrifted(w) {
         return root.componentVersionDecision(w).state === "upgrade"
     }
+    // C06 数据保护：无法证明版本升级保真时保留原工程。冻结实例、设计期成员引用、
+    // 或用户显式绑定来源（与继承默认不同）都可能被类型默认覆盖，不做静默迁移。
+    function upgradeBlockReason(w) {
+        if (!w) return "图元不存在，工程未修改"
+        if (w.inherit === false) return "冻结实例尚未支持保真版本升级，工程未修改"
+        const memberRefs = (w.memberPresentationRefs || []).filter(function (r) {
+            return r && String(r.targetProperty || "")
+        })
+        if (memberRefs.length > 0) return "该图元已关联模型成员，暂不支持自动版本升级，工程未修改"
+        const decision = root.componentVersionDecision(w)
+        const defaults = (((decision.definition || {}).bindingModels) || [])
+        const byProperty = {}
+        for (let i = 0; i < defaults.length; ++i) {
+            const d = defaults[i]
+            if (d && d.targetProperty) byProperty[d.targetProperty] = String(d.sourceRef || "")
+        }
+        const explicit = (w.bindingModels || []).filter(function (b) {
+            if (!b || !b.targetProperty) return false
+            const src = String(b.sourceRef || "")
+            return src.length > 0 && src !== byProperty[b.targetProperty]
+        })
+        if (explicit.length > 0) return "该图元已有用户绑定覆盖，暂不支持自动版本升级，工程未修改"
+        return ""
+    }
 
     // #1177 版本化模板：把某实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
     // 支持资产（内置目录）与本工程用户类型；widgetId="__ALL__" 时批量升级所有漂移实例。
     function upgradeWidgetToCurrentType(widgetId) {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
         const arr = canvasWidgets.slice()
+        let blockedReason = ""
         if (widgetId === "__ALL__") {
-            for (let i = 0; i < arr.length; ++i)
-                if (root.isWidgetDrifted(arr[i])) arr[i] = root.upgradedWidget(arr[i])
+            for (let i = 0; i < arr.length; ++i) {
+                if (!root.isWidgetDrifted(arr[i])) continue
+                const reason = root.upgradeBlockReason(arr[i])
+                if (reason) { if (!blockedReason) blockedReason = reason; continue }
+                arr[i] = root.upgradedWidget(arr[i])
+            }
         } else {
-            for (let i = 0; i < arr.length; ++i)
-                if (arr[i].id === widgetId) { arr[i] = root.upgradedWidget(arr[i]); break }
+            for (let i = 0; i < arr.length; ++i) {
+                if (arr[i].id !== widgetId) continue
+                if (root.isWidgetDrifted(arr[i])) {
+                    blockedReason = root.upgradeBlockReason(arr[i])
+                    if (!blockedReason) arr[i] = root.upgradedWidget(arr[i])
+                }
+                break
+            }
         }
         if (!arr.some(function (w, i) { return w !== canvasWidgets[i] })) {
-            root.showStatus("无唯一可升级的类型版本，工程未修改")
+            root.showStatus(blockedReason || "无唯一可升级的类型版本，工程未修改")
             return
         }
+        if (blockedReason)
+            root.showStatus("部分实例未升级：" + blockedReason)
         if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr

@@ -1641,6 +1641,63 @@ ApplicationWindow {
         if (!issue) return
         return root.navigateTo("validation.issue", issue)
     }
+    // C03/C04：用户在校验面板对双来源冲突显式选择保留点位或成员引用。
+    // 目标身份来自问题行，来源 id 从唯一编辑权威读取，事务由 Controller 一次提交；
+    // 成功后清理该图元的旧投影缓存并重跑校验，避免保存时旧 overlay 复活被移除来源。
+    function resolveBindingSourceConflict(issue, mode) {
+        if (!issue || (mode !== "keepTag" && mode !== "keepMember")) return false
+        const ctrl = projectDocumentController
+        if (!ctrl || typeof ctrl.resolveEditingBindingSourceConflict !== "function") return false
+        const pageId = String(issue.pageId || "")
+        const widgetId = String(issue.objectId || "")
+        const property = String(issue.sourceRef || "")
+        const doc = ctrl.editingDocument || {}
+        const pages = ((doc.project || {}).pages) || []
+        let bindingId = "", refId = ""
+        for (let i = 0; i < pages.length; ++i) {
+            const pg = pages[i]
+            if (!pg || pg.id !== pageId) continue
+            const items = pg.items || []
+            for (let j = 0; j < items.length; ++j) {
+                const it = items[j]
+                if (!it || it.id !== widgetId) continue
+                const models = (it.bindingModels || []).filter(function (m) {
+                    return m && m.targetProperty === property
+                })
+                const refs = (it.memberPresentationRefs || []).filter(function (r) {
+                    return r && r.targetProperty === property
+                })
+                if (models.length === 1 && refs.length === 1) {
+                    bindingId = String(models[0].id || "")
+                    refId = String(refs[0].id || "")
+                }
+            }
+        }
+        if (!bindingId || !refId) {
+            root.showStatus("冲突来源已变化，请重新校验后再选择")
+            root.runValidation()
+            return false
+        }
+        const result = ctrl.resolveEditingBindingSourceConflict(
+            pageId, widgetId, property, mode, bindingId, refId, ctrl.editingRevision)
+        if (!result || result.ok !== true) {
+            root.showStatus("来源选择未生效：" + (ctrl.lastError || "工程已变化，请重新校验"))
+            root.runValidation()
+            return false
+        }
+        // 该图元按新权威重建缓存投影：不触碰其他图元/页面，也不自建第二事实源。
+        if (!root._loadedBoundTps) root._loadedBoundTps = ({})
+        if (!root._loadedBindingModels) root._loadedBindingModels = ({})
+        delete root._loadedBoundTps[widgetId]
+        delete root._loadedBindingModels[widgetId]
+        if (root.objectBindings && root.objectBindings[widgetId])
+            delete root.objectBindings[widgetId]
+        root.showStatus(mode === "keepTag"
+            ? "已保留点位绑定，成员引用已移除并保存于编辑会话"
+            : "已保留成员引用，点位绑定已移除并保存于编辑会话")
+        root.runValidation()
+        return true
+    }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
     // 未知/缺失 valueType 不施加约束；空串表示用户显式清空，按哨兵值放行。
     function fallbackTypeCompatible(valueType, value) {
