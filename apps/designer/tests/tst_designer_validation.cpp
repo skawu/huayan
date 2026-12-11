@@ -465,12 +465,9 @@ int main()
         QVariantList models;
         models.append(bm);
 
-        QVariantMap sb;
-        sb[QStringLiteral("id")] = QStringLiteral("sb-value");
-        sb[QStringLiteral("targetProperty")] = QStringLiteral("value");
-        sb[QStringLiteral("sourceRef")] = tagName;
+        // R2 保守收口后，正向冲突夹具使用空 compatible 投影（只有正式 bindingModels
+        // 与设计期成员引用两个来源）；非空 simple 的裁决一律要求先保存收敛。
         QVariantList simple;
-        simple.append(sb);
 
         const QString connId = QStringLiteral("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
         const QString objId = QStringLiteral("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
@@ -541,8 +538,8 @@ int main()
         check(afterKeepTag.value(QStringLiteral("memberPresentationRefs")).toList().isEmpty(),
               "conflict tx: keepTag removes only the conflicting member reference");
         check(afterKeepTag.value(QStringLiteral("bindingModels")).toList().size() == 1
-              && afterKeepTag.value(QStringLiteral("bindings")).toList().size() == 1,
-              "conflict tx: keepTag preserves ordinary tag binding in both representations");
+              && afterKeepTag.value(QStringLiteral("bindings")).toList().isEmpty(),
+              "conflict tx: keepTag preserves ordinary formal binding and empty compatible projection");
 
         // keepMember: 移除该属性普通绑定（两种表示），成员引用与共享连接保持不变。
         ProjectDocumentController keepMemberCtl;
@@ -634,13 +631,16 @@ int main()
             QVariantList tags; tags.append(tag);
             QVariantMap page; page[QStringLiteral("id")] = QStringLiteral("page-1");
             QVariantList items; items.append(item);
-            if (duplicateWidget) {
-                QVariantMap second = item;
-                second[QStringLiteral("id")] = QStringLiteral("metric-pressure");
-                items.append(second);
-            }
             page[QStringLiteral("items")] = items;
             QVariantList pages; pages.append(page);
+            if (duplicateWidget) {
+                // 真正的跨页重复：同一稳定 widgetId 出现在另一页，而不是同页追加。
+                QVariantMap otherPage; otherPage[QStringLiteral("id")] = QStringLiteral("page-2");
+                QVariantMap second = item;
+                QVariantList otherItems; otherItems.append(second);
+                otherPage[QStringLiteral("items")] = otherItems;
+                pages.append(otherPage);
+            }
             QVariantMap proj; proj[QStringLiteral("projectId")] = QStringLiteral("r2-boundary");
             proj[QStringLiteral("entryPageId")] = QStringLiteral("page-1");
             proj[QStringLiteral("pages")] = pages; proj[QStringLiteral("tags")] = tags;
@@ -689,14 +689,14 @@ int main()
         check(rejects(makeDoc(makeWidget(), false, QVariant(QStringLiteral("not-a-list"))),
                       QStringLiteral("keepTag"), QStringLiteral("BINDING_CONFLICT_REPRESENTATION_INVALID")),
               "R2: non-list/map simple representation rejected");
-        QVariantMap mismatchedSimple;
-        mismatchedSimple[QStringLiteral("targetProperty")] = QStringLiteral("value");
-        mismatchedSimple[QStringLiteral("sourceRef")] = tagName;
-        mismatchedSimple[QStringLiteral("sourcePath")] = QStringLiteral("different");
-        QVariantList mismatchedList; mismatchedList.append(mismatchedSimple);
-        check(rejects(makeDoc(makeWidget(), false, mismatchedList),
-                      QStringLiteral("keepTag"), QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_MISMATCH")),
-              "R2: simple projection with differing sourcePath rejected");
+        QVariantMap nonEmptySimple;
+        nonEmptySimple[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        nonEmptySimple[QStringLiteral("sourceRef")] = tagName;
+        nonEmptySimple[QStringLiteral("sourcePath")] = QStringLiteral("value");
+        QVariantList nonEmptyList; nonEmptyList.append(nonEmptySimple);
+        check(rejects(makeDoc(makeWidget(), false, nonEmptyList),
+                      QStringLiteral("keepTag"), QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_REQUIRES_SAVE")),
+              "R2: non-empty simple projection requires save before conflict resolution");
         QVariantMap assetWidget = makeWidget();
         assetWidget[QStringLiteral("assetSource")] = QStringLiteral("builtin");
         // 缺 inherit 字段：Canvas 默认继承态，keepMember 必须保守拒绝。

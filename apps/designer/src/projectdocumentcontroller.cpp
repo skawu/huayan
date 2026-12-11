@@ -3920,31 +3920,14 @@ QVariantMap ProjectDocumentController::resolveEditingBindingSourceConflict(
         setLastError(QStringLiteral("BINDING_CONFLICT_TAG_UNRESOLVED"));
         return {};
     }
-    if (propSimple.size() == 1) {
-        const QVariantMap sr = propSimple.first().toMap();
-        // 完整语义等价：只有 sourceRef 相同不代表 simple 投影与正式绑定一致；
-        // sourcePath/enabled/fallback/options/transform 任一不同，删除正式来源后
-        // 会丢失用户事实，保守拒绝。
-        const auto sameValue = [](const QVariant &a, const QVariant &b) {
-            return a == b || (a.toString() == b.toString() && a.isValid() == b.isValid());
-        };
-        // 只核对 simple 投影中实际存在的字段：缺失字段表示"未表达"，不是不一致；
-        // 但凡 explicit 出现的 sourceRef/sourcePath/enabled/fallback/options/transform
-        // 必须与正式绑定一致，防止同 sourceRef 不同语义被静默裁决。
-        const QStringList compared = {QStringLiteral("sourceRef"), QStringLiteral("sourcePath"),
-            QStringLiteral("enabled"), QStringLiteral("fallbackValue"),
-            QStringLiteral("fallback"), QStringLiteral("options"), QStringLiteral("transform")};
-        bool semanticMismatch = sr.value(QStringLiteral("sourceRef")).toString() != tagName;
-        for (const QString &key : compared) {
-            if (!sr.contains(key)) continue;
-            const QVariant formalValue = key == QLatin1String("sourceRef")
-                ? QVariant(tagName) : model.value(key);
-            if (!sameValue(sr.value(key), formalValue)) semanticMismatch = true;
-        }
-        if (semanticMismatch) {
-            setLastError(QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_MISMATCH"));
-            return {};
-        }
+    // R2 保守收口：simple 兼容投影是保存时会折回正式绑定的第二表示，其
+    // transformExpression/valueType/options.fallback 等字段无法用逐字段比较可靠证明
+    // 与正式绑定完全等价（字符串兜底会混淆类型/精度）。按 7611438417 的允许路径，
+    // 目标属性只要存在非空 simple 投影即拒绝此次冲突裁决，要求用户先走统一保存链
+    // 收敛为单一正式来源，不再猜测等价；空/缺失 simple 仍可走下面的单事务。
+    if (!propSimple.isEmpty()) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_REQUIRES_SAVE"));
+        return {};
     }
 
     // 成员引用必须是尚未配置的只读 Direct 草稿连接，且目标与引用自身一致。

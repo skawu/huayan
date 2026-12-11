@@ -331,52 +331,45 @@ Rectangle {
         return root.componentVersionDecision(w).state === "upgrade"
     }
     // C06/R3 数据保护：完整版本迁移尚未证明，任何用户工程事实都不能被类型默认覆盖。
-    // 不按绑定字段黑名单逐项比较，而是从当前权威（canonical unknown 首选、Controller item 兜底）
-    // 判断图元是否只有纯继承默认；只要有正式/兼容绑定、成员引用、冻结或不明确事实即拒绝。
+    // 分别检查 Controller 权威 item、canvas 有效/unknown 投影、Shell overlay 三处，
+    // 任一处出现正式/兼容绑定、成员引用、冻结或异常表示即拒绝；缺权威同样拒绝。
+    // 不再拿待升级目标类型的默认值做"纯继承"比对，避免把继承默认误判为可安全升级。
     function upgradeBlockReason(w) {
         if (!w) return "图元不存在，工程未修改"
-        if (w.inherit === false) return "冻结实例尚未支持保真版本升级，工程未修改"
         const nonEmpty = function (rows) {
             if (Array.isArray(rows)) return rows.length > 0
             if (rows && typeof rows === "object") return Object.keys(rows).length > 0
             return false
         }
-        // 画布 mapItems 把 canonical 未归一字段放在 unknown；成员引用在那里出现即用户事实。
-        const unknown = (w.unknown && typeof w.unknown === "object") ? w.unknown : {}
-        const authoritative = (typeof projectDocumentController !== "undefined"
-            && projectDocumentController && typeof projectDocumentController.editingItem === "function")
-            ? (projectDocumentController.editingItem(w.id) || {}) : {}
-        const source = nonEmpty(unknown) ? unknown : authoritative
-        // 设计期成员引用（含 canvas 投影与 canonical/权威两种位置）一律阻断。
-        const memberRefs = (source.memberPresentationRefs || w.memberPresentationRefs || [])
-        if (nonEmpty(memberRefs)) return "该图元已关联模型成员，暂不支持自动版本升级，工程未修改"
-        // 兼容绑定投影非空即用户事实。
-        if (nonEmpty(source.bindings) || nonEmpty(w.bindings))
-            return "该图元已有兼容绑定覆盖，暂不支持自动版本升级，工程未修改"
-        // 正式绑定只有两类可安全升级：无绑定，或与当前类型默认逐字段完全一致（纯继承）。
-        const decision = root.componentVersionDecision(w)
-        const defaults = (((decision.definition || {}).bindingModels) || [])
-        const formal = source.bindingModels || []
-        if (nonEmpty(formal)) {
-            const byProperty = {}
-            for (let i = 0; i < defaults.length; ++i) {
-                const d = defaults[i]
-                if (d && d.targetProperty) byProperty[d.targetProperty] = d
-            }
-            const pureInherit = formal.every(function (b) {
-                if (!b || !b.targetProperty) return false
-                const expected = byProperty[b.targetProperty]
-                if (!expected) return false
-                const keys = Object.keys(b).filter(function (k) { return k !== "id" })
-                for (let i = 0; i < keys.length; ++i) {
-                    const a = b[keys[i]], e = expected[keys[i]]
-                    if (JSON.stringify(a) !== JSON.stringify(e)) return false
-                }
-                return true
-            }) && formal.length === defaults.length
-            if (!pureInherit)
-                return "该图元已有用户绑定事实，暂不支持自动版本升级，工程未修改"
+        const hasUserFact = function (item) {
+            if (!item) return false
+            if (item.inherit === false) return true
+            if (nonEmpty(item.bindingModels) || nonEmpty(item.bindings)
+                    || nonEmpty(item.memberPresentationRefs)) return true
+            // canvas mapItems 的未归一字段（含成员引用/兼容绑定）存于 unknown。
+            const unknown = (item.unknown && typeof item.unknown === "object") ? item.unknown : {}
+            return nonEmpty(unknown)
         }
+        // 1) Controller 权威 item：缺失即不能证明，拒绝。
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController
+                || typeof projectDocumentController.editingItem !== "function")
+            return "工程权威不可用，暂不支持自动版本升级，工程未修改"
+        const authoritative = projectDocumentController.editingItem(w.id)
+        if (!authoritative || !authoritative.id)
+            return "图元在工程权威中不存在，暂不支持自动版本升级，工程未修改"
+        if (hasUserFact(authoritative))
+            return "工程权威中图元已有绑定/成员/冻结事实，暂不支持自动版本升级，工程未修改"
+        // 2) canvas 有效投影与 unknown：bindingModels/bindings 在 knownItemKeys，unknown 兜底其余。
+        if (w.inherit === false || nonEmpty(w.bindingModels) || nonEmpty(w.bindings)
+                || nonEmpty(w.memberPresentationRefs))
+            return "画布图元已有绑定/成员/冻结事实，暂不支持自动版本升级，工程未修改"
+        const unknown = (w.unknown && typeof w.unknown === "object") ? w.unknown : {}
+        if (nonEmpty(unknown))
+            return "画布存在未归一工程事实，暂不支持自动版本升级，工程未修改"
+        // 3) Shell 未保存 overlay：有该图元的编辑投影即用户事实，先保存或放弃。
+        const shell = root.shellRoot
+        if (shell && shell.objectBindings && nonEmpty(shell.objectBindings[w.id]))
+            return "该图元有未保存绑定修改，请先保存或放弃后再升级，工程未修改"
         return ""
     }
 

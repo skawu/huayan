@@ -1725,8 +1725,18 @@ ApplicationWindow {
             root.runValidation()
             return false
         }
-        // R1：若同目标存在与 Controller 权威不一致的未保存覆盖，不能静默删除用户输入。
-        // 要求先保存或放弃该覆盖后重新校验，不把"编辑会话成功"当成落盘。
+        // R1：按目标完整比较当前 simple overlay 与 Controller 权威正式绑定。
+        // 只比 sourceRef 不足以证明等价（sourcePath/fallback/transformExpression/值类型
+        // 任一不同都可能在用户选择"保留点位"后被旧投影覆盖）；不能证明即要求先保存或放弃。
+        const normalize = function (value) {
+            if (Array.isArray(value)) return value.map(normalize)
+            if (value && typeof value === "object") {
+                const out = {}
+                Object.keys(value).sort().forEach(function (k) { out[k] = normalize(value[k]) })
+                return out
+            }
+            return value
+        }
         const overlay = root.objectBindings && root.objectBindings[widgetId]
             ? root.asNativeArray(root.objectBindings[widgetId]) : []
         const authoritative = ctrl.editingItem(widgetId).bindingModels || []
@@ -1736,11 +1746,16 @@ ApplicationWindow {
         const authRow = authoritative.filter(function (m) {
             return m && String(m.targetProperty || "") === property
         })
+        // 目标有未保存 overlay 时，必须与权威恰好一行且完整语义一致；否则阻断。
+        // 空 overlay 表示基线尚无覆盖（未初始化），允许事务按权威处理。
         if (overlayRow.length > 0) {
-            const overlayRef = String(overlayRow[0].sourceRef || "")
-            const authRef = authRow.length > 0 ? String(authRow[0].sourceRef || "") : ""
-            if (overlayRef !== authRef) {
-                root.showStatus("该属性有未保存的绑定修改，请先保存或撤销后重新校验")
+            const comparable = function (row) {
+                const copy = Object.assign({}, row)
+                delete copy.id  // 稳定绑定身份由 Controller 校验，overlay 可不含
+                return JSON.stringify(normalize(copy))
+            }
+            if (authRow.length !== 1 || comparable(overlayRow[0]) !== comparable(authRow[0])) {
+                root.showStatus("该属性有未保存的绑定修改，请先保存或放弃后重新校验")
                 return false
             }
         }
@@ -1751,12 +1766,15 @@ ApplicationWindow {
             root.runValidation()
             return false
         }
-        // R1：事务成功后这属于未落盘的工程修改——必须标脏、以新 map 赋值触发通知，
-        // 并只移除已确认目标属性，保留同图元其他属性的未保存绑定。
+        // R1：keepTag 明确保留普通绑定，故等价的目标 overlay 必须原样保留；
+        // 只有 keepMember（正式来源已被事务移除）才清除该目标 overlay。
+        // 事务成功后标脏、以新 map 赋值触发通知，其他属性未保存输入原样不动。
         const all = Object.assign({}, root.objectBindings || {})
-        const remaining = root.asNativeArray(all[widgetId] || []).filter(function (b) {
-            return !b || String(b.targetProperty || "") !== property
-        })
+        let remaining = root.asNativeArray(all[widgetId] || [])
+        if (mode === "keepMember")
+            remaining = remaining.filter(function (b) {
+                return !b || String(b.targetProperty || "") !== property
+            })
         if (remaining.length > 0) all[widgetId] = remaining
         else delete all[widgetId]
         root.objectBindings = all
