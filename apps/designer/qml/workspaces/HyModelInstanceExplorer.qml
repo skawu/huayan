@@ -199,6 +199,33 @@ Rectangle {
             ? projectDocumentController.editingMemberPresentationRefs() : []
         root.resyncIndicesFromIds()
     }
+    // Resource-tree creation opens the existing form, not a new write path.
+    function canBeginModelCreation() {
+        return !root.screenMode && !root.reuseExpanded && !applicationInstanceDialog.visible
+    }
+    function beginModelCreation(section) {
+        if (!root.canBeginModelCreation() || !root.shellRoot || !root.shellRoot.projectReady
+                || !projectDocumentController || !projectDocumentController.hasEditingSession) return false
+        if (section === "objectInstance") {
+            root.modelSection = "objects"
+            root.creationExpanded = true
+            newObjectNameField.forceActiveFocus()
+            return true
+        }
+        if (section === "applicationInstance") {
+            // Preserve an unfinished object-creation draft rather than discard it.
+            if (String(root.newObjectName || "").trim().length > 0) {
+                root.modelSection = "objects"
+                root.creationExpanded = true
+                root.shellRoot.showStatus("请先完成或取消当前对象创建配置")
+                return false
+            }
+            root.modelSection = "applications"
+            root.openApplicationInstanceDialog()
+            return true
+        }
+        return false
+    }
     // 通用应用实例：从明确选择的定义版本实例化，不隐式建立新的定义。
     function openApplicationInstanceDialog() {
         if (!root.shellRoot || !root.shellRoot.projectReady || !projectDocumentController

@@ -715,12 +715,52 @@ ApplicationWindow {
         const title = String(w.objectName || w.displayLabel || objectRef)
         return root.navigateTo("model.instance.open", { objectId: objectRef, title: title })
     }
+    // 既有单参数签名保持不变：卡片/历史入口只做分区聚焦与切页，不写工程。
+    // QMetaObject::invokeMethod 按参数个数匹配，改成可选参数会破坏这些调用方。
     function openModelCategory(category) {
         const section = root.modelSectionFor(category)
-        if (!section) return
+        if (!section) return false
         root.requestModelSection(section, "", "")
-        root.activatePage((section === "objectType" || section === "applicationDefinition")
+        return root.activatePage((section === "objectType" || section === "applicationDefinition")
             ? "modelDefinition" : "modelInstances")
+    }
+    // 资源树显式 create/manage 意图：create 走同一会话的集合入口打开既有表单，
+    // 不自动建立任何对象/连接；manage 复用上面的单参数路由语义。
+    function openModelCategoryWithAction(category, action) {
+        const section = root.modelSectionFor(category)
+        if (!section || (action !== "create" && action !== "manage")) return false
+        if (action === "manage") return root.openModelCategory(category)
+        const targetPage = (section === "objectType" || section === "applicationDefinition")
+            ? "modelDefinition" : "modelInstances"
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return false
+        const projectId = String((root.currentProject || {}).projectId || "")
+        const path = String(root.currentProjectFilePath || "")
+        if (!projectId || !path || String(((ctrl.editingDocument || {}).project || {}).projectId || "") !== projectId)
+            return false
+        const current = pageHost.item
+        if (root.activePageId === "modelInstances" && current
+                && typeof current.canBeginModelCreation === "function"
+                && !current.canBeginModelCreation()) {
+            root.showStatus("请先完成或取消当前复用/创建配置")
+            return false
+        }
+        root.requestModelSection(section, "", "")
+        if (!root.activatePageWithSession(targetPage, "collection")) return false
+        if (targetPage !== "modelInstances") return true
+        // Definition pages already focus their existing creation forms.
+        // Instance creation is an explicit UI intent, never an engineering write.
+        const item = pageHost.item
+        if (!item || root.activePageId !== targetPage
+                || String((root.currentProject || {}).projectId || "") !== projectId
+                || String(root.currentProjectFilePath || "") !== path
+                || !ctrl.hasEditingSession
+                || String(((ctrl.editingDocument || {}).project || {}).projectId || "") !== projectId
+                || typeof item.beginModelCreation !== "function") {
+            root.showStatus("创建入口尚未就绪，请重新选择")
+            return false
+        }
+        return item.beginModelCreation(section)
     }
     function openModelDefinitionSection(section) {
         root.requestModelSection(section, "", "")
@@ -3212,6 +3252,7 @@ ApplicationWindow {
         if (!page)
             return false
         const asObject = String(sessionReason || "") === "object"
+        const asCollection = String(sessionReason || "") === "collection"
 
         if (activePageId === root.canvasPageKey)
             root.captureCanvasViewState()
@@ -3237,7 +3278,10 @@ ApplicationWindow {
         // 活动会话必须对应可见编辑器且与当前编辑对象同一身份：
         // 先保留已激活且仍在本页的会话；否则按类型化选择定位同页会话并完整恢复对象，
         // 不让页签高亮 A、检查器与保存对象却是 B。只有本页没有对象会话才回集合页签。
-        if (!asObject) {
+        if (asCollection) {
+            root.activeSessionKey = "page|" + pageId
+            root.clearTypedSelection()
+        } else if (!asObject) {
             const tabs = root.objectTabs || []
             let target = null
             for (let i = 0; i < tabs.length; ++i) {
@@ -3873,7 +3917,7 @@ ApplicationWindow {
                     if (!insertedId) root.showStatus("所选资产当前不可插入")
                 }
                 onModelCategoryRequested: function (category, action) {
-                    root.openModelCategory(category)
+                    root.openModelCategoryWithAction(category, action)
                 }
                 onModelObjectActivated: function (category, objectId) {
                     // 资源点击只声明目标分区与稳定对象身份，不写全局兼容选择造成异类污染。
