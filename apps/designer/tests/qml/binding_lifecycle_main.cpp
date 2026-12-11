@@ -2319,6 +2319,9 @@ static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
           QStringLiteral("UPG(pre): drifted instance carries only value binding (%1)")
               .arg(beforeProps.join(QLatin1Char(','))));
 
+    // C06 数据保护（#3109/7608333404）：该旧实例带有用户显式 value 绑定覆盖
+    // （sourceRef=pressure，与当前类型默认不同），无法证明保真时升级必须保守拒绝，
+    // 保留原版本与原绑定；完整迁移属 WP03/04，不在当前批次隐式执行。
     QVariant upgRet;
     const bool invoked = QMetaObject::invokeMethod(canvas, "upgradeWidgetToCurrentType",
         Q_RETURN_ARG(QVariant, upgRet), Q_ARG(QVariant, QVariant(QStringLiteral("upgrade-metric"))));
@@ -2327,16 +2330,16 @@ static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
     const QVariantMap after = findWidget(canvas, QStringLiteral("upgrade-metric"));
     const QStringList immediateProps = upgradeTargetProps(after.value(QStringLiteral("bindingModels")));
     Q_UNUSED(upgRet)
-    check(invoked && after.value(QStringLiteral("sourceVersion")).toString() == QStringLiteral("0.1.0")
-          && immediateProps.contains(QStringLiteral("status")),
-          QStringLiteral("UPG(immediate): upgrade materialized current type default status (%1)")
+    check(invoked && after.value(QStringLiteral("sourceVersion")).toString() == QStringLiteral("0.0.0")
+          && immediateProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(immediate): user-overridden upgrade is refused, original binding kept (%1)")
               .arg(immediateProps.join(QLatin1Char(','))));
     const QStringList baselineProps = upgradeTargetProps(after.value(QStringLiteral("loadedBindingModels")));
-    check(baselineProps.contains(QStringLiteral("status")),
-          QStringLiteral("UPG(baseline): save baseline follows upgraded type defaults (%1)")
+    check(baselineProps.isEmpty() || baselineProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(baseline): refused upgrade leaves save baseline unchanged (%1)")
               .arg(baselineProps.join(QLatin1Char(','))));
 
-    check(saveActivePage(root), "UPG(save): saveActivePage succeeded");
+    check(saveActivePage(root), "UPG(save): saveActivePage succeeded after refused upgrade");
     QTest::qWait(80);
     bool diskOk = false;
     const QJsonObject disk = readCanonicalFromDisk(path, &diskOk);
@@ -2353,9 +2356,9 @@ static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
             diskProps << b.toObject().value(QStringLiteral("targetProperty")).toString();
     }
     diskProps.sort();
-    check(diskOk && diskVersion == QStringLiteral("0.1.0")
-          && diskProps.contains(QStringLiteral("status")),
-          QStringLiteral("UPG(disk): upgraded type default persisted immediately (ver=%1 props=%2)")
+    check(diskOk && diskVersion == QStringLiteral("0.0.0")
+          && diskProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(disk): refused upgrade persists original binding, no type-default overwrite (ver=%1 props=%2)")
               .arg(diskVersion, diskProps.join(QLatin1Char(','))));
 
     QVariant reopenRet;
@@ -2364,8 +2367,8 @@ static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
     ensureCanvasLoaded(root);
     const QStringList reopenProps = upgradeTargetProps(
         findWidget(findCanvas(root), QStringLiteral("upgrade-metric")).value(QStringLiteral("bindingModels")));
-    check(reopenRet.toBool() && reopenProps.contains(QStringLiteral("status")),
-          QStringLiteral("UPG(reopen): reopened canvas shows the same status binding (%1)")
+    check(reopenRet.toBool() && reopenProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(reopen): reopened canvas keeps original binding after refused upgrade (%1)")
               .arg(reopenProps.join(QLatin1Char(','))));
     check(diskProps == reopenProps,
           QStringLiteral("UPG(consistency): saved bindings equal reopened bindings (disk=%1 reopen=%2)")

@@ -344,14 +344,32 @@ Rectangle {
         const byProperty = {}
         for (let i = 0; i < defaults.length; ++i) {
             const d = defaults[i]
-            if (d && d.targetProperty) byProperty[d.targetProperty] = String(d.sourceRef || "")
+            if (d && d.targetProperty) byProperty[d.targetProperty] = d
+        }
+        // 只比较 sourceRef 不足以保证保真：enabled/options/transform/fallback 等
+        // 完整绑定语义任一不同，用新类型默认替换都会丢失用户事实，一律保守阻断。
+        const canonicalKeys = ["sourceRef", "sourceType", "enabled", "options", "transform", "fallback"]
+        const semanticallyEqual = function (actual, expected) {
+            const a = actual || {}, e = expected || {}
+            for (let k = 0; k < canonicalKeys.length; ++k) {
+                const key = canonicalKeys[k]
+                const av = a[key], ev = e[key]
+                if (av === undefined && ev === undefined) continue
+                if (JSON.stringify(av) !== JSON.stringify(ev)) return false
+            }
+            return true
         }
         const explicit = (w.bindingModels || []).filter(function (b) {
             if (!b || !b.targetProperty) return false
-            const src = String(b.sourceRef || "")
-            return src.length > 0 && src !== byProperty[b.targetProperty]
+            return !semanticallyEqual(b, byProperty[b.targetProperty])
         })
-        if (explicit.length > 0) return "该图元已有用户绑定覆盖，暂不支持自动版本升级，工程未修改"
+        if (explicit.length > 0) return "该图元已有用户绑定覆盖或绑定语义与默认不同，暂不支持自动版本升级，工程未修改"
+        // 兼容 bindings 投影（map/list）非空也代表用户显式事实，不能静默丢弃。
+        const simple = w.bindings
+        const simpleNonEmpty = (Array.isArray(simple) && simple.length > 0)
+            || (!Array.isArray(simple) && simple && typeof simple === "object"
+                && Object.keys(simple).length > 0)
+        if (simpleNonEmpty) return "该图元已有兼容绑定覆盖，暂不支持自动版本升级，工程未修改"
         return ""
     }
 
@@ -362,12 +380,19 @@ Rectangle {
         const arr = canvasWidgets.slice()
         let blockedReason = ""
         if (widgetId === "__ALL__") {
+            // R9 默认整体提交：先对全部漂移实例预检，任一受阻即零变更，
+            // 不做未批准的隐式部分执行（显式分批是独立产品能力，本批次不实现）。
             for (let i = 0; i < arr.length; ++i) {
                 if (!root.isWidgetDrifted(arr[i])) continue
                 const reason = root.upgradeBlockReason(arr[i])
-                if (reason) { if (!blockedReason) blockedReason = reason; continue }
-                arr[i] = root.upgradedWidget(arr[i])
+                if (reason) { blockedReason = reason; break }
             }
+            if (blockedReason) {
+                root.showStatus("批量升级已取消（工程未修改）：" + blockedReason)
+                return
+            }
+            for (let i = 0; i < arr.length; ++i)
+                if (root.isWidgetDrifted(arr[i])) arr[i] = root.upgradedWidget(arr[i])
         } else {
             for (let i = 0; i < arr.length; ++i) {
                 if (arr[i].id !== widgetId) continue
@@ -377,13 +402,15 @@ Rectangle {
                 }
                 break
             }
+            if (blockedReason) {
+                root.showStatus("升级已取消（工程未修改）：" + blockedReason)
+                return
+            }
         }
         if (!arr.some(function (w, i) { return w !== canvasWidgets[i] })) {
-            root.showStatus(blockedReason || "无唯一可升级的类型版本，工程未修改")
+            root.showStatus("无唯一可升级的类型版本，工程未修改")
             return
         }
-        if (blockedReason)
-            root.showStatus("部分实例未升级：" + blockedReason)
         if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr

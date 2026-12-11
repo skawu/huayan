@@ -1643,11 +1643,18 @@ ApplicationWindow {
     }
     // C03/C04：用户在校验面板对双来源冲突显式选择保留点位或成员引用。
     // 目标身份来自问题行，来源 id 从唯一编辑权威读取，事务由 Controller 一次提交；
-    // 成功后清理该图元的旧投影缓存并重跑校验，避免保存时旧 overlay 复活被移除来源。
+    // 用户所见诊断必须仍对应当前工程事实，过期即要求重新校验，不自动重试该操作。
     function resolveBindingSourceConflict(issue, mode) {
         if (!issue || (mode !== "keepTag" && mode !== "keepMember")) return false
         const ctrl = projectDocumentController
         if (!ctrl || typeof ctrl.resolveEditingBindingSourceConflict !== "function") return false
+        // 过期诊断防护：点击时校验结果必须属于当前 authoritative 事实（修订/身份/dirty）。
+        if (!root.validationRan || root.validationStale
+                || root.validationFactKey !== root.currentValidationFactKey()) {
+            root.showStatus("诊断已过期，请重新校验后再选择来源")
+            root.runValidation()
+            return false
+        }
         const pageId = String(issue.pageId || "")
         const widgetId = String(issue.objectId || "")
         const property = String(issue.sourceRef || "")
@@ -1685,13 +1692,16 @@ ApplicationWindow {
             root.runValidation()
             return false
         }
-        // 该图元按新权威重建缓存投影：不触碰其他图元/页面，也不自建第二事实源。
-        if (!root._loadedBoundTps) root._loadedBoundTps = ({})
-        if (!root._loadedBindingModels) root._loadedBindingModels = ({})
-        delete root._loadedBoundTps[widgetId]
-        delete root._loadedBindingModels[widgetId]
-        if (root.objectBindings && root.objectBindings[widgetId])
-            delete root.objectBindings[widgetId]
+        // 只从可编辑投影移除该目标属性的绑定，保留同图元其他属性的未保存绑定；
+        // 画布载入基线（loadedBoundTps/loadedBindingModels 在 item 字段）随 Controller
+        // 的 editingDocumentChanged 由画布真实重投影处理，不在这里自建第二缓存。
+        if (root.objectBindings && root.objectBindings[widgetId]) {
+            const remaining = root.asNativeArray(root.objectBindings[widgetId]).filter(function (b) {
+                return !b || String(b.targetProperty || "") !== property
+            })
+            if (remaining.length > 0) root.objectBindings[widgetId] = remaining
+            else delete root.objectBindings[widgetId]
+        }
         root.showStatus(mode === "keepTag"
             ? "已保留点位绑定，成员引用已移除并保存于编辑会话"
             : "已保留成员引用，点位绑定已移除并保存于编辑会话")
