@@ -9,6 +9,8 @@
 #include <fstream>
 #if defined(_WIN32)
 #include <process.h>
+#else
+#include <sys/wait.h>
 #endif
 #include <iostream>
 #include <iterator>
@@ -91,7 +93,8 @@ int spawnPackageExe(const std::vector<std::string>& args)
 #else
     std::string cmd = std::string("\"") + HUAYAN_PACKAGE_EXE_PATH + "\"";
     for (const auto& a : args) cmd += " \"" + a + "\"";
-    return std::system(cmd.c_str());
+    const int status = std::system(cmd.c_str());
+    return status != -1 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }
 #endif
@@ -846,6 +849,43 @@ int main()
         const auto admitRes =
             huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
         check(admitRes.admitted, "正向流程产出的目录包可被原生 admit 独立接纳");
+
+        // Reuse the successful Test 18 inputs: only the output target changes.
+        // A credential that cannot be committed must never report success.
+        if (rc1 == 0 && rc2 == 0 && admitRes.admitted) {
+            const auto blockedDir = root / "blocked-output";
+            std::filesystem::create_directory(blockedDir);
+            const auto sentinel = blockedDir / "keep.txt";
+            writeAll(sentinel, "KEEP");
+            const auto missingDir = root / "missing-output";
+            const auto approval = [&](const std::filesystem::path& output) {
+                return spawnPackageExe({"--issue-approval", "--project", inputArg,
+                    "--key", approverKey.string(), "--approver", "release-manager",
+                    "--policy-id", "manual-release", "--decided-at",
+                    "2026-11-14T00:00:00Z", "--out", output.string()});
+            };
+            const auto sign = [&](const std::filesystem::path& output) {
+                return spawnPackageExe({"--sign-release", "--project", inputArg,
+                    "--approval", ticketPath.string(), "--key", releaseKey.string(),
+                    "--out", output.string()});
+            };
+            check(approval(missingDir / "ticket.json") == 3 &&
+                  !std::filesystem::exists(missingDir),
+                  "B1: approval rejects a missing output parent");
+            check(sign(missingDir / "bundle.json") == 3 &&
+                  !std::filesystem::exists(missingDir),
+                  "B1: signer rejects a missing output parent");
+            check(approval(blockedDir) == 3 && std::filesystem::is_directory(blockedDir),
+                  "B1: approval rejects a directory output");
+            check(sign(blockedDir) == 3 && std::filesystem::is_directory(blockedDir),
+                  "B1: signer rejects a directory output");
+            std::ifstream preserved(sentinel, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(preserved)),
+                                    std::istreambuf_iterator<char>());
+            check(bytes == "KEEP", "B1: rejected output preserves directory contents");
+        } else {
+            check(false, "B1: successful positive flow required for output failure regression");
+        }
 
         // #3097: the same real CLI path must preserve 2^53+1 exactly; an unsigned
         // narrowing or double coercion cannot reproduce this source revision.

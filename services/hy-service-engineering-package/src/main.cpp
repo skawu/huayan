@@ -1,6 +1,7 @@
 #include "PackageServiceImpl.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
+#include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 #include <huayan/foundation/config/ServiceConfig.h>
 
 #include <atomic>
@@ -212,8 +213,15 @@ int main(int argc, char** argv)
         rapidjson::StringBuffer buf;
         rapidjson::Writer<rapidjson::StringBuffer> w(buf);
         out.Accept(w);
-        std::ofstream outFile(outPath, std::ios::binary | std::ios::trunc);
-        outFile << buf.GetString();
+        const auto committed = huayan::infrastructure::storage::commitFileAtomically(
+            std::filesystem::path(outPath), std::string(buf.GetString(), buf.GetSize()));
+        if (!committed.committed()) {
+            const bool unknown = committed.status == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
+            std::cerr << "issue-approval rejected: "
+                      << (unknown ? "OUTPUT_COMMIT_UNKNOWN: " : "OUTPUT_COMMIT_FAILED: ")
+                      << committed.detail << '\n';
+            return 3;
+        }
         std::cout << "issue-approval ok: signed approval ticket written to " << outPath << '\n';
         return 0;
     }
@@ -333,8 +341,15 @@ int main(int argc, char** argv)
             rapidjson::StringBuffer buf;
             rapidjson::Writer<rapidjson::StringBuffer> w(buf);
             out.Accept(w);
-            std::ofstream outFile(outPath, std::ios::binary | std::ios::trunc);
-            outFile << buf.GetString();
+            const auto committed = huayan::infrastructure::storage::commitFileAtomically(
+                std::filesystem::path(outPath), std::string(buf.GetString(), buf.GetSize()));
+            if (!committed.committed()) {
+                const bool unknown = committed.status == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
+                std::cerr << "sign-release rejected: "
+                          << (unknown ? "OUTPUT_COMMIT_UNKNOWN: " : "OUTPUT_COMMIT_FAILED: ")
+                          << committed.detail << '\n';
+                return 3;
+            }
             std::cout << "sign-release ok: signed release bundle written to " << outPath << '\n';
             return 0;
         }
