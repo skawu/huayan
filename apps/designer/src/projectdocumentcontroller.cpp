@@ -3841,14 +3841,16 @@ QVariantMap ProjectDocumentController::resolveEditingBindingSourceConflict(
     QVariantMap widget;
     for (int pi = 0; pi < pages.size(); ++pi) {
         QVariantMap page = pages.at(pi).toMap();
-        if (page.value(QStringLiteral("id")).toString() != pageId) continue;
-        ++pageMatches;
+        const bool targetPage = page.value(QStringLiteral("id")).toString() == pageId;
+        if (targetPage) ++pageMatches;
         const QVariantList items = page.value(QStringLiteral("items")).toList();
         for (const QVariant &iv : items) {
             QVariantMap item = iv.toMap();
+            // widgetId 是工程级身份（Shell overlay 按 widgetId 全局索引），跨页重复即歧义，
+            // 不能只在指定页计数而放过其他页面的同名图元。
             if (item.value(QStringLiteral("id")).toString() != widgetId) continue;
             ++widgetMatches;
-            widget = item;
+            if (targetPage) widget = item;
         }
     }
     if (pageMatches != 1 || widgetMatches != 1) {
@@ -3864,6 +3866,12 @@ QVariantMap ProjectDocumentController::resolveEditingBindingSourceConflict(
     if (!modelsV.isValid() || !refsV.isValid()
             || modelsV.metaType().id() != QMetaType::QVariantList
             || refsV.metaType().id() != QMetaType::QVariantList) {
+        setLastError(QStringLiteral("BINDING_CONFLICT_REPRESENTATION_INVALID"));
+        return {};
+    }
+    // simple 兼容表示只允许：缺失、空 map、或数组；string/number 等非兼容形态不得静默当空。
+    if (simpleV.isValid() && simpleV.metaType().id() != QMetaType::QVariantList
+            && simpleV.metaType().id() != QMetaType::QVariantMap) {
         setLastError(QStringLiteral("BINDING_CONFLICT_REPRESENTATION_INVALID"));
         return {};
     }
@@ -3912,10 +3920,31 @@ QVariantMap ProjectDocumentController::resolveEditingBindingSourceConflict(
         setLastError(QStringLiteral("BINDING_CONFLICT_TAG_UNRESOLVED"));
         return {};
     }
-    if (propSimple.size() == 1
-            && propSimple.first().toMap().value(QStringLiteral("sourceRef")).toString() != tagName) {
-        setLastError(QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_MISMATCH"));
-        return {};
+    if (propSimple.size() == 1) {
+        const QVariantMap sr = propSimple.first().toMap();
+        // 完整语义等价：只有 sourceRef 相同不代表 simple 投影与正式绑定一致；
+        // sourcePath/enabled/fallback/options/transform 任一不同，删除正式来源后
+        // 会丢失用户事实，保守拒绝。
+        const auto sameValue = [](const QVariant &a, const QVariant &b) {
+            return a == b || (a.toString() == b.toString() && a.isValid() == b.isValid());
+        };
+        // 只核对 simple 投影中实际存在的字段：缺失字段表示"未表达"，不是不一致；
+        // 但凡 explicit 出现的 sourceRef/sourcePath/enabled/fallback/options/transform
+        // 必须与正式绑定一致，防止同 sourceRef 不同语义被静默裁决。
+        const QStringList compared = {QStringLiteral("sourceRef"), QStringLiteral("sourcePath"),
+            QStringLiteral("enabled"), QStringLiteral("fallbackValue"),
+            QStringLiteral("fallback"), QStringLiteral("options"), QStringLiteral("transform")};
+        bool semanticMismatch = sr.value(QStringLiteral("sourceRef")).toString() != tagName;
+        for (const QString &key : compared) {
+            if (!sr.contains(key)) continue;
+            const QVariant formalValue = key == QLatin1String("sourceRef")
+                ? QVariant(tagName) : model.value(key);
+            if (!sameValue(sr.value(key), formalValue)) semanticMismatch = true;
+        }
+        if (semanticMismatch) {
+            setLastError(QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_MISMATCH"));
+            return {};
+        }
     }
 
     // 成员引用必须是尚未配置的只读 Direct 草稿连接，且目标与引用自身一致。
@@ -3950,12 +3979,16 @@ QVariantMap ProjectDocumentController::resolveEditingBindingSourceConflict(
         return {};
     }
 
-    // keepMember 时若该图元来自资产目录且带继承默认，无法证明删除普通覆盖后
+    // keepMember 时若该图元来自资产目录且处于继承态，无法证明删除普通覆盖后
     // 回退值保真，拒绝并交由完整继承分析流程，不暗中禁用继承。
-    if (keepMember && widget.value(QStringLiteral("inherit")).toBool()
+    // Canvas 对缺失 inherit 默认按 true 处理（继承态），故缺字段同样必须保守拒绝，
+    // 不能用 toBool() 的缺值 false 误判为非继承而放行。
+    if (keepMember
             && (widget.contains(QStringLiteral("fromAssetCatalog"))
                 || widget.contains(QStringLiteral("assetSource"))
-                || widget.contains(QStringLiteral("sourceVersion")))) {
+                || widget.contains(QStringLiteral("sourceVersion")))
+            && (!widget.contains(QStringLiteral("inherit"))
+                || widget.value(QStringLiteral("inherit")).toBool())) {
         setLastError(QStringLiteral("BINDING_CONFLICT_INHERITED_DEFAULT_REQUIRES_ANALYSIS"));
         return {};
     }

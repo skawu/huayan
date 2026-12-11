@@ -330,46 +330,53 @@ Rectangle {
     function isWidgetDrifted(w) {
         return root.componentVersionDecision(w).state === "upgrade"
     }
-    // C06 数据保护：无法证明版本升级保真时保留原工程。冻结实例、设计期成员引用、
-    // 或用户显式绑定来源（与继承默认不同）都可能被类型默认覆盖，不做静默迁移。
+    // C06/R3 数据保护：完整版本迁移尚未证明，任何用户工程事实都不能被类型默认覆盖。
+    // 不按绑定字段黑名单逐项比较，而是从当前权威（canonical unknown 首选、Controller item 兜底）
+    // 判断图元是否只有纯继承默认；只要有正式/兼容绑定、成员引用、冻结或不明确事实即拒绝。
     function upgradeBlockReason(w) {
         if (!w) return "图元不存在，工程未修改"
         if (w.inherit === false) return "冻结实例尚未支持保真版本升级，工程未修改"
-        const memberRefs = (w.memberPresentationRefs || []).filter(function (r) {
-            return r && String(r.targetProperty || "")
-        })
-        if (memberRefs.length > 0) return "该图元已关联模型成员，暂不支持自动版本升级，工程未修改"
+        const nonEmpty = function (rows) {
+            if (Array.isArray(rows)) return rows.length > 0
+            if (rows && typeof rows === "object") return Object.keys(rows).length > 0
+            return false
+        }
+        // 画布 mapItems 把 canonical 未归一字段放在 unknown；成员引用在那里出现即用户事实。
+        const unknown = (w.unknown && typeof w.unknown === "object") ? w.unknown : {}
+        const authoritative = (typeof projectDocumentController !== "undefined"
+            && projectDocumentController && typeof projectDocumentController.editingItem === "function")
+            ? (projectDocumentController.editingItem(w.id) || {}) : {}
+        const source = nonEmpty(unknown) ? unknown : authoritative
+        // 设计期成员引用（含 canvas 投影与 canonical/权威两种位置）一律阻断。
+        const memberRefs = (source.memberPresentationRefs || w.memberPresentationRefs || [])
+        if (nonEmpty(memberRefs)) return "该图元已关联模型成员，暂不支持自动版本升级，工程未修改"
+        // 兼容绑定投影非空即用户事实。
+        if (nonEmpty(source.bindings) || nonEmpty(w.bindings))
+            return "该图元已有兼容绑定覆盖，暂不支持自动版本升级，工程未修改"
+        // 正式绑定只有两类可安全升级：无绑定，或与当前类型默认逐字段完全一致（纯继承）。
         const decision = root.componentVersionDecision(w)
         const defaults = (((decision.definition || {}).bindingModels) || [])
-        const byProperty = {}
-        for (let i = 0; i < defaults.length; ++i) {
-            const d = defaults[i]
-            if (d && d.targetProperty) byProperty[d.targetProperty] = d
-        }
-        // 只比较 sourceRef 不足以保证保真：enabled/options/transform/fallback 等
-        // 完整绑定语义任一不同，用新类型默认替换都会丢失用户事实，一律保守阻断。
-        const canonicalKeys = ["sourceRef", "sourceType", "enabled", "options", "transform", "fallback"]
-        const semanticallyEqual = function (actual, expected) {
-            const a = actual || {}, e = expected || {}
-            for (let k = 0; k < canonicalKeys.length; ++k) {
-                const key = canonicalKeys[k]
-                const av = a[key], ev = e[key]
-                if (av === undefined && ev === undefined) continue
-                if (JSON.stringify(av) !== JSON.stringify(ev)) return false
+        const formal = source.bindingModels || []
+        if (nonEmpty(formal)) {
+            const byProperty = {}
+            for (let i = 0; i < defaults.length; ++i) {
+                const d = defaults[i]
+                if (d && d.targetProperty) byProperty[d.targetProperty] = d
             }
-            return true
+            const pureInherit = formal.every(function (b) {
+                if (!b || !b.targetProperty) return false
+                const expected = byProperty[b.targetProperty]
+                if (!expected) return false
+                const keys = Object.keys(b).filter(function (k) { return k !== "id" })
+                for (let i = 0; i < keys.length; ++i) {
+                    const a = b[keys[i]], e = expected[keys[i]]
+                    if (JSON.stringify(a) !== JSON.stringify(e)) return false
+                }
+                return true
+            }) && formal.length === defaults.length
+            if (!pureInherit)
+                return "该图元已有用户绑定事实，暂不支持自动版本升级，工程未修改"
         }
-        const explicit = (w.bindingModels || []).filter(function (b) {
-            if (!b || !b.targetProperty) return false
-            return !semanticallyEqual(b, byProperty[b.targetProperty])
-        })
-        if (explicit.length > 0) return "该图元已有用户绑定覆盖或绑定语义与默认不同，暂不支持自动版本升级，工程未修改"
-        // 兼容 bindings 投影（map/list）非空也代表用户显式事实，不能静默丢弃。
-        const simple = w.bindings
-        const simpleNonEmpty = (Array.isArray(simple) && simple.length > 0)
-            || (!Array.isArray(simple) && simple && typeof simple === "object"
-                && Object.keys(simple).length > 0)
-        if (simpleNonEmpty) return "该图元已有兼容绑定覆盖，暂不支持自动版本升级，工程未修改"
         return ""
     }
 

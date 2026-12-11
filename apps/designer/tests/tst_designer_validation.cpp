@@ -593,6 +593,118 @@ int main()
               "conflict tx: all rejects leave document and revision untouched");
     }
 
+    // R2 边界：跨页重复 widget、非兼容 simple 表示、simple 完整语义不一致、
+    // 缺 inherit 的资产继承图元（keepMember）均必须拒绝，且零变更。
+    {
+        const QString tagName = QStringLiteral("tank.pressure");
+        const QString bmId = QStringLiteral("bm-value");
+        const QString refId = QStringLiteral("ref-value");
+        const QString connId = QStringLiteral("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+        const QString objId = QStringLiteral("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+        const QString memId = QStringLiteral("dddddddd-dddd-4ddd-8ddd-dddddddddddd");
+
+        auto makeWidget = [&]() -> QVariantMap {
+            QVariantMap bm;
+            bm[QStringLiteral("id")] = bmId;
+            bm[QStringLiteral("targetProperty")] = QStringLiteral("value");
+            bm[QStringLiteral("sourceType")] = QStringLiteral("tag");
+            bm[QStringLiteral("sourceRef")] = tagName;
+            bm[QStringLiteral("sourcePath")] = QStringLiteral("value");
+            bm[QStringLiteral("enabled")] = true;
+            bm[QStringLiteral("fallbackValue")] = 1.0;
+            QVariantList models; models.append(bm);
+            QVariantMap ref;
+            ref[QStringLiteral("id")] = refId;
+            ref[QStringLiteral("targetProperty")] = QStringLiteral("value");
+            ref[QStringLiteral("connectionId")] = connId;
+            ref[QStringLiteral("objectInstanceId")] = objId;
+            ref[QStringLiteral("memberId")] = memId;
+            ref[QStringLiteral("status")] = QStringLiteral("draft");
+            QVariantList refs; refs.append(ref);
+            QVariantMap item;
+            item[QStringLiteral("id")] = QStringLiteral("metric-pressure");
+            item[QStringLiteral("bindingModels")] = models;
+            item[QStringLiteral("bindings")] = QVariantList();
+            item[QStringLiteral("memberPresentationRefs")] = refs;
+            return item;
+        };
+        auto makeDoc = [&](const QVariantMap &item, bool duplicateWidget,
+                           const QVariant &simpleOverride = QVariant()) -> QVariantMap {
+            QVariantMap tag; tag[QStringLiteral("name")] = tagName;
+            QVariantList tags; tags.append(tag);
+            QVariantMap page; page[QStringLiteral("id")] = QStringLiteral("page-1");
+            QVariantList items; items.append(item);
+            if (duplicateWidget) {
+                QVariantMap second = item;
+                second[QStringLiteral("id")] = QStringLiteral("metric-pressure");
+                items.append(second);
+            }
+            page[QStringLiteral("items")] = items;
+            QVariantList pages; pages.append(page);
+            QVariantMap proj; proj[QStringLiteral("projectId")] = QStringLiteral("r2-boundary");
+            proj[QStringLiteral("entryPageId")] = QStringLiteral("page-1");
+            proj[QStringLiteral("pages")] = pages; proj[QStringLiteral("tags")] = tags;
+            QVariantMap doc; doc[QStringLiteral("project")] = proj;
+            QJsonObject conn; conn[QStringLiteral("id")] = connId;
+            conn[QStringLiteral("direction")] = QStringLiteral("Read");
+            conn[QStringLiteral("resolution")] = QStringLiteral("Unresolved");
+            conn[QStringLiteral("formation")] = QStringLiteral("Direct");
+            QJsonObject target; target[QStringLiteral("objectInstanceId")] = objId;
+            target[QStringLiteral("memberId")] = memId; conn[QStringLiteral("target")] = target;
+            QJsonArray connections; connections.append(conn);
+            QJsonObject data; data[QStringLiteral("objectMemberConnections")] = connections;
+            QVariantMap content;
+            content[QStringLiteral("data")] =
+                QString::fromUtf8(QJsonDocument(data).toJson(QJsonDocument::Compact));
+            content[QStringLiteral("definitions")] = QStringLiteral("{}");
+            content[QStringLiteral("objects")] = QStringLiteral("{}");
+            doc[QStringLiteral("canonicalContent")] = content;
+            if (simpleOverride.isValid()) {
+                QVariantMap it = item;
+                it[QStringLiteral("bindings")] = simpleOverride;
+                QVariantList its; its.append(it);
+                QVariantMap pg = doc[QStringLiteral("project")].toMap()[QStringLiteral("pages")].toList().first().toMap();
+                pg[QStringLiteral("items")] = its;
+                QVariantList pgs; pgs.append(pg);
+                QVariantMap pr = doc[QStringLiteral("project")].toMap();
+                pr[QStringLiteral("pages")] = pgs;
+                doc[QStringLiteral("project")] = pr;
+            }
+            return doc;
+        };
+        auto rejects = [&](const QVariantMap &d, const QString &mode, const QString &expectErr) {
+            ProjectDocumentController c;
+            if (!c.beginEditing(d)) return false;
+            const int rev = c.editingRevision();
+            const QVariantMap before = c.editingItem(QStringLiteral("metric-pressure"));
+            const QVariantMap r = c.resolveEditingBindingSourceConflict(
+                QStringLiteral("page-1"), QStringLiteral("metric-pressure"),
+                QStringLiteral("value"), mode, bmId, refId, rev);
+            return r.isEmpty() && c.lastError() == expectErr && c.editingRevision() == rev
+                && c.editingItem(QStringLiteral("metric-pressure")) == before;
+        };
+        check(rejects(makeDoc(makeWidget(), true), QStringLiteral("keepTag"),
+                      QStringLiteral("BINDING_CONFLICT_TARGET_NOT_UNIQUE")),
+              "R2: duplicate widget id across pages rejected with zero change");
+        check(rejects(makeDoc(makeWidget(), false, QVariant(QStringLiteral("not-a-list"))),
+                      QStringLiteral("keepTag"), QStringLiteral("BINDING_CONFLICT_REPRESENTATION_INVALID")),
+              "R2: non-list/map simple representation rejected");
+        QVariantMap mismatchedSimple;
+        mismatchedSimple[QStringLiteral("targetProperty")] = QStringLiteral("value");
+        mismatchedSimple[QStringLiteral("sourceRef")] = tagName;
+        mismatchedSimple[QStringLiteral("sourcePath")] = QStringLiteral("different");
+        QVariantList mismatchedList; mismatchedList.append(mismatchedSimple);
+        check(rejects(makeDoc(makeWidget(), false, mismatchedList),
+                      QStringLiteral("keepTag"), QStringLiteral("BINDING_CONFLICT_SIMPLE_PROJECTION_MISMATCH")),
+              "R2: simple projection with differing sourcePath rejected");
+        QVariantMap assetWidget = makeWidget();
+        assetWidget[QStringLiteral("assetSource")] = QStringLiteral("builtin");
+        // 缺 inherit 字段：Canvas 默认继承态，keepMember 必须保守拒绝。
+        check(rejects(makeDoc(assetWidget, false), QStringLiteral("keepMember"),
+                      QStringLiteral("BINDING_CONFLICT_INHERITED_DEFAULT_REQUIRES_ANALYSIS")),
+              "R2: asset widget with missing inherit rejected for keepMember");
+    }
+
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");
     return g_failures == 0 ? 0 : 1;
 }

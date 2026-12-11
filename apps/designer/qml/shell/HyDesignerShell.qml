@@ -1685,6 +1685,25 @@ ApplicationWindow {
             root.runValidation()
             return false
         }
+        // R1：若同目标存在与 Controller 权威不一致的未保存覆盖，不能静默删除用户输入。
+        // 要求先保存或放弃该覆盖后重新校验，不把"编辑会话成功"当成落盘。
+        const overlay = root.objectBindings && root.objectBindings[widgetId]
+            ? root.asNativeArray(root.objectBindings[widgetId]) : []
+        const authoritative = ctrl.editingItem(widgetId).bindingModels || []
+        const overlayRow = overlay.filter(function (b) {
+            return b && String(b.targetProperty || "") === property
+        })
+        const authRow = authoritative.filter(function (m) {
+            return m && String(m.targetProperty || "") === property
+        })
+        if (overlayRow.length > 0) {
+            const overlayRef = String(overlayRow[0].sourceRef || "")
+            const authRef = authRow.length > 0 ? String(authRow[0].sourceRef || "") : ""
+            if (overlayRef !== authRef) {
+                root.showStatus("该属性有未保存的绑定修改，请先保存或撤销后重新校验")
+                return false
+            }
+        }
         const result = ctrl.resolveEditingBindingSourceConflict(
             pageId, widgetId, property, mode, bindingId, refId, ctrl.editingRevision)
         if (!result || result.ok !== true) {
@@ -1692,19 +1711,20 @@ ApplicationWindow {
             root.runValidation()
             return false
         }
-        // 只从可编辑投影移除该目标属性的绑定，保留同图元其他属性的未保存绑定；
-        // 画布载入基线（loadedBoundTps/loadedBindingModels 在 item 字段）随 Controller
-        // 的 editingDocumentChanged 由画布真实重投影处理，不在这里自建第二缓存。
-        if (root.objectBindings && root.objectBindings[widgetId]) {
-            const remaining = root.asNativeArray(root.objectBindings[widgetId]).filter(function (b) {
-                return !b || String(b.targetProperty || "") !== property
-            })
-            if (remaining.length > 0) root.objectBindings[widgetId] = remaining
-            else delete root.objectBindings[widgetId]
-        }
+        // R1：事务成功后这属于未落盘的工程修改——必须标脏、以新 map 赋值触发通知，
+        // 并只移除已确认目标属性，保留同图元其他属性的未保存绑定。
+        const all = Object.assign({}, root.objectBindings || {})
+        const remaining = root.asNativeArray(all[widgetId] || []).filter(function (b) {
+            return !b || String(b.targetProperty || "") !== property
+        })
+        if (remaining.length > 0) all[widgetId] = remaining
+        else delete all[widgetId]
+        root.objectBindings = all
+        root.bindingEditRevision += 1
+        root.projectDirty = true
         root.showStatus(mode === "keepTag"
-            ? "已保留点位绑定，成员引用已移除并保存于编辑会话"
-            : "已保留成员引用，点位绑定已移除并保存于编辑会话")
+            ? "已保留点位绑定，成员引用已移除（尚未保存工程）"
+            : "已保留成员引用，点位绑定已移除（尚未保存工程）")
         root.runValidation()
         return true
     }
