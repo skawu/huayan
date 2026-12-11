@@ -123,7 +123,7 @@ Rectangle {
         property string stableName: ""
         signal modeSelected(string mode)
 
-        Layout.fillWidth: true
+        Layout.preferredWidth: 132
         Layout.preferredHeight: 40
         padding: 0
         hoverEnabled: true
@@ -267,10 +267,12 @@ Rectangle {
 
             Rectangle {
                 objectName: "homeModeSwitch"
-                Layout.fillWidth: true
+                // 三个入口是紧凑的模式切换，不横铺满主工作区宽度（桌面 IDE 不是 Web 分段大横条）。
+                Layout.preferredWidth: 396
                 Layout.preferredHeight: 40
                 Layout.minimumHeight: 40
                 Layout.maximumHeight: 40
+                Layout.alignment: Qt.AlignLeft
                 radius: HyTokens.radiusXs
                 color: HyTokens.surfacePanel
                 border.width: 1
@@ -301,11 +303,11 @@ Rectangle {
                 id: contentPanel
                 objectName: "homeContentPanel"
                 Layout.fillWidth: true
-                // 固定高度而非填满窗口：三模式切换时容器几何恒定（PageMatrix 断言），
-                // 内容不足时下方是画布表面而不是一大片空白卡片。
-                Layout.preferredHeight: 420
-                Layout.minimumHeight: 420
-                Layout.maximumHeight: 420
+                // 紧凑工作区高度：不再固定 420 大板，按可用高度在 240–440 间收敛；
+                // 三模式切换只替换内容，容器几何保持稳定，下方为画布表面而非空白卡片。
+                Layout.preferredHeight: 360
+                Layout.minimumHeight: 240
+                Layout.maximumHeight: 440
                 // 桌面 IDE 的主工作区是编辑器表面，不是浮在画布上的大卡片。
                 // 去掉圆角与包围边框，用 1px 结构分隔线组织工具条/表头/行。
                 radius: 0

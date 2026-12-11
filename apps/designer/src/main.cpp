@@ -6,6 +6,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QScreen>
+#include <QRect>
 #include <QTranslator>
 #include <QDebug>
 #include <QIcon>
@@ -818,6 +820,28 @@ int main(int argc, char *argv[]) {
                                              .arg(rootObject ? rootObject->property("height").toInt() : -1));
                         qInfo() << "Window geometry set to" << gw << "x" << gh;
                     }
+                }
+            } else {
+                // V06/P0：正常无参数启动必须适配实际屏幕可用工作区，不能固定 1920x1080。
+                // 取主屏可用几何（扣除任务栏/窗口装饰），上限设计稿 1920x1080、下限 1280x720，
+                // 保留边距并居中；高 DPI/小屏均按真实逻辑工作区收敛。QML 侧已不再绑定常量尺寸。
+                QScreen *screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
+                if (screen) {
+                    const QRect avail = screen->availableGeometry();
+                    const int w = qBound(1280, avail.width() - 64, 1920);
+                    const int h = qBound(720, avail.height() - 64, 1080);
+                    window->setVisibility(QWindow::Windowed);
+                    window->resize(w, h);
+                    if (rootObject) {
+                        rootObject->setProperty("width", w);
+                        rootObject->setProperty("height", h);
+                    }
+                    window->setPosition(avail.x() + (avail.width() - w) / 2,
+                                        avail.y() + (avail.height() - h) / 2);
+                    appendStartupLog(QStringLiteral("default geometry adapted to available screen %1x%2 -> %3x%4")
+                                         .arg(avail.width()).arg(avail.height()).arg(w).arg(h));
+                    qInfo() << "Default window geometry adapted:" << w << "x" << h
+                            << "from available" << avail.width() << "x" << avail.height();
                 }
             }
 

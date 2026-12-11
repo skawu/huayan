@@ -621,22 +621,25 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        // 初始尺寸只设一次，不把 width/height 绑定成常量：否则原生窗口被外部 resize
-        // （低分辨率证据的 --geometry）后，QML 绑定会把逻辑宽度拉回 1920，
-        // 使 root.width < 1500 的窄屏适配永不触发、顶栏命令被裁切。
-        // 外部 geometry 由 main.cpp 在 show 后同步设置 root 的 width/height（晚于此处）。
-        width = 1920
-        height = 1080
+        // V06/P0：不在这里强制 1920x1080。真实初始几何由 main.cpp 按屏幕可用工作区
+        // （正常启动）或 --geometry（取证参数）在 show 后设置，避免大屏外溢/小屏裁切。
         root.ensureCurrentProject()
     }
-    // 窄屏/高 DPI 下第四层会挤占编辑器：首次获得有效宽度时决定默认折叠状态，
-    // 之后用户可通过顶栏「显示/隐藏检查器」自行控制，结构保持四层。
+    // 窄屏/高 DPI 下第四层会挤占编辑器：检查器默认折叠状态依据"窗口可见后的实际宽度"
+    // 决定一次，而不是 QML 构造期的占位宽度；之后由用户通过顶栏「显示/隐藏检查器」控制。
     property bool _inspectorAutoSized: false
     property var _switchConnectedPages: []
-    onWidthChanged: {
+    function _applyInitialInspectorWidth() {
         if (_inspectorAutoSized || width < 100) return
         _inspectorAutoSized = true
         inspectorExpanded = width >= 1500
+    }
+    onWidthChanged: _applyInitialInspectorWidth()
+    Connections {
+        target: root
+        function onVisibleChanged() {
+            if (root.visible) Qt.callLater(root._applyInitialInspectorWidth)
+        }
     }
     property string activeInspectorTab: "properties"
     // 全局上下文检查器：任何工作区的资源对象选择都投影到这里，第四层不再为画布专属。

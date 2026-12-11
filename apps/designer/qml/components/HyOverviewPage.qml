@@ -122,113 +122,75 @@ Rectangle {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 16
+            spacing: HyTokens.spaceMd
             anchors.leftMargin: 22
             anchors.rightMargin: 22
             anchors.topMargin: 16
             anchors.bottomMargin: 16
 
-            // 工程生命周期卡：先回答有没有工程、处于哪一步、现在唯一该做什么。
+            // 工程身份与状态：紧凑的桌面编辑器信息行，回答"当前工程是谁、处于什么状态、
+            // 现在唯一该做什么"。取消大面积生命周期条与拉伸摘要面板——生命周期不是线性向导。
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: lifecycleCol.implicitHeight + HyTokens.spaceXl * 2
-                radius: HyTokens.radiusMd
+                Layout.alignment: Qt.AlignTop
+                implicitHeight: 44
+                radius: HyTokens.radiusSm
                 color: root.panel
                 border.width: HyTokens.borderWidthDefault
                 border.color: root.border
-                ColumnLayout {
-                    id: lifecycleCol
+                RowLayout {
                     anchors.fill: parent
-                    anchors.margins: HyTokens.spaceLg
-                    spacing: HyTokens.spaceSm
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 10
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Text { text: "工程生命周期"; color: root.muted; font.pixelSize: HyTokens.fontSizeCaption }
-                            Text {
-                                Layout.fillWidth: true
-                                text: root.lifecycle.stage
-                                color: root.lifecycleColor(root.lifecycle.tone)
-                                font.pixelSize: HyTokens.fontSizeWorkspaceTitle; font.bold: true
-                                elide: Text.ElideRight
-                            }
-                            Text {
-                                Layout.fillWidth: true
-                                text: root.hasProject
-                                    ? (root.projectName + "  ·  " + (root.projectFileName || "尚未保存到文件"))
-                                    : "当前没有工程"
-                                color: root.muted; font.pixelSize: HyTokens.fontSizeCaption; elide: Text.ElideMiddle
-                            }
-                        }
-                        Button {
-                            id: lifecyclePrimaryButton
-                            objectName: "overviewLifecyclePrimary"
-                            Layout.preferredWidth: 200
-                            Layout.preferredHeight: HyTokens.controlHeightLg
-                            enabled: (root.workbench && root.workbench.commands.canPrimary !== undefined)
-                                ? root.workbench.commands.canPrimary
-                                : (root.hasProject || root.lifecycle.primaryAction === "welcome")
-                            text: root.lifecycle.primaryLabel
-                            onClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
-                            background: Rectangle {
-                                radius: HyTokens.radiusSm
-                                color: lifecyclePrimaryButton.enabled
-                                       ? (lifecyclePrimaryButton.hovered ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary)
-                                       : HyTokens.fillDisabled
-                                border.width: HyTokens.borderWidthDefault
-                                border.color: lifecyclePrimaryButton.enabled ? HyTokens.brandPrimary : HyTokens.borderSubtle
-                            }
-                            contentItem: Text {
-                                text: lifecyclePrimaryButton.text
-                                color: lifecyclePrimaryButton.enabled ? HyTokens.textOnAccent : HyTokens.textDisabled
-                                font.pixelSize: HyTokens.fontSizeControl
-                                font.bold: true
-                                font.family: HyTokens.fontFamily
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                elide: Text.ElideRight
-                            }
-                        }
+                    anchors.leftMargin: HyTokens.spaceMd
+                    anchors.rightMargin: HyTokens.spaceSm
+                    spacing: HyTokens.spaceMd
+                    Text {
+                        text: root.hasProject ? (root.projectName || "未命名工程") : "未打开工程"
+                        color: root.ink
+                        font.pixelSize: HyTokens.fontSizeControl; font.bold: true
+                        font.family: HyTokens.fontFamily
+                        Layout.preferredWidth: 220
+                        elide: Text.ElideMiddle
                     }
-
+                    Text {
+                        text: root.lifecycle.stage
+                        color: root.lifecycleColor(root.lifecycle.tone)
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                        elide: Text.ElideRight
+                    }
                     Text {
                         Layout.fillWidth: true
                         text: root.lifecycle.summary
-                        color: root.ink
-                        font.pixelSize: HyTokens.fontSizeBody
-                        wrapMode: Text.WordWrap
+                        color: root.muted
+                        font.pixelSize: HyTokens.fontSizeCaption
+                        font.family: HyTokens.fontFamily
+                        elide: Text.ElideRight
                     }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: HyTokens.spaceSm
-                        Repeater {
-                            model: root.lifecycleSteps
-                            delegate: Rectangle {
-                                required property int index
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: HyTokens.controlHeightSm
-                                radius: HyTokens.radiusXs
-                                // 只高亮当前检查点；不把 index < step 染成"已完成"，
-                                // 因为那会声称尚未发生的校验/预览事实（审计报告 P0-2）。
-                                color: index === root.lifecycle.step
-                                    ? Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.10)
-                                    : HyTokens.surfacePanelAlt
-                                border.width: index === root.lifecycle.step ? HyTokens.borderWidthStrong : HyTokens.borderWidthDefault
-                                border.color: index === root.lifecycle.step ? root.accent : root.border
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: (index + 1) + "  " + modelData.label
-                                    color: index === root.lifecycle.step ? root.accent : root.muted
-                                    font.pixelSize: HyTokens.fontSizeCaption; font.bold: index === root.lifecycle.step
-                                    font.family: HyTokens.fontFamily
-                                }
-                            }
+                    Button {
+                        id: lifecyclePrimaryButton
+                        objectName: "overviewLifecyclePrimary"
+                        Layout.preferredWidth: 132
+                        Layout.preferredHeight: HyTokens.controlHeightSm
+                        enabled: (root.workbench && root.workbench.commands.canPrimary !== undefined)
+                            ? root.workbench.commands.canPrimary
+                            : (root.hasProject || root.lifecycle.primaryAction === "welcome")
+                        text: root.lifecycle.primaryLabel
+                        onClicked: root.lifecycleActionRequested(String(root.lifecycle.primaryAction))
+                        background: Rectangle {
+                            radius: HyTokens.radiusSm
+                            color: lifecyclePrimaryButton.enabled
+                                   ? (lifecyclePrimaryButton.hovered ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary)
+                                   : HyTokens.fillDisabled
+                        }
+                        contentItem: Text {
+                            text: lifecyclePrimaryButton.text
+                            color: lifecyclePrimaryButton.enabled ? HyTokens.textOnAccent : HyTokens.textDisabled
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            font.bold: true
+                            font.family: HyTokens.fontFamily
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
                         }
                     }
                 }
@@ -301,11 +263,12 @@ Rectangle {
                 }
             }
 
-            // 工程上下文：真实事实与文件操作。摘要已在生命周期卡表达，不再重复“下一步”。
+            // 工程上下文：真实事实与文件操作。摘要已在身份行表达，不再重复“下一步”。
+            // 靠上排布、固定高度，不拉伸填满主区，避免大块无功能空白（桌面 IDE 编辑器密度）。
             Rectangle {
                 Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: 180
+                Layout.alignment: Qt.AlignTop
+                implicitHeight: 320
                 radius: HyTokens.radiusMd
                 color: root.panel
                 border.width: 1
@@ -327,12 +290,12 @@ Rectangle {
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        Layout.alignment: Qt.AlignTop
                         spacing: HyTokens.spaceLg
 
                         GridLayout {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
+                            Layout.alignment: Qt.AlignTop
                             columns: 2
                             rowSpacing: 0
                             columnSpacing: HyTokens.spaceLg
@@ -423,7 +386,9 @@ Rectangle {
                         // 工程结构：来自同一份真实工程投影，不是第二份事实源。
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
+                            Layout.alignment: Qt.AlignTop
+                            implicitHeight: 280
+                            clip: true
                             Layout.minimumWidth: 360
                             radius: HyTokens.radiusMd
                             color: HyTokens.fillReadOnly
@@ -456,7 +421,7 @@ Rectangle {
                                     delegate: Item {
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 28
+                                        Layout.preferredHeight: 24
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: HyTokens.radiusSm
@@ -500,7 +465,7 @@ Rectangle {
                                     delegate: Item {
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 28
+                                        Layout.preferredHeight: 24
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: HyTokens.radiusSm
@@ -536,6 +501,8 @@ Rectangle {
                     }
                 }
             }
+            // 吸收剩余高度，使概览内容稳定贴顶，不在主区中部形成无功能空白。
+            Item { Layout.fillWidth: true; Layout.fillHeight: true }
         }
     }
 }
