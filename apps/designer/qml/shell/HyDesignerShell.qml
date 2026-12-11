@@ -1725,44 +1725,54 @@ ApplicationWindow {
             root.runValidation()
             return false
         }
-        // R1：按目标完整比较当前 simple overlay 与 Controller 权威正式绑定。
-        // 只比 sourceRef 不足以证明等价（sourcePath/fallback/transformExpression/值类型
-        // 任一不同都可能在用户选择"保留点位"后被旧投影覆盖）；不能证明即要求先保存或放弃。
-        const normalize = function (value) {
-            if (Array.isArray(value)) return value.map(normalize)
-            if (value && typeof value === "object") {
-                const out = {}
-                Object.keys(value).sort().forEach(function (k) { out[k] = normalize(value[k]) })
-                return out
-            }
-            return value
+        // R1 保守收口：冲突裁决只允许在"目标无未保存编辑覆盖且权威状态可证明"时进行。
+        // 不拿 JSON.stringify 当严格类型/值证明，重复、非法、显式解绑或曾在载入覆盖集合
+        // 中的目标都拒绝，以数据保全优先，不替用户猜测。
+        const ob = root.objectBindings || {}
+        const hasOverlayKey = Object.prototype.hasOwnProperty.call(ob, widgetId)
+        const rawOverlay = ob[widgetId]
+        if (hasOverlayKey && !Array.isArray(rawOverlay)) {
+            root.showStatus("该图元绑定编辑投影形态异常，当前不支持自动裁决，原工程不变")
+            return false
         }
-        const overlay = root.objectBindings && root.objectBindings[widgetId]
-            ? root.asNativeArray(root.objectBindings[widgetId]) : []
-        const authoritative = ctrl.editingItem(widgetId).bindingModels || []
+        const overlay = hasOverlayKey ? rawOverlay : []
+        const authoritativeItem = ctrl.editingItem(widgetId)
+        const authoritative = authoritativeItem.bindingModels || []
         const overlayRow = overlay.filter(function (b) {
             return b && String(b.targetProperty || "") === property
         })
-        const authRow = authoritative.filter(function (m) {
+        if (overlayRow.length > 1 || (overlayRow.length === 1 && !overlayRow[0].sourceRef)) {
+            root.showStatus("该属性存在重复或非法的未保存绑定，当前不支持自动裁决，原工程不变")
+            return false
+        }
+        // 显式空投影（has key 且 []）表示用户主动解除该图元全部绑定；
+        // 目标若曾属于载入覆盖集合（loadedBoundTps），当前投影显式存在时不能裁决，
+        // 否则 save 时会把显式解绑解释权交给冲突事务而丢失用户决定。
+        const loadedTps = authoritativeItem.loadedBoundTps || authoritativeItem._loadedBoundTps || []
+        const wasLoadedUserTarget = Array.isArray(loadedTps)
+            && loadedTps.some(function (tp) { return String(tp || "") === property })
+        const authRowForCheck = authoritative.filter(function (m) {
             return m && String(m.targetProperty || "") === property
         })
-        // 目标有未保存 overlay 时，必须与权威恰好一行且完整语义一致；否则阻断。
-        // 空 overlay 表示基线尚无覆盖（未初始化），允许事务按权威处理。
-        if (overlayRow.length > 0) {
-            const comparable = function (row) {
-                const copy = Object.assign({}, row)
-                delete copy.id  // 稳定绑定身份由 Controller 校验，overlay 可不含
-                return JSON.stringify(normalize(copy))
-            }
-            if (authRow.length !== 1 || comparable(overlayRow[0]) !== comparable(authRow[0])) {
-                root.showStatus("该属性有未保存的绑定修改，请先保存或放弃后重新校验")
-                return false
-            }
+        if ((hasOverlayKey && wasLoadedUserTarget)
+                || (hasOverlayKey && overlay.length === 0 && authRowForCheck.length > 0)) {
+            root.showStatus("该属性有未保存编辑历史，当前不支持自动裁决，原工程不变")
+            return false
+        }
+        // 只要目标有未保存 overlay 行，就无法在 UI 层严格证明与权威逐字段同类型等值；
+        // 保守拒绝自动裁决并要求用户自行确认来源，不提示"保存即可解锁"（保存不保证清空 simple）。
+        if (overlayRow.length === 1) {
+            root.showStatus("该属性有未保存的绑定修改，当前不支持自动裁决，原工程不变")
+            return false
         }
         const result = ctrl.resolveEditingBindingSourceConflict(
             pageId, widgetId, property, mode, bindingId, refId, ctrl.editingRevision)
         if (!result || result.ok !== true) {
-            root.showStatus("来源选择未生效：" + (ctrl.lastError || "工程已变化，请重新校验"))
+            const reason = String(ctrl.lastError || "")
+            const msg = reason === "BINDING_CONFLICT_SIMPLE_PROJECTION_REQUIRES_SAVE"
+                ? "当前版本不支持自动裁决该兼容投影来源冲突，原工程已保留；请由工程师确认来源后手工处理"
+                : ("来源选择未生效：" + (reason || "工程已变化，请重新校验"))
+            root.showStatus(msg)
             root.runValidation()
             return false
         }

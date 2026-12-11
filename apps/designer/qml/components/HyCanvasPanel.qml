@@ -335,41 +335,62 @@ Rectangle {
     // 任一处出现正式/兼容绑定、成员引用、冻结或异常表示即拒绝；缺权威同样拒绝。
     // 不再拿待升级目标类型的默认值做"纯继承"比对，避免把继承默认误判为可安全升级。
     function upgradeBlockReason(w) {
-        if (!w) return "图元不存在，工程未修改"
-        const nonEmpty = function (rows) {
-            if (Array.isArray(rows)) return rows.length > 0
-            if (rows && typeof rows === "object") return Object.keys(rows).length > 0
+        if (!w || !w.id) return "图元身份缺失，工程未修改"
+        // 严格空形态：只有 undefined / 空数组（simple 另允许兼容空 map）才算无用户事实。
+        // string/number/null/非空对象一律是异常表示，不能当作"空"。
+        const strictEmpty = function (value, allowEmptyMap) {
+            if (value === undefined) return true
+            if (Array.isArray(value)) return value.length === 0
+            if (allowEmptyMap && value && typeof value === "object" && !Array.isArray(value))
+                return Object.keys(value).length === 0
             return false
         }
-        const hasUserFact = function (item) {
-            if (!item) return false
-            if (item.inherit === false) return true
-            if (nonEmpty(item.bindingModels) || nonEmpty(item.bindings)
-                    || nonEmpty(item.memberPresentationRefs)) return true
-            // canvas mapItems 的未归一字段（含成员引用/兼容绑定）存于 unknown。
-            const unknown = (item.unknown && typeof item.unknown === "object") ? item.unknown : {}
-            return nonEmpty(unknown)
-        }
-        // 1) Controller 权威 item：缺失即不能证明，拒绝。
+        const deny = "当前实例存在无法证明保真的工程事实，暂不支持自动版本升级，工程未修改"
         if (typeof projectDocumentController === "undefined" || !projectDocumentController
                 || typeof projectDocumentController.editingItem !== "function")
             return "工程权威不可用，暂不支持自动版本升级，工程未修改"
-        const authoritative = projectDocumentController.editingItem(w.id)
-        if (!authoritative || !authoritative.id)
+        const ctrl = projectDocumentController
+        const doc = ctrl.editingDocument || {}
+        const pages = ((doc.project || {}).pages) || []
+        // 1) 当前页与工程级唯一身份：只接受当前活动页中恰好一个同 id 图元。
+        const page = (root._loadedPages || [])[root.currentPageIndex] || {}
+        const pageId = String(page.id || "")
+        let authorityMatches = 0
+        for (let i = 0; i < pages.length; ++i) {
+            const pg = pages[i]
+            const items = (pg && pg.items) || []
+            for (let j = 0; j < items.length; ++j)
+                if (items[j] && String(items[j].id || "") === String(w.id)) ++authorityMatches
+        }
+        if (!pageId || authorityMatches !== 1)
+            return "当前页或工程中图元身份不唯一，暂不支持自动版本升级，工程未修改"
+        const authoritative = ctrl.editingItem(String(w.id))
+        if (!authoritative || String(authoritative.id || "") !== String(w.id))
             return "图元在工程权威中不存在，暂不支持自动版本升级，工程未修改"
-        if (hasUserFact(authoritative))
-            return "工程权威中图元已有绑定/成员/冻结事实，暂不支持自动版本升级，工程未修改"
-        // 2) canvas 有效投影与 unknown：bindingModels/bindings 在 knownItemKeys，unknown 兜底其余。
-        if (w.inherit === false || nonEmpty(w.bindingModels) || nonEmpty(w.bindings)
-                || nonEmpty(w.memberPresentationRefs))
-            return "画布图元已有绑定/成员/冻结事实，暂不支持自动版本升级，工程未修改"
-        const unknown = (w.unknown && typeof w.unknown === "object") ? w.unknown : {}
-        if (nonEmpty(unknown))
-            return "画布存在未归一工程事实，暂不支持自动版本升级，工程未修改"
-        // 3) Shell 未保存 overlay：有该图元的编辑投影即用户事实，先保存或放弃。
+        // 2) Controller 权威：正式绑定/成员/兼容绑定/冻结/异常表示均需严格空。
+        if (authoritative.inherit === false) return deny
+        if (!strictEmpty(authoritative.bindingModels, false)
+                || !strictEmpty(authoritative.bindings, true)
+                || !strictEmpty(authoritative.memberPresentationRefs, false)) return deny
+        // 载入基线投影非空或异常（含字符串/null）说明已有用户编辑历史，拒绝。
+        if (!strictEmpty(authoritative.loadedBindingModels, false)
+                || !strictEmpty(authoritative.loadedBoundTps, false)
+                || !strictEmpty(authoritative._loadedBoundTps, false)) return deny
+        // 3) canvas 有效/unknown 投影：同样严格空形态。
+        if (w.inherit === false
+                || !strictEmpty(w.bindingModels, false)
+                || !strictEmpty(w.bindings, true)
+                || !strictEmpty(w.memberPresentationRefs, false)
+                || !strictEmpty(w.loadedBindingModels, false)
+                || !strictEmpty(w.loadedBoundTps, false)
+                // unknown 是 canvas mapItems 的归一化兜底容器，空对象属正常无事实；
+                // 非空对象（含成员引用/兼容绑定等）才拒绝。
+                || !strictEmpty(w.unknown, true)) return deny
+        // 4) Shell overlay 不可用时不能证明无未保存编辑：拒绝。
         const shell = root.shellRoot
-        if (shell && shell.objectBindings && nonEmpty(shell.objectBindings[w.id]))
-            return "该图元有未保存绑定修改，请先保存或放弃后再升级，工程未修改"
+        if (!shell || !shell.objectBindings
+                || Object.prototype.hasOwnProperty.call(shell.objectBindings, String(w.id)))
+            return "存在未保存绑定修改或编辑投影不可用，暂不支持自动版本升级，工程未修改"
         return ""
     }
 
