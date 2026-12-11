@@ -637,7 +637,25 @@ int main(int argc, char* argv[])
         reuseActions += typeText(window, pointNameField, QStringLiteral("custompoint"));
         QTest::qWait(100);
     }
+    // 复用范围必须显式选择；未选择时确认不得创建新对象（"不把无目标变成成功"）。
+    const QVariantList instancesBeforeUnselected = controller.editingObjectInstances();
     auto* confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
+    eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked without scope is rejected");
+    if (confirmButton) ++reuseActions;
+    QTest::qWait(120);
+    eng::check(controller.editingObjectInstances().size() == instancesBeforeUnselected.size(),
+        "confirm reuse without explicit scope creates no object");
+    // 通过真实指针选择带画面复用（index 0 为"仅复用模型"，index 1+ 为具体画面）。
+    auto* scopeCombo = visibleItem(window->contentItem(), QStringLiteral("reuseScopeCombo"));
+    eng::check(scopeCombo && scopeCombo->isVisible(), "reuse scope selector is visible");
+    if (scopeCombo && clickItem(window, scopeCombo)) {
+        ++reuseActions;
+        QTest::keyClick(window, Qt::Key_Down, Qt::NoModifier, 20);
+        QTest::keyClick(window, Qt::Key_Enter, Qt::NoModifier, 20);
+        ++reuseActions;
+        QTest::qWait(120);
+    }
+    confirmButton = visibleItem(window->contentItem(), QStringLiteral("confirmReuseButton"));
     eng::check(confirmButton && clickItem(window, confirmButton), "confirm reuse clicked by real pointer");
     if (confirmButton) ++reuseActions;
     QTest::qWait(350);

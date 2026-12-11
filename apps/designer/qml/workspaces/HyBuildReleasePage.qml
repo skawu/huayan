@@ -74,6 +74,27 @@ Rectangle {
         }
     }
 
+    function projectionFailureMessage(result) {
+        const r = result || {}
+        switch (r.errorCode || "") {
+        case "PACKAGE_CANDIDATE_NOT_RELEASED":
+            return "当前工程尚无可发布的保存修订。请保存工程后重新检查。"
+        case "PACKAGE_PROJECTION_UNSUPPORTED_CONTENT":
+        case "PACKAGE_PROJECTION_UNSUPPORTED_BINDING":
+        case "PACKAGE_BINDING_OPTIONS_UNSUPPORTED":
+        case "PACKAGE_BINDING_EXPRESSION_UNSUPPORTED":
+        case "PACKAGE_BINDING_SOURCE_UNSUPPORTED":
+            return "当前工程包含本版本尚不支持正式发布的配置。请保留工程内容。"
+        case "PACKAGE_BINDING_TAG_UNRESOLVED":
+        case "PACKAGE_BINDING_TARGET_DUPLICATE":
+            return "工程存在未解析或冲突的数据绑定。请修正绑定后保存。"
+        case "PACKAGE_PARAM_ERROR":
+            return "无法读取已保存的工程。请确认文件仍然存在并可访问。"
+        default:
+            return "暂不能发布当前工程。请查看检查详情并核对工程状态。"
+        }
+    }
+
     function runProjectionCheck() {
         root.projectionCheck = ({})
         if (root.projectDirty || !root.projectFilePath) {
@@ -119,13 +140,22 @@ Rectangle {
     }
 
     function runPublishFormal(targetDir) {
-        if (root.projectDirty) {
+        if (root.projectDirty || !root.projectFilePath) {
             root.exportResult = ({ ok:false, error:"请先保存工程，再选择与当前修订对应的发布凭证" })
             return
         }
         const t = String(targetDir || "").trim()
         if (t.length === 0) {
             root.exportResult = ({ ok: false, error: "请先填写正式发布目录" })
+            return
+        }
+        // Recheck the saved source on every attempt; this is not signature/admission.
+        if (!root.runProjectionCheck()) {
+            root.exportResult = ({
+                ok: false,
+                errorCode: root.projectionCheck.errorCode || "",
+                error: root.projectionFailureMessage(root.projectionCheck)
+            })
             return
         }
         // 真实正向链路：必须提供由受控签名器产出的已签名 release bundle。
@@ -328,11 +358,26 @@ Rectangle {
                         text: {
                             const r = root.projectionCheck || {}
                             if (r.ok === true) return "当前保存工程与正式投影 /1 兼容；仍需独立审批、签名及接纳。"
-                            if (r.error) return "正式投影不兼容：" + (r.errorCode ? r.errorCode + " — " : "") + r.error
+                            if (r.error) return root.projectionFailureMessage(r)
                             return "申请发布凭证前检查；不修改工程，不产生运行包。"
                         }
                         font.pixelSize: 12
                     }
+                }
+
+                TextArea {
+                    objectName: "releaseProjectionDetails"
+                    Layout.fillWidth: true
+                    visible: !!root.projectionCheck.error
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.WrapAnywhere
+                    font.pixelSize: 12
+                    text: {
+                        const r = root.projectionCheck || {}
+                        return (r.errorCode ? r.errorCode + " — " : "") + (r.error || "")
+                    }
+                    Accessible.name: "正式投影检查详情"
                 }
 
                 TextArea {

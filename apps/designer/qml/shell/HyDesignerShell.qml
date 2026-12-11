@@ -966,6 +966,21 @@ ApplicationWindow {
     }
     // A member connection is an authored ENGINEERING reference, not a live
     // sourceRef tag binding. Keep the selected screen/object context intact.
+    function bindingSourceOccupied(rows, property) {
+        if (rows === undefined || rows === null) return false
+        if (Array.isArray(rows) || typeof rows.length === "number") {
+            for (let i = 0; i < rows.length; ++i) {
+                const row = rows[i]
+                if (!row || typeof row.targetProperty !== "string" || !row.targetProperty) return true
+                if (row.targetProperty === property) return true
+            }
+            return false
+        }
+        if (typeof rows === "object")
+            return Object.prototype.hasOwnProperty.call(rows, property)
+        return true
+    }
+
     function linkSelectedWidgetToMemberConnection(connectionId, targetProperty) {
         const ctrl = projectDocumentController
         const widgetId = String(root.selectedObjectId || "")
@@ -986,6 +1001,13 @@ ApplicationWindow {
         }
         if (!pageId) {
             root.showStatus("无法在当前工程找到选中的组件")
+            return false
+        }
+        const item = root.bindingItemForEditing(widgetId)
+        if (!item || root.bindingSourceOccupied(item.bindingModels, prop)
+                || root.bindingSourceOccupied(item.bindings, prop)
+                || root.bindingSourceOccupied((root.objectBindings || {})[widgetId], prop)) {
+            root.showStatus("该属性已有点位绑定，请先处理原绑定并保存工程。")
             return false
         }
         const authored = ctrl.attachEditingMemberToWidgetDraft(
@@ -1052,6 +1074,10 @@ ApplicationWindow {
         const item = root.bindingItemForEditing(root.selectedObjectId)
         if (!item) {
             root.showStatus("绑定失败：所选图元已不存在或身份不唯一")
+            return false
+        }
+        if (root.bindingSourceOccupied(item.memberPresentationRefs, tgt)) {
+            root.showStatus("该属性已关联模型成员，不能直接添加点位绑定。")
             return false
         }
         const prev = root.bindingOverlayForItem(item)
@@ -2861,7 +2887,8 @@ ApplicationWindow {
             } else if (kind === "industrialApp") {
                 if ("selectedApplicationId" in item) item.selectedApplicationId = id
             } else if (kind === "screen" || kind === "page") {
-                if ("selectedId" in item) item.selectedId = id
+                if (typeof item.selectOnly === "function") item.selectOnly(id)
+                else if ("selectedId" in item) item.selectedId = id
                 root.activeScreenId = id
             } else if (kind === "dataSource" || kind === "point" || kind === "connection") {
                 if (kind === "dataSource" && "selectedId" in item) item.selectedId = id
@@ -3363,8 +3390,8 @@ ApplicationWindow {
                                         else if (modelData.action === "open") root.requestOpenProjectFile()
                                         else if (modelData.action === "save") root.saveActivePage()
                                         else if (modelData.action === "saveAs") root.requestSaveProjectFile()
-                                        else if (modelData.action === "pageManager") root.navigateTo("pageManager")
-                                        else if (modelData.action === "model") root.navigateTo("modelDefinition")
+                                        else if (modelData.action === "pageManager") root.navigateTo("screen.manage")
+                                        else if (modelData.action === "model") root.navigateTo("model.definition")
                                         else if (modelData.action === "bindings") root.navigateTo("bindings")
                                         else root.executeLifecycleAction(modelData.action)
                                     }

@@ -16,9 +16,14 @@ Rectangle {
     property var selectedIds: []
     property string sortKey: "title"
     property bool sortAscending: true
+    property var deletionIntent: null
+    onSelectedIdsChanged: root.invalidateDeletionIntent()
+    onSearchQueryChanged: root.invalidateDeletionIntent()
+    onHasProjectChanged: root.invalidateDeletionIntent()
     onSelectedIdChanged: {
         // 页面管理的选择是工作台共享事实：写回 Shell 后，左侧资源树与右侧检查器同步。
-        if (hostShell && "activeScreenId" in hostShell && hostShell.activeScreenId !== root.selectedId)
+        root.invalidateDeletionIntent()
+        if (root.selectedId && hostShell && "activeScreenId" in hostShell && hostShell.activeScreenId !== root.selectedId)
             hostShell.activeScreenId = root.selectedId
     }
     readonly property bool hasProject: !!(hostShell && hostShell.projectReady
@@ -72,8 +77,9 @@ Rectangle {
         else { root.sortKey = key; root.sortAscending = true }
     }
     function selectOnly(id) {
-        root.selectedId = String(id || "")
-        root.selectedIds = root.selectedId ? [root.selectedId] : []
+        const key = String(id || "")
+        root.selectedIds = key ? [key] : []
+        root.selectedId = key
     }
     function toggleSelection(id) {
         const key = String(id || "")
@@ -82,7 +88,7 @@ Rectangle {
         if (idx >= 0) next.splice(idx, 1)
         else next.push(key)
         root.selectedIds = next
-        if (next.length > 0) root.selectedId = next[next.length - 1]
+        root.selectedId = next.length > 0 ? next[next.length - 1] : ""
     }
     function openPageInCanvas() {
         const page = root.selectedPage()
@@ -90,12 +96,11 @@ Rectangle {
             root.hostShell.navigateTo("screen.canvas", { screenId: page.id })
     }
     function selectedPage() {
-        // Actions must target a visible page. When a search has no matches,
-        // do not silently rename or delete the hidden first page.
         const list = root.filteredPages || []
-        for (let i = 0; i < list.length; ++i)
-            if (list[i].id === selectedId) return list[i]
-        return list.length ? list[0] : null
+        if (!root.selectedId || root.selectedIds.length !== 1 || root.selectedIds[0] !== root.selectedId)
+            return null
+        const matches = list.filter(function(page) { return page && page.id === root.selectedId })
+        return matches.length === 1 ? matches[0] : null
     }
     function canChange() {
         if (!hasProject || !hostShell.currentProjectFilePath) {
@@ -136,7 +141,7 @@ Rectangle {
             feedback = projectDocumentController.lastError || "创建画面失败"
             return
         }
-        selectedId = result.id
+        selectOnly(result.id)
         if (saveChange("已创建并保存：" + title)) {
             newPageName.clear()
             root.searchQuery = "" // make the newly selected page visible
@@ -165,17 +170,50 @@ Rectangle {
         }
         saveChange("已设为起始画面：" + pageTitle(page))
     }
-    function deletePage() {
+    function invalidateDeletionIntent() {
+        if (!root.deletionIntent) return
+        root.deletionIntent = null
+        if (deleteDialog.visible) deleteDialog.close()
+    }
+    function requestDeletePage() {
+        if (!canChange() || root.pages.length <= 1) return
+        const page = selectedPage()
+        const projectId = String((hostShell.currentProject || {}).projectId || "")
+        if (!page || !projectId) return
+        root.deletionIntent = {
+            pageId: String(page.id), title: root.pageTitle(page),
+            projectId: projectId, filePath: String(hostShell.currentProjectFilePath || ""),
+            revision: projectDocumentController.editingRevision
+        }
+        deleteDialog.open()
+    }
+    function deletePage(intent) {
         if (!canChange()) return
         const page = selectedPage()
-        if (!page) return
-        if (!projectDocumentController.removeEditingPage(
-                page.id, projectDocumentController.editingRevision)) {
+        if (!intent || !page || String(page.id) !== intent.pageId
+                || String((hostShell.currentProject || {}).projectId || "") !== intent.projectId
+                || String(hostShell.currentProjectFilePath || "") !== intent.filePath
+                || projectDocumentController.editingRevision !== intent.revision) {
+            feedback = "画面或工程已变化，请重新选择并确认删除"
+            return
+        }
+        if (!projectDocumentController.removeEditingPage(intent.pageId, intent.revision)) {
             feedback = projectDocumentController.lastError || "删除画面失败"
             return
         }
-        selectedId = ""
+        selectOnly("")
         saveChange("已删除画面并保存")
+    }
+    Connections {
+        target: projectDocumentController
+        function onEditingDocumentChanged() { root.invalidateDeletionIntent() }
+        function onEditingRevisionChanged() { root.invalidateDeletionIntent() }
+    }
+    Connections {
+        target: root.hostShell
+        function onCurrentProjectChanged() { root.invalidateDeletionIntent() }
+        function onCurrentProjectFilePathChanged() { root.invalidateDeletionIntent() }
+        function onProjectReadyChanged() { root.invalidateDeletionIntent() }
     }
     // 复制画面：经唯一 Authority 复制页面尺寸/图元/Binding，重新分配页面与图元身份，
     // 不覆盖默认画面；随后保存到当前 .hy，使复制结果在重开后真实存在。
@@ -189,7 +227,7 @@ Rectangle {
             feedback = projectDocumentController.lastError || "复制画面失败"
             return
         }
-        selectedId = result.id
+        selectOnly(result.id)
         if (saveChange("已复制画面并保存：" + (result.title || result.id)))
             root.searchQuery = "" // 让新复制的画面可见
     }
@@ -243,7 +281,7 @@ Rectangle {
                 Layout.preferredHeight: HyTokens.controlHeightMd
                 ToolTip.visible: hovered && !enabled
                 ToolTip.text: root.pages.length <= 1 ? "工程必须保留至少一个画面" : "先选择画面；工程有未保存修改时先保存"
-                onClicked: deleteDialog.open()
+                onClicked: root.requestDeletePage()
             }
             Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightMd; color: HyTokens.borderSubtle }
             TextField {
@@ -376,7 +414,10 @@ Rectangle {
                             TapHandler {
                                 acceptedButtons: Qt.LeftButton
                                 onTapped: root.selectOnly(pageRow.modelData.id)
-                                onDoubleTapped: root.openPageInCanvas()
+                                onDoubleTapped: {
+                                    root.selectOnly(pageRow.modelData.id)
+                                    root.openPageInCanvas()
+                                }
                             }
                             TapHandler {
                                 acceptedButtons: Qt.RightButton
@@ -421,8 +462,8 @@ Rectangle {
                     MenuSeparator {}
                     MenuItem {
                         text: "删除画面"
-                        enabled: root.pages.length > 1
-                        onTriggered: deleteDialog.open()
+                        enabled: root.pages.length > 1 && !!root.selectedPage() && !hostShell.projectDirty
+                        onTriggered: root.requestDeletePage()
                     }
                 }
             }
@@ -454,7 +495,8 @@ Rectangle {
                     }
                     Text {
                         Layout.fillWidth: true
-                        text: root.selectedPage() ? "已选中 1 个画面" : (root.selectedIds.length > 1 ? "已选中 " + root.selectedIds.length + " 个画面" : "未选择画面")
+                        text: root.selectedIds.length > 1 ? "已选中 " + root.selectedIds.length + " 个画面"
+                              : (root.selectedPage() ? "已选中 1 个画面" : "未选择可见画面")
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
                         font.family: HyTokens.fontFamily
@@ -526,7 +568,12 @@ Rectangle {
         anchors.centerIn: parent
         title: "确认删除画面"
         standardButtons: Dialog.Yes | Dialog.No
-        Text { text: "删除该画面及其全部对象？" }
-        onAccepted: root.deletePage()
+        Text { text: root.deletionIntent ? "删除画面“" + root.deletionIntent.title + "”及其全部对象？" : "删除目标已失效" }
+        onAccepted: {
+            const intent = root.deletionIntent
+            root.deletionIntent = null
+            root.deletePage(intent)
+        }
+        onRejected: root.deletionIntent = null
     }
 }

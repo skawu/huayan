@@ -68,6 +68,8 @@ function resolve(intent, context) {
         return { pageId: PAGES.library, libraryMode: "presentationDefinition" }
     case "screen.presentationInstances":
         return { pageId: PAGES.library, libraryMode: "presentationInstances" }
+    case "screen.manage":
+        return { pageId: PAGES.pageManager }
     case "screen.canvas":
         return {
             pageId: PAGES.canvas,

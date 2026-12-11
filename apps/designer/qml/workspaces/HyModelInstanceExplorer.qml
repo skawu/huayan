@@ -36,7 +36,7 @@ Rectangle {
     property var reuseCandidates: []
     property int reuseTargetIndex: 0
     property var reusePages: []
-    property int reusePageIndex: 0
+    property int reusePageIndex: -1
     property var reuseParameterInputs: ({})
     property var reusePointNameInputs: ({})
     property var reusePointConnections: []
@@ -607,6 +607,7 @@ Rectangle {
         root.reuseExpanded = false
         root.reuseCandidates = []
         root.reusePages = []
+        root.reusePageIndex = -1
         root.reuseParameterInputs = ({})
         root.reusePointNameInputs = ({})
         root.reusePointConnections = []
@@ -664,6 +665,7 @@ Rectangle {
                 }
                 if (related) {
                     pageOptions.push({
+                        mode: "withPresentation",
                         pageId: String(pages[i].id || ""),
                         title: String(pages[i].title || pages[i].id || "画面")
                     })
@@ -671,8 +673,8 @@ Rectangle {
                 }
             }
         }
-        root.reusePages = pageOptions
-        root.reusePageIndex = 0
+        root.reusePages = [{ mode: "modelOnly", pageId: "", title: "仅复用模型与成员连接（不复制画面）" }].concat(pageOptions)
+        root.reusePageIndex = -1
         // 复用参数默认继承源实例的可配置值，不拿新建类型草稿的输入。
         const inherited = {}
         const sourceValues = source.parameterValues || {}
@@ -694,12 +696,21 @@ Rectangle {
     function cancelReuse() {
         root.resetReuseState("已取消复用，工程未修改")
     }
+    function reuseSelectionDecision(options, index) {
+        if (!Number.isInteger(index) || index < 0 || index >= options.length) return null
+        const choice = options[index]
+        if (!choice) return null
+        if (choice.mode === "modelOnly" && choice.pageId === "") return {pageId:""}
+        if (choice.mode !== "withPresentation" || !choice.pageId) return null
+        const matches = options.filter(x => x && x.mode === "withPresentation" && x.pageId === choice.pageId)
+        return matches.length === 1 ? {pageId:choice.pageId} : null
+    }
     function confirmReuse() {
         const candidate = (root.reuseCandidates || [])[root.reuseTargetIndex]
         const ctrl = projectDocumentController
         const shell = root.shellRoot
         const name = root.reuseName.trim()
-        if (!candidate || !ctrl || !shell || !name) {
+        if (!root.reuseExpanded || !candidate || !ctrl || !shell || !shell.projectReady || !ctrl.hasEditingSession || !name) {
             root.industrialObjectStatus = "请填写唯一的新名称并选择目标"
             return false
         }
@@ -711,8 +722,12 @@ Rectangle {
             root.industrialObjectStatus = "该角色容量已满，不能复用"
             return false
         }
-        const pageChoice = (root.reusePages || [])[root.reusePageIndex]
-        const pageId = pageChoice ? String(pageChoice.pageId || "") : ""
+        const choice = root.reuseSelectionDecision(root.reusePages || [], root.reusePageIndex)
+        if (!choice) {
+            root.industrialObjectStatus = "请选择要复制的画面，或明确选择仅复用模型"
+            return false
+        }
+        const pageId = choice.pageId
         let sourceObject = null
         const objects = root.industrialObjects || []
         for (let i = 0; i < objects.length; ++i) {
@@ -840,7 +855,10 @@ Rectangle {
     }
     Connections {
         target: projectDocumentController
-        function onEditingDocumentChanged() { root.reload() }
+        function onEditingDocumentChanged() {
+            if (root.reuseExpanded) root.resetReuseState("工程已变化，请重新打开复用配置")
+            root.reload()
+        }
         // 工程修订变化即刷新连接与跨页引用统计，保持首次进入/跨页/切工程一致。
         function onEditingRevisionChanged() { root.reloadApplications() }
     }
@@ -1112,10 +1130,11 @@ Rectangle {
                     visible: root.reuseExpanded
                     Layout.fillWidth: true
                     Text {
-                        text: "目标画面"
+                        text: "复用范围"
                         color: root.inkColor; font.pixelSize: 11
                     }
                     ComboBox {
+                        objectName: "reuseScopeCombo"
                         Layout.fillWidth: true
                         model: root.reusePages.map(function (p) { return p.title })
                         currentIndex: root.reusePageIndex
@@ -1191,6 +1210,7 @@ Rectangle {
                     Button {
                         objectName: "confirmReuseButton"
                         text: "确认复用"
+                        enabled: !!root.reuseSelectionDecision(root.reusePages || [], root.reusePageIndex)
                         onClicked: root.confirmReuse()
                     }
                 }

@@ -3071,7 +3071,14 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
         // The editor overlay can contain a new Tag reference before save folds
         // it into bindingModels. Check both representations before copying.
         for (const QString &key : {QStringLiteral("bindingModels"), QStringLiteral("bindings")}) {
-            for (const QVariant& bv : copied.value(key).toList()) {
+            const QVariant value = copied.value(key);
+            // Reject legacy nonempty maps rather than copying unresolved/shared sources.
+            if (value.isValid() && value.metaType().id() != QMetaType::QVariantList
+                    && !(value.metaType().id() == QMetaType::QVariantMap && value.toMap().isEmpty())) {
+                setLastError(QStringLiteral("REUSE_MIXED_TAG_REFERENCE"));
+                return {};
+            }
+            for (const QVariant& bv : value.toList()) {
                 if (!bv.toMap().value(QStringLiteral("sourceRef")).toString().isEmpty()) {
                     setLastError(QStringLiteral("REUSE_MIXED_TAG_REFERENCE"));
                     return {};
