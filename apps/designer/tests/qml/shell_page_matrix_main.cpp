@@ -185,6 +185,7 @@ QString describeUnitRect(const char* name, const UnitRect& r)
 
 int main(int argc, char* argv[])
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen")); // 无头 CI/本地验证：offscreen 插件随 Qt 部署
@@ -691,10 +692,14 @@ int main(int argc, char* argv[])
         if (hasItem)
             invokeVoid1sv(p11, "renameSelectedWidget", QStringLiteral("改名测试"));
         QTest::qWait(60);
-        const QString renamed = hasItem
-            ? p11->property("canvasWidgets").value<QVariantList>().at(p11->property("selectedWidgetIndex").toInt()).toMap().value(QStringLiteral("label")).toString()
+        const QVariantList renamedItems = hasItem
+            ? p11->property("canvasWidgets").value<QVariantList>() : QVariantList();
+        const int renamedIndex = hasItem ? p11->property("selectedWidgetIndex").toInt() : -1;
+        const bool validSelection = renamedIndex >= 0 && renamedIndex < renamedItems.size();
+        const QString renamed = validSelection
+            ? renamedItems.at(renamedIndex).toMap().value(QStringLiteral("label")).toString()
             : QString();
-        check(hasItem && renamed == QStringLiteral("改名测试"),
+        check(hasItem && validSelection && renamed == QStringLiteral("改名测试"),
               QStringLiteral("canvas.renameSelectedWidget self-sufficient: renamed=%1").arg(renamed));
 
         // 布局保存/载入本地持久化：保存 → 清空 → 载入，断言恢复一致（端到端落盘闭环）

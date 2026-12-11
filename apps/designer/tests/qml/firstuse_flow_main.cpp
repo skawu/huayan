@@ -552,23 +552,57 @@ int main(int argc, char *argv[])
         .value(QStringLiteral("project")).toMap()
         .value(QStringLiteral("pages")).toList();
     const QVariantMap firstPage = displayedPages.value(0).toMap();
-    const QVariantMap firstWidget = firstPage.value(QStringLiteral("items")).toList()
-        .value(0).toMap();
+    QVariantList pageItems = firstPage.value(QStringLiteral("items")).toList();
+    const QVariantMap occupiedWidget = pageItems.value(0).toMap();
     const QString screenId = firstPage.value(QStringLiteral("id")).toString();
-    const QString widgetId = firstWidget.value(QStringLiteral("id")).toString();
+    const QString occupiedId = occupiedWidget.value(QStringLiteral("id")).toString();
+    const int occupiedRevision = controller.editingRevision();
+    const QVariantMap occupiedBefore = controller.editingDocument();
+    const QVariantMap conflict = controller.attachEditingMemberToWidgetDraft(
+        screenId, occupiedId, QStringLiteral("value"), connectionId, occupiedRevision);
+    const bool conflictRejected = conflict.isEmpty()
+        && controller.lastError() == QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")
+        && controller.editingRevision() == occupiedRevision
+        && controller.editingDocument() == occupiedBefore;
+    all &= okStep(conflictRejected, "H0: existing pressure tag binding rejects a second source", {});
+    if (!conflictRejected) return 1;
+
+    // Use an additional unbound metric card in the temporary project only.
+    // Do not remove the real pressure tag from the original sample.
+    QVariantMap fixture = occupiedWidget;
+    const QString widgetId = QStringLiteral("firstuse-member-pressure");
+    fixture.insert(QStringLiteral("id"), widgetId);
+    fixture.insert(QStringLiteral("label"), QStringLiteral("成员出口压力"));
+    fixture.insert(QStringLiteral("bindingModels"), QVariantList());
+    fixture.insert(QStringLiteral("bindings"), QVariantList());
+    fixture.remove(QStringLiteral("memberPresentationRefs"));
+    fixture.insert(QStringLiteral("inherit"), false);
+    pageItems.append(fixture);
+    const QVariantMap inserted = controller.commitEditingCanvasItems(
+        screenId, pageItems, controller.editingRevision());
+    const QVariantMap firstWidget = controller.editingItem(widgetId);
+    const bool fixtureReady = !inserted.isEmpty() && !firstWidget.isEmpty()
+        && firstWidget.value(QStringLiteral("bindingModels")).toList().isEmpty()
+        && firstWidget.value(QStringLiteral("bindings")).toList().isEmpty()
+        && controller.editingItem(occupiedId) == occupiedWidget;
+    all &= okStep(fixtureReady, "H0b: independent unbound pressure display created; original retained", {});
+    if (!fixtureReady) return 1;
     // 目标属性按组件权威 schema 选择真实可绑定属性（不再硬编码虚构的 displayValue）。
     const QVariantMap widgetSchema = controller.componentSchemaFor(
         firstWidget.value(QStringLiteral("type")).toString());
     QString targetProperty;
     for (const QVariant &sv : widgetSchema.value(QStringLiteral("properties")).toList()) {
         const QVariantMap sp = sv.toMap();
-        if (sp.value(QStringLiteral("kind")).toString() == QLatin1String("bindable")) {
+        if (sp.value(QStringLiteral("kind")).toString() == QLatin1String("bindable")
+                && sp.value(QStringLiteral("id")).toString() == QLatin1String("value")
+                && sp.value(QStringLiteral("valueType")).toString() == QLatin1String("double")) {
             targetProperty = sp.value(QStringLiteral("id")).toString();
             break;
         }
     }
     all &= okStep(!targetProperty.isEmpty(),
-                  "H2-pre: widget schema exposes a real bindable property", {});
+                  "H2-pre: independent pressure display has a real numeric value property", {});
+    if (targetProperty.isEmpty()) return 1;
     const int beforePresentation = controller.editingRevision();
     const QVariantMap stalePresentation = controller.attachEditingMemberToWidgetDraft(
         screenId, widgetId, targetProperty, connectionId,
@@ -598,16 +632,22 @@ int main(int argc, char *argv[])
         .toObject().value(QStringLiteral("presentation")).toObject()
         .value(QStringLiteral("pages")).toArray();
     QJsonObject savedWidget;
+    QJsonObject savedOccupiedWidget;
     for (const QJsonValue &pv : savedScreens) {
         if (pv.toObject().value(QStringLiteral("id")).toString() != screenId) continue;
         for (const QJsonValue &wv : pv.toObject().value(QStringLiteral("items")).toArray()) {
             if (wv.toObject().value(QStringLiteral("id")).toString() == widgetId)
                 savedWidget = wv.toObject();
+            if (wv.toObject().value(QStringLiteral("id")).toString() == occupiedId)
+                savedOccupiedWidget = wv.toObject();
         }
     }
     const QJsonArray refs = savedWidget.value(QStringLiteral("memberPresentationRefs")).toArray();
     const bool originalBindingsRetained = savedWidget.value(QStringLiteral("bindingModels")).toArray()
-        == QJsonArray::fromVariantList(firstWidget.value(QStringLiteral("bindingModels")).toList());
+        == QJsonArray::fromVariantList(firstWidget.value(QStringLiteral("bindingModels")).toList())
+        && !savedOccupiedWidget.isEmpty()
+        && savedOccupiedWidget.value(QStringLiteral("bindingModels")).toArray()
+            == QJsonArray::fromVariantList(occupiedWidget.value(QStringLiteral("bindingModels")).toList());
     all &= okStep(presentationSaved && presentationOpened && refs.size() == 1
                       && refs.first().toObject().value(QStringLiteral("connectionId")).toString()
                           == connectionId && originalBindingsRetained,
