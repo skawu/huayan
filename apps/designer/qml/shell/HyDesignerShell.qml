@@ -3623,7 +3623,11 @@ ApplicationWindow {
                 tooltipText: "打开已有工程文件 (Ctrl+O)"
                 onClicked: root.requestOpenProjectFile()
             }
-            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightSm; color: HyTokens.borderSubtle }
+            // 分隔线只在两侧命令都可见时出现；未打开工程不再留右端空分隔线。
+            Rectangle {
+                visible: root.workbench.shell.appHeader.projectCommands.visible
+                Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightSm; color: HyTokens.borderSubtle
+            }
 
             HyToolButton {
                 objectName: "topbar-save"
@@ -3641,7 +3645,10 @@ ApplicationWindow {
                 tooltipText: enabled ? "另存为可管理的工程文件 (Ctrl+Shift+S)" : "未打开工程，无法另存为"
                 onClicked: root.requestSaveProjectFile()
             }
-            Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightSm; color: HyTokens.borderSubtle }
+            Rectangle {
+                visible: root.workbench.shell.appHeader.projectCommands.visible
+                Layout.preferredWidth: 1; Layout.preferredHeight: HyTokens.controlHeightSm; color: HyTokens.borderSubtle
+            }
 
             HyToolButton {
                 objectName: "topbar-validate"

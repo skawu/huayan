@@ -239,8 +239,9 @@ Rectangle {
             width: Math.max(360, Math.min(welcomeFlick.width - 64, 1320))
             x: Math.max(32, (welcomeFlick.width - width) / 2)
             y: HyTokens.spaceXl
-            // 不设显式高度：ColumnLayout 按内容自然高度顶部对齐，剩余空间留在下方画布表面，
-            // 不在模式切换器与表格之间制造大片空白。contentPanel 自身高度固定，模式切换几何不变。
+            // 桌面 IDE：主区工作面占满可视高度，最近工程表格延伸到接近状态栏，
+            // 不在下方留无功能空白；内容超出时 Flickable 仍可滚动。
+            height: Math.max(240, welcomeFlick.height - HyTokens.spaceXl * 2)
             spacing: HyTokens.spaceSm
 
             // 返回/关闭只在工程会话存在时出现；入口态不占固定行高，避免表头被推到页面中部。
@@ -303,11 +304,10 @@ Rectangle {
                 id: contentPanel
                 objectName: "homeContentPanel"
                 Layout.fillWidth: true
-                // 紧凑工作区高度：不再固定 420 大板，按可用高度在 240–440 间收敛；
-                // 三模式切换只替换内容，容器几何保持稳定，下方为画布表面而非空白卡片。
-                Layout.preferredHeight: 360
+                // 桌面 IDE 主区是编辑器/表格工作面：最近工程表占满可用高度，
+                // 不浮一块定高板并在下方留无功能空白。三模式切换只替换内容，容器几何稳定。
+                Layout.fillHeight: true
                 Layout.minimumHeight: 240
-                Layout.maximumHeight: 440
                 // 桌面 IDE 的主工作区是编辑器表面，不是浮在画布上的大卡片。
                 // 去掉圆角与包围边框，用 1px 结构分隔线组织工具条/表头/行。
                 radius: 0
