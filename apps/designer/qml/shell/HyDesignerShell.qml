@@ -20,8 +20,10 @@ ApplicationWindow {
     // 初始尺寸只设一次，不把 width/height 绑定成常量：否则原生窗口被外部 resize
     // （如低分辨率证据的 --geometry）后，QML 绑定会把逻辑宽度拉回 1920，导致
     // root.width < 1500 的窄屏适配永不触发、顶栏命令被裁切。
-    minimumWidth: 1280
-    minimumHeight: 720
+    // 硬物理底线只防止窗口塌成不可用；真实逻辑工作区下限由 main.cpp 按屏幕
+    // availableGeometry + frameMargins 动态设置（高 DPI/小屏可低于设计稿 1280x720）。
+    minimumWidth: 640
+    minimumHeight: 480
     visible: true
     title: "Huayan Designer"
     color: HyTokens.surfaceCanvas
@@ -185,7 +187,8 @@ ApplicationWindow {
         return root.navigateTo("project.entry")
     }
 
-    property bool inspectorExpanded: true
+    // Follow actual width until the engineer explicitly toggles the inspector.
+    property bool inspectorExpanded: width >= 1500
     property string activeWorkspaceId: "project"
     // 画面工作区子模式：browse / presentationDefinition / presentationInstances。
     property string libraryMode: "browse"
@@ -625,22 +628,7 @@ ApplicationWindow {
         // （正常启动）或 --geometry（取证参数）在 show 后设置，避免大屏外溢/小屏裁切。
         root.ensureCurrentProject()
     }
-    // 窄屏/高 DPI 下第四层会挤占编辑器：检查器默认折叠状态依据"窗口可见后的实际宽度"
-    // 决定一次，而不是 QML 构造期的占位宽度；之后由用户通过顶栏「显示/隐藏检查器」控制。
-    property bool _inspectorAutoSized: false
     property var _switchConnectedPages: []
-    function _applyInitialInspectorWidth() {
-        if (_inspectorAutoSized || width < 100) return
-        _inspectorAutoSized = true
-        inspectorExpanded = width >= 1500
-    }
-    onWidthChanged: _applyInitialInspectorWidth()
-    Connections {
-        target: root
-        function onVisibleChanged() {
-            if (root.visible) Qt.callLater(root._applyInitialInspectorWidth)
-        }
-    }
     property string activeInspectorTab: "properties"
     // 全局上下文检查器：任何工作区的资源对象选择都投影到这里，第四层不再为画布专属。
     // 只承载只读事实（身份/类型/状态），编辑仍由各工作区的真实编辑器完成。

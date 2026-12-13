@@ -807,6 +807,9 @@ int main(int argc, char *argv[]) {
                     const int gh = gparts.at(1).toInt(&okH);
                     if (okW && okH && gw > 0 && gh > 0) {
                         window->setVisibility(QWindow::Windowed);
+                        // 取证几何允许低于设计稿最小尺寸：下限按请求与物理底线取较大值，
+                        // 使 1280x720 物理屏 150% 等小逻辑工作区可被真实验证。
+                        window->setMinimumSize(QSize(qMax(640, gw), qMax(480, gh)));
                         window->resize(gw, gh);
                         // QML 侧不再把 width/height 绑定为常量；这里同步逻辑尺寸，
                         // 使 root.width < 1500 的窄屏适配与原生窗口尺寸一致，顶栏不被裁切。
@@ -822,22 +825,29 @@ int main(int argc, char *argv[]) {
                     }
                 }
             } else {
-                // V06/P0：正常无参数启动必须适配实际屏幕可用工作区，不能固定 1920x1080。
-                // 取主屏可用几何（扣除任务栏/窗口装饰），上限设计稿 1920x1080、下限 1280x720，
-                // 保留边距并居中；高 DPI/小屏均按真实逻辑工作区收敛。QML 侧已不再绑定常量尺寸。
+                // Keep the native frame inside the available logical work area.
+                // The preferred design minimum is not a hard minimum on high-DPI/small displays.
                 QScreen *screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
                 if (screen) {
                     const QRect avail = screen->availableGeometry();
-                    const int w = qBound(1280, avail.width() - 64, 1920);
-                    const int h = qBound(720, avail.height() - 64, 1080);
                     window->setVisibility(QWindow::Windowed);
+                    const auto frame = window->frameMargins();
+                    const int frameW = qMax(0, frame.left()) + qMax(0, frame.right());
+                    const int frameH = qMax(0, frame.top()) + qMax(0, frame.bottom());
+                    const int maxW = qMax(1, avail.width() - frameW);
+                    const int maxH = qMax(1, avail.height() - frameH);
+                    const int minW = qMin(1280, maxW);
+                    const int minH = qMin(720, maxH);
+                    const int w = qMin(1920, qMax(minW, maxW - 64));
+                    const int h = qMin(1080, qMax(minH, maxH - 64));
+                    window->setMinimumSize(QSize(minW, minH));
                     window->resize(w, h);
                     if (rootObject) {
                         rootObject->setProperty("width", w);
                         rootObject->setProperty("height", h);
                     }
-                    window->setPosition(avail.x() + (avail.width() - w) / 2,
-                                        avail.y() + (avail.height() - h) / 2);
+                    window->setFramePosition(QPoint(avail.x() + qMax(0, (avail.width() - w - frameW) / 2),
+                                                    avail.y() + qMax(0, (avail.height() - h - frameH) / 2)));
                     appendStartupLog(QStringLiteral("default geometry adapted to available screen %1x%2 -> %3x%4")
                                          .arg(avail.width()).arg(avail.height()).arg(w).arg(h));
                     qInfo() << "Default window geometry adapted:" << w << "x" << h

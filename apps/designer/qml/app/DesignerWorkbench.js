@@ -167,17 +167,17 @@ function shellUnits(facts, identity, objects, view) {
             }
         },
         workspaceNav: {
-            // 左侧两层边界是全局稳定骨架：入口态和工程态都保留同样宽度。
+            // 工程导航只在有效工程编辑态占用空间；入口不保留无效的工程导航。
             role: "global-navigation",
-            visible: true,
+            visible: workspaceFocus,
             interactive: workspaceFocus,
             changesWith: "activeWorkspaceId",
             workspaceCount: facts.workspaceCount >= 0 ? facts.workspaceCount : 7
         },
         contextPanel: {
-            // 上下文面板常驻；只切换内容，不切换外壳边界。
+            // 工程资源随真实工程工作面出现；无工程入口不显示空资源树。
             role: "global-context",
-            visible: true,
+            visible: workspaceFocus,
             mode: entryFocus ? "entry" : (projectFocus ? "workspace" : "entry"),
             changesWith: "activeWorkspaceId"
         },

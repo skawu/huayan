@@ -254,11 +254,11 @@ int main(int argc, char* argv[])
         check(!header.value(QStringLiteral("entryCommands")).toMap().value(QStringLiteral("visible")).toBool()
               && !header.value(QStringLiteral("projectCommands")).toMap().value(QStringLiteral("visible")).toBool(),
               "startup header has no duplicate entry/project commands");
-        check(shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("visible")).toBool()
-              && shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("visible")).toBool(),
-              "startup keeps the global left frame visible");
+        check(!shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("visible")).toBool()
+              && !shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("visible")).toBool(),
+              "startup hides project-scoped navigation and resource panes");
         check(!shell.value(QStringLiteral("workspaceNav")).toMap().value(QStringLiteral("interactive")).toBool(),
-              "startup left navigation is visible but not interactive before a project");
+              "startup project navigation is not interactive before a project");
         check(shell.value(QStringLiteral("contextPanel")).toMap().value(QStringLiteral("mode")).toString()
                   == QStringLiteral("entry"),
               "startup context panel is in entry mode");
@@ -270,13 +270,13 @@ int main(int argc, char* argv[])
                   == QStringLiteral("entry"),
               "startup main stage is entry mode");
 
-        // 状态对照基线：入口态记录全局外壳几何，工程创建后必须逐像素一致。
+        // 入口隐藏工程专属区域；全局标题区与状态栏仍保留稳定几何。
         const UnitRect entryNav = shellUnitRect(window, "workspaceNavUnit");
         const UnitRect entryContext = shellUnitRect(window, "contextPanelUnit");
         const UnitRect entryHeader = shellUnitRect(window, "appHeaderUnit");
         const UnitRect entryStatus = shellUnitRect(window, "statusBarUnit");
-        check(entryNav.visible && entryNav.width > 0 && entryContext.visible && entryContext.width > 0,
-              QStringLiteral("entry left frame has real geometry: %1 %2")
+        check(!entryNav.visible && !entryContext.visible,
+              QStringLiteral("entry does not show project-scoped left panes: %1 %2")
                   .arg(describeUnitRect("workspaceNavUnit", entryNav),
                        describeUnitRect("contextPanelUnit", entryContext)));
         window->setProperty("__entryNavRect", QVariant::fromValue(entryNav));
@@ -526,11 +526,11 @@ int main(int argc, char* argv[])
         const UnitRect projectContext = shellUnitRect(window, "contextPanelUnit");
         const UnitRect projectHeader = shellUnitRect(window, "appHeaderUnit");
         const UnitRect projectStatus = shellUnitRect(window, "statusBarUnit");
-        check(sameUnitRect(entryNav, projectNav),
-              QStringLiteral("stable left activity frame across entry/project: %1 -> %2")
+        check(!entryNav.visible && projectNav.visible && projectNav.width > 0,
+              QStringLiteral("project navigation appears after creating a project: %1 -> %2")
                   .arg(describeUnitRect("entry", entryNav), describeUnitRect("project", projectNav)));
-        check(sameUnitRect(entryContext, projectContext),
-              QStringLiteral("stable left context frame across entry/project: %1 -> %2")
+        check(!entryContext.visible && projectContext.visible && projectContext.width > 0,
+              QStringLiteral("project resource pane appears after creating a project: %1 -> %2")
                   .arg(describeUnitRect("entry", entryContext), describeUnitRect("project", projectContext)));
         check(sameUnitRect(entryHeader, projectHeader),
               QStringLiteral("stable header frame across entry/project: %1 -> %2")
