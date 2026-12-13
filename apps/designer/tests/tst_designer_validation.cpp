@@ -407,6 +407,48 @@ int main()
               "member diagnostics: conflict message uses widget display name, hides raw id");
     }
 
+    // 5b) 旧 map 形式 bindings 的冲突检测：legacy map 的身份是 key（targetProperty），
+    //     不能只 append value 而丢失 key，否则同目标成员引用冲突无法被发现（7648608714/7664616129）。
+    {
+        QVariantMap doc = makeMemberDiagnosticDocument();
+        QVariantMap proj = doc[QStringLiteral("project")].toMap();
+        QVariantList pages = proj[QStringLiteral("pages")].toList();
+        QVariantMap page = pages.first().toMap();
+        QVariantList items = page[QStringLiteral("items")].toList();
+        QVariantMap item = items.first().toMap();
+        // 无正式 bindingModels；旧 map 形式只以 key 表达 targetProperty。
+        item[QStringLiteral("bindingModels")] = QVariantList();
+        QVariantMap legacyBinding;
+        legacyBinding[QStringLiteral("tag")] = QStringLiteral("tank.pressure");
+        QVariantMap legacy;
+        legacy[QStringLiteral("value")] = legacyBinding; // 与成员引用目标 value 同目标
+        item[QStringLiteral("bindings")] = legacy;
+        items[0] = item;
+        page[QStringLiteral("items")] = items;
+        pages[0] = page;
+        proj[QStringLiteral("pages")] = pages;
+        doc[QStringLiteral("project")] = proj;
+
+        const QVariantMap res = controller.validateDesignerDocument(doc);
+        const QVariantList errs = res.value(QStringLiteral("errors")).toList();
+        check(hasCode(errs, QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")),
+              "legacy-map binding: key is targetProperty, same-target member conflict is detected");
+
+        // 相邻正例：改 key 为不与成员引用冲突的属性，不应再报该冲突码。
+        QVariantMap legacyNoConflict;
+        legacyNoConflict[QStringLiteral("unrelated")] = legacyBinding;
+        item[QStringLiteral("bindings")] = legacyNoConflict;
+        items[0] = item;
+        page[QStringLiteral("items")] = items;
+        pages[0] = page;
+        proj[QStringLiteral("pages")] = pages;
+        doc[QStringLiteral("project")] = proj;
+        const QVariantMap res2 = controller.validateDesignerDocument(doc);
+        check(!hasCode(res2.value(QStringLiteral("errors")).toList(),
+                       QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")),
+              "legacy-map binding: non-conflicting key does not report cross-source conflict");
+    }
+
     // 6) 真实双泵工程实证（#2917 下一出口）：两项诊断必须在真实 canonical 投影上命中，
     //    而不只是合成夹具。pump-01 跨表示双来源；metric-pressure 成员引用目标属性非资产可绑定。
     {

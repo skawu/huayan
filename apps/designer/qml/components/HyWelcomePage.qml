@@ -305,8 +305,16 @@ Rectangle {
                 Layout.fillWidth: true
                 // 按真实内容收敛：有最近工程时表格随行数增高（上限内滚动），
                 // 无历史时保持紧凑空态；不用全高空白框冒充工作量。
-                Layout.preferredHeight: Math.max(240, Math.min(420, 120 + (root.recentProjects || []).length * 56))
-                Layout.minimumHeight: 200
+                // 高度按当前模式真实内容决定：打开模式有历史时随行数增高，无历史时紧凑入口反馈；
+                // 模板/空白模式按其表单高度。不拉伸、不为空态留大框。
+                Layout.preferredHeight: {
+                    if (root.entryMode === "open")
+                        return (root.recentProjects || []).length > 0
+                            ? Math.max(200, Math.min(420, 120 + root.recentProjects.length * 56))
+                            : 132
+                    return Math.max(220, Math.min(420, 200 + root.templateLabels.length * 28))
+                }
+                Layout.minimumHeight: 132
                 Layout.maximumHeight: 420
                 // 桌面 IDE 的主工作区是编辑器表面，不是浮在画布上的大卡片。
                 // 去掉圆角与包围边框，用 1px 结构分隔线组织工具条/表头/行。
@@ -340,9 +348,9 @@ Rectangle {
                         Item { Layout.fillWidth: true }
                     }
 
-                    // 表头：列语义显式表达，最近工程是表格而非卡片列表。
+                    // 表头：仅当有最近工程时呈现；无历史时由下方紧凑创建入口替代，不显示空表头。
                     RowLayout {
-                        visible: root.entryMode === "open"
+                        visible: root.entryMode === "open" && root.recentProjects.length > 0
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         spacing: 12
@@ -527,20 +535,30 @@ Rectangle {
                                     }
                                 }
 
-                                Rectangle {
+                                // 无历史时不再显示空表头+120高禁用空框，直接给可操作的创建入口。
+                                RowLayout {
                                     visible: root.recentProjects.length === 0
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 120
-                                    radius: HyTokens.radiusSm
-                                    color: HyTokens.fillReadOnly
-                                    border.width: 1
-                                    border.color: HyTokens.borderSubtle
+                                    Layout.topMargin: HyTokens.spaceMd
+                                    spacing: HyTokens.spaceSm
                                     Text {
-                                        anchors.centerIn: parent
-                                        text: "尚无最近工程。打开工程文件后，会显示在这里。"
-                                        color: HyTokens.textDisabled
+                                        text: "尚无最近工程。可新建工程或从模板开始："
+                                        color: HyTokens.textSecondary
                                         font.pixelSize: HyTokens.fontSizeCaption
                                         font.family: HyTokens.fontFamily
+                                        Layout.fillWidth: true
+                                        elide: Text.ElideRight
+                                    }
+                                    SmallButton {
+                                        label: "从模板创建"
+                                        stableName: "homeEmptyCreateTemplate"
+                                        onActionClicked: { root.entryMode = "template" }
+                                    }
+                                    SmallButton {
+                                        label: "新建空白项目"
+                                        stableName: "homeEmptyCreateBlank"
+                                        emphasized: true
+                                        onActionClicked: { root.entryMode = "blank" }
                                     }
                                 }
                             }

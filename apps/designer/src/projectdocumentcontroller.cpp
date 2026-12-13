@@ -6736,7 +6736,14 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                 allBindings.append(simpleBindings.toList());
             } else if (simpleBindings.metaType().id() == QMetaType::QVariantMap) {
                 const QVariantMap sm = simpleBindings.toMap();
-                for (auto it = sm.cbegin(); it != sm.cend(); ++it) allBindings.append(it.value());
+                for (auto it = sm.cbegin(); it != sm.cend(); ++it) {
+                    QVariantMap entry = it.value().toMap();
+                    // Legacy map identity is its key, not an optional embedded field.
+                    // 不把 map 转成数组冒充无损修复：这里只用于验证临时投影，让跨表示
+                    // 同目标冲突可被发现；resolver 对非空旧 map 的拒绝保持不变。
+                    entry.insert(QStringLiteral("targetProperty"), it.key());
+                    allBindings.append(entry);
+                }
             }
             QSet<QString> reportedCrossSourceTargets;
             for (const QVariant &bv : allBindings) {

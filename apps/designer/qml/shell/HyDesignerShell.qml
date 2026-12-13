@@ -42,6 +42,15 @@ ApplicationWindow {
     readonly property int activityButtonSize: root.width < 1440 ? 40 : 64
     property int contextTreeWidth: 248
     property int inspectorWidth: 320
+    // 工作台宽度预算：中央编辑器优先（至少 480 逻辑像素），左右栏按用户期望宽度在
+    // 实际余量内收敛；窄窗不把中央挤到不可操作，宽窗恢复用户期望宽度（期望值不被改写）。
+    readonly property int centerMinWidth: 480
+    readonly property int sideBudget: Math.max(0, root.width - root.activityBarWidth - root.centerMinWidth)
+    readonly property int effectiveContextWidth: root.workbench.shell.contextPanel.visible
+        ? Math.max(0, Math.min(root.contextTreeWidth, Math.floor(root.sideBudget / 2))) : 0
+    readonly property int effectiveInspectorWidth: root.inspectorExpanded
+        ? Math.max(0, Math.min(root.inspectorWidth,
+            Math.max(0, root.sideBudget - root.effectiveContextWidth))) : 0
     readonly property int problemsHeight: 156
     // 业务语义判断集中在此，避免界面层继续散落原型路由号。
     readonly property string canvasPageKey: Intents.PAGES.canvas
@@ -2976,6 +2985,20 @@ ApplicationWindow {
         }
         return result
     }
+    // 页签横向溢出时，把当前活动会话滚入可视区；不修改任何工程状态或会话身份。
+    function ensureActiveTabVisible(flick, row) {
+        if (!flick || !row) return
+        const key = root.activeSessionKey
+        const sessions = root.editorSessions || []
+        let activeIndex = -1
+        for (let i = 0; i < sessions.length; ++i)
+            if (sessions[i] && sessions[i].key === key) { activeIndex = i; break }
+        if (activeIndex < 0 || activeIndex >= row.children.length) return
+        const tab = row.children[activeIndex]
+        if (tab.x < flick.contentX) flick.contentX = Math.max(0, tab.x - 8)
+        else if (tab.x + tab.width > flick.contentX + flick.width)
+            flick.contentX = Math.max(0, tab.x + tab.width - flick.width + 8)
+    }
     function closeObjectTab(key) {
         const tabs = root.objectTabs.slice()
         let idx = -1
@@ -3513,8 +3536,11 @@ ApplicationWindow {
                     delegate: Button {
                         required property var modelData
                         flat: true
-                        // 窄屏只保留工程与校验菜单；编辑/运行/发布的命令在右侧工具栏均有对应按钮。
-                        visible: root.width >= 1500 || modelData.label === "工程" || modelData.label === "校验"
+                        // 窄屏保留工程/编辑/校验：编辑菜单的页面管理/模型定义/点位绑定是
+                        // 右侧工具栏没有的独有命令，不能靠隐藏整类菜单换空间；运行/发布的
+                        // 校验/预览/发布准备在右侧工具栏均有对应按钮，可收起。
+                        visible: root.width >= 1500 || modelData.label === "工程"
+                                 || modelData.label === "编辑" || modelData.label === "校验"
                         text: modelData.label
                         Layout.preferredHeight: HyTokens.controlHeightSm
                         font.pixelSize: HyTokens.fontSizeCaption
@@ -3868,7 +3894,7 @@ ApplicationWindow {
         Rectangle {
             objectName: "contextPanelUnit"
             visible: root.workbench.shell.contextPanel.visible
-            Layout.preferredWidth: root.contextTreeWidth
+            Layout.preferredWidth: root.effectiveContextWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
@@ -4003,63 +4029,94 @@ ApplicationWindow {
                     anchors.rightMargin: 8
                     spacing: 4
 
-                    Repeater {
-                        model: root.editorSessions
+                    // 页签区可横向滚动，与右侧固定动作区分开；长标题省略+完整提示，
+                    // 活动页签切换时滚入可视区，溢出时仍可鼠标访问全部会话。
+                    Flickable {
+                        id: editorTabsFlick
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        flickableDirection: Flickable.HorizontalFlick
+                        boundsBehavior: Flickable.StopAtBounds
+                        contentWidth: editorTabsRow.implicitWidth
+                        contentHeight: height
 
-                        delegate: Rectangle {
-                            id: editorSessionTab
-                            required property var modelData
-                            readonly property bool isActiveTab: root.activeSessionKey === modelData.key
-                            readonly property bool isObjectTab: modelData.type === "object"
+                        RowLayout {
+                            id: editorTabsRow
+                            height: parent.height
+                            spacing: 4
 
-                            Layout.preferredHeight: 26
-                            Layout.alignment: Qt.AlignVCenter
-                            implicitWidth: tabText.implicitWidth + (isObjectTab ? 46 : 26)
-                            radius: 4
-                            color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
-                            border.width: isActiveTab ? 1 : 0
-                            border.color: HyTokens.borderSubtle
+                            Repeater {
+                                model: root.editorSessions
 
-                            Text {
-                                id: tabText
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.leftMargin: 8
-                                text: editorSessionTab.modelData.title
-                                color: editorSessionTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
-                                font.pixelSize: 12
-                                font.family: HyTokens.fontFamily
-                            }
+                                delegate: Rectangle {
+                                    id: editorSessionTab
+                                    required property var modelData
+                                    required property int index
+                                    readonly property bool isActiveTab: root.activeSessionKey === modelData.key
+                                    readonly property bool isObjectTab: modelData.type === "object"
 
-                            Text {
-                                visible: editorSessionTab.isObjectTab
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.rightMargin: 7
-                                text: "×"
-                                color: HyTokens.textSecondary
-                                font.pixelSize: 14
-                                TapHandler { onTapped: root.closeObjectTab(editorSessionTab.modelData.key) }
-                            }
+                                    Layout.preferredHeight: 26
+                                    Layout.alignment: Qt.AlignVCenter
+                                    Layout.maximumWidth: 240
+                                    Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 46 : 26))
+                                    radius: 4
+                                    color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
+                                    border.width: isActiveTab ? 1 : 0
+                                    border.color: HyTokens.borderSubtle
 
-                            TapHandler {
-                                onTapped: {
-                                    if (editorSessionTab.isObjectTab) {
-                                        root.activateObjectTab(editorSessionTab.modelData.kind,
-                                                               editorSessionTab.modelData.objectId,
-                                                               editorSessionTab.modelData.pageId,
-                                                               editorSessionTab.modelData.title,
-                                                               editorSessionTab.modelData.parentId)
-                                    } else {
-                                        root.activatePage(editorSessionTab.modelData.pageId)
+                                    Text {
+                                        id: tabText
+                                        anchors.left: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.right: closeMark.left
+                                        anchors.leftMargin: 8
+                                        text: editorSessionTab.modelData.title
+                                        color: editorSessionTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
+                                        font.pixelSize: 12
+                                        font.family: HyTokens.fontFamily
+                                        elide: Text.ElideRight
+                                    }
+                                    ToolTip { visible: editorTabHover.hovered; text: editorSessionTab.modelData.title; delay: 500 }
+                                    HoverHandler { id: editorTabHover }
+
+                                    Text {
+                                        id: closeMark
+                                        visible: editorSessionTab.isObjectTab
+                                        anchors.right: parent.right
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.rightMargin: 7
+                                        text: "×"
+                                        color: HyTokens.textSecondary
+                                        font.pixelSize: 14
+                                        TapHandler { onTapped: root.closeObjectTab(editorSessionTab.modelData.key) }
+                                    }
+
+                                    TapHandler {
+                                        onTapped: {
+                                            if (editorSessionTab.isObjectTab) {
+                                                root.activateObjectTab(editorSessionTab.modelData.kind,
+                                                                       editorSessionTab.modelData.objectId,
+                                                                       editorSessionTab.modelData.pageId,
+                                                                       editorSessionTab.modelData.title,
+                                                                       editorSessionTab.modelData.parentId)
+                                            } else {
+                                                root.activatePage(editorSessionTab.modelData.pageId)
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
+                        // 活动会话变化时把对应页签滚入可视区。
+                        onContentWidthChanged: root.ensureActiveTabVisible(editorTabsFlick, editorTabsRow)
+                        Connections {
+                            target: root
+                            function onActiveSessionKeyChanged() { root.ensureActiveTabVisible(editorTabsFlick, editorTabsRow) }
+                        }
                     }
 
-                    Item { Layout.fillWidth: true }
-
+                    // 固定动作区不随页签滚动；窄屏下仍可达。
                     HyToolButton {
                         objectName: "toggleContextInspector"
                         visible: root.workbench.shell.inspectorToggle.visible
@@ -4746,8 +4803,8 @@ ApplicationWindow {
             // 其它工作区显示当前资源对象的工程事实。交互结构不再随页面变化。
             objectName: "globalInspector"
             // 检查器是否出现由 shell 单元契约决定；本层不再根据页面本地拼接可见性。
-            visible: root.workbench.shell.inspector.visible
-            Layout.preferredWidth: visible ? root.inspectorWidth : 0
+            visible: root.workbench.shell.inspector.visible && root.effectiveInspectorWidth > 0
+            Layout.preferredWidth: visible ? root.effectiveInspectorWidth : 0
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
