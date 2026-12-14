@@ -5439,6 +5439,41 @@ bool ProjectDocumentController::updateEditingDataSource(
 
 namespace {
 
+// 只读规范化：把 bindingModels / bindings 的三种合法持久化形状统一投影为
+// [{targetProperty, sourceRef|tag, ...}]，供校验与删除引用保护共同消费。
+// 不写回、不删除原字段，不把旧 map 当作可执行正式 Binding。
+// 返回 false 表示遇到不支持的 map value 类型，调用方须 fail-closed。
+bool normalizeBindingsForValidation(const QVariant &bindings, QVariantList &out)
+{
+    if (!bindings.isValid() || bindings.isNull()) return true;
+    if (bindings.metaType().id() == QMetaType::QVariantList) {
+        const QVariantList list = bindings.toList();
+        for (const QVariant &bv : list) {
+            if (bv.metaType().id() == QMetaType::QVariantMap) out.append(bv);
+            else return false;
+        }
+        return true;
+    }
+    if (bindings.metaType().id() == QMetaType::QVariantMap) {
+        const QVariantMap map = bindings.toMap();
+        for (auto it = map.cbegin(); it != map.cend(); ++it) {
+            const QVariant &v = it.value();
+            QVariantMap entry;
+            if (v.metaType().id() == QMetaType::QString) {
+                entry.insert(QStringLiteral("tag"), v.toString());
+            } else if (v.metaType().id() == QMetaType::QVariantMap) {
+                entry = v.toMap();
+            } else {
+                return false; // 不支持的 value 类型，fail-closed，不当空值跳过
+            }
+            entry.insert(QStringLiteral("targetProperty"), it.key());
+            out.append(entry);
+        }
+        return true;
+    }
+    return false;
+}
+
 // 收集已持久化 binding 的 sourceRef；同时识别 bindingModels（对象数组）与
 // bindings（对象数组或 {property: {tag:..}} 映射）两种契约形状。
 QStringList bindingSourceRefs(const QVariantMap &project, const QVariantList &pages)
@@ -5458,14 +5493,10 @@ QStringList bindingSourceRefs(const QVariantMap &project, const QVariantList &pa
             const QVariantMap item = iv.toMap();
             const QVariantList models = item.value(QStringLiteral("bindingModels")).toList();
             for (const QVariant &bv : models) append(bv);
-            const QVariant bindings = item.value(QStringLiteral("bindings"));
-            if (bindings.metaType().id() == QMetaType::QVariantList) {
-                const QVariantList list = bindings.toList();
-                for (const QVariant &bv : list) append(bv);
-            } else if (bindings.metaType().id() == QMetaType::QVariantMap) {
-                const QVariantMap map = bindings.toMap();
-                for (auto it = map.cbegin(); it != map.cend(); ++it) append(it.value());
-            }
+            QVariantList normalized;
+            // 字符串形状的 legacy map value 也必须进入引用集，否则删除保护会漏检。
+            if (normalizeBindingsForValidation(item.value(QStringLiteral("bindings")), normalized))
+                for (const QVariant &bv : normalized) append(bv);
         }
     }
     return out;
@@ -6725,26 +6756,24 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             }
 
             const QVariantList bindingModels = item.value(QStringLiteral("bindingModels")).toList();
-            if (bindingModels.isEmpty())
-                ++unboundItems;
             // #1177 validation 真实分级：bindingModels / bindings 两种持久化形状
             // 都必须指向工程内存在的点位，否则该图元在 Runtime 永远取不到值。
-            // 用户以为已绑定，实则无任何数据源。属阻断级缺陷，不得放行发布。
-            QVariantList allBindings = bindingModels;
-            const QVariant simpleBindings = item.value(QStringLiteral("bindings"));
-            if (simpleBindings.metaType().id() == QMetaType::QVariantList) {
-                allBindings.append(simpleBindings.toList());
-            } else if (simpleBindings.metaType().id() == QMetaType::QVariantMap) {
-                const QVariantMap sm = simpleBindings.toMap();
-                for (auto it = sm.cbegin(); it != sm.cend(); ++it) {
-                    QVariantMap entry = it.value().toMap();
-                    // Legacy map identity is its key, not an optional embedded field.
-                    // 不把 map 转成数组冒充无损修复：这里只用于验证临时投影，让跨表示
-                    // 同目标冲突可被发现；resolver 对非空旧 map 的拒绝保持不变。
-                    entry.insert(QStringLiteral("targetProperty"), it.key());
-                    allBindings.append(entry);
-                }
+            // 用同一只读规范化投影消费三种合法形状；不支持的 value 类型 fail-closed。
+            QVariantList normalizedBindings;
+            const bool bindingsShapeOk = normalizeBindingsForValidation(
+                item.value(QStringLiteral("bindings")), normalizedBindings);
+            if (!bindingsShapeOk) {
+                errors.append(issue(QStringLiteral("error"),
+                    QStringLiteral("BINDING_UNSUPPORTED_SHAPE"),
+                    QStringLiteral("图元「%1」的兼容绑定含不支持的形状，无法安全校验，工程未修改。")
+                        .arg(itemShown),
+                    pageId, itemId));
             }
+            // 合法 legacy map 绑定也是真实绑定，不得因 bindingModels 为空误报 UNBOUND。
+            if (bindingModels.isEmpty() && normalizedBindings.isEmpty())
+                ++unboundItems;
+            QVariantList allBindings = bindingModels;
+            allBindings.append(normalizedBindings);
             QSet<QString> reportedCrossSourceTargets;
             for (const QVariant &bv : allBindings) {
                 const QVariantMap bm = bv.toMap();

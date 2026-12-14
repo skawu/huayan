@@ -449,6 +449,89 @@ int main()
               "legacy-map binding: non-conflicting key does not report cross-source conflict");
     }
 
+    // 5c-5f) 7671064313 legacy map 可达兼容链闭环：字符串 value、删除引用保护、
+    //        合法 legacy 不误报 UNBOUND、不支持类型 fail-closed。
+    {
+        // 构造一个仅含 legacy map bindings 的最小文档：item 无 bindingModels。
+        auto legacyDoc = [](const QVariant &mapValue) {
+            QVariantMap tag;
+            tag[QStringLiteral("name")] = QStringLiteral("tank.pressure");
+            QVariantList tags;
+            tags.append(tag);
+            QVariantMap item;
+            item[QStringLiteral("id")] = QStringLiteral("widget-a");
+            item[QStringLiteral("label")] = QStringLiteral("进气压力表");
+            item[QStringLiteral("type")] = QStringLiteral("widget");
+            item[QStringLiteral("x")] = 10; item[QStringLiteral("y")] = 10;
+            item[QStringLiteral("width")] = 100; item[QStringLiteral("height")] = 50;
+            QVariantMap legacy;
+            legacy[QStringLiteral("value")] = mapValue;
+            item[QStringLiteral("bindings")] = legacy;
+            QVariantMap page;
+            page[QStringLiteral("id")] = QStringLiteral("page-1");
+            page[QStringLiteral("title")] = QStringLiteral("泵站总览");
+            page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
+            page[QStringLiteral("items")] = QVariantList() << item;
+            QVariantMap proj;
+            proj[QStringLiteral("projectId")] = QStringLiteral("legacy-map-probe");
+            proj[QStringLiteral("entryPageId")] = QStringLiteral("page-1");
+            proj[QStringLiteral("pages")] = QVariantList() << page;
+            proj[QStringLiteral("tags")] = tags;
+            QVariantMap doc;
+            doc[QStringLiteral("project")] = proj;
+            return doc;
+        };
+
+        // 5c) 字符串 value 且工程无该 tag → BINDING_SOURCE_NOT_FOUND（不再被空 toMap 吞掉）。
+        {
+            const QVariantMap res = controller.validateDesignerDocument(
+                legacyDoc(QVariant(QStringLiteral("ghost.tag"))));
+            check(hasCode(res.value(QStringLiteral("errors")).toList(),
+                          QStringLiteral("BINDING_SOURCE_NOT_FOUND")),
+                  "legacy-map string value: dangling tag is detected");
+        }
+        // 5d) 合法 legacy map 绑定不得误报 UNBOUND_ITEMS。
+        {
+            const QVariantMap res = controller.validateDesignerDocument(
+                legacyDoc(QVariant(QStringLiteral("tank.pressure"))));
+            const QVariantList warns = res.value(QStringLiteral("warnings")).toList();
+            check(!hasCode(warns, QStringLiteral("UNBOUND_ITEMS")),
+                  "legacy-map string value: valid binding is not reported unbound");
+        }
+        // 5e) 不支持的 value 类型 → fail-closed 报 BINDING_UNSUPPORTED_SHAPE，不清空原工程。
+        {
+            const QVariantMap doc = legacyDoc(QVariant::fromValue(12345));
+            const QVariantMap res = controller.validateDesignerDocument(doc);
+            check(hasCode(res.value(QStringLiteral("errors")).toList(),
+                          QStringLiteral("BINDING_UNSUPPORTED_SHAPE")),
+                  "legacy-map unsupported value: fail-closed with explicit error");
+            const QVariantMap projAfter = doc[QStringLiteral("project")].toMap();
+            const QVariantMap itemAfter = projAfter[QStringLiteral("pages")].toList()
+                .first().toMap()[QStringLiteral("items")].toList().first().toMap();
+            check(itemAfter.value(QStringLiteral("bindings")).isValid(),
+                  "legacy-map unsupported value: original binding field preserved");
+        }
+        // 5f) 字符串 value 的 tag 由数据源供值时，删除保护必须拒绝。
+        {
+            QVariantMap doc = legacyDoc(QVariant(QStringLiteral("tank.pressure")));
+            QVariantMap proj = doc[QStringLiteral("project")].toMap();
+            QVariantMap mapping;
+            mapping[QStringLiteral("tagName")] = QStringLiteral("tank.pressure");
+            QVariantMap ds;
+            ds[QStringLiteral("id")] = QStringLiteral("ds-legacy");
+            ds[QStringLiteral("tagMappings")] = QVariantList() << mapping;
+            proj[QStringLiteral("dataSources")] = QVariantList() << ds;
+            doc[QStringLiteral("project")] = proj;
+            ProjectDocumentController delCtl;
+            check(delCtl.beginEditing(doc), "legacy-map delete protection: beginEditing");
+            const int revBefore = delCtl.editingRevision();
+            check(!delCtl.removeEditingDataSource(QStringLiteral("ds-legacy"), revBefore),
+                  "legacy-map delete protection: source supplying string-value tag cannot be removed");
+            check(delCtl.editingRevision() == revBefore,
+                  "legacy-map delete protection: revision preserved on rejection");
+        }
+    }
+
     // 6) 真实双泵工程实证（#2917 下一出口）：两项诊断必须在真实 canonical 投影上命中，
     //    而不只是合成夹具。pump-01 跨表示双来源；metric-pressure 成员引用目标属性非资产可绑定。
     {
