@@ -8,7 +8,7 @@
 
 Huayan（华颜）是**模型驱动工业应用平台**，不是以传统 SCADA/HMI 为产品上位定义。
 
-- Designer 是工业应用工程 IDE；Runtime 是工业应用独立运行承载。Qt 6.8 LTS / Qt Quick / QML 承担 UI，标准 C++ 优先承担复用的领域、应用及运行核心。
+- Designer 是工业应用工程 IDE；Runtime 是工业应用独立运行承载。目标技术基线为 Qt 6.12 LTS / Qt Quick / QML（迁移及实际构建安装状态以 #1454、#3112 和版本绑定证据为准）承担 UI，标准 C++ 优先承担复用的领域、应用及运行核心。
 - 保持已批准的架构契约；不得因原型制作自创第二份工程、数据、状态或协议事实源。
 - 工程与运行表示链为 `ProjectDocument -> Release Baseline -> RuntimeSnapshot -> RuntimePackage -> Runtime`。Runtime 不直接执行可变工程。
 - Adapter 拥有协议和会话；Runtime 保持单一当前状态 Authority；SampleQuality、Freshness、Connectivity 分离。QML 只呈现状态与发出用户意图，不拥有持久化/设备运行状态。
