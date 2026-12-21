@@ -2182,7 +2182,12 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
         return fail(QStringLiteral("PACKAGE_PARAM_ERROR"),
                     QStringLiteral("无法读取源工程文件：") + sourcePath);
     }
-    const std::string source = sourceFile.readAll().toStdString();
+    const QByteArray sourceBytes = sourceFile.readAll();
+    if (sourceFile.error() != QFileDevice::NoError) {
+        return fail(QStringLiteral("PACKAGE_PARAM_ERROR"),
+                    QStringLiteral("无法完整读取源工程文件"));
+    }
+    const std::string source = sourceBytes.toStdString();
     sourceFile.close();
     if (huayan::designer::hasUnprojectedIndustrialObjects(
             QJsonDocument::fromJson(QByteArray::fromStdString(source)).object())) {
@@ -2196,6 +2201,10 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
                     QStringLiteral("无法读取已签名发布 bundle：") + bundlePath);
     }
     const QByteArray bundleBytes = bundleFile.readAll();
+    if (bundleFile.error() != QFileDevice::NoError) {
+        return fail(QStringLiteral("RELEASE_BUNDLE_INVALID"),
+                    QStringLiteral("无法完整读取已签名发布 bundle"));
+    }
     bundleFile.close();
     const QJsonDocument doc = QJsonDocument::fromJson(bundleBytes);
     if (doc.isNull() || !doc.isObject()) {
