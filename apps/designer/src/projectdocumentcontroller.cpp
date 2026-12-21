@@ -2262,9 +2262,14 @@ QVariantMap ProjectDocumentController::publishSignedRuntimePackage(
         return fail(QStringLiteral("RELEASE_BUNDLE_REPLAY"),
                     QStringLiteral("无法从工程源派生身份，拒绝发布"));
     }
-    const std::string projectId = srcDoc["metadata"]["id"].GetString();
-    const std::string revisionId = srcDoc["revision"]["revisionId"].GetString();
-    if (bundle.revision.projectId != projectId || bundle.revision.revisionId != revisionId
+    const std::string projectId(srcDoc["metadata"]["id"].GetString(),
+                                srcDoc["metadata"]["id"].GetStringLength());
+    const std::string revisionId(srcDoc["revision"]["revisionId"].GetString(),
+                                 srcDoc["revision"]["revisionId"].GetStringLength());
+    qint64 sourceSequence = 0;
+    if (!parseExactNonNegativeRevisionSequence(sourceBytes, sourceSequence)
+        || sourceSequence != exactSequence
+        || bundle.revision.projectId != projectId || bundle.revision.revisionId != revisionId
         || bundle.revision.sourceDigest != sourceDigest) {
         return fail(QStringLiteral("RELEASE_BUNDLE_REPLAY"),
                     QStringLiteral("签名 bundle 与当前工程修订/内容不一致，拒绝发布"));
