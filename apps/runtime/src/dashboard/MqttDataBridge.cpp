@@ -39,7 +39,8 @@ MqttDataBridge::MqttDataBridge(
 MqttDataBridge::~MqttDataBridge()
 {
     detachPortSinks();
-    if (m_port && m_port->isConnected())
+    // Cancel pending connection attempts as well as established sessions.
+    if (m_port)
         m_port->disconnect();
 }
 
@@ -150,7 +151,7 @@ void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorized
 {
     // Never inherit a session established before the admission/activation gate.
     // Called from the C++ composition root before the QML engine loads.
-    if (m_port && m_port->isConnected())
+    if (m_port)
         disconnectFromBroker();
     m_packageBrokerGuard = true;
     m_authorizedBrokerUri = authorizedBrokerUri.toStdString();
@@ -208,7 +209,8 @@ void MqttDataBridge::connectToBroker()
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    if (m_port && m_port->isConnected())
+    // Cancel pending connection attempts as well as established sessions.
+    if (m_port)
         m_port->disconnect();
 
     m_connected = false;
