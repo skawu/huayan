@@ -6,7 +6,7 @@
 
 include_guard(GLOBAL)
 
-set(HUAYAN_REQUIRED_QT_VERSION "6.8.3")
+set(HUAYAN_REQUIRED_QT_VERSION "6.12.1")
 set(HUAYAN_MINIMUM_CMAKE_VERSION "3.22")
 
 include("${CMAKE_CURRENT_LIST_DIR}/HuayanDevelopmentKit.cmake")
@@ -51,7 +51,7 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     if(DEFINED ENV{CMAKE_PREFIX_PATH} AND NOT "$ENV{CMAKE_PREFIX_PATH}" STREQUAL "")
         list(APPEND _hints "$ENV{CMAKE_PREFIX_PATH}")
     endif()
-    # build.cmd 已经解析出 Qt SDK Root 时，按当前 platform 精确补出 Qt 6.8.3 Kit。
+    # build.cmd 已经解析出 Qt SDK Root 时，按当前 platform 精确补出 Qt 6.12.1 Kit。
     # 这样非 /opt/Qt、非 C:/Qt 的标准 Qt Online Installer 根也能进入同一发现链；
     # 不跨 ABI 猜选，不改变显式 --qt-prefix / QTDIR / Qt6_DIR 的更高优先级。
     if(DEFINED HUAYAN_QT_SDK_ROOT_HINT AND NOT HUAYAN_QT_SDK_ROOT_HINT STREQUAL "")
