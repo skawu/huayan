@@ -196,12 +196,13 @@ QString DeviceActionExecutor::setSetpoint(const QString &area, const QString &de
 
 bool DeviceActionExecutor::cancelAction(const QString &actionId)
 {
-    QMutexLocker lock(&m_mutex);
-    for (int i = 0; i < m_pendingActions.size(); ++i) {
-        if (m_pendingActions[i].actionId == actionId) {
-            m_pendingActions.removeAt(i);
-            emit pendingActionsChanged();
-            return true;
+    {
+        QMutexLocker lock(&m_mutex);
+        for (const auto &pending : m_pendingActions) {
+            if (pending.actionId == actionId) {
+                // Removing a local record cannot cancel a dispatched device command.
+                return false;
+            }
         }
     }
     return false;
@@ -209,8 +210,10 @@ bool DeviceActionExecutor::cancelAction(const QString &actionId)
 
 void DeviceActionExecutor::clearHistory()
 {
-    QMutexLocker lock(&m_mutex);
-    m_actionHistory.clear();
+    {
+        QMutexLocker lock(&m_mutex);
+        m_actionHistory.clear();
+    }
     emit actionHistoryChanged();
 }
 
@@ -441,7 +444,7 @@ void DeviceActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
 
 QString DeviceActionExecutor::generateActionId()
 {
-    return "act_" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    return "act_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
 void DeviceActionExecutor::addHistory(const QString &actionId, ActionType type,
