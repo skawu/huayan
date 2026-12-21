@@ -111,11 +111,15 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     endif()
 
     execute_process(COMMAND "${_hy_qmake}" -query QT_INSTALL_PREFIX
-                    OUTPUT_VARIABLE _prefix
+                    OUTPUT_VARIABLE _prefix RESULT_VARIABLE _prefix_rc
                     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
     execute_process(COMMAND "${_hy_qmake}" -query QMAKE_XSPEC
-                    OUTPUT_VARIABLE _spec
+                    OUTPUT_VARIABLE _spec RESULT_VARIABLE _spec_rc
                     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT "${_prefix_rc}" STREQUAL "0" OR NOT "${_spec_rc}" STREQUAL "0"
+       OR _prefix STREQUAL "" OR _spec STREQUAL "")
+        return()
+    endif()
 
     huayan_qt_sdk_root_from_prefix("${_prefix}" _sdk_root)
     set(${_o_prefix} "${_prefix}" PARENT_SCOPE)
