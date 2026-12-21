@@ -39,4 +39,4 @@ set "HY_RC=%ERRORLEVEL%"
 chcp %HY_ORIG_CP% >nul 2>&1
 exit /b %HY_RC%
 __HUAYAN_POLYGLOT__
-exec "$(dirname "$0")/scripts/huayan-build.sh" "$@"
+exec /bin/sh "$(dirname "$0")/scripts/huayan-build.sh" "$@"
