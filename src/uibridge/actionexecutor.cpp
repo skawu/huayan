@@ -336,10 +336,16 @@ bool ActionExecutor::doWriteTag(const QString &actionId,
         const QString qualityState = inputInfo.value(QStringLiteral("qualityState"),
                                                      inputInfo.value(QStringLiteral("qualityString"),
                                                                      inputInfo.value(QStringLiteral("quality")))).toString();
-        if (isUnsafeActionInputState(qualityState)) {
+        const QString sampleQuality = inputInfo.value(QStringLiteral("sampleQuality")).toString().trimmed().toLower();
+        const QString freshness = inputInfo.value(QStringLiteral("freshness")).toString().trimmed().toLower();
+        const QString connectivity = inputInfo.value(QStringLiteral("connectivity")).toString().trimmed().toLower();
+        if (isUnsafeActionInputState(qualityState)
+            || sampleQuality != QStringLiteral("good")
+            || freshness != QStringLiteral("fresh")
+            || connectivity != QStringLiteral("connected")) {
             emit actionFailed(actionId,
-                              QStringLiteral("writeTag: input tag '%1' quality is %2")
-                                  .arg(inputTagName, qualityState));
+                              QStringLiteral("writeTag: input tag '%1' is not confirmed live (quality=%2, freshness=%3, connectivity=%4)")
+                                  .arg(inputTagName, sampleQuality, freshness, connectivity));
             return false;
         }
     }
