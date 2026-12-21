@@ -282,7 +282,9 @@ Item {
             return
         }
         if ("tagFreshness" in target) {
-            target.tagFreshness = info.freshness || "never-observed"
+            const freshness = String(info.freshness || "").toLowerCase()
+            target.tagFreshness = freshness === "fresh" || freshness === "stale"
+                ? freshness : "never-observed"
         }
         if ("tagQuality" in target) {
             const sq = (info.sampleQuality || "").toString().toLowerCase()
@@ -295,7 +297,10 @@ Item {
         // 连接轴独立传递（TagConnectivity 字符串），不得与质量/新鲜度互相代替。
         // 图元据此区分「离线」「重连后尚未取得新样本」。
         if ("tagConnectivity" in target) {
-            target.tagConnectivity = (info.connectivity || "unknown").toString().toLowerCase()
+            const connectivity = String(info.connectivity || "").toLowerCase()
+            target.tagConnectivity = connectivity === "error" ? "disconnected"
+                : ["connected", "disconnected", "connecting"].indexOf(connectivity) >= 0
+                    ? connectivity : "unknown"
         }
     }
 
@@ -331,9 +336,9 @@ Item {
             const info = tagSignalSourceRef
                 && typeof tagSignalSourceRef.getTagInfo === "function"
                 ? tagSignalSourceRef.getTagInfo(tagName) : null
-            const freshness = info && info.freshness ? String(info.freshness) : "never-observed"
-            if (freshness === "never-observed") neverObserved = true
-            else if (freshness !== "fresh") stale = true
+            const freshness = info && info.freshness ? String(info.freshness).toLowerCase() : ""
+            if (freshness === "stale") stale = true
+            else if (freshness !== "fresh") neverObserved = true
             const quality = info && info.sampleQuality
                 ? String(info.sampleQuality).toLowerCase() : ""
             if (quality === "bad") anyBad = true
