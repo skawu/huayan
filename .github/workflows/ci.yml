@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HUAYAN_QT_VERSION: '6.8.3'
+  HUAYAN_QT_VERSION: '6.12.1'
   CCACHE_DIR: ${{ github.workspace }}/.ccache
 
 jobs:
@@ -333,7 +333,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-ccache-ci-mingw-${{ matrix.scope }}-
 
-      - name: Verify Qt Kit MinGW toolchain (Qt Scope 必须用 Qt 6.8.3 MinGW Kit 匹配编译器)
+      - name: Verify Qt Kit MinGW toolchain (Qt Scope 必须用 Qt 6.12.1 MinGW Kit 匹配编译器)
         shell: bash
         run: |
           set -euo pipefail
@@ -584,7 +584,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # full-platform 的 win-mingw 使用 Qt 6.8.3 MinGW Kit，必须用与该 Kit 匹配的
+          # full-platform 的 win-mingw 使用 Qt 6.12.1 MinGW Kit，必须用与该 Kit 匹配的
           # 编译器，不能混入 Chocolatey 的独立 MinGW（ABI 不匹配）。
           # Qt6_DIR 指向 <qt>/<kit>/lib/cmake/Qt6；MinGW 工具链位于 Qt 安装根下的
           # <install>/Tools/mingw*/bin，需唯一命中并同时存在 gcc.exe / g++.exe。
