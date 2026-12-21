@@ -562,10 +562,16 @@ int main(int argc, char *argv[])
         // selecting package bytes. Qt project/tag consumption below uses only the
         // re-admitted retained copy, never the mutable distribution directory.
         const QString configuredStore = parser.value(QStringLiteral("runtime-store"));
+        const QString defaultStoreBase = QStandardPaths::writableLocation(
+            QStandardPaths::AppLocalDataLocation);
+        if (configuredStore.isEmpty() && defaultStoreBase.isEmpty()) {
+            qCritical() << "Runtime store location unavailable; specify --runtime-store";
+            appendStartupLog(QStringLiteral("runtime store location unavailable"));
+            return 1;
+        }
         const std::filesystem::path storeRoot = !configuredStore.isEmpty()
             ? filesystemPathFromQString(configuredStore)
-            : filesystemPathFromQString(QStandardPaths::writableLocation(
-                  QStandardPaths::AppLocalDataLocation)) / "runtime-state";
+            : filesystemPathFromQString(defaultStoreBase) / "runtime-state";
         runtimeStoreLock.emplace(storeRoot);
         if (!runtimeStoreLock->locked()) {
             const QString message = QStringLiteral("Runtime store root is not exclusively owned: %1")
