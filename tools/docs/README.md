@@ -22,9 +22,9 @@ python tools/docs/validate_docs.py --strict-legacy
 
 ## 接续检查（#2368 / #3081）
 接续前由连接工具实际回读 main/develop AGENTS、产品定义、#2368 R9五项A、#3080 R8/COM-01、#3094最新阶段、#2908队列、当前任务/PR与前序结果；失败或冲突先恢复事实。此要求不恢复已废止的ADS/HyAgent控制体系。
-使用同一工具：`python tools/docs/check_product_identity.py --handoff handoff.json --fresh-sources fresh.json`。
+可选辅助检查（不是日常研发准入；真实来源回读仍必须完成）：`python tools/docs/check_product_identity.py --handoff handoff.json --fresh-sources fresh.json`。
 两个输入均包含 identity、decisions、stage、goal、execution、rules；每项为 `{"value":"实际基线内容","sources":[{"url":"https://github.com/skawu/huayan/issues/2368#issuecomment-6817437882","revision":"6817437882","read_at":"本轮ISO时间含时区","text_sha256":"实际源字节SHA256"}]}`。
 identity 的 value 为正式定位原句、换行、Designer/Runtime工作方式原句（见AGENTS）。其它value为本轮回读的明确结论，来源必须支持结论。
-fresh.json 由本轮独立回读构成，不能复制handoff自证；比较内容、来源/版本/摘要，要求读取时间在一小时内且不在未来。源变化必须重新回读，不能以一小时内为理由沿用已知旧版本。超时、缺项、缺来源、冲突均拒绝。JSON回执不是第二事实源，也不能证明Agent实际联网或替代语义审查；外部执行器须显式调用才能阻断执行。本工具不声称已控制ChatGPT平台调度。
+fresh.json 由本轮独立回读构成，不能复制handoff自证；比较内容、来源/版本/摘要，要求读取时间在一小时内且不在未来。源变化必须重新回读，不能以一小时内为理由沿用已知旧版本。辅助检查对超时、缺项、缺来源、冲突返回失败；仅暂停依赖未核实事实的任务，其他独立工作继续。JSON回执不是第二事实源，也不能证明Agent实际联网或替代语义审查；外部执行器须显式调用才能阻断执行。本工具不声称已控制ChatGPT平台调度。
 历史归档和 docs/evidence 快照不作当前文案扫描；其被重新提升为活跃入口前必须按当前身份检查。保留历史证据与合法行业应用/兼容标识，不做全仓禁词。
 
