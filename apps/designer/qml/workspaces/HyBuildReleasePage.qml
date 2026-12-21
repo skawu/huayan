@@ -36,8 +36,9 @@ Rectangle {
         const src = root.projectFilePath
         if (!src || src.length === 0) return ""
         const s = String(src)
+        const separator = Math.max(s.lastIndexOf("/"), s.lastIndexOf("\\"))
         const dot = s.lastIndexOf(".")
-        return (dot > 0 ? s.substring(0, dot) : s) + "-runtime-package.json"
+        return (dot > separator ? s.substring(0, dot) : s) + "-runtime-package.json"
     }
 
     // The compatibility JSON output is a FILE, while formal publication writes
@@ -164,7 +165,7 @@ Rectangle {
             root.exportResult = ({ ok: false, error: "请先选择由发布管理员签发、与当前工程对应的发布凭证（*.json）" })
             return
         }
-        const handler = root.publishSignedHandler || root.publishFormalHandler
+        const handler = root.publishSignedHandler
         if (!handler) {
             root.exportResult = ({ ok: false, error: "正式发布命令未接线" })
             return
