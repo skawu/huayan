@@ -43,17 +43,9 @@ find_package(OpenSSL REQUIRED)
 # includes runtime_native/ReleaseAuthorityCrypto.h.
 include(cmake/HuayanReleaseTrustAnchors.cmake)
 
-# Qt 前缀解析优先级：调用方显式指定（CMake preset / -DCMAKE_PREFIX_PATH）>
-# QTDIR 环境变量 > 本机常见安装位置回退。
-# 注意：此前无条件 PREPEND 硬编码的 mingw_64 会覆盖 preset 选定的 msvc2022_64，
-# 使 MSVC 去包含 MinGW 的 Qt 头并触发 C1189（缺 /Zc:__cplusplus）。因此仅在
-# 调用方完全未指定 CMAKE_PREFIX_PATH 时才应用回退。
-if(NOT CMAKE_PREFIX_PATH)
-    if(DEFINED ENV{QTDIR})
-        list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
-    elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
-        list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
-    endif()
+# Qt Kit 由调用方或统一构建入口选择；禁止硬编码跨 ABI 的旧 Kit 回退。
+if(NOT CMAKE_PREFIX_PATH AND DEFINED ENV{QTDIR} AND NOT "$ENV{QTDIR}" STREQUAL "")
+    list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
 endif()
 
 # Keep the default install prefix inside the build directory.
@@ -164,7 +156,7 @@ endif()
 # ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
 set(HUAYAN_HAS_QT OFF)
 if(HUAYAN_BUILD_CORE)
-    find_package(Qt6 6.8 REQUIRED COMPONENTS
+    find_package(Qt6 6.12 REQUIRED COMPONENTS
         Core Quick
         QuickControls2
         QuickTemplates2
