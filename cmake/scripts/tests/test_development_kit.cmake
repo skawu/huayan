@@ -21,7 +21,7 @@ include("${HUAYAN_ROOT}/cmake/scripts/HuayanDevelopmentKit.cmake")
 # 反斜杠、POSIX 正斜杠或 ".." 段导致 SDK Root 推导结果与原始拼接不一致。
 get_filename_component(_tmp "${HUAYAN_ROOT}/build/_devkit_test" ABSOLUTE)
 set(_sdk "${_tmp}/huayan_devkit_test/Qt")
-set(_kit "${_sdk}/6.8.3/gcc_64")
+set(_kit "${_sdk}/6.12.1/gcc_64")
 set(_qt6_dir "${_kit}/lib/cmake/Qt6")
 file(REMOVE_RECURSE "${_tmp}/huayan_devkit_test")
 file(MAKE_DIRECTORY
@@ -155,7 +155,7 @@ if(_doctor_ninja_dir EQUAL -1 OR _doctor_ninja_inject EQUAL -1)
 endif()
 
 # doctor 的 Qt 自动发现结果也必须贯通到后续 configure：
-# - SDK Root hint 要能按当前 platform 补出标准 Qt 6.8.3 Kit；
+# - SDK Root hint 要能按当前 platform 补出标准 Qt 6.12.1 Kit；
 # - 仅在 Qt 版本/ABI 已通过时导出 Qt6_ROOT，避免 find_package(Qt6) 再次丢失同一 Kit。
 string(FIND "${_doctor}" "HUAYAN_QT_SDK_ROOT_HINT" _doctor_sdk_hint)
 string(FIND "${_doctor}" "set(ENV{Qt6_ROOT}" _doctor_qt_root_export)
