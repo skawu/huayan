@@ -91,10 +91,8 @@ void DeviceActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome 
     if (bindingEpoch != consumerBindingEpoch_.load(std::memory_order_acquire))
         return;
 
-    if (QThread::currentThread() == thread()) {
-        onActionOutcome(outcome, bindingEpoch);   // already on the owner thread
-        return;
-    }
+    // Always defer completion until submitActionTicket has returned and the
+    // acceptance identity has been recorded, including synchronous mock callbacks.
 
     // Context-bound queued handoff: the completion is copied into the owner
     // thread's event loop, bound to this QObject as the delivery context.  Qt
@@ -417,16 +415,12 @@ void DeviceActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
                 // Requirement 5 / R2-4: ignore results from another session
                 // generation (stale/old session), and results whose correlation
                 // identity does not match this submission.  An empty stored
-                // correlation means the submission is still being admitted in
-                // this same call (synchronous accept), so it is not yet bound.
+                // correlation is never sufficient to admit a completion.
                 if (static_cast<std::int64_t>(p.generation) != outcome.generation)
                     return;
-                if (!p.correlationId.isEmpty()) {
-                    const QString corr =
-                        QString::fromStdString(outcome.correlationId);
-                    if (corr.isEmpty() || corr != p.correlationId)
-                        return;
-                }
+                const QString corr = QString::fromStdString(outcome.correlationId);
+                if (p.correlationId.isEmpty() || corr.isEmpty() || corr != p.correlationId)
+                    return;
                 tagPath = p.area + "/" + p.device + "/" + p.tag;
                 type = p.type;
                 value = p.value;
