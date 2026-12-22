@@ -46,9 +46,10 @@ endfunction()
 #             [WORKING_DIRECTORY <dir>]
 #             [RESULT_VARIABLE <var>]   # 给出则不致命，由调用方判断
 #             [OUTPUT_VARIABLE <var>]
+#             [STREAM_OUTPUT]          # 捕获同时实时输出，长任务失败可定位
 #             [ALLOW_FAIL])
 function(huayan_exec)
-    set(_opts ALLOW_FAIL)
+    set(_opts ALLOW_FAIL STREAM_OUTPUT)
     set(_one WORKING_DIRECTORY RESULT_VARIABLE OUTPUT_VARIABLE)
     set(_multi COMMAND)
     cmake_parse_arguments(HX "${_opts}" "${_one}" "${_multi}" ${ARGN})
@@ -66,6 +67,9 @@ function(huayan_exec)
     set(_capture)
     if(HX_OUTPUT_VARIABLE)
         set(_capture OUTPUT_VARIABLE _out ERROR_VARIABLE _out OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(HX_STREAM_OUTPUT)
+            list(APPEND _capture ECHO_OUTPUT_VARIABLE ECHO_ERROR_VARIABLE)
+        endif()
     endif()
 
     execute_process(
@@ -194,19 +198,21 @@ function(huayan_ctest_label _label _rc_var)
 
     # #2273：无人值守测试显式进入非交互模式，杜绝 Windows modal 调试弹窗。
     huayan_ctest_unattended_args(_unattended_args)
+    # CI 51021354526: 两个 MSVC 构建均成功，unit 阶段无可见进度并等待近6小时。
+    # 实时输出仍保留完整捕获以执行 SKIP/零匹配门禁。为未声明 TIMEOUT 的用例
+    # 设置180秒默认上限；单用例已声明的 TIMEOUT 继续优先。超时仍为失败。
     huayan_exec(
         WORKING_DIRECTORY "${HUAYAN_ROOT}"
         RESULT_VARIABLE _rc
         OUTPUT_VARIABLE _ctest_out
+        STREAM_OUTPUT
         COMMAND "${_ctest}"
                 --preset "${HUAYAN_PRESET}"
                 --label-regex "^${_label}$"
                 --no-tests=ignore
                 --output-on-failure
+                --timeout 180
                 ${_unattended_args})
-    if(NOT "${_ctest_out}" STREQUAL "")
-        message(NOTICE "${_ctest_out}")
-    endif()
 
     huayan_ctest_has_skipped("${_ctest_out}" _has_skipped)
     if(_has_skipped OR "${_ctest_out}" MATCHES "No tests were found")
