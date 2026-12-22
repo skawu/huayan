@@ -1,4 +1,59 @@
+---
+doc_id: "HY-UX-EVID-20261112-ABCD"
+title: "#1177 / PR #3077 · A→D 连续整改综合验收（2026-11-12）"
+locale: "zh-CN"
+document_type: "experience-evidence"
+source_role: "canonical"
+normative_level: "informative"
+generation_mode: "manual"
+lifecycle_code: "draft"
+lifecycle: "草稿"
+implementation_scope: "not-applicable"
+document_revision: "1.0"
+product_baseline: "历史原型（原文所列基线）"
+owner: "ux-owner"
+approver: "project-owner"
+effective_on: null
+approved_on: null
+last_reviewed: "—"
+review_due: null
+classification: "internal"
+retention_class: "product-lifecycle"
+trace_links: ["#1177"]
+---
+
 # #1177 / PR #3077 · A→D 连续整改综合验收（2026-11-12）
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-UX-EVID-20261112-ABCD | 1.0 | 草稿 | 历史原型（原文所列基线） |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 体验设计负责人 | 项目负责人 | — | — |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+历史 A–D 整改综合验收记录，保留原始历史资料用于追溯。
+
+## 适用范围
+
+原文精确源提交和各组验证结果。
+
+## 目标读者
+
+研发与产品评审人员。
+
+## 约束与限制
+
+不扩展为当前正式验收或合并授权。本次只补充文档控制信息，不重新签认原文，不赋予历史资料当前规范效力。
+
+## 相关文档与追踪
+
+关联历史研发线 #1177；具体源提交、验证与文档引用见下方原文。
+
 
 - 任务入口：云端 Owner 评论 `6811107917`（独立复核，F 未通过；A～E 连续批量）
 - 分支 `feature/1177-workbench`；**PR #3077 保持 Draft / NO MERGE**
@@ -83,3 +138,8 @@
 ## 结论
 
 A/B/C 三组代码整改与 D 组证据已提交推送，**限定工程测试 62/62 全绿、QML 警告 0、真实 Windows GUI 截图与 Runtime 正反例齐备**；但 UX 综合验收（F）仍未通过，PR #3077 维持 **Draft / NO MERGE**。Human 可在空闲时主动运行无 `--screenshot-path` 的 `HuayanDesigner.exe` 进行真实操作评审；取证版会抓图后自动退出，不替代该评审。
+
+
+## 修订记录
+
+- 1.0（2026-12-22）：仅补齐历史资料的文档外壳；原始正文、结果及证据引用保持不变。未新增批准或验收结论。

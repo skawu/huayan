@@ -1,4 +1,59 @@
+---
+doc_id: "HY-UX-EVID-20261111-REMEDIATION"
+title: "Designer UX 整改设计收口 · 核心页面整改卡（D-UX）"
+locale: "zh-CN"
+document_type: "experience-evidence"
+source_role: "canonical"
+normative_level: "informative"
+generation_mode: "manual"
+lifecycle_code: "draft"
+lifecycle: "草稿"
+implementation_scope: "not-applicable"
+document_revision: "1.0"
+product_baseline: "历史原型（原文所列基线）"
+owner: "ux-owner"
+approver: "project-owner"
+effective_on: null
+approved_on: null
+last_reviewed: "—"
+review_due: null
+classification: "internal"
+retention_class: "product-lifecycle"
+trace_links: ["#1177"]
+---
+
 # Designer UX 整改设计收口 · 核心页面整改卡（D-UX）
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-UX-EVID-20261111-REMEDIATION | 1.0 | 草稿 | 历史原型（原文所列基线） |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 体验设计负责人 | 项目负责人 | — | — |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+历史 UX 整改分析卡，保留原始历史资料用于追溯。
+
+## 适用范围
+
+当时的发现、设计与待落实项。
+
+## 目标读者
+
+研发与产品评审人员。
+
+## 约束与限制
+
+不作为当前任务入口；未验证项仍为未验证。本次只补充文档控制信息，不重新签认原文，不赋予历史资料当前规范效力。
+
+## 相关文档与追踪
+
+关联历史研发线 #1177；具体源提交、验证与文档引用见下方原文。
+
 
 - 依据：PR #3077 exact HEAD `da37e76b3c7e3bd6ad1ce6bfa72ce5e3f51937bc`；#1177 评论 6791588597（S1–S6）+ 6791618064（G2 三张冻结参考实际解码）+ 6791740316（收口指令）。
 - 原则：**不是新设计，而是“恢复并正确实现已批准 G2/G3 基线 + 清除 QML 原型残留 + 完成真实用户任务”**。冻结：七工作区/P01–P23 身份、三层导航、ProjectDocument 权威、Designer 浅色主题。仅当与已批准方案确有重大偏离才报 Human。
@@ -96,3 +151,8 @@
 2. **UX-04 伪路径**：`HyWelcomePage.qml:49` 当前工程 `path` 改 `root.currentProjectFilePath`。
 3. （接回工业组件、真实资源树、驾驶舱/结构去硬编码、P14 叠压、P19 状态色 等为 W1 后续成组项，需 rebuild 后逐页真机对照。）
 - **注意**：QML 经 qrc 嵌入 `build/2716/bin`，改 QML 须 `build.cmd` 重建后再用真实 exe 截图核验（不得仅编译通过即称修复）。
+
+
+## 修订记录
+
+- 1.0（2026-12-22）：仅补齐历史资料的文档外壳；原始正文、结果及证据引用保持不变。未新增批准或验收结论。

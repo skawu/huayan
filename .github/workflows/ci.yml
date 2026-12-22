@@ -109,7 +109,7 @@ jobs:
               continue
             fi
 
-            if [[ "$file" == docs/* || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
+            if [[ "$file" == docs/* || "$file" == AGENTS.md || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
               # 这些路径不把 PR 归类为“代码/Qt 构建”，但仍可能包含构建体系变更；
               # 仅当全部变更都属于此类时才视为 docs-only。
               # 注意：.github/workflows/* 已在上面提前拦截，不会落到这里。
@@ -216,16 +216,12 @@ jobs:
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
         shell: bash
-        run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
+        run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Debug --verbose
 
-      - name: Verify ccache hit rate (Linux / GCC / ${{ matrix.scope }})
+      - name: Report ccache statistics (Linux / GCC / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/linux-gcc-release-${{ matrix.scope }}"
-          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
-          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
-          cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (Linux / ${{ matrix.scope }}) ==="
           ccache -s
 
@@ -282,16 +278,12 @@ jobs:
       - name: Run unified CI pipeline (${{ matrix.scope }} / msvc2022_64)
         shell: cmd
         run: |
-          build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Release --verbose
+          build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Debug --verbose
 
-      - name: Verify ccache hit rate (Windows / MSVC / ${{ matrix.scope }})
+      - name: Report ccache statistics (Windows / MSVC / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/win-msvc-release-${{ matrix.scope }}"
-          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
-          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
-          cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (MSVC / ${{ matrix.scope }}) ==="
           ccache -s
 
@@ -318,6 +310,8 @@ jobs:
           host: windows
           target: desktop
           arch: win64_mingw
+          tools: "tools_mingw1510,qt.tools.win64_mingw1510"
+          add-tools-to-path: false
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
@@ -337,55 +331,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # install-qt-action 将 Qt6_DIR 指向 <qt>/<kit>/lib/cmake/Qt6。Qt Kit 自带的
-          # MinGW 编译器并不在 <kit>/bin（很多版本根本没有），而是位于 Qt 安装根下的
-          # <install>/Tools/mingw*/bin。这里从 Qt6_DIR 向上推导安装根，再在该处
-          # 唯一命中真实工具链（同时存在 gcc.exe 与 g++.exe），找不到或多版本都直接失败。
-          # 不得硬编码 C:/Qt 或任何具体 mingw 目录名（随 runner/版本变化）。
-          QT6_DIR_POSIX="$(cygpath -u "$Qt6_DIR")"
-          QT_KIT_ROOT="$(cd "$QT6_DIR_POSIX/../../.." && pwd)"
-          QT_INSTALL_ROOT="$(cd "$QT_KIT_ROOT/../.." && pwd)"
-          echo "Qt6_DIR=$Qt6_DIR"
-          echo "QT_KIT_ROOT=$QT_KIT_ROOT"
-          echo "QT_INSTALL_ROOT=$QT_INSTALL_ROOT"
-
-          mapfile -t MINGW_CANDIDATES < <(
-            find "$QT_INSTALL_ROOT/Tools" \
-              -type f \
-              -path '*/bin/g++.exe' \
-              -print 2>/dev/null |
-            sed 's#/g++\.exe$##' |
-            sort -u
-          )
-
+          : "${IQTA_TOOLS:?Qt action did not expose installed tools directory}"
+          TOOLS_ROOT="$(cygpath -u "$IQTA_TOOLS")"
+          test -d "$TOOLS_ROOT"
+          mapfile -t MINGW_CANDIDATES < <(find "$TOOLS_ROOT" -type f -path '*/bin/g++.exe' -print | sort -u)
           if [[ ${#MINGW_CANDIDATES[@]} -ne 1 ]]; then
-            printf 'MinGW candidates:\n'
-            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}"
-            echo "[FAIL] 无法唯一确定 Qt 安装根下的 MinGW 工具链（期望恰好 1 个，实际 ${#MINGW_CANDIDATES[@]} 个）。" >&2
+            echo "[FAIL] expected exactly one Qt MinGW toolchain under $TOOLS_ROOT; found ${#MINGW_CANDIDATES[@]}" >&2
+            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}" >&2
             exit 1
           fi
-
-          MINGW_BIN="${MINGW_CANDIDATES[0]}"
-          test -x "$MINGW_BIN/gcc.exe"
-          test -x "$MINGW_BIN/g++.exe"
-
-          echo "MINGW_BIN=$MINGW_BIN"
+          MINGW_BIN="$(dirname "${MINGW_CANDIDATES[0]}")"
+          for compiler in gcc.exe g++.exe; do
+            test -x "$MINGW_BIN/$compiler"
+            test "$("$MINGW_BIN/$compiler" -dumpfullversion)" = "15.1.0"
+            test "$("$MINGW_BIN/$compiler" -dumpmachine)" = "x86_64-w64-mingw32"
+          done
           echo "$(cygpath -w "$MINGW_BIN")" >> "$GITHUB_PATH"
-          "$MINGW_BIN/gcc.exe" --version
           "$MINGW_BIN/g++.exe" --version
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / mingw_64)
         shell: cmd
-        run: build.cmd verify --scope ${{ matrix.scope }} --platform win-mingw --config Release --verbose
+        run: build.cmd verify --scope ${{ matrix.scope }} --platform win-mingw --config Debug --verbose
 
-      - name: Verify ccache hit rate (Windows / MinGW / ${{ matrix.scope }})
+      - name: Report ccache statistics (Windows / MinGW / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/win-mingw-release-${{ matrix.scope }}"
-          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
-          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
-          cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (MinGW / ${{ matrix.scope }}) ==="
           ccache -s
 
@@ -422,15 +393,12 @@ jobs:
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
         shell: bash
-        run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
+        run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Debug --verbose
 
-      - name: Verify ccache hit rate (Linux / GCC / ${{ matrix.scope }})
+      - name: Report ccache statistics (Linux / GCC / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/linux-gcc-release-${{ matrix.scope }}"
-          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
-          cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (Linux / ${{ matrix.scope }}) ==="
           ccache -s
 
@@ -498,24 +466,20 @@ jobs:
             for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
             call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
           )
-          build.cmd verify --scope ${{ matrix.scope }} --platform ${{ matrix.platform }} --config Release --verbose
+          build.cmd verify --scope ${{ matrix.scope }} --platform ${{ matrix.platform }} --config Debug --verbose
 
-      - name: Verify ccache hit rate (Windows / ${{ matrix.platform }} / ${{ matrix.scope }})
+      - name: Report ccache statistics (Windows / ${{ matrix.platform }} / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/${{ matrix.platform }}-release-${{ matrix.scope }}"
-          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
-          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
-          cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (Windows / ${{ matrix.platform }}) ==="
           ccache -s
 
-  # ── full-platform 矩阵：三平台 release 全流程 ──
+  # ── 显式 Full Gate：三平台完整开发验证；正式打包归 release.yml ──
   build-full-platform:
-    name: Release & package (full-platform / ${{ matrix.platform }})
+    name: Full platform development verification (${{ matrix.platform }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: github.event_name == 'workflow_dispatch' && inputs.full_matrix == true
     runs-on: ${{ matrix.runs_on }}
     strategy:
       fail-fast: false
@@ -563,6 +527,8 @@ jobs:
           host: windows
           target: desktop
           arch: win64_mingw
+          tools: "tools_mingw1510,qt.tools.win64_mingw1510"
+          add-tools-to-path: false
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
@@ -584,40 +550,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # full-platform 的 win-mingw 使用 Qt 6.12.1 MinGW Kit，必须用与该 Kit 匹配的
-          # 编译器，不能混入 Chocolatey 的独立 MinGW（ABI 不匹配）。
-          # Qt6_DIR 指向 <qt>/<kit>/lib/cmake/Qt6；MinGW 工具链位于 Qt 安装根下的
-          # <install>/Tools/mingw*/bin，需唯一命中并同时存在 gcc.exe / g++.exe。
-          QT6_DIR_POSIX="$(cygpath -u "$Qt6_DIR")"
-          QT_KIT_ROOT="$(cd "$QT6_DIR_POSIX/../../.." && pwd)"
-          QT_INSTALL_ROOT="$(cd "$QT_KIT_ROOT/../.." && pwd)"
-          echo "Qt6_DIR=$Qt6_DIR"
-          echo "QT_KIT_ROOT=$QT_KIT_ROOT"
-          echo "QT_INSTALL_ROOT=$QT_INSTALL_ROOT"
-
-          mapfile -t MINGW_CANDIDATES < <(
-            find "$QT_INSTALL_ROOT/Tools" \
-              -type f \
-              -path '*/bin/g++.exe' \
-              -print 2>/dev/null |
-            sed 's#/g++\.exe$##' |
-            sort -u
-          )
-
+          : "${IQTA_TOOLS:?Qt action did not expose installed tools directory}"
+          TOOLS_ROOT="$(cygpath -u "$IQTA_TOOLS")"
+          test -d "$TOOLS_ROOT"
+          mapfile -t MINGW_CANDIDATES < <(find "$TOOLS_ROOT" -type f -path '*/bin/g++.exe' -print | sort -u)
           if [[ ${#MINGW_CANDIDATES[@]} -ne 1 ]]; then
-            printf 'MinGW candidates:\n'
-            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}"
-            echo "[FAIL] 无法唯一确定 Qt 安装根下的 MinGW 工具链（期望恰好 1 个，实际 ${#MINGW_CANDIDATES[@]} 个）。" >&2
+            echo "[FAIL] expected exactly one Qt MinGW toolchain under $TOOLS_ROOT; found ${#MINGW_CANDIDATES[@]}" >&2
+            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}" >&2
             exit 1
           fi
-
-          MINGW_BIN="${MINGW_CANDIDATES[0]}"
-          test -x "$MINGW_BIN/gcc.exe"
-          test -x "$MINGW_BIN/g++.exe"
-
-          echo "MINGW_BIN=$MINGW_BIN"
+          MINGW_BIN="$(dirname "${MINGW_CANDIDATES[0]}")"
+          for compiler in gcc.exe g++.exe; do
+            test -x "$MINGW_BIN/$compiler"
+            test "$("$MINGW_BIN/$compiler" -dumpfullversion)" = "15.1.0"
+            test "$("$MINGW_BIN/$compiler" -dumpmachine)" = "x86_64-w64-mingw32"
+          done
           echo "$(cygpath -w "$MINGW_BIN")" >> "$GITHUB_PATH"
-          "$MINGW_BIN/gcc.exe" --version
           "$MINGW_BIN/g++.exe" --version
 
       - name: Prepare MSVC 2022 x64 toolchain (win-msvc, job 级持久化)
@@ -634,12 +582,12 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-ccache-ci-full-${{ matrix.platform }}-
 
-      - name: Run unified release pipeline (full-platform / ${{ matrix.platform }})
+      - name: Run unified full-platform verification (full-platform / ${{ matrix.platform }})
         if: matrix.platform == 'linux-gcc'
         shell: bash
-        run: ./build.cmd release --scope full-platform --platform linux-gcc --config Release --verbose
+        run: ./build.cmd verify --scope full-platform --platform linux-gcc --config Debug --verbose
 
-      - name: Run unified release pipeline (full-platform / ${{ matrix.platform }})
+      - name: Run unified full-platform verification (full-platform / ${{ matrix.platform }})
         if: matrix.platform != 'linux-gcc'
         shell: cmd
         run: |
@@ -647,11 +595,11 @@ jobs:
             for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
             call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
           )
-          build.cmd release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
+          build.cmd verify --scope full-platform --platform ${{ matrix.platform }} --config Debug --verbose
 
-      - name: Upload release artifacts
+      - name: Upload full-platform verification reports
         uses: actions/upload-artifact@v4
         with:
-          name: huayan-full-platform-${{ matrix.platform }}
-          path: build/artifacts
+          name: huayan-full-platform-dev-report-${{ matrix.platform }}
+          path: build/reports
           if-no-files-found: warn
