@@ -87,45 +87,45 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
         endif()
     endforeach()
 
-    # Respect prefix order even when PATH contains a different Qt or qmake name.
-    unset(_hy_qmake CACHE)
-    unset(_hy_qmake)
+    # Evaluate each candidate before choosing it. Explicit hints never fall back.
+    if(_hint STREQUAL "")
+        list(APPEND _bin_hints "__HUAYAN_PATH_FALLBACK__")
+    endif()
     foreach(_bin IN LISTS _bin_hints)
-        find_program(_hy_qmake NAMES qmake6 qmake PATHS "${_bin}" NO_DEFAULT_PATH NO_CACHE)
-        if(_hy_qmake)
-            break()
+        unset(_hy_qmake CACHE)
+        unset(_hy_qmake)
+        if(_bin STREQUAL "__HUAYAN_PATH_FALLBACK__")
+            find_program(_hy_qmake NAMES qmake6 qmake NO_CACHE)
+        else()
+            find_program(_hy_qmake NAMES qmake6 qmake PATHS "${_bin}" NO_DEFAULT_PATH NO_CACHE)
         endif()
+        if(NOT _hy_qmake)
+            continue()
+        endif()
+        execute_process(COMMAND "${_hy_qmake}" -query QT_VERSION
+                        OUTPUT_VARIABLE _ver RESULT_VARIABLE _rc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        execute_process(COMMAND "${_hy_qmake}" -query QT_INSTALL_PREFIX
+                        OUTPUT_VARIABLE _prefix RESULT_VARIABLE _prefix_rc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        execute_process(COMMAND "${_hy_qmake}" -query QMAKE_XSPEC
+                        OUTPUT_VARIABLE _spec RESULT_VARIABLE _spec_rc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(NOT "${_rc}" STREQUAL "0" OR NOT "${_prefix_rc}" STREQUAL "0"
+           OR NOT "${_spec_rc}" STREQUAL "0" OR _prefix STREQUAL "" OR _spec STREQUAL "")
+            continue()
+        endif()
+        huayan_qt_abi_matches("${_spec}" "${HUAYAN_PLATFORM}" _abi_ok)
+        if(NOT _ver VERSION_EQUAL HUAYAN_REQUIRED_QT_VERSION OR NOT _abi_ok)
+            continue()
+        endif()
+        huayan_qt_sdk_root_from_prefix("${_prefix}" _sdk_root)
+        set(${_o_prefix} "${_prefix}" PARENT_SCOPE)
+        set(${_o_version} "${_ver}" PARENT_SCOPE)
+        set(${_o_mkspec} "${_spec}" PARENT_SCOPE)
+        set(${_o_sdk_root} "${_sdk_root}" PARENT_SCOPE)
+        return()
     endforeach()
-    if(NOT _hy_qmake AND _hint STREQUAL "")
-        find_program(_hy_qmake NAMES qmake6 qmake NO_CACHE)
-    endif()
-    if(NOT _hy_qmake)
-        return()
-    endif()
-
-    execute_process(COMMAND "${_hy_qmake}" -query QT_VERSION
-                    OUTPUT_VARIABLE _ver RESULT_VARIABLE _rc
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if(NOT _rc EQUAL 0)
-        return()
-    endif()
-
-    execute_process(COMMAND "${_hy_qmake}" -query QT_INSTALL_PREFIX
-                    OUTPUT_VARIABLE _prefix RESULT_VARIABLE _prefix_rc
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    execute_process(COMMAND "${_hy_qmake}" -query QMAKE_XSPEC
-                    OUTPUT_VARIABLE _spec RESULT_VARIABLE _spec_rc
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if(NOT "${_prefix_rc}" STREQUAL "0" OR NOT "${_spec_rc}" STREQUAL "0"
-       OR _prefix STREQUAL "" OR _spec STREQUAL "")
-        return()
-    endif()
-
-    huayan_qt_sdk_root_from_prefix("${_prefix}" _sdk_root)
-    set(${_o_prefix} "${_prefix}" PARENT_SCOPE)
-    set(${_o_version} "${_ver}" PARENT_SCOPE)
-    set(${_o_mkspec} "${_spec}" PARENT_SCOPE)
-    set(${_o_sdk_root} "${_sdk_root}" PARENT_SCOPE)
 endfunction()
 
 function(huayan_qt_abi_matches _mkspec _platform _out)
