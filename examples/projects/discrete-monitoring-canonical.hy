@@ -3,29 +3,129 @@
   "metadata": {
     "id": "a6201222-0000-4000-8000-000000000201",
     "name": "离散制造电机监测",
-    "description": "只读参考工程候选；未配置现场数据源，不预置观测值。",
+    "description": "只读参考工程候选；对象与应用模型为设计期草稿，现有画面使用独立标签绑定，未配置现场数据源。",
     "industry": "discrete-manufacturing",
     "scenario": "motor-monitoring"
   },
   "revision": {
-    "revisionId": "a6201222-0000-4000-8000-000000000202",
-    "sequence": 1,
-    "parentRevision": null,
+    "revisionId": "a6201222-0000-4000-8000-000000000203",
+    "sequence": 2,
+    "parentRevision": "a6201222-0000-4000-8000-000000000202",
     "sourceRevision": null,
     "committedAt": "2026-12-22T00:00:00Z",
     "committedBy": "designer",
-    "changeSummary": "创建参考工程候选"
+    "changeSummary": "补充设计期对象与应用模型，尚未建立成员运行投影"
   },
   "content": {
     "definitions": {
-      "applicationDefinitions": [],
-      "objectTypes": []
+      "objectTypes": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000220",
+          "name": "工业电机",
+          "kind": "atomic",
+          "members": [
+            {
+              "id": "a6201222-0000-4000-8000-000000000210",
+              "name": "电流",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "number"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000211",
+              "name": "转速",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "number"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000212",
+              "name": "温度",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "number"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000213",
+              "name": "运行状态",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "boolean"
+            }
+          ],
+          "status": "draft",
+          "version": "1.0.0"
+        }
+      ],
+      "applicationDefinitions": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000222",
+          "name": "离散制造电机监测",
+          "roles": [
+            {
+              "id": "a6201222-0000-4000-8000-000000000221",
+              "name": "监测设备",
+              "min": 1,
+              "max": 2,
+              "typeRef": {
+                "id": "a6201222-0000-4000-8000-000000000220",
+                "version": "1.0.0"
+              }
+            }
+          ],
+          "status": "draft",
+          "version": "1.0.0"
+        }
+      ]
     },
     "objects": {
-      "instances": []
+      "instances": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000230",
+          "name": "DISCRETE-1",
+          "parameterValues": {},
+          "status": "draft",
+          "typeRef": {
+            "id": "a6201222-0000-4000-8000-000000000220",
+            "version": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000231",
+          "name": "DISCRETE-2",
+          "parameterValues": {},
+          "status": "draft",
+          "typeRef": {
+            "id": "a6201222-0000-4000-8000-000000000220",
+            "version": "1.0.0"
+          }
+        }
+      ]
     },
     "applications": {
-      "applicationInstances": []
+      "applicationInstances": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000240",
+          "name": "离散制造电机监测",
+          "definitionRef": {
+            "id": "a6201222-0000-4000-8000-000000000222",
+            "version": "1.0.0"
+          },
+          "status": "draft",
+          "roleAssignments": [
+            {
+              "id": "a6201222-0000-4000-8000-000000000241",
+              "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+              "roleId": "a6201222-0000-4000-8000-000000000221"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000242",
+              "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+              "roleId": "a6201222-0000-4000-8000-000000000221"
+            }
+          ]
+        }
+      ]
     },
     "presentation": {
       "entryPageId": "page-discrete",
