@@ -8,13 +8,13 @@
     "scenario": "motor-monitoring"
   },
   "revision": {
-    "revisionId": "a6201222-0000-4000-8000-000000000203",
-    "sequence": 2,
-    "parentRevision": "a6201222-0000-4000-8000-000000000202",
+    "revisionId": "a6201222-0000-4000-8000-000000000204",
+    "sequence": 3,
+    "parentRevision": "a6201222-0000-4000-8000-000000000203",
     "sourceRevision": null,
     "committedAt": "2026-12-22T00:00:00Z",
     "committedBy": "designer",
-    "changeSummary": "补充设计期对象与应用模型，尚未建立成员运行投影"
+    "changeSummary": "建立设计期成员连接及画面表现引用，未接入现场数据源"
   },
   "content": {
     "definitions": {
@@ -215,7 +215,41 @@
               "designerEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialMotor.qml",
               "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialMotor.qml",
               "sourceVersion": "0.1.0",
-              "fromAssetCatalog": true
+              "fromAssetCatalog": true,
+              "memberPresentationRefs": [
+                {
+                  "id": "a6201222-0000-4000-8000-000000000290",
+                  "connectionId": "a6201222-0000-4000-8000-000000000270",
+                  "memberId": "a6201222-0000-4000-8000-000000000210",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+                  "status": "draft",
+                  "targetProperty": "current"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000291",
+                  "connectionId": "a6201222-0000-4000-8000-000000000271",
+                  "memberId": "a6201222-0000-4000-8000-000000000211",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+                  "status": "draft",
+                  "targetProperty": "rpm"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000292",
+                  "connectionId": "a6201222-0000-4000-8000-000000000272",
+                  "memberId": "a6201222-0000-4000-8000-000000000212",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+                  "status": "draft",
+                  "targetProperty": "temperature"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000293",
+                  "connectionId": "a6201222-0000-4000-8000-000000000273",
+                  "memberId": "a6201222-0000-4000-8000-000000000213",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+                  "status": "draft",
+                  "targetProperty": "isRunning"
+                }
+              ]
             },
             {
               "id": "discrete-2",
@@ -289,7 +323,41 @@
               "designerEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialMotor.qml",
               "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialMotor.qml",
               "sourceVersion": "0.1.0",
-              "fromAssetCatalog": true
+              "fromAssetCatalog": true,
+              "memberPresentationRefs": [
+                {
+                  "id": "a6201222-0000-4000-8000-000000000295",
+                  "connectionId": "a6201222-0000-4000-8000-000000000280",
+                  "memberId": "a6201222-0000-4000-8000-000000000210",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+                  "status": "draft",
+                  "targetProperty": "current"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000296",
+                  "connectionId": "a6201222-0000-4000-8000-000000000281",
+                  "memberId": "a6201222-0000-4000-8000-000000000211",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+                  "status": "draft",
+                  "targetProperty": "rpm"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000297",
+                  "connectionId": "a6201222-0000-4000-8000-000000000282",
+                  "memberId": "a6201222-0000-4000-8000-000000000212",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+                  "status": "draft",
+                  "targetProperty": "temperature"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000298",
+                  "connectionId": "a6201222-0000-4000-8000-000000000283",
+                  "memberId": "a6201222-0000-4000-8000-000000000213",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+                  "status": "draft",
+                  "targetProperty": "isRunning"
+                }
+              ]
             }
           ]
         }
@@ -302,49 +370,195 @@
           "name": "discrete1.current",
           "dataType": "double",
           "description": "电流",
-          "unit": "A"
+          "unit": "A",
+          "id": "a6201222-0000-4000-8000-000000000250"
         },
         {
           "name": "discrete1.rpm",
           "dataType": "double",
           "description": "转速",
-          "unit": "RPM"
+          "unit": "RPM",
+          "id": "a6201222-0000-4000-8000-000000000251"
         },
         {
           "name": "discrete1.temperature",
           "dataType": "double",
           "description": "温度",
-          "unit": "°C"
+          "unit": "°C",
+          "id": "a6201222-0000-4000-8000-000000000252"
         },
         {
           "name": "discrete1.isRunning",
           "dataType": "bool",
           "description": "运行状态",
-          "unit": ""
+          "unit": "",
+          "id": "a6201222-0000-4000-8000-000000000253"
         },
         {
           "name": "discrete2.current",
           "dataType": "double",
           "description": "电流",
-          "unit": "A"
+          "unit": "A",
+          "id": "a6201222-0000-4000-8000-000000000260"
         },
         {
           "name": "discrete2.rpm",
           "dataType": "double",
           "description": "转速",
-          "unit": "RPM"
+          "unit": "RPM",
+          "id": "a6201222-0000-4000-8000-000000000261"
         },
         {
           "name": "discrete2.temperature",
           "dataType": "double",
           "description": "温度",
-          "unit": "°C"
+          "unit": "°C",
+          "id": "a6201222-0000-4000-8000-000000000262"
         },
         {
           "name": "discrete2.isRunning",
           "dataType": "bool",
           "description": "运行状态",
-          "unit": ""
+          "unit": "",
+          "id": "a6201222-0000-4000-8000-000000000263"
+        }
+      ],
+      "objectMemberConnections": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000270",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000241",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000250"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000210",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000271",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000241",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000251"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000211",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000272",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000241",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000252"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000212",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000273",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000241",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000253"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000213",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000230",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000280",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000242",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000260"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000210",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000281",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000242",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000261"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000211",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000282",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000242",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000262"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000212",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000283",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000240",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000242",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000263"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000213",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000231",
+            "typeVersion": "1.0.0"
+          }
         }
       ]
     },
