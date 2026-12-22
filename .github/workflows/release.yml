@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HUAYAN_QT_VERSION: '6.8.3'
+  HUAYAN_QT_VERSION: '6.12.1'
   CCACHE_DIR: ${{ github.workspace }}/.ccache
 
 jobs:

@@ -7,7 +7,7 @@ endif()
 
 include(GNUInstallDirs)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS
+find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
     Quick
     QuickControls2
@@ -249,7 +249,7 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
              COMMAND HuayanRuntimeWidgetFreshnessTest)
 
     # #3102 / PR #3097：真实 Runtime QML 的连接设置按钮/受控 Dialog QTest。
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
     qt_add_executable(HuayanRuntimeBrokerSettingsTest
         tests/tst_runtime_broker_settings.cpp
         ../../resources.qrc

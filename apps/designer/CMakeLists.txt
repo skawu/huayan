@@ -15,7 +15,7 @@ endif()
 
 include(GNUInstallDirs)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS
+find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core Quick
     QuickControls2
     QuickTemplates2

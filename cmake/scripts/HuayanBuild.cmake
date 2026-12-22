@@ -11,7 +11,7 @@
 #   HUAYAN_CONFIG     Debug | Release（默认按 action 推断）
 #   HUAYAN_PLATFORM   win-msvc | win-mingw | linux-gcc（默认按宿主推断）
 #   HUAYAN_PRESET     直接指定 preset，覆盖 platform/config/scope 组合
-#   HUAYAN_QT_PREFIX  Qt 6.8.3 前缀目录
+#   HUAYAN_QT_PREFIX  Qt 6.12.1 前缀目录
 #   HUAYAN_TARGET     dev 专用：仅编译指定 Scope 产品目标（不安装或测试）
 #   HUAYAN_JOBS       并行任务数
 #   HUAYAN_VERBOSE    ON | OFF

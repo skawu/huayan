@@ -6,7 +6,7 @@
 
 include_guard(GLOBAL)
 
-set(HUAYAN_REQUIRED_QT_VERSION "6.8.3")
+set(HUAYAN_REQUIRED_QT_VERSION "6.12.1")
 set(HUAYAN_MINIMUM_CMAKE_VERSION "3.22")
 
 include("${CMAKE_CURRENT_LIST_DIR}/HuayanDevelopmentKit.cmake")
@@ -51,7 +51,7 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     if(DEFINED ENV{CMAKE_PREFIX_PATH} AND NOT "$ENV{CMAKE_PREFIX_PATH}" STREQUAL "")
         list(APPEND _hints "$ENV{CMAKE_PREFIX_PATH}")
     endif()
-    # build.cmd 已经解析出 Qt SDK Root 时，按当前 platform 精确补出 Qt 6.8.3 Kit。
+    # build.cmd 已经解析出 Qt SDK Root 时，按当前 platform 精确补出 Qt 6.12.1 Kit。
     # 这样非 /opt/Qt、非 C:/Qt 的标准 Qt Online Installer 根也能进入同一发现链；
     # 不跨 ABI 猜选，不改变显式 --qt-prefix / QTDIR / Qt6_DIR 的更高优先级。
     if(DEFINED HUAYAN_QT_SDK_ROOT_HINT AND NOT HUAYAN_QT_SDK_ROOT_HINT STREQUAL "")
@@ -64,9 +64,11 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
         endif()
     endif()
     if(CMAKE_HOST_WIN32)
-        list(APPEND _hints
-             "C:/Qt/${HUAYAN_REQUIRED_QT_VERSION}/msvc2022_64"
-             "C:/Qt/${HUAYAN_REQUIRED_QT_VERSION}/mingw_64")
+        if(HUAYAN_PLATFORM STREQUAL "win-msvc")
+            list(APPEND _hints "C:/Qt/${HUAYAN_REQUIRED_QT_VERSION}/msvc2022_64")
+        elseif(HUAYAN_PLATFORM STREQUAL "win-mingw")
+            list(APPEND _hints "C:/Qt/${HUAYAN_REQUIRED_QT_VERSION}/mingw_64")
+        endif()
     else()
         list(APPEND _hints
              "/opt/Qt/${HUAYAN_REQUIRED_QT_VERSION}/gcc_64"
@@ -74,6 +76,10 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     endif()
     list(REMOVE_DUPLICATES _hints)
 
+    # An explicit Kit is authoritative; do not silently select another Kit.
+    if(NOT _hint STREQUAL "")
+        set(_hints "${_hint}")
+    endif()
     set(_bin_hints)
     foreach(_h IN LISTS _hints)
         if(NOT _h STREQUAL "")
@@ -81,31 +87,45 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
         endif()
     endforeach()
 
-    unset(_hy_qmake CACHE)
-    find_program(_hy_qmake NAMES qmake6 qmake HINTS ${_bin_hints} NO_CACHE)
-    if(NOT _hy_qmake)
-        return()
+    # Evaluate each candidate before choosing it. Explicit hints never fall back.
+    if(_hint STREQUAL "")
+        list(APPEND _bin_hints "__HUAYAN_PATH_FALLBACK__")
     endif()
-
-    execute_process(COMMAND "${_hy_qmake}" -query QT_VERSION
-                    OUTPUT_VARIABLE _ver RESULT_VARIABLE _rc
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if(NOT _rc EQUAL 0)
+    foreach(_bin IN LISTS _bin_hints)
+        unset(_hy_qmake CACHE)
+        unset(_hy_qmake)
+        if(_bin STREQUAL "__HUAYAN_PATH_FALLBACK__")
+            find_program(_hy_qmake NAMES qmake6 qmake NO_CACHE)
+        else()
+            find_program(_hy_qmake NAMES qmake6 qmake PATHS "${_bin}" NO_DEFAULT_PATH NO_CACHE)
+        endif()
+        if(NOT _hy_qmake)
+            continue()
+        endif()
+        execute_process(COMMAND "${_hy_qmake}" -query QT_VERSION
+                        OUTPUT_VARIABLE _ver RESULT_VARIABLE _rc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        execute_process(COMMAND "${_hy_qmake}" -query QT_INSTALL_PREFIX
+                        OUTPUT_VARIABLE _prefix RESULT_VARIABLE _prefix_rc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        execute_process(COMMAND "${_hy_qmake}" -query QMAKE_XSPEC
+                        OUTPUT_VARIABLE _spec RESULT_VARIABLE _spec_rc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(NOT "${_rc}" STREQUAL "0" OR NOT "${_prefix_rc}" STREQUAL "0"
+           OR NOT "${_spec_rc}" STREQUAL "0" OR _prefix STREQUAL "" OR _spec STREQUAL "")
+            continue()
+        endif()
+        huayan_qt_abi_matches("${_spec}" "${HUAYAN_PLATFORM}" _abi_ok)
+        if(NOT _ver VERSION_EQUAL HUAYAN_REQUIRED_QT_VERSION OR NOT _abi_ok)
+            continue()
+        endif()
+        huayan_qt_sdk_root_from_prefix("${_prefix}" _sdk_root)
+        set(${_o_prefix} "${_prefix}" PARENT_SCOPE)
+        set(${_o_version} "${_ver}" PARENT_SCOPE)
+        set(${_o_mkspec} "${_spec}" PARENT_SCOPE)
+        set(${_o_sdk_root} "${_sdk_root}" PARENT_SCOPE)
         return()
-    endif()
-
-    execute_process(COMMAND "${_hy_qmake}" -query QT_INSTALL_PREFIX
-                    OUTPUT_VARIABLE _prefix
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    execute_process(COMMAND "${_hy_qmake}" -query QMAKE_XSPEC
-                    OUTPUT_VARIABLE _spec
-                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-
-    huayan_qt_sdk_root_from_prefix("${_prefix}" _sdk_root)
-    set(${_o_prefix} "${_prefix}" PARENT_SCOPE)
-    set(${_o_version} "${_ver}" PARENT_SCOPE)
-    set(${_o_mkspec} "${_spec}" PARENT_SCOPE)
-    set(${_o_sdk_root} "${_sdk_root}" PARENT_SCOPE)
+    endforeach()
 endfunction()
 
 function(huayan_qt_abi_matches _mkspec _platform _out)
