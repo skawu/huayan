@@ -81,7 +81,7 @@ Rectangle {
                         height: 40
                         color: {
                             if (root._selectedKey === thisName) return HyPrototypeTheme.tableRowHover
-                            if (phover.hovered) return HyPrototypeTheme.sidebarDark
+                            if (phover.containsMouse) return HyPrototypeTheme.sidebarDark
                             return "transparent"
                         }
 
@@ -145,7 +145,7 @@ Rectangle {
                                 property string childKey: thisName + "/" + modelData
                                 color: {
                                     if (root._selectedKey === childKey) return HyPrototypeTheme.tableRowHover
-                                    if (chover.hovered) return HyPrototypeTheme.sidebarDark
+                                    if (chover.containsMouse) return HyPrototypeTheme.sidebarDark
                                     return "transparent"
                                 }
 

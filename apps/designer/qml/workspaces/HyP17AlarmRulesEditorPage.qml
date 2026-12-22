@@ -388,6 +388,7 @@ Rectangle {
 
                             // 求值预览
                             Rectangle {
+                                id: evaluationCard
                                 Layout.fillWidth: true
                                 Layout.topMargin: HyPrototypeTheme.spacingSm
                                 implicitHeight: evalRow.implicitHeight + 16
@@ -404,14 +405,14 @@ Rectangle {
                                     Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 10; height: 10; radius: 5
-                                        color: parent.parent.evalResult
-                                            ? (parent.parent.evalResult.state === "trigger" ? HyPrototypeTheme.dangerRed
-                                               : (parent.parent.evalResult.state === "ok" ? HyPrototypeTheme.success : HyPrototypeTheme.textSecondary))
+                                        color: evaluationCard.evalResult
+                                            ? (evaluationCard.evalResult.state === "trigger" ? HyPrototypeTheme.dangerRed
+                                               : (evaluationCard.evalResult.state === "ok" ? HyPrototypeTheme.success : HyPrototypeTheme.textSecondary))
                                             : HyPrototypeTheme.textSecondary
                                     }
                                     Text {
                                         Layout.fillWidth: true
-                                        text: parent.parent.evalResult ? parent.parent.evalResult.text : "未选择规则"
+                                        text: evaluationCard.evalResult ? evaluationCard.evalResult.text : "未选择规则"
                                         color: HyPrototypeTheme.textPrimary
                                         font.family: HyPrototypeTheme.monoFont
                                         font.pixelSize: 11

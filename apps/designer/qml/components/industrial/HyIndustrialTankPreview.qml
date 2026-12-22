@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计时预览构件：渲染设计态储罐液位。此处只展示**设计态示例值**，
 // 实时值由运行态 HyIndustrialTankRuntime.qml 经 tagManager 绑定，不冒充实时工况。

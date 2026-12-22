@@ -61,6 +61,8 @@ Item {
         }
 
         for (let key in propertyMap) {
+            // Provenance is authority metadata, not a visual widget property.
+            if (key === "provenance") continue
             try {
                 target[key] = propertyMap[key]
             } catch (error) {
@@ -82,35 +84,21 @@ Item {
     }
 
     function syncLoadedItem() {
-        if (!componentLoader.item) {
-            return
+        const item = componentLoader.item as Item
+        if (!item) return
+        item.x = 0
+        item.y = 0
+        item.width = host.width
+        item.height = host.height
+        if ("theme" in item && host.theme) {
+            applyPropertyMap(item, {theme: host.theme})
         }
-        if ("x" in componentLoader.item) {
-            componentLoader.item.x = 0
-        }
-        if ("y" in componentLoader.item) {
-            componentLoader.item.y = 0
-        }
-        if ("width" in componentLoader.item) {
-            componentLoader.item.width = host.width
-        }
-        if ("height" in componentLoader.item) {
-            componentLoader.item.height = host.height
-        }
-        if ("theme" in componentLoader.item && host.theme) {
-            componentLoader.item.theme = host.theme
-        }
-        applyPropertyMap(componentLoader.item, host.componentProperties)
-        // 将构件级绑定（bindingModels：sourceRef -> targetProperty）透传给运行态构件，
-        // 使其能经 tagManager 做模型驱动绑定（② 模型驱动看板）。
-        if (componentLoader.item && ("bindingModels" in componentLoader.item)
-            && host.componentMetadata && host.componentMetadata.bindingModels
-            && host.componentMetadata.bindingModels.length > 0) {
-            try {
-                componentLoader.item.bindingModels = host.componentMetadata.bindingModels
-            } catch (e) {
-                console.warn("HyComponentHost bind pass failed", e)
-            }
+        applyPropertyMap(item, host.componentProperties)
+        // Only pass a binding model when the concrete component declares
+        // that capability. Its dynamic property is not part of QtQuick.Item.
+        if (("bindingModels" in item) && host.componentMetadata
+            && host.componentMetadata.bindingModels && host.componentMetadata.bindingModels.length > 0) {
+            applyPropertyMap(item, {bindingModels: host.componentMetadata.bindingModels})
         }
     }
 

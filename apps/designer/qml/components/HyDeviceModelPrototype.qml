@@ -219,13 +219,14 @@ Rectangle {
                         }
 
                         TabButton {
+                            id: basicInfoTab
                             text: "基本信息"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                text: basicInfoTab.text
+                                font: basicInfoTab.font
+                                color: basicInfoTab.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -235,18 +236,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: basicInfoTab.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: ioParametersTab
                             text: "IO参数"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                text: ioParametersTab.text
+                                font: ioParametersTab.font
+                                color: ioParametersTab.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -256,18 +258,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: ioParametersTab.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: registersTab
                             text: "寄存器"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                text: registersTab.text
+                                font: registersTab.font
+                                color: registersTab.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -277,18 +280,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: registersTab.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: controlCommandsTab
                             text: "控制命令"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                text: controlCommandsTab.text
+                                font: controlCommandsTab.font
+                                color: controlCommandsTab.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -298,18 +302,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: controlCommandsTab.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: variableMappingTab
                             text: "变量映射"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                text: variableMappingTab.text
+                                font: variableMappingTab.font
+                                color: variableMappingTab.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -319,18 +324,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: variableMappingTab.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: alarmRulesTab
                             text: "告警规则"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                text: alarmRulesTab.text
+                                font: alarmRulesTab.font
+                                color: alarmRulesTab.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -340,7 +346,7 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                    color: alarmRulesTab.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                 }
                             }
                         }
@@ -465,59 +471,61 @@ Rectangle {
                                 }
                                 ButtonGroup { id: enableGroup }
                                 RadioButton {
+                                    id: deviceEnabledRadio
                                     text: "启用"
                                     checked: true
                                     ButtonGroup.group: enableGroup
                                     font.pixelSize: 12
                                     font.family: HyPrototypeTheme.bodyFont
                                     contentItem: Text {
-                                        text: parent.text
-                                        font: parent.font
-                                        color: parent.checked ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
+                                        text: deviceEnabledRadio.text
+                                        font: deviceEnabledRadio.font
+                                        color: deviceEnabledRadio.checked ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
                                         verticalAlignment: Text.AlignVCenter
-                                        leftPadding: parent.indicator.width + parent.spacing
+                                        leftPadding: deviceEnabledRadio.indicator.width + deviceEnabledRadio.spacing
                                     }
                                     indicator: Rectangle {
                                         implicitWidth: 16; implicitHeight: 16
-                                        x: parent.leftPadding
+                                        x: deviceEnabledRadio.leftPadding
                                         y: parent.height / 2 - height / 2
                                         radius: 8
                                         border.width: 1.5
-                                        border.color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                                        border.color: deviceEnabledRadio.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
                                         color: "transparent"
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 8; height: 8
                                             radius: 4
-                                            color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                            color: deviceEnabledRadio.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                         }
                                     }
                                 }
                                 RadioButton {
+                                    id: deviceDisabledRadio
                                     text: "禁用"
                                     ButtonGroup.group: enableGroup
                                     font.pixelSize: 12
                                     font.family: HyPrototypeTheme.bodyFont
                                     contentItem: Text {
-                                        text: parent.text
-                                        font: parent.font
-                                        color: parent.checked ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
+                                        text: deviceDisabledRadio.text
+                                        font: deviceDisabledRadio.font
+                                        color: deviceDisabledRadio.checked ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
                                         verticalAlignment: Text.AlignVCenter
-                                        leftPadding: parent.indicator.width + parent.spacing
+                                        leftPadding: deviceDisabledRadio.indicator.width + deviceDisabledRadio.spacing
                                     }
                                     indicator: Rectangle {
                                         implicitWidth: 16; implicitHeight: 16
-                                        x: parent.leftPadding
+                                        x: deviceDisabledRadio.leftPadding
                                         y: parent.height / 2 - height / 2
                                         radius: 8
                                         border.width: 1.5
-                                        border.color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                                        border.color: deviceDisabledRadio.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
                                         color: "transparent"
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 8; height: 8
                                             radius: 4
-                                            color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                            color: deviceDisabledRadio.checked ? HyPrototypeTheme.primaryBlue : "transparent"
                                         }
                                     }
                                 }
@@ -680,6 +688,7 @@ Rectangle {
     }
 
     component FormRow: RowLayout {
+        id: formRow
         property string label: ""
         property string value: ""
         Layout.fillWidth: true
@@ -703,7 +712,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 8
-                text: parent.parent.value
+                text: formRow.value
                 color: HyPrototypeTheme.textPrimary
                 font.pixelSize: 12
                 font.family: HyPrototypeTheme.monoFont

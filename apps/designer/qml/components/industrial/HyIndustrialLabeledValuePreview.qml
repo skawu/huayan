@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
+import "../../../../common/qml/theme" as SharedTokens
 
 // 设计态预览：只展示**设计态示例值**，实时值由运行态经 tagManager 绑定。
 // 结构与 HyIndustrialPumpPreview 一致（Column + Text），避免 Layout 在资产 Loader

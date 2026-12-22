@@ -81,7 +81,7 @@ QtObject {
             if (available.indexOf(candidates[i]) !== -1)
                 return candidates[i]
         }
-        return Qt.application.font.family
+        return Qt.font({pixelSize: 12}).family
     }
 
     // ── 字号（像素，G2 冻结字体层级）──
