@@ -55,6 +55,9 @@ int main(int argc, char* argv[])
     QGuiApplication app(argc, argv);
 
     QTemporaryDir dir;
+    if (!dir.isValid()) return 1;
+    // Use the production repository with an isolated, writable profile.
+    qputenv("HUAYAN_HOME_DIR", dir.filePath(QStringLiteral("profile")).toUtf8());
     const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
     QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, valveTypeId, reusedId;
@@ -398,6 +401,74 @@ int main(int argc, char* argv[])
               && !reopenedJson.contains(QStringLiteral("component.industrial.pump"))
               && !reopenedJson.contains(QStringLiteral("IndustrialPump")),
               "reopen preserves formal tank/valve/readout assets and no pump in the non-pump project");
+    }
+
+    // Load the actual Designer shell and exercise the production QML edit
+    // commands against the real repository/Controller, not a mock QML store.
+    {
+        ProjectDocumentController c;
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral("qrc:/"));
+        engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &c);
+        engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) {
+            check(false, "production Designer shell loads");
+            return 1;
+        }
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        if (!window) return 1;
+        window->setWidth(1920);
+        window->setHeight(1080);
+        window->show();
+        QTest::qWait(200);
+        eng::openAndLoad(window, path);
+        check(c.editingObjectTypes().size() == 2, "QML shell opens actual non-pump project");
+        check(eng::invokeVoid1s(window, "openModelCategory", QStringLiteral("industrialObjectType")),
+              "real shell navigates to industrial object-type editor");
+        QTest::qWait(200);
+        QObject* host = window->findChild<QObject*>(QStringLiteral("pageHost"));
+        QObject* editor = host ? host->property("item").value<QObject*>() : nullptr;
+        if (!editor || !QString::fromLatin1(editor->metaObject()->className()).contains(
+                QStringLiteral("HyModelDefinitionEditor"))) {
+            check(false, "actual industrial object-type editor instantiated");
+            return 1;
+        }
+        check(editor->setProperty("objectTypeName", QStringLiteral("压力传感器"))
+              && eng::invokeVoid0(editor, "addMember")
+              && eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("量程")})
+              && eng::invokeVoidArgs(editor, "setMemberDefault", {0, QStringLiteral("2.5")})
+              && eng::invokeVoidArgs(editor, "setMemberBound", {0, QStringLiteral("minimum"), QStringLiteral("0")})
+              && eng::invokeVoidArgs(editor, "changeAllowedValue", {0, -1, QStringLiteral("2.5"), QStringLiteral("add")}),
+              "production editor accepts entered type, default, range and allowed value");
+        const int beforePreview = rev(c);
+        check(eng::invokeVoid0(editor, "previewIndustrialType") &&
+              editor->property("objectTypePreviewRevision").toInt() == beforePreview &&
+              c.editingObjectTypes().size() == 2 && rev(c) == beforePreview,
+              "actual QML preview validates through Controller without mutation");
+        check(eng::invokeVoid0(editor, "createIndustrialType") &&
+              c.editingObjectTypes().size() == 3 && rev(c) > beforePreview,
+              "actual QML editor commits validated type to real Controller");
+        const auto saved = c.editingObjectTypes().value(2).toMap();
+        const auto savedMember = membersOf(saved).value(0).toMap();
+        check(savedMember.value(QStringLiteral("defaultValue")).toDouble() == 2.5 &&
+              savedMember.value(QStringLiteral("constraints")).toMap()
+                  .value(QStringLiteral("allowedValues")).toList() == QVariantList{2.5},
+              "QML input becomes precise typed constraint in canonical authority");
+        check(eng::invokeVoidArgs(editor, "editIndustrialType", {saved}),
+              "actual QML editor selects committed draft");
+        const int selectionRev = rev(c);
+        check(!c.createEditingObjectTypeDraft(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("隔离编辑")},
+            {QStringLiteral("members"), QVariantList{QVariantMap{
+                {QStringLiteral("name"), QStringLiteral("量程")},
+                {QStringLiteral("category"), QStringLiteral("parameter")},
+                {QStringLiteral("valueType"), QStringLiteral("number")},
+                {QStringLiteral("configurable"), true}}}}}, selectionRev).isEmpty(),
+              "intervening authority edit changes revision");
+        check(eng::invokeVoid0(editor, "previewIndustrialType") &&
+              editor->property("objectTypePreviewRevision").toInt() == -1 &&
+              c.editingObjectTypes().size() == 4,
+              "actual QML editor rejects stale selection rather than overwriting new revision");
     }
 
     std::printf(g_failures == 0 ? "NONPUMP-JOURNEY PASS\n" : "NONPUMP-JOURNEY FAIL (%d)\n", g_failures);
