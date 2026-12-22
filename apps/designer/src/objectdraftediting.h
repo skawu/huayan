@@ -108,6 +108,8 @@ inline bool parseObjectType(const QJsonObject &json,
     if (!out || !json.value(QStringLiteral("members")).isArray()) return false;
     if (json.value(QStringLiteral("status")).toString() != QStringLiteral("draft") ||
         json.value(QStringLiteral("kind")).toString() != QStringLiteral("atomic")) return false;
+    if (json.contains(QStringLiteral("description")) &&
+        !json.value(QStringLiteral("description")).isString()) return false;
     ObjectTypeDefinition type;
     type.id.value = json.value(QStringLiteral("id")).toString().toStdString();
     type.version = json.value(QStringLiteral("version")).toString().toStdString();
@@ -115,7 +117,10 @@ inline bool parseObjectType(const QJsonObject &json,
     for (const auto &v : json.value(QStringLiteral("members")).toArray()) {
         if (!v.isObject()) return false;
         const auto m = v.toObject();
-        if (!m.value(QStringLiteral("configurable")).isBool()) return false;
+        if (!m.value(QStringLiteral("configurable")).isBool() ||
+            (m.contains(QStringLiteral("unit")) && !m.value(QStringLiteral("unit")).isString()) ||
+            (m.contains(QStringLiteral("description")) && !m.value(QStringLiteral("description")).isString()))
+            return false;
         ObjectMemberDefinition member;
         member.id.value = m.value(QStringLiteral("id")).toString().toStdString();
         member.name = m.value(QStringLiteral("name")).toString().toStdString();
@@ -173,6 +178,107 @@ inline bool parseObjectType(const QJsonObject &json,
     if (!validateObjectType(type).empty()) return false;
     *out = std::move(type);
     return true;
+}
+
+// Preview and commit use the same normalization and validation. Preview
+// returns concrete IDs, which callers submit unchanged for the actual edit.
+inline bool normalizeObjectType(const QJsonObject &request, QJsonObject *out, QString *error)
+{
+    if (!out) return false;
+    if (error) error->clear();
+    QJsonObject normalized;
+    if ((request.contains(QStringLiteral("id")) && !request.value(QStringLiteral("id")).isString()) ||
+        (request.contains(QStringLiteral("version")) && !request.value(QStringLiteral("version")).isString()) ||
+        (request.contains(QStringLiteral("kind")) && request.value(QStringLiteral("kind")).toString() != QStringLiteral("atomic")) ||
+        (request.contains(QStringLiteral("status")) && request.value(QStringLiteral("status")).toString() != QStringLiteral("draft"))) {
+        if (error) *error = QStringLiteral("OBJECT_TYPE_IDENTITY_INVALID");
+        return false;
+    }
+    const QString id = request.value(QStringLiteral("id")).toString();
+    normalized.insert(QStringLiteral("id"), id.isEmpty()
+        ? QString::fromStdString(domain::engineering::generateCanonicalId().value) : id);
+    normalized.insert(QStringLiteral("name"), request.value(QStringLiteral("name")));
+    normalized.insert(QStringLiteral("version"),
+                      request.value(QStringLiteral("version")).toString(QStringLiteral("1.0.0")));
+    normalized.insert(QStringLiteral("kind"), QStringLiteral("atomic"));
+    normalized.insert(QStringLiteral("status"), QStringLiteral("draft"));
+    if (request.contains(QStringLiteral("description")))
+        normalized.insert(QStringLiteral("description"), request.value(QStringLiteral("description")));
+    const QJsonValue rawMembers = request.value(QStringLiteral("members"));
+    if (!rawMembers.isArray()) {
+        if (error) *error = QStringLiteral("OBJECT_TYPE_MEMBERS_REQUIRED");
+        return false;
+    }
+    QJsonArray members;
+    for (const auto &v : rawMembers.toArray()) {
+        if (!v.isObject()) {
+            if (error) *error = QStringLiteral("OBJECT_TYPE_MEMBER_INVALID");
+            return false;
+        }
+        const QJsonObject raw = v.toObject();
+        QJsonObject member;
+        if (raw.contains(QStringLiteral("id")) && !raw.value(QStringLiteral("id")).isString()) {
+            if (error) *error = QStringLiteral("OBJECT_MEMBER_IDENTITY_INVALID");
+            return false;
+        }
+        const QString mid = raw.value(QStringLiteral("id")).toString();
+        member.insert(QStringLiteral("id"), mid.isEmpty()
+            ? QString::fromStdString(domain::engineering::generateCanonicalId().value) : mid);
+        member.insert(QStringLiteral("name"), raw.value(QStringLiteral("name")));
+        member.insert(QStringLiteral("category"), raw.value(QStringLiteral("category")));
+        member.insert(QStringLiteral("valueType"), raw.value(QStringLiteral("valueType")));
+        if (!raw.value(QStringLiteral("configurable")).isBool()) {
+            if (error) *error = QStringLiteral("OBJECT_MEMBER_CONFIGURABLE_REQUIRED");
+            return false;
+        }
+        member.insert(QStringLiteral("configurable"), raw.value(QStringLiteral("configurable")));
+        if (raw.contains(QStringLiteral("required"))) {
+            if (!raw.value(QStringLiteral("required")).isBool()) {
+                if (error) *error = QStringLiteral("OBJECT_MEMBER_REQUIRED_FLAG_INVALID");
+                return false;
+            }
+            member.insert(QStringLiteral("required"), raw.value(QStringLiteral("required")));
+        }
+        if (raw.contains(QStringLiteral("unit")))
+            member.insert(QStringLiteral("unit"), raw.value(QStringLiteral("unit")));
+        if (raw.contains(QStringLiteral("defaultValue")))
+            member.insert(QStringLiteral("defaultValue"), raw.value(QStringLiteral("defaultValue")));
+        if (raw.contains(QStringLiteral("constraints")))
+            member.insert(QStringLiteral("constraints"), raw.value(QStringLiteral("constraints")));
+        if (raw.contains(QStringLiteral("description")))
+            member.insert(QStringLiteral("description"), raw.value(QStringLiteral("description")));
+        members.append(member);
+    }
+    normalized.insert(QStringLiteral("members"), members);
+    domain::engineering::ObjectTypeDefinition parsed;
+    if (!parseObjectType(normalized, &parsed)) {
+        if (error) *error = QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID");
+        return false;
+    }
+
+    *out = normalized;
+    return true;
+}
+
+// Type references are canonical id+version pairs, never display names.
+// Recursively inspect the definitions/objects slots so an existing reference
+// cannot be missed when application roles are stored in a nested array.
+inline bool containsExactTypeRef(const QJsonValue &value, const QString &typeId,
+                                 const QString &version)
+{
+    if (value.isArray()) {
+        for (const auto &child : value.toArray())
+            if (containsExactTypeRef(child, typeId, version)) return true;
+    } else if (value.isObject()) {
+        const auto object = value.toObject();
+        const auto reference = object.value(QStringLiteral("typeRef")).toObject();
+        if (reference.value(QStringLiteral("id")).toString() == typeId &&
+            reference.value(QStringLiteral("version")).toString() == version)
+            return true;
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it)
+            if (containsExactTypeRef(it.value(), typeId, version)) return true;
+    }
+    return false;
 }
 
 inline QJsonValue scalarToJson(const domain::engineering::ObjectScalar &value)

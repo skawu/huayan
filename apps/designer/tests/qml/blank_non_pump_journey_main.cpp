@@ -57,7 +57,7 @@ int main(int argc, char* argv[])
     QTemporaryDir dir;
     const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
-    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, reusedId;
+    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, valveTypeId, reusedId;
 
     {
         ProjectDocumentController c;
@@ -91,9 +91,46 @@ int main(int argc, char* argv[])
                 QVariantMap{{QStringLiteral("name"), QStringLiteral("备注")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("string")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("")}},
                 QVariantMap{{QStringLiteral("name"), QStringLiteral("阀位反馈")}, {QStringLiteral("category"), QStringLiteral("measurement")}, {QStringLiteral("valueType"), QStringLiteral("number")}, {QStringLiteral("configurable"), false}, {QStringLiteral("unit"), QStringLiteral("%")}}}}
         };
-        const QVariantMap valve = c.createEditingObjectTypeDraft(valveRequest, rev(c));
-        check(!idOf(valve).isEmpty() && membersOf(valve).size() == 5,
-              "valve type authored with number/integer/boolean/text plus measurement");
+        const int initialRev = rev(c);
+        const QVariantMap preview = c.previewEditingObjectTypeDraft(valveRequest, initialRev);
+        check(!idOf(preview).isEmpty() && c.editingObjectTypes().isEmpty() && rev(c) == initialRev,
+              "preview is normalized and read-only");
+        const QVariantMap valve = c.createEditingObjectTypeDraft(preview, initialRev);
+        valveTypeId = idOf(valve);
+        check(!idOf(valve).isEmpty() && idOf(valve) == idOf(preview) && membersOf(valve).size() == 5,
+              "commit preserves the precise preview identity and four typed members");
+        check(c.undoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().isEmpty(),
+              "undo of first definition restores the absent/empty model");
+        check(c.redoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().size() == 1,
+              "redo restores the exact created definition");
+        QVariantMap valveEdit = valve;
+        auto editedMembers = membersOf(valve);
+        auto opening = editedMembers.first().toMap();
+        opening.insert(QStringLiteral("constraints"), QVariantMap{
+            {QStringLiteral("minimum"), 0.0}, {QStringLiteral("maximum"), 100.0}});
+        opening.insert(QStringLiteral("defaultValue"), 40.0);
+        editedMembers[0] = opening;
+        valveEdit.insert(QStringLiteral("members"), editedMembers);
+        check(c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              valveEdit, initialRev).isEmpty(), "stale revision cannot change definition");
+        const auto edited = c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              valveEdit, rev(c));
+        check(idOf(edited) == idOf(valve) && membersOf(edited).first().toMap().value(QStringLiteral("id"))
+              == membersOf(valve).first().toMap().value(QStringLiteral("id")),
+              "in-place unreferenced draft edit preserves type and member identity");
+        check(c.undoEditingObjectTypeDraft(rev(c)) &&
+              c.editingObjectTypes().first().toMap() == valve, "undo restores exact definition");
+        check(c.redoEditingObjectTypeDraft(rev(c)) &&
+              c.editingObjectTypes().first().toMap() == edited, "redo restores exact validated edit");
+        auto invalid = valveEdit;
+        auto invalidMembers = membersOf(invalid);
+        auto invalidOpening = invalidMembers.first().toMap();
+        invalidOpening.insert(QStringLiteral("defaultValue"), 101.0);
+        invalidMembers[0] = invalidOpening;
+        invalid.insert(QStringLiteral("members"), invalidMembers);
+        const int beforeInvalid = rev(c);
+        check(c.previewEditingObjectTypeDraft(invalid, beforeInvalid).isEmpty() &&
+              rev(c) == beforeInvalid, "invalid default outside range rejected without mutation");
 
         const QVariantMap levelRequest{
             {QStringLiteral("name"), QStringLiteral("液位计")},
@@ -125,6 +162,16 @@ int main(int argc, char* argv[])
         const QVariantMap a1 = c.instantiateEditingObjectDraft(idOf(valve), QStringLiteral("1.0.0"),
             QStringLiteral("调节阀 A1"), overridesA1, rev(c));
         a1Id = idOf(a1); valveOpenMemberId = vOpen;
+        auto referencedEdit = valveEdit;
+        auto referencedMembers = membersOf(referencedEdit);
+        auto referencedOpening = referencedMembers.first().toMap();
+        referencedOpening.insert(QStringLiteral("name"), QStringLiteral("不同语义"));
+        referencedMembers[0] = referencedOpening;
+        referencedEdit.insert(QStringLiteral("members"), referencedMembers);
+        const int beforeReferenced = rev(c);
+        check(c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              referencedEdit, beforeReferenced).isEmpty() && rev(c) == beforeReferenced,
+              "referenced definition structural changes require explicit migration");
 
         QVariantMap overridesA2;
         overridesA2.insert(vOpen, 65.0);
@@ -291,6 +338,15 @@ int main(int argc, char* argv[])
               && reopened.editingApplicationInstances().size() == 1
               && reopened.editingMeasurementConnections().size() == 3,
               "reopen preserves two types, four instances (one reused), roles and three connections");
+
+        const auto persistedType = findById(reopened.editingObjectTypes(), valveTypeId);
+        const auto persistedMember = findById(membersOf(persistedType), valveOpenMemberId);
+        const auto persistedConstraints = persistedMember.value(QStringLiteral("constraints")).toMap();
+        check(persistedMember.value(QStringLiteral("defaultValue")).toDouble() == 40.0 &&
+              persistedConstraints.value(QStringLiteral("minimum")).toDouble() == 0.0 &&
+              persistedConstraints.value(QStringLiteral("maximum")).toDouble() == 100.0 &&
+              persistedConstraints.contains(QStringLiteral("minimum")),
+              "reopen preserves edited type default, constraints and member identity");
 
         const QVariantMap a1Re = findById(reopened.editingObjectInstances(), a1Id);
         const QVariantMap a2Re = findById(reopened.editingObjectInstances(), a2Id);
