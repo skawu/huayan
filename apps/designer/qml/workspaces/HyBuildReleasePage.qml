@@ -537,7 +537,7 @@ Rectangle {
                                 color: HyTokens.textPrimary
                             }
                             Label { visible: !!root.exportResult.packageDir; text: "Baseline ID"; color: HyTokens.textSecondary; font.pixelSize: 11 }
-                            Text { visible: !!root.exportResult.packageDir; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: root.exportResult.baselineId || ""; font.pixelSize: 11 }
+                            Text { visible: !!root.exportResult.packageDir; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: root.exportResult.releaseBaselineId || ""; font.pixelSize: 11 }
                             Label { text: "类型"; color: HyTokens.textSecondary; font.pixelSize: 11 }
                             Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         }
