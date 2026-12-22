@@ -35,6 +35,7 @@ Rectangle {
     property var projectionCheck: ({})
     property bool exporting: false
     property string boundProjectPath: ""
+    property int projectEpoch: 0
     readonly property bool projectReady: boundProjectPath === projectFilePath && projectFilePath.length > 0
 
     function defaultTarget() {
@@ -72,6 +73,8 @@ Rectangle {
     }
 
     onProjectFilePathChanged: {
+        root.projectEpoch += 1
+        root.boundProjectPath = ""
         root.compatibilityResult = ({})
         root.formalResult = ({})
         root.projectionCheck = ({})
@@ -80,11 +83,12 @@ Rectangle {
     }
     onProjectDirtyChanged: {
         if (root.projectDirty) {
+            root.projectEpoch += 1
             // A signed release bundle is tied to saved project facts/revision.
             // Re-select a valid bundle once the modified project is saved.
             bundleField.text = ""
             root.compatibilityResult = ({})
-        root.formalResult = ({})
+            root.formalResult = ({})
             root.projectionCheck = ({})
         }
     }
@@ -198,10 +202,12 @@ Rectangle {
 
     FileDialog {
         id: exportFileDialog
+        property int openedEpoch: -1
         title: "选择兼容 JSON 导出文件路径"
         fileMode: FileDialog.SaveFile
         nameFilters: ["RuntimePackage (*.json)", "所有文件 (*)"]
         onAccepted: {
+            if (openedEpoch !== root.projectEpoch || !root.projectReady || root.projectDirty) return
             const raw = exportFileDialog.selectedFile.toString()
             const local = (typeof projectDocumentController !== "undefined"
                            && projectDocumentController
@@ -216,8 +222,10 @@ Rectangle {
     // 不接触任何签名私钥；没有 bundle 时正式发布必须保持拒绝。
     FolderDialog {
         id: formalOutputDirDialog
+        property int openedEpoch: -1
         title: "选择正式运行包的父目录"
         onAccepted: {
+            if (openedEpoch !== root.projectEpoch || !root.projectReady || root.projectDirty) return
             const raw = formalOutputDirDialog.selectedFolder.toString()
             const local = (typeof projectDocumentController !== "undefined"
                            && projectDocumentController
@@ -236,10 +244,12 @@ Rectangle {
 
     FileDialog {
         id: bundleFileDialog
+        property int openedEpoch: -1
         title: "选择由发布管理员签发的发布凭证（*.json）"
         fileMode: FileDialog.OpenFile
         nameFilters: ["已签名发布凭证 (*.json)", "所有文件 (*)"]
         onAccepted: {
+            if (openedEpoch !== root.projectEpoch || !root.projectReady || root.projectDirty) return
             const raw = bundleFileDialog.selectedFile.toString()
             const local = (typeof projectDocumentController !== "undefined"
                            && projectDocumentController
@@ -357,7 +367,8 @@ Rectangle {
                     }
                     Button {
                         text: "选择…"
-                        onClicked: exportFileDialog.open()
+                        enabled: root.projectReady && !root.projectDirty && !root.exporting
+                        onClicked: { exportFileDialog.openedEpoch = root.projectEpoch; exportFileDialog.open() }
                     }
                     Button {
                         objectName: "runExport"
@@ -438,7 +449,8 @@ Rectangle {
                     Button {
                         text: "选择凭证…"
                         Accessible.name: "选择已签名发布凭证"
-                        onClicked: bundleFileDialog.open()
+                        enabled: root.projectReady && !root.projectDirty && !root.exporting
+                        onClicked: { bundleFileDialog.openedEpoch = root.projectEpoch; bundleFileDialog.open() }
                     }
                 }
 
@@ -460,7 +472,8 @@ Rectangle {
                     }
                     Button {
                         text: "选择位置…"
-                        onClicked: formalOutputDirDialog.open()
+                        enabled: root.projectReady && !root.projectDirty && !root.exporting
+                        onClicked: { formalOutputDirDialog.openedEpoch = root.projectEpoch; formalOutputDirDialog.open() }
                     }
                     Button {
                         objectName: "runPublishFormal"
