@@ -140,7 +140,17 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     # environment self-contained so real-event QTest runs don't depend on the
     # caller's PATH (0xC0000135 otherwise).
     set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml")
+    # Prepend the selected Qt kit instead of replacing PATH: OpenSSL and the
+    # compiler runtime also need their existing loader search paths.
+    if(WIN32)
+        set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        if(OPENSSL_ROOT_DIR AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+            set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OPENSSL_ROOT_DIR}/bin")
+        endif()
+    endif()
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])
