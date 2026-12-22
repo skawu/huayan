@@ -4660,6 +4660,14 @@ ApplicationWindow {
                         ? projectDocumentController.editingDocument : ({})
                     projectTagDefinitions: root.projectReady ? root.projectTags : []
                     editingRevision: root.currentEditingRevision()
+                    analysisProvider: (typeof localDiagnosticModel !== "undefined" && localDiagnosticModel.available)
+                        ? function(evidence, done) {
+                            localDiagnosticModel.analyze(evidence, function(raw) {
+                                let result = null
+                                try { if (raw) result = JSON.parse(raw) } catch (e) {}
+                                done(result)
+                            })
+                        } : null
                     validationHandler: function(doc) {
                         return projectDocumentController.validateDesignerDocument(doc)
                     }
