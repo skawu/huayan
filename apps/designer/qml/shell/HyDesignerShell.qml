@@ -4658,7 +4658,6 @@ ApplicationWindow {
                         && String((projectDocumentController.editingDocument.project || {}).projectId || "")
                             === String((root.currentProject || {}).projectId || ""))
                         ? projectDocumentController.editingDocument : ({})
-                    projectTagDefinitions: root.projectReady ? root.projectTags : []
                     editingRevision: root.currentEditingRevision()
                     analysisProvider: (typeof localDiagnosticModel !== "undefined" && localDiagnosticModel.available)
                         ? function(evidence, done) {
