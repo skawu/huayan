@@ -28,7 +28,10 @@ Rectangle {
     property var exportHandler: null
     property var publishFormalHandler: null
     property var publishSignedHandler: null
-    property var exportResult: ({})
+    property var compatibilityResult: ({})
+    property var formalResult: ({})
+    property string resultMode: "formal"
+    readonly property var exportResult: resultMode === "formal" ? formalResult : compatibilityResult
     property var projectionCheck: ({})
     property bool exporting: false
 
@@ -60,17 +63,25 @@ Rectangle {
         targetField.text = root.defaultTarget()
         formalDirField.text = root.defaultFormalDir()
         bundleField.text = ""
-        root.exportResult = ({})
+        root.compatibilityResult = ({})
+        root.formalResult = ({})
         root.projectionCheck = ({})
     }
 
-    onProjectFilePathChanged: Qt.callLater(root.resetTargetsForProject)
+    onProjectFilePathChanged: {
+        root.compatibilityResult = ({})
+        root.formalResult = ({})
+        root.projectionCheck = ({})
+        root.resultMode = "formal"
+        Qt.callLater(root.resetTargetsForProject)
+    }
     onProjectDirtyChanged: {
         if (root.projectDirty) {
             // A signed release bundle is tied to saved project facts/revision.
             // Re-select a valid bundle once the modified project is saved.
             bundleField.text = ""
-            root.exportResult = ({})
+            root.compatibilityResult = ({})
+        root.formalResult = ({})
             root.projectionCheck = ({})
         }
     }
@@ -117,42 +128,44 @@ Rectangle {
     }
 
     function runExport(target) {
+        root.resultMode = "compatibility"
         if (root.projectDirty) {
-            root.exportResult = ({ ok:false, error:"请先保存工程，再导出运行包" })
+            root.compatibilityResult = ({ ok:false, error:"请先保存工程，再导出运行包" })
             return
         }
         const t = String(target || "").trim()
         if (t.length === 0) {
-            root.exportResult = ({ ok: false, error: "请先填写目标路径" })
+            root.compatibilityResult = ({ ok: false, error: "请先填写目标路径" })
             return
         }
         if (!root.exportHandler) {
-            root.exportResult = ({ ok: false, error: "导出命令未接线" })
+            root.compatibilityResult = ({ ok: false, error: "导出命令未接线" })
             return
         }
         root.exporting = true
         try {
-            root.exportResult = root.exportHandler(t) || ({ ok: false, error: "导出未返回结果" })
+            root.compatibilityResult = root.exportHandler(t) || ({ ok: false, error: "导出未返回结果" })
         } catch (e) {
-            root.exportResult = ({ ok: false, error: "导出异常：" + e })
+            root.compatibilityResult = ({ ok: false, error: "导出异常：" + e })
         } finally {
             root.exporting = false
         }
     }
 
     function runPublishFormal(targetDir) {
+        root.resultMode = "formal"
         if (root.projectDirty || !root.projectFilePath) {
-            root.exportResult = ({ ok:false, error:"请先保存工程，再选择与当前修订对应的发布凭证" })
+            root.formalResult = ({ ok:false, error:"请先保存工程，再选择与当前修订对应的发布凭证" })
             return
         }
         const t = String(targetDir || "").trim()
         if (t.length === 0) {
-            root.exportResult = ({ ok: false, error: "请先填写正式发布目录" })
+            root.formalResult = ({ ok: false, error: "请先填写正式发布目录" })
             return
         }
         // Recheck the saved source on every attempt; this is not signature/admission.
         if (!root.runProjectionCheck()) {
-            root.exportResult = ({
+            root.formalResult = ({
                 ok: false,
                 errorCode: root.projectionCheck.errorCode || "",
                 error: root.projectionFailureMessage(root.projectionCheck)
@@ -162,19 +175,19 @@ Rectangle {
         // 真实正向链路：必须提供由受控签名器产出的已签名 release bundle。
         const b = String(bundleField.text || "").trim()
         if (b.length === 0) {
-            root.exportResult = ({ ok: false, error: "请先选择由发布管理员签发、与当前工程对应的发布凭证（*.json）" })
+            root.formalResult = ({ ok: false, error: "请先选择由发布管理员签发、与当前工程对应的发布凭证（*.json）" })
             return
         }
         const handler = root.publishSignedHandler
         if (!handler) {
-            root.exportResult = ({ ok: false, error: "正式发布命令未接线" })
+            root.formalResult = ({ ok: false, error: "正式发布命令未接线" })
             return
         }
         root.exporting = true
         try {
-            root.exportResult = handler(t, b) || ({ ok: false, error: "正式发布未返回结果" })
+            root.formalResult = handler(t, b) || ({ ok: false, error: "正式发布未返回结果" })
         } catch (e) {
-            root.exportResult = ({ ok: false, error: "正式发布异常：" + e })
+            root.formalResult = ({ ok: false, error: "正式发布异常：" + e })
         } finally {
             root.exporting = false
         }
@@ -192,7 +205,7 @@ Rectangle {
                            && typeof projectDocumentController.urlToLocalFile === "function")
                 ? projectDocumentController.urlToLocalFile(raw) : raw
             targetField.text = local
-            root.exportResult = ({})
+            root.compatibilityResult = ({})
         }
     }
 
@@ -212,9 +225,9 @@ Rectangle {
             if (local.length > 0 && leaf.length > 0) {
                 const separator = local.endsWith("/") || local.endsWith("\\") ? "" : "/"
                 formalDirField.text = local + separator + leaf
-                root.exportResult = ({})
+                root.formalResult = ({})
             }
-            root.exportResult = ({})
+            root.formalResult = ({})
         }
     }
 
@@ -230,7 +243,7 @@ Rectangle {
                            && typeof projectDocumentController.urlToLocalFile === "function")
                 ? projectDocumentController.urlToLocalFile(raw) : raw
             bundleField.text = local
-            root.exportResult = ({})
+            root.formalResult = ({})
         }
     }
 
@@ -337,7 +350,7 @@ Rectangle {
                     }
                     Button {
                         text: "默认路径"
-                        onClicked: { targetField.text = root.defaultTarget(); root.exportResult = ({}) }
+                        onClicked: { targetField.text = root.defaultTarget(); root.compatibilityResult = ({}) }
                     }
                     Button {
                         text: "选择…"
@@ -440,7 +453,7 @@ Rectangle {
                     }
                     Button {
                         text: "默认目录"
-                        onClicked: { formalDirField.text = root.defaultFormalDir(); root.exportResult = ({}) }
+                        onClicked: { formalDirField.text = root.defaultFormalDir(); root.formalResult = ({}) }
                     }
                     Button {
                         text: "选择位置…"
@@ -471,7 +484,7 @@ Rectangle {
                         spacing: 6
 
                         Label {
-                            text: "导出结果"
+                            text: root.resultMode === "formal" ? "正式发布结果" : "兼容导出结果"
                             font.pixelSize: 14
                             font.bold: true
                             color: HyTokens.textPrimary
@@ -496,6 +509,10 @@ Rectangle {
                             font.pixelSize: 12
                             font.family: HyTokens.fontFamily
                         }
+                        RowLayout {
+                            Button { text: "正式发布结果"; checkable: true; checked: root.resultMode === "formal"; onClicked: root.resultMode = "formal" }
+                            Button { text: "兼容导出结果"; checkable: true; checked: root.resultMode === "compatibility"; onClicked: root.resultMode = "compatibility" }
+                        }
                         GridLayout {
                             columns: 2
                             columnSpacing: 12
@@ -516,6 +533,8 @@ Rectangle {
                                 font.family: "Consolas"
                                 color: HyTokens.textPrimary
                             }
+                            Label { visible: !!root.exportResult.packageDir; text: "Baseline ID"; color: HyTokens.textSecondary; font.pixelSize: 11 }
+                            Text { visible: !!root.exportResult.packageDir; Layout.fillWidth: true; wrapMode: Text.WrapAnywhere; text: root.exportResult.baselineId || ""; font.pixelSize: 11 }
                             Label { text: "类型"; color: HyTokens.textSecondary; font.pixelSize: 11 }
                             Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         }
