@@ -1,4 +1,4 @@
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Test)
 
 add_executable(hy_runtime_bridge_test
     runtime_bridge_test.cpp
