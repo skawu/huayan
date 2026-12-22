@@ -35,7 +35,8 @@
 
 namespace {
 
-// 生成单页 canonical JSON（含一个 definition 用于验证 Controller 内部状态恢复）。
+// 生成合法 canonical 1.0.0 单页夹具（含一个 definition 验证 Controller 内部状态恢复）。
+// 必填 revision 字段与 schemas/project-document.schema.json 一致；不能绕过真实 Reader。
 QString canonicalJson(const QString& id, const QString& defId, const QStringList& itemIds)
 {
     QString itemsJson;
@@ -55,7 +56,9 @@ QString canonicalJson(const QString& id, const QString& defId, const QStringList
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
         "  \"metadata\": { \"id\": \"%1\", \"name\": \"session-%1\" },\n"
-        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
+        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null,\n"
+        "    \"committedAt\": \"2026-12-22T00:00:00Z\", \"committedBy\": \"project-session-test\",\n"
+        "    \"changeSummary\": \"ProjectSession fixture\" },\n"
         "  \"content\": {\n"
         "    \"definitions\": { \"componentTypes\": [ { \"id\": \"%3\", \"name\": \"def-of-%1\" } ] },\n"
         "    \"presentation\": {\n"
@@ -66,14 +69,16 @@ QString canonicalJson(const QString& id, const QString& defId, const QStringList
         "}\n").arg(id).arg(QUuid::createUuid().toString(QUuid::WithoutBraces)).arg(defId).arg(itemsJson);
 }
 
-// 生成 items 类型错误的文件（Controller 解析成功、但画布装载失败 → 回滚路径二）。
+// 仅使 items 类型错误：metadata ID 和 revision 仍合法，确保不是在 envelope 校验处提前失败。
 QString badItemsJson(const QString& id)
 {
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
         "  \"metadata\": { \"id\": \"%1\", \"name\": \"bad-items\" },\n"
-        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
+        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null,\n"
+        "    \"committedAt\": \"2026-12-22T00:00:00Z\", \"committedBy\": \"project-session-test\",\n"
+        "    \"changeSummary\": \"ProjectSession fixture\" },\n"
         "  \"content\": {\n"
         "    \"presentation\": { \"entryPageId\": \"page-1\",\n"
         "      \"pages\": [ { \"id\": \"page-1\", \"title\": \"画面\", \"items\": \"THIS-IS-NOT-AN-ARRAY\" } ] }\n"
@@ -129,8 +134,7 @@ int main(int argc, char* argv[])
     for (int i = 0; i < 3; ++i) bItems << QStringLiteral("b-%1").arg(i);
     if (!writeFile(aPath, canonicalJson(aId, QStringLiteral("def-A"), aItems))
             || !writeFile(bPath, canonicalJson(bId, QStringLiteral("def-B"), bItems))
-            || !writeFile(bPath, canonicalJson(bId, QStringLiteral("def-B"), bItems))
-            || !writeFile(badItemsPath, badItemsJson(QStringLiteral("bad-items-id")))
+            || !writeFile(badItemsPath, badItemsJson(QUuid::createUuid().toString(QUuid::WithoutBraces)))
             || !writeFile(corruptPath, corruptJson(QStringLiteral("corrupt-id")))) {
         std::printf("FAIL: fixture creation\n");
         return 1;
@@ -179,10 +183,13 @@ int main(int argc, char* argv[])
             }
             if (!hasPressureValue) formalBindingsIntact = false;
         }
-        eng::check(curId == aId && n == 6 && keysAreExactlyA && noResidualB && formalBindingsIntact,
+        const bool openedA = curId == aId && n == 6 && keysAreExactlyA && noResidualB && formalBindingsIntact;
+        eng::check(openedA,
             QStringLiteral("open A: projectId=%1 widgets=%2 bindings=%3 exactAKeys=%4 noResidualB=%5 formalBindingsIntact=%6")
                 .arg(curId).arg(n).arg(binds.size()).arg(keysAreExactlyA).arg(noResidualB).arg(formalBindingsIntact)
                 .toLocal8Bit().constData());
+        // 先决场景失败时保留该失败，不继续对空画布执行 at(0) 或产生误导性级联结果。
+        if (!openedA) return 1;
     }
 
     // ── B. 真实画布编辑自动标记未保存（不注入 projectDirty）──
