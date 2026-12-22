@@ -16,14 +16,18 @@ Rectangle {
     // #1177 U4 边界：本页为只读诊断原型，示例数据不代表实时质量信号；
     // 真实连接态须由 Runtime Backend 驱动，未连接时绝不显示绿/红等质量着色。
     property bool connected: false
-    property var tags: [
-        { tag: "pressure", value: "1.72", quality: "good", freshness: "fresh", source: "mqtt", ts: "14:32:11.204" },
-        { tag: "motor_status", value: "1", quality: "good", freshness: "fresh", source: "mqtt", ts: "14:32:11.204" },
-        { tag: "tank_level", value: "0.45", quality: "uncertain", freshness: "stale", source: "mqtt", ts: "14:31:58.901" },
-        { tag: "pump.speed", value: "—", quality: "bad", freshness: "never-observed", source: "—", ts: "—" }
-    ]
-    property string selectedTag: "pressure"
-    property var baselineValues: ({ "pressure": "1.68", "tank_level": "0.46" })
+    property var tags: []
+    property string selectedTag: ""
+    property var baselineValues: ({})
+    property var refreshHandler: null
+    readonly property bool canRefresh: connected && typeof refreshHandler === "function"
+    onConnectedChanged: {
+        if (!connected) {
+            tags = []
+            selectedTag = ""
+            baselineValues = ({})
+        }
+    }
 
     readonly property var qualityColor: ({
         "good": HyTokens.stateGood,
@@ -33,6 +37,7 @@ Rectangle {
     })
 
     function selectedRow() {
+        if (!connected) return null
         for (let i = 0; i < tags.length; ++i) if (tags[i].tag === selectedTag) return tags[i]
         return null
     }
@@ -118,7 +123,7 @@ Rectangle {
                             implicitWidth: refreshText.implicitWidth + 20
                             implicitHeight: 26
                             radius: HyTokens.radiusSm
-                            color: root.connected ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
+                            color: root.canRefresh ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             Text {
                                 id: refreshText
                                 anchors.centerIn: parent
@@ -129,15 +134,10 @@ Rectangle {
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                enabled: root.connected
+                                enabled: root.canRefresh
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
-                                    // 模拟刷新：stale 行恢复 fresh（演示差异视图的数据源）
-                                    const next = root.tags.slice()
-                                    for (let i = 0; i < next.length; ++i)
-                                        if (next[i].freshness === "stale")
-                                            next[i] = Object.assign({}, next[i], { freshness: "fresh", ts: "14:32:41.117" })
-                                    root.tags = next
+                                    if (root.canRefresh) root.refreshHandler()
                                 }
                             }
                         }
@@ -166,7 +166,7 @@ Rectangle {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 2
-                        model: root.tags
+                        model: root.connected ? root.tags : []
                         delegate: Rectangle {
                             required property var modelData
                             width: ListView.view.width
@@ -234,7 +234,7 @@ Rectangle {
                     Text {
                         visible: !root.connected
                         Layout.fillWidth: true
-                        text: "Backend 未连接：无实时数据。连接恢复后自动刷新；不显示陈旧值冒充实时。"
+                        text: "Backend 未连接：无实时数据。"
                         color: HyTokens.stateCriticalRed
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 11
@@ -321,7 +321,7 @@ Rectangle {
                                 const row = root.selectedRow()
                                 const base = root.baselineValues[root.selectedTag]
                                 if (!row) return "未选择 Tag"
-                                if (base === undefined) return "基线中无此 Tag（新增点位）"
+                                if (base === undefined) return "无可核验的基线数据"
                                 return "基线 " + base + " → 当前 " + row.value
                                        + (base !== row.value ? "（存在差异）" : "（一致）")
                             }
