@@ -234,9 +234,16 @@ Rectangle {
         }
     }
 
-    ColumnLayout {
+    ScrollView {
+        id: releaseScroll
         anchors.fill: parent
         anchors.margins: 16
+        clip: true
+        contentWidth: availableWidth
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+        width: releaseScroll.availableWidth
         spacing: 12
 
         Label {
@@ -273,13 +280,14 @@ Rectangle {
         // ── 真实能力：发布运行包（RuntimePackage） ──
         Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: true
+            implicitHeight: releaseContent.implicitHeight + 28
             radius: 8
             color: HyTokens.surfacePanel
             border.width: 1
             border.color: HyTokens.borderSubtle
 
             ColumnLayout {
+                id: releaseContent
                 anchors.fill: parent
                 anchors.margins: 14
                 spacing: 10
@@ -450,13 +458,14 @@ Rectangle {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    implicitHeight: resultContent.implicitHeight + 24
                     radius: 6
                     color: HyTokens.surfacePanelAlt
                     border.width: 1
                     border.color: HyTokens.borderSubtle
 
                     ColumnLayout {
+                        id: resultContent
                         anchors.fill: parent
                         anchors.margins: 12
                         spacing: 6
@@ -510,11 +519,12 @@ Rectangle {
                             Label { text: "类型"; color: HyTokens.textSecondary; font.pixelSize: 11 }
                             Text { text: root.exportResult.packageDir ? "正式目录包（未激活）" : (root.exportResult.documentType || ""); font.pixelSize: 11; font.family: HyTokens.fontFamily }
                         }
-                        Item { Layout.fillHeight: true }
                     }
                 }
             }
         }
+    }
+
     }
 
     Component.onCompleted: root.resetTargetsForProject()
