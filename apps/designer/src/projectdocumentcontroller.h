@@ -12,6 +12,7 @@
 // 前向声明（避免在 Qt 头文件中暴露完整依赖链）
 namespace huayan::application::engineering { class IProjectService; }
 namespace huayan::infrastructure::engineering { class ProjectRepository; class AssetRepository; }
+namespace huayan::designer { struct MqttDiagnosisRequest; }
 
 /// @brief 工程文档控制器 — 离线模式下的工程 CRUD 桥接
 ///
@@ -52,6 +53,7 @@ class ProjectDocumentController : public QObject {
     // 每次受控变更 +1。QML 提交投影时必须携带其基于的修订号；过期投影被拒绝，
     // 防止陈旧 QML 缓存反向覆盖期间发生的属性/Binding 编辑。
     Q_PROPERTY(int editingRevision READ editingRevision NOTIFY editingRevisionChanged)
+    Q_PROPERTY(QVariantMap mqttDiagnosisResults READ mqttDiagnosisResults NOTIFY mqttDiagnosisResultsChanged)
 
 public:
     explicit ProjectDocumentController(QObject *parent = nullptr);
@@ -239,6 +241,11 @@ public:
     Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
+    // Explicit, asynchronous read-only observation for an existing member
+    // connection. No diagnosis value/status is written into editingDocument.
+    Q_INVOKABLE bool startEditingMqttDiagnosis(const QString &connectionId, int expectedRevision);
+    Q_INVOKABLE bool startEditingMqttSourceDiagnosis(const QString &sourceId, int expectedRevision);
+    QVariantMap mqttDiagnosisResults() const { return m_mqttDiagnosisResults; }
     // tags：Designer-owned 工程事实，QML projectTags 只读投影，不得整表回写。
     // 两个入口共用同一权威实现：QML 使用 addEditingTagDraft（稳定 id），
     // addEditingTag 保留 definition map 形式供契约测试与兼容调用。
@@ -372,6 +379,7 @@ signals:
     /// 修订号变化单独通知：保存补丁等"内容等价但修订推进"的路径只发本信号，
     /// 避免保存动作触发画布重投影/反向同步循环。
     void editingRevisionChanged();
+    void mqttDiagnosisResultsChanged();
 
 private:
     struct OpenTransactionSnapshot {
@@ -421,6 +429,12 @@ private:
     // #1177 组态编辑：当前编辑工程的唯一内存权威（project.pages[].items 形状）。
     QVariantMap m_editingDocument;
     int m_editingRevision = 0;
+    QVariantMap m_mqttDiagnosisResults;
+    QMap<QString, quint64> m_mqttDiagnosisRequests;
+    quint64 m_nextMqttDiagnosisRequest = 0;
+    int m_mqttDiagnosisActive = 0;
+    void invalidateMqttDiagnoses();
+    bool launchMqttDiagnosis(const QString &key, const huayan::designer::MqttDiagnosisRequest &request);
     // Explicit page deletion is a structural user command, unlike a stale
     // UI page projection missing a page. Only a save of THIS editing authority
     // may apply these tombstones to the canonical presentation.

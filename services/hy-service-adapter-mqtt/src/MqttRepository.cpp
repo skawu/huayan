@@ -167,6 +167,8 @@ AdapterStatus MqttRepository::connect(std::string_view brokerId) {
         m_activeContexts[id] = active.context.get();
     }
     rc = MQTTClient_setCallbacks(active.client, active.context.get(), connLost, msgArrived, nullptr);
+    if (rc == MQTTCLIENT_SUCCESS)
+        rc = MQTTClient_setCommandTimeout(active.client, 5000);
     if (rc == MQTTCLIENT_SUCCESS) {
         MQTTClient_connectOptions opts = MQTTClient_connectOptions_initializer;
         opts.connectTimeout = 3;
@@ -225,7 +227,7 @@ void MqttRepository::publish(const MqttMessage& m) {
         msg.topic = topic.topic;
         msg.origin = MqttMessageOrigin::LocalCache;
         msg.retained = false;
-        m_messages[m.topicId].push_back(msg);
+        appendMessageLocked(msg);
     }
     const auto connection = m_connections.find(topic.brokerId);
     if (connection == m_connections.end() || !MQTTClient_isConnected(connection->second.client))
@@ -238,6 +240,28 @@ void MqttRepository::publish(const MqttMessage& m) {
     if (MQTTClient_publishMessage(connection->second.client, topic.topic.c_str(), &pub, &token)
         != MQTTCLIENT_SUCCESS)
         setError(topic.brokerId, "publish failed");
+}
+
+void MqttRepository::appendMessageLocked(MqttMessage message) {
+    auto& history = m_messages[message.topicId];
+    if (m_maxMessagesPerTopic && history.size() >= m_maxMessagesPerTopic)
+        history.erase(history.begin(), history.begin() +
+            static_cast<std::ptrdiff_t>(history.size() - m_maxMessagesPerTopic + 1));
+    history.push_back(std::move(message));
+}
+
+std::optional<MqttMessage> MqttRepository::latestBrokerObservation(std::string_view tid) const {
+    std::lock_guard lock(m_mutex);
+    const auto topic = m_topics.find(std::string(tid));
+    if (topic == m_topics.end()) return std::nullopt;
+    const auto status = m_status.find(topic->second.brokerId);
+    if (status == m_status.end() || status->second.state != ConnectionState::connected ||
+        !m_activeContexts.contains(topic->second.brokerId)) return std::nullopt;
+    const auto it = m_messages.find(std::string(tid));
+    if (it == m_messages.end()) return std::nullopt;
+    for (auto sample = it->second.rbegin(); sample != it->second.rend(); ++sample)
+        if (sample->origin == MqttMessageOrigin::BrokerObservation) return *sample;
+    return std::nullopt;
 }
 
 std::vector<MqttMessage> MqttRepository::getMessages(std::string_view tid) const {
@@ -272,7 +296,7 @@ void MqttRepository::storeMessage(const ConnectionContext& context,
         msg.topic = registration.topic;
         msg.origin = MqttMessageOrigin::BrokerObservation;
         msg.retained = retained;
-        m_messages[id].push_back(std::move(msg));
+        appendMessageLocked(std::move(msg));
     }
 }
 

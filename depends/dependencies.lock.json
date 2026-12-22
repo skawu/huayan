@@ -46,10 +46,11 @@
       "license": "EPL-2.0 OR EDL-1.0",
       "scopes": [
         "runtime-minimal",
+        "designer",
         "desktop-core",
         "full-platform"
       ],
-      "note": "MQTT 客户端；desktop-core/full-platform 经 HUAYAN_BUILD_MQTT 启用。"
+      "note": "MQTT 客户端；Designer 显式只读诊断复用同步观察 Adapter，Runtime/完整平台经 HUAYAN_BUILD_MQTT 启用。"
     },
     {
       "name": "open62541",

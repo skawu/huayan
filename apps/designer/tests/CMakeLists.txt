@@ -186,6 +186,23 @@ foreach(_t ProjectSession:project_session_main
     huayan_designer_add_qml_test(${_suffix} ${_src}.cpp)
 endforeach()
 
+# Real two-source Designer diagnosis, reusing the same isolated broker fixture
+# as the Adapter regression. A missing broker binary is not a passing test.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+find_program(HUAYAN_MOSQUITTO_EXECUTABLE NAMES mosquitto)
+if(Python3_Interpreter_FOUND AND HUAYAN_MOSQUITTO_EXECUTABLE)
+    add_test(NAME Designer.Shell.RealMqttDiagnosis
+             COMMAND "${Python3_EXECUTABLE}"
+                 "${CMAKE_SOURCE_DIR}/services/hy-service-adapter-mqtt/tests/integration/hymqtt_dual_broker_test.py"
+                 "$<TARGET_FILE:HuayanDesignerMemberMqttSourceFlow>" "${HUAYAN_MOSQUITTO_EXECUTABLE}")
+    set_tests_properties(Designer.Shell.RealMqttDiagnosis PROPERTIES
+        TIMEOUT 35 ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+else()
+    message(STATUS "Designer real MQTT diagnosis fixture unavailable (Python3 / Mosquitto); not verified")
+endif()
+
 # ── 2o) #1222 Round-5：生产级会话污染回归（真实 HyDesignerWindow.qml 路径） ──
 add_executable(HuayanDesignerSessionContamination
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_session_contamination.cpp"

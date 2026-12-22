@@ -22,3 +22,24 @@ else()
 endif()
 
 target_compile_features(hy_adapters PUBLIC cxx_std_20)
+
+# Designer's explicit read-only diagnostics and the MQTT service consume the
+# SAME repository/connection implementation. Keep the Runtime Async boundary
+# separate: enabling Designer diagnostics must not activate Runtime-only tests.
+if(_huayan_wants_designer OR (HUAYAN_BUILD_SERVICE_SKELETONS AND HUAYAN_BUILD_MQTT))
+    include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
+    if(TARGET paho-mqtt3c-static)
+        set(_huayan_paho_sync paho-mqtt3c-static)
+    elseif(TARGET paho-mqtt3c)
+        set(_huayan_paho_sync paho-mqtt3c)
+    else()
+        message(FATAL_ERROR "MQTT observation requires the Paho synchronous target")
+    endif()
+    set(_huayan_mqtt_repo_dir "${CMAKE_SOURCE_DIR}/services/hy-service-adapter-mqtt/src")
+    add_library(hy_mqtt_observer STATIC "${_huayan_mqtt_repo_dir}/MqttRepository.cpp")
+    set_target_properties(hy_mqtt_observer PROPERTIES
+        POSITION_INDEPENDENT_CODE ON AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    target_include_directories(hy_mqtt_observer PUBLIC "${_huayan_mqtt_repo_dir}")
+    target_link_libraries(hy_mqtt_observer PUBLIC hy_domain ${_huayan_paho_sync})
+    target_compile_features(hy_mqtt_observer PUBLIC cxx_std_20)
+endif()

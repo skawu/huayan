@@ -4,6 +4,7 @@
 // persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
 
 #include "projectdocumentcontroller.h"
+#include "online/hymqttdiagnosis.h"
 #include "objectdraftediting.h"
 #include "applicationdraftediting.h"
 #include "runtimepackageexporter.h"
@@ -44,6 +45,10 @@
 #include "AssetServiceImpl.h"
 
 #include <QCoreApplication>
+#include <QFutureWatcher>
+#include <QRegularExpression>
+#include <QTimer>
+#include <QtConcurrent/QtConcurrentRun>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -1531,6 +1536,12 @@ QString persistenceStateToken(PersistenceState state)
 ProjectDocumentController::ProjectDocumentController(QObject *parent)
     : QObject(parent)
 {
+    // The editing revision may be restored during rollback; drop tokens on
+    // every revision or document notification, not only integer inequality.
+    connect(this, &ProjectDocumentController::editingRevisionChanged,
+            this, &ProjectDocumentController::invalidateMqttDiagnoses);
+    connect(this, &ProjectDocumentController::editingDocumentChanged,
+            this, &ProjectDocumentController::invalidateMqttDiagnoses);
 }
 
 ProjectDocumentController::~ProjectDocumentController() = default;
@@ -4395,6 +4406,197 @@ QVariantMap ProjectDocumentController::configureEditingConnectionSource(
     result.insert(QStringLiteral("resolution"),
         connection.value(QStringLiteral("resolution")).toString(QStringLiteral("Unresolved")));
     return result;
+}
+
+void ProjectDocumentController::invalidateMqttDiagnoses()
+{
+    m_mqttDiagnosisRequests.clear();
+    if (!m_mqttDiagnosisResults.isEmpty()) {
+        m_mqttDiagnosisResults.clear();
+        emit mqttDiagnosisResultsChanged();
+    }
+}
+
+namespace {
+bool resolveMqttDiagnosisSource(const QVariantMap &project, huayan::designer::MqttDiagnosisRequest &request)
+{
+    QVariantMap definition;
+    int matches = 0;
+    for (const auto &entry : project.value(QStringLiteral("dataSources")).toList()) {
+        const auto candidate = entry.toMap();
+        if (candidate.value(QStringLiteral("id")).toString() == request.sourceId) {
+            definition = candidate;
+            ++matches;
+        }
+    }
+    const auto config = definition.value(QStringLiteral("config")).toMap();
+    request.host = config.value(QStringLiteral("host")).toString().trimmed();
+    bool portOk = false;
+    const auto portValue = config.value(QStringLiteral("port"));
+    request.port = portValue.toInt(&portOk);
+    if (portValue.toDouble() != request.port) portOk = false;
+    // Initial TCP/IPv4 or DNS host only, with a separate explicit port.
+    // Reject URI credentials, TLS/other protocols, and embedded path or port.
+    static const QRegularExpression hostName(QStringLiteral("^[A-Za-z0-9.-]+$"));
+    if (matches != 1 || definition.value(QStringLiteral("type")).toString() != QStringLiteral("mqtt") ||
+        !definition.value(QStringLiteral("enabled")).toBool() ||
+        !hostName.match(request.host).hasMatch() || !portOk ||
+        request.port < 1 || request.port > 65535)
+        return false;
+    return true;
+}
+} // namespace
+
+bool ProjectDocumentController::startEditingMqttDiagnosis(
+    const QString &connectionId, int expectedRevision)
+{
+    using huayan::designer::MqttDiagnosisRequest;
+    const auto reject = [this](const QString &message) {
+        setLastError(message);
+        return false;
+    };
+    if (!hasEditingSession() || expectedRevision != m_editingRevision)
+        return reject(QStringLiteral("工程已变更，请刷新后重新诊断"));
+    QJsonObject data;
+    if (!huayan::designer::objectdraft::sessionSlot(m_editingDocument, QStringLiteral("data"), &data))
+        return reject(QStringLiteral("工程数据连接定义无效"));
+    QJsonObject connection;
+    int matches = 0;
+    for (const auto &entry : data.value(QStringLiteral("objectMemberConnections")).toArray()) {
+        const auto item = entry.toObject();
+        if (item.value(QStringLiteral("id")).toString() == connectionId) {
+            connection = item;
+            ++matches;
+        }
+    }
+    const auto source = connection.value(QStringLiteral("source")).toObject();
+    MqttDiagnosisRequest request;
+    request.connectionId = connectionId;
+    request.sourceId = source.value(QStringLiteral("dataSourceId")).toString();
+    request.pointId = source.value(QStringLiteral("pointId")).toString();
+    request.tagPath = source.value(QStringLiteral("tagPath")).toString();
+    request.revision = expectedRevision;
+    if (matches != 1 || connectionId.isEmpty() || request.sourceId.isEmpty() ||
+        request.pointId.isEmpty() || request.tagPath.isEmpty() ||
+        connection.value(QStringLiteral("direction")).toString() != QStringLiteral("Read") ||
+        source.value(QStringLiteral("protocol")).toString() != QStringLiteral("mqtt"))
+        return reject(QStringLiteral("请先为该只读成员连接配置唯一有效的 MQTT 点位来源"));
+    static const QRegularExpression forbiddenTag(QStringLiteral("[\\s/#+]"));
+    if (forbiddenTag.match(request.tagPath).hasMatch() || request.tagPath.contains(QChar(u'\0')))
+        return reject(QStringLiteral("点位路径不可包含空白、斜杠或通配符"));
+
+    const auto project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    request.projectId = project.value(QStringLiteral("projectId")).toString();
+    if (request.projectId.isEmpty())
+        return reject(QStringLiteral("工程没有有效身份"));
+    QVariantMap point;
+    matches = 0;
+    for (const auto &entry : project.value(QStringLiteral("tags")).toList()) {
+        const auto candidate = entry.toMap();
+        if (candidate.value(QStringLiteral("id")).toString() == request.pointId) {
+            point = candidate;
+            ++matches;
+        }
+    }
+    request.valueType = point.value(QStringLiteral("dataType")).toString();
+    const QStringList validTypes{QStringLiteral("double"), QStringLiteral("int"),
+        QStringLiteral("bool"), QStringLiteral("string")};
+    if (matches != 1 || !validTypes.contains(request.valueType))
+        return reject(QStringLiteral("点位不存在或数据类型不支持首期诊断"));
+
+    if (!resolveMqttDiagnosisSource(project, request))
+        return reject(QStringLiteral("启用的 MQTT 数据源不存在，或地址/端口不符合首期 TCP 诊断"));
+    return launchMqttDiagnosis(connectionId, request);
+}
+
+bool ProjectDocumentController::startEditingMqttSourceDiagnosis(
+    const QString &sourceId, int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("工程已变更，请刷新后重新诊断"));
+        return false;
+    }
+    const auto project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    huayan::designer::MqttDiagnosisRequest request;
+    request.projectId = project.value(QStringLiteral("projectId")).toString();
+    request.sourceId = sourceId;
+    request.revision = expectedRevision;
+    if (request.projectId.isEmpty() || sourceId.isEmpty() || !resolveMqttDiagnosisSource(project, request)) {
+        setLastError(QStringLiteral("启用的 MQTT 数据源不存在，或地址/端口不符合首期 TCP 诊断"));
+        return false;
+    }
+    // Source key cannot collide with a canonical connection UUID.
+    return launchMqttDiagnosis(QStringLiteral("source:") + sourceId, request);
+}
+
+bool ProjectDocumentController::launchMqttDiagnosis(
+    const QString &key, const huayan::designer::MqttDiagnosisRequest &request)
+{
+    if (m_mqttDiagnosisActive >= 4) {
+        setLastError(QStringLiteral("当前诊断已达到并发上限，请等待已有诊断结束"));
+        return false;
+    }
+    const quint64 generation = ++m_nextMqttDiagnosisRequest;
+    m_mqttDiagnosisRequests.insert(key, generation);
+    m_mqttDiagnosisResults.insert(key, QVariantMap{
+        {QStringLiteral("projectId"), request.projectId},
+        {QStringLiteral("revision"), request.revision},
+        {QStringLiteral("requestGeneration"), QVariant::fromValue<qulonglong>(generation)},
+        {QStringLiteral("connectionId"), request.connectionId},
+        {QStringLiteral("dataSourceId"), request.sourceId},
+        {QStringLiteral("pointId"), request.pointId},
+        {QStringLiteral("tagPath"), request.tagPath},
+        {QStringLiteral("status"), QStringLiteral("testing")}});
+    ++m_mqttDiagnosisActive;
+    emit mqttDiagnosisResultsChanged();
+
+    // Watcher delivers on this Controller's thread. Worker captures only an
+    // immutable value request, so closing/switching a project cannot leak
+    // stale results or dereference a destroyed Controller.
+    auto *watcher = new QFutureWatcher<QVariantMap>(this);
+    connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
+            [this, watcher, request, generation, key]() {
+        --m_mqttDiagnosisActive;
+        QVariantMap result = watcher->result();
+        watcher->deleteLater();
+        if (m_mqttDiagnosisRequests.value(key) != generation ||
+            m_editingRevision != request.revision ||
+            m_editingDocument.value(QStringLiteral("project")).toMap()
+                .value(QStringLiteral("projectId")).toString() != request.projectId ||
+            m_mqttDiagnosisResults.value(key).toMap()
+                .value(QStringLiteral("status")).toString() != QStringLiteral("testing")) return;
+        result.insert(QStringLiteral("requestGeneration"), QVariant::fromValue<qulonglong>(generation));
+        m_mqttDiagnosisResults.insert(key, result);
+        emit mqttDiagnosisResultsChanged();
+        // A point-in-time observation is not a live status. Expire it after a
+        // short display window; an older timer may not clear a newer request.
+        QTimer::singleShot(30000, this, [this, generation, key]() {
+            if (m_mqttDiagnosisRequests.value(key) != generation) return;
+            m_mqttDiagnosisRequests.remove(key);
+            if (m_mqttDiagnosisResults.remove(key)) emit mqttDiagnosisResultsChanged();
+        });
+    });
+    watcher->setFuture(QtConcurrent::run([request]() { return huayan::designer::diagnoseMqttEndpoint(request); }));
+    // Bound the user-visible wait even if a system DNS resolver or transport
+    // hangs longer than its library timeout. Do not reuse the worker's late
+    // response; it still counts against the bounded concurrent quota.
+    QTimer::singleShot(12000, this, [this, generation, key]() {
+        if (m_mqttDiagnosisRequests.value(key) != generation) return;
+        auto result = m_mqttDiagnosisResults.value(key).toMap();
+        if (result.value(QStringLiteral("status")).toString() != QStringLiteral("testing")) return;
+        result.insert(QStringLiteral("status"), QStringLiteral("diagnosis_timeout"));
+        result.insert(QStringLiteral("origin"), QStringLiteral("unverified"));
+        result.insert(QStringLiteral("quality"), QStringLiteral("unverified"));
+        m_mqttDiagnosisResults.insert(key, result);
+        emit mqttDiagnosisResultsChanged();
+        QTimer::singleShot(30000, this, [this, generation, key]() {
+            if (m_mqttDiagnosisRequests.value(key) != generation) return;
+            m_mqttDiagnosisRequests.remove(key);
+            if (m_mqttDiagnosisResults.remove(key)) emit mqttDiagnosisResultsChanged();
+        });
+    });
+    setLastError(QString());
+    return true;
 }
 
 bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(

@@ -13,7 +13,7 @@ namespace huayan::infrastructure::adapter {
 
 class MqttRepository {
 public:
-    MqttRepository() = default;
+    explicit MqttRepository(size_t maxMessagesPerTopic = 0) : m_maxMessagesPerTopic(maxMessagesPerTopic) {}
     ~MqttRepository();
     MqttRepository(const MqttRepository&) = delete;
     MqttRepository& operator=(const MqttRepository&) = delete;
@@ -21,6 +21,7 @@ public:
     domain::adapter::MqttTopic addTopic(const domain::adapter::MqttTopic& t);
     void publish(const domain::adapter::MqttMessage& m);
     std::vector<domain::adapter::MqttMessage> getMessages(std::string_view topicId) const;
+    std::optional<domain::adapter::MqttMessage> latestBrokerObservation(std::string_view topicId) const;
     domain::adapter::AdapterStatus getStatus(std::string_view brokerId) const;
     domain::adapter::AdapterStatus connect(std::string_view brokerId);
     domain::adapter::AdapterStatus disconnect(std::string_view brokerId);
@@ -46,7 +47,9 @@ private:
     // disconnect/destroy; no state mutex may be held across a Paho call.
     void closeTransport(const std::string& brokerId);
     void setError(const std::string& brokerId, std::string detail);
+    void appendMessageLocked(domain::adapter::MqttMessage message);
 
+    const size_t m_maxMessagesPerTopic;
     mutable std::mutex m_mutex; // topic definitions, status and observations
     std::mutex m_transportMutex; // serializes synchronous Paho operations
     std::map<std::string, domain::adapter::MqttBroker> m_brokers;
