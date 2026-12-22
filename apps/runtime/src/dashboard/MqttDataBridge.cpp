@@ -106,6 +106,9 @@ void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
 
 void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
 {
+    // A queued transport sample must not restore freshness after disconnect.
+    if (m_mockMode || !m_connected || !m_port || !m_port->isConnected())
+        return;
     // Real transport samples are projection-only here. Keeping a second real
     // tag cache would split Runtime truth between MqttDataBridge and
     // RuntimeDataBridge/ITagService. The existing tagUpdated handoff is the only
