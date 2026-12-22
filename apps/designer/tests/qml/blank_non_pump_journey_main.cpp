@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQuickItem>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVariant>
@@ -54,6 +55,20 @@ int main(int argc, char* argv[])
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
+    const auto args = app.arguments();
+    if (args.size() == 5 && args[1] == QStringLiteral("--verify-object-type")) {
+        ProjectDocumentController c;
+        const auto doc = c.loadProject(args[2]);
+        check(!doc.isEmpty() && c.beginEditing(doc), "fresh process reopens saved real project");
+        const auto tank = findById(c.editingObjectTypes(), args[3]);
+        const auto member = findById(membersOf(tank), args[4]);
+        check(tank.value(QStringLiteral("name")).toString() == QStringLiteral("储罐") &&
+              !member.isEmpty() && member.value(QStringLiteral("defaultValue")).toDouble() == 2.5 &&
+              member.value(QStringLiteral("constraints")).toMap()
+                  .value(QStringLiteral("allowedValues")).toList() == QVariantList{2.5},
+              "fresh process preserves exact tank type and member identity, default and constraint");
+        return g_failures == 0 ? 0 : 1;
+    }
 
     QTemporaryDir dir;
     if (!dir.isValid()) return 1;
@@ -62,6 +77,7 @@ int main(int argc, char* argv[])
     const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
     QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, valveTypeId, reusedId;
+    QString tankTypeId, tankMemberId;
 
     {
         ProjectDocumentController c;
@@ -449,7 +465,7 @@ int main(int argc, char* argv[])
         host = window->findChild<QObject*>(QStringLiteral("pageHost"));
         editor = host ? host->property("item").value<QObject*>() : nullptr;
         if (!editor) return 1;
-        check(editor->setProperty("objectTypeName", QStringLiteral("压力传感器"))
+        check(editor->setProperty("objectTypeName", QStringLiteral("储罐"))
               && eng::invokeVoid0(editor, "addMember")
               && eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("量程")})
               && eng::invokeVoidArgs(editor, "setMemberDefault", {0, QStringLiteral("2.5")})
@@ -466,6 +482,8 @@ int main(int argc, char* argv[])
               "actual QML editor commits validated type to real Controller");
         const auto saved = c.editingObjectTypes().value(2).toMap();
         const auto savedMember = membersOf(saved).value(0).toMap();
+        tankTypeId = idOf(saved);
+        tankMemberId = idOf(savedMember);
         check(savedMember.value(QStringLiteral("defaultValue")).toDouble() == 2.5 &&
               savedMember.value(QStringLiteral("constraints")).toMap()
                   .value(QStringLiteral("allowedValues")).toList() == QVariantList{2.5},
@@ -485,6 +503,18 @@ int main(int argc, char* argv[])
               editor->property("objectTypePreviewRevision").toInt() == -1 &&
               c.editingObjectTypes().size() == 4,
               "actual QML editor rejects stale selection rather than overwriting new revision");
+        check(c.saveEditingProject(path), "actual QML-authored tank type saved through project authority");
+    }
+    // The writer session and QML engine are gone. A new OS process loads only
+    // the actual project file, not an in-memory Controller projection.
+    {
+        QProcess child;
+        child.setProcessChannelMode(QProcess::ForwardedChannels);
+        child.start(QCoreApplication::applicationFilePath(), {
+            QStringLiteral("--verify-object-type"), path, tankTypeId, tankMemberId});
+        const bool completed = child.waitForStarted(5000) && child.waitForFinished(20000);
+        check(completed && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
+              "independent process verifies saved tank type");
     }
 
     std::printf(g_failures == 0 ? "NONPUMP-JOURNEY PASS\n" : "NONPUMP-JOURNEY FAIL (%d)\n", g_failures);
