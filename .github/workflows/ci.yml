@@ -330,6 +330,9 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-ccache-ci-mingw-${{ matrix.scope }}-
 
+      - name: Install matching OpenSSL 3 development dependency
+        uses: ./.github/actions/setup-mingw-openssl
+
       - name: Verify Qt Kit MinGW toolchain (Qt Scope 必须用 Qt 6.12.1 MinGW Kit 匹配编译器)
         shell: bash
         run: |
@@ -438,13 +441,11 @@ jobs:
         shell: bash
         run: choco install -y ccache ninja
 
-      - name: Install MinGW-w64 toolchain (Qt-free Scope 可安装独立 MinGW-w64)
+      - name: Install UCRT64 compiler and OpenSSL 3 (Qt-free)
         if: matrix.platform == 'win-mingw'
-        shell: bash
-        run: |
-          set -euo pipefail
-          choco install -y mingw --version=13.1.0
-          echo "C:/tools/mingw64/bin" >> "$GITHUB_PATH"
+        uses: ./.github/actions/setup-mingw-openssl
+        with:
+          compiler: 'true'
 
       - name: Print MinGW toolchain versions (Qt-free win-mingw)
         if: matrix.platform == 'win-mingw'
@@ -550,6 +551,10 @@ jobs:
         if: matrix.platform != 'linux-gcc'
         shell: bash
         run: choco install -y ccache ninja
+
+      - name: Install matching OpenSSL 3 development dependency
+        if: matrix.platform == 'win-mingw'
+        uses: ./.github/actions/setup-mingw-openssl
 
       - name: Locate Qt Kit MinGW toolchain (full-platform / win-mingw)
         if: matrix.platform == 'win-mingw'

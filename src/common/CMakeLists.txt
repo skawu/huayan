@@ -15,8 +15,8 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     # 条目一并移除);ITagService 的唯一实现即 TagServiceAdapter。
     core/services/runtimedatabridge.cpp
     core/services/runtimedatabridge.h
-    core/services/tagserviceadapter.cpp
-    core/services/tagserviceadapter.h
+    core/services/TagServiceAdapter.cpp
+    core/services/TagServiceAdapter.h
     ../contracts/services/ibindingengine.h
     ../contracts/services/iactionexecutor.h
     core/services/iprotocoladapter.cpp

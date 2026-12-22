@@ -28,6 +28,7 @@
 #include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <huayan/application/assets/DesignerAssetCatalog.h>
+#include "hydesignerassetpackagecatalog.h"
 #include <huayan/application/assets/ComponentInstanceMaterializer.h>
 
 #include <QJsonArray>
@@ -152,7 +153,7 @@ huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAsset
 {
     huayan::application::assets::DesignerAssetCatalogSnapshot merged;
     for (const auto& dir : resolveIndustrialAssetPackageDirs()) {
-        if (auto pkg = huayan::application::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
+        if (auto pkg = huayan::designer::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
             for (const auto& c : pkg->components) {
                 merged.components.push_back(c);
             }

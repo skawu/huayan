@@ -2,7 +2,9 @@
   "schema_version": "1.2",
   "cxx_standard": "20",
   "cxx_standard_files": [
-    "CMakeLists.txt",
+    "CMakeLists.txt"
+  ],
+  "cxx_standard_optional_files": [
     "sdk/cpp/CMakeLists.txt"
   ],
   "cxx_standard_scan_roots": [

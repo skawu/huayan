@@ -29,6 +29,10 @@ find_package(Threads REQUIRED)
 # src/runtime, so sibling directories (apps/runtime, services, tests) evaluated
 # `if(OpenSSL_FOUND ...)` as false and never shipped libcrypto-3-x64.dll — the
 # delivered Runtime/Designer executables could not start on a clean machine.
+if(NOT DEFINED OPENSSL_ROOT_DIR AND DEFINED ENV{OPENSSL_ROOT_DIR}
+   AND NOT "$ENV{OPENSSL_ROOT_DIR}" STREQUAL "")
+    set(OPENSSL_ROOT_DIR "$ENV{OPENSSL_ROOT_DIR}" CACHE PATH "Explicit OpenSSL toolchain root")
+endif()
 if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
     # Local DevTools OpenSSL for this Draft; CI should provide OpenSSL or set
     # OPENSSL_ROOT_DIR explicitly.

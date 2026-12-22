@@ -9,6 +9,8 @@
 #include <fstream>
 #if defined(_WIN32)
 #include <process.h>
+#else
+#include <sys/wait.h>
 #endif
 #include <iostream>
 #include <iterator>
@@ -91,7 +93,8 @@ int spawnPackageExe(const std::vector<std::string>& args)
 #else
     std::string cmd = std::string("\"") + HUAYAN_PACKAGE_EXE_PATH + "\"";
     for (const auto& a : args) cmd += " \"" + a + "\"";
-    return std::system(cmd.c_str());
+    const int status = std::system(cmd.c_str());
+    return status != -1 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }
 #endif

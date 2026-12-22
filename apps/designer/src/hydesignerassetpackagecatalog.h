@@ -1,0 +1,204 @@
+#pragma once
+
+#include <huayan/application/assets/DesignerAssetCatalog.h>
+#include <huayan/foundation/schema/SchemaValidator.h>
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+#include <optional>
+
+namespace huayan::designer::assets {
+
+using huayan::application::assets::DesignerAssetCatalogSnapshot;
+using huayan::application::assets::DesignerComponentBindingModel;
+using huayan::application::assets::DesignerComponentCatalogItem;
+using huayan::application::assets::DesignerKitCatalogItem;
+using huayan::application::assets::DesignerTemplateCatalogItem;
+
+// 从磁盘上的工业资产包（ADR-HY-012 的 builtin-asset-package：catalog.json +
+// components/、kits/、templates/ 下的定义 JSON）离线解析出只读目录投影。
+// 仅由 C++ 侧调用一次；QML 只消费返回的快照，不读磁盘、不解析深层 JSON、
+// 不建立第二目录（满足 ADR-HY-012 §8 / §兼容要求 5）。
+// 包目录缺失或 manifest 无效时返回 std::nullopt，调用方回退到 bootstrap。
+[[nodiscard]] inline std::optional<DesignerAssetCatalogSnapshot> makeDesignerAssetCatalogSnapshotFromPackage(const QString& packageDir)
+{
+    const QDir dir(packageDir);
+    QFile catalogFile(dir.filePath(QStringLiteral("catalog.json")));
+    if (!catalogFile.exists() || !catalogFile.open(QIODevice::ReadOnly)) {
+        return std::nullopt;
+    }
+    const QByteArray catalogBytes = catalogFile.readAll();
+    const QJsonDocument catalogDoc = QJsonDocument::fromJson(catalogBytes);
+    if (!catalogDoc.isObject()) {
+        return std::nullopt;
+    }
+    const QJsonObject catalog = catalogDoc.object();
+
+    // 完整性基准：catalog.resources[].sha256 作为每个定义文件的预期摘要（ADR-HY-012 §兼容要求）。
+    QHash<QString, QString> expectedSha256;
+    for (const auto& r : catalog.value(QStringLiteral("resources")).toArray()) {
+        const QJsonObject o = r.toObject();
+        const QString p = o.value(QStringLiteral("path")).toString();
+        const QString h = o.value(QStringLiteral("sha256")).toString().toLower();
+        if (!p.isEmpty() && !h.isEmpty()) {
+            expectedSha256.insert(p, h);
+        }
+    }
+
+    // schema 目录候选：仓库布局（包外 schemas/assets）、安装布局与包内自带。
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList schemaCandidates = {
+        QDir(packageDir).filePath(QStringLiteral("schemas/assets")),
+        QDir(packageDir).filePath(QStringLiteral("../../../schemas/assets")),
+        QDir(appDir).filePath(QStringLiteral("schemas/assets")),
+        QDir(appDir).filePath(QStringLiteral("../schemas/assets")),
+        QDir(appDir).filePath(QStringLiteral("../../schemas/assets")),
+    };
+    QString schemaDir;
+    for (const auto& c : schemaCandidates) {
+        if (QFile::exists(QDir(c).filePath(QStringLiteral("component.schema.json")))) {
+            schemaDir = c;
+            break;
+        }
+    }
+
+    // 读取单条定义：先做完整性（sha256）+ 契约（schema）校验，再解析为只读投影。
+    // 任一校验失败则跳过该条目（满足 ADR-HY-012 的完整性 / 契约硬要求）。
+    auto readValidated = [&dir, &expectedSha256, &schemaDir](const QString& relativePath, const QString& kind) -> QJsonObject {
+        const QString abs = dir.filePath(relativePath);
+        QFile f(abs);
+        if (!f.open(QIODevice::ReadOnly)) {
+            qWarning() << "[AssetPackage] 无法打开定义文件，跳过:" << abs;
+            return {};
+        }
+        const QByteArray raw = f.readAll();
+
+        const QString actual = QString::fromLatin1(
+            QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex()).toLower();
+        const auto it = expectedSha256.constFind(relativePath);
+        if (it != expectedSha256.constEnd() && it.value() != actual) {
+            qWarning() << "[AssetPackage] sha256 校验失败，跳过:" << relativePath;
+            return {};
+        }
+
+        if (!schemaDir.isEmpty()) {
+            const QString schemaPath = QDir(schemaDir).filePath(kind + QStringLiteral(".schema.json"));
+            const auto [ok, errs] = huayan::foundation::schema::validateJsonAgainstSchema(
+                schemaPath.toStdString(),
+                std::string_view(reinterpret_cast<const char*>(raw.constData()),
+                                 static_cast<size_t>(raw.size())));
+            if (!ok) {
+                qWarning() << "[AssetPackage] schema 校验失败，跳过:" << relativePath
+                           << QString::fromStdString(errs.empty() ? std::string{} : errs.front());
+                return {};
+            }
+        }
+
+        const QJsonDocument d = QJsonDocument::fromJson(raw);
+        return d.isObject() ? d.object() : QJsonObject{};
+    };
+
+    DesignerAssetCatalogSnapshot snapshot;
+
+    for (const auto& v : catalog.value(QStringLiteral("components")).toArray()) {
+        const QJsonObject o = readValidated(v.toString(), QStringLiteral("component"));
+        if (o.isEmpty()) {
+            continue;
+        }
+        const QJsonObject sz = o.value(QStringLiteral("defaultSize")).toObject();
+        std::vector<DesignerComponentBindingModel> bindingModels;
+        for (const auto& bm : o.value(QStringLiteral("bindingModels")).toArray()) {
+            const QJsonObject b = bm.toObject();
+            const QString src = b.value(QStringLiteral("sourceRef")).toString();
+            const QString tgt = b.value(QStringLiteral("targetProperty")).toString();
+            if (!src.isEmpty() && !tgt.isEmpty()) {
+                bindingModels.push_back(
+                    DesignerComponentBindingModel{src.toStdString(), tgt.toStdString()});
+            }
+        }
+
+        snapshot.components.push_back(DesignerComponentCatalogItem{
+            .id = o.value(QStringLiteral("id")).toString().toStdString(),
+            .type = o.value(QStringLiteral("type")).toString().toStdString(),
+            .name = o.value(QStringLiteral("name")).toString().toStdString(),
+            .category = o.value(QStringLiteral("category")).toString().toStdString(),
+            .description = o.value(QStringLiteral("description")).toString().toStdString(),
+            .designerEntryUri = o.value(QStringLiteral("designerEntryUri")).toString().toStdString(),
+            .runtimeEntryUri = o.value(QStringLiteral("runtimeEntryUri")).toString().toStdString(),
+            .defaultWidth = sz.value(QStringLiteral("width")).toInt(160),
+            .defaultHeight = sz.value(QStringLiteral("height")).toInt(100),
+            .bindingModels = std::move(bindingModels),
+        });
+    }
+
+    for (const auto& v : catalog.value(QStringLiteral("kits")).toArray()) {
+        const QJsonObject o = readValidated(v.toString(), QStringLiteral("kit"));
+        if (o.isEmpty()) {
+            continue;
+        }
+        DesignerKitCatalogItem kit;
+        kit.id = o.value(QStringLiteral("id")).toString().toStdString();
+        kit.name = o.value(QStringLiteral("name")).toString().toStdString();
+        kit.industry = o.value(QStringLiteral("industry")).toString().toStdString();
+        kit.scenario = o.value(QStringLiteral("scenario")).toString().toStdString();
+        kit.description = o.value(QStringLiteral("description")).toString().toStdString();
+        for (const auto& c : o.value(QStringLiteral("components")).toArray()) {
+            const QString cid = c.toObject().value(QStringLiteral("id")).toString();
+            if (!cid.isEmpty()) {
+                kit.componentIds.push_back(cid.toStdString());
+            }
+        }
+        snapshot.kits.push_back(std::move(kit));
+    }
+
+    for (const auto& v : catalog.value(QStringLiteral("templates")).toArray()) {
+        const QJsonObject o = readValidated(v.toString(), QStringLiteral("template"));
+        if (o.isEmpty()) {
+            continue;
+        }
+        const QJsonObject res = o.value(QStringLiteral("resolution")).toObject();
+
+        // key：优先用 JSON 显式字段，否则由 id 推导（去 "template." 前缀，'.' -> '-'）。
+        QString tplKey = o.value(QStringLiteral("key")).toString();
+        if (tplKey.isEmpty()) {
+            tplKey = o.value(QStringLiteral("id")).toString();
+            if (tplKey.startsWith(QStringLiteral("template."))) {
+                tplKey = tplKey.mid(9);
+            }
+            tplKey.replace(QStringLiteral("."), QStringLiteral("-"));
+        }
+        std::vector<std::string> requiredKits;
+        for (const auto& rk : o.value(QStringLiteral("requiredKits")).toArray()) {
+            const QString kid = rk.toObject().value(QStringLiteral("id")).toString();
+            if (!kid.isEmpty()) {
+                requiredKits.push_back(kid.toStdString());
+            }
+        }
+
+        snapshot.templates.push_back(DesignerTemplateCatalogItem{
+            .id = o.value(QStringLiteral("id")).toString().toStdString(),
+            .name = o.value(QStringLiteral("name")).toString().toStdString(),
+            .industry = o.value(QStringLiteral("industry")).toString().toStdString(),
+            .scenario = o.value(QStringLiteral("scenario")).toString().toStdString(),
+            .description = o.value(QStringLiteral("description")).toString().toStdString(),
+            .kind = o.value(QStringLiteral("kind")).toString().toStdString(),
+            .width = res.value(QStringLiteral("width")).toInt(1920),
+            .height = res.value(QStringLiteral("height")).toInt(1080),
+            .key = tplKey.toStdString(),
+            .requiredKits = std::move(requiredKits),
+        });
+    }
+
+    return snapshot;
+}
+
+} // namespace huayan::designer::assets

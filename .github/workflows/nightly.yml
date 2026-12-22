@@ -71,6 +71,10 @@ jobs:
         shell: bash
         run: choco install -y ccache ninja
 
+      - name: Install matching OpenSSL 3 development dependency
+        if: matrix.platform == 'win-mingw'
+        uses: ./.github/actions/setup-mingw-openssl
+
       - name: Add Qt Kit MinGW to PATH
         if: matrix.platform == 'win-mingw'
         shell: bash

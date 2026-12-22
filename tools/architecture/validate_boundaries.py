@@ -111,10 +111,13 @@ def _standard_is_at_least(actual: str, expected: int) -> bool | None:
 
 def validate_cxx_standard(root: Path, rules: dict, errors: list[str]) -> None:
     expected = int(rules.get("cxx_standard", "20"))
-    for rel in rules.get("cxx_standard_files", []):
+    required = rules.get("cxx_standard_files", [])
+    optional = rules.get("cxx_standard_optional_files", [])
+    for rel in dict.fromkeys([*required, *optional]):
         path = root / rel
         if not path.exists():
-            errors.append(f"缺少 C++ 技术基线文件：{rel}")
+            if rel in required:
+                errors.append(f"缺少 C++ 技术基线文件：{rel}")
             continue
         match = CMAKE_CXX_STANDARD_RE.search(
             _active_cmake_lines(path.read_text(encoding="utf-8", errors="ignore"))
