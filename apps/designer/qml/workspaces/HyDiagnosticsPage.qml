@@ -25,7 +25,7 @@ Rectangle {
         const rows = root.projectTagDefinitions || []
         return rows.map(function (row) {
             return { tag: String(row.name || row.id || ""), value: "—",
-                     quality: "未观测", freshness: "未观测",
+                     quality: String(row.dataType || "类型未定义"), freshness: "未观测",
                      source: "工程定义", ts: "—" }
         })
     }
@@ -36,6 +36,7 @@ Rectangle {
         if (!rows.some(function (row) { return row.tag === root.selectedTag }))
             root.selectedTag = rows.length ? rows[0].tag : ""
     }
+    onProjectTagDefinitionsChanged: refreshProjectDiagnostics()
     function refreshProjectDiagnostics() {
         const rows = root.projectTags
         if (!rows.some(function (row) { return row.tag === root.selectedTag }))
@@ -168,9 +169,9 @@ Rectangle {
                             spacing: 8
                             Text { Layout.preferredWidth: 110; text: "Tag"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                             Text { Layout.preferredWidth: 80; text: "值"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                            Text { Layout.preferredWidth: 80; text: "质量"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                            Text { Layout.preferredWidth: 110; text: "新鲜度"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                            Text { Layout.fillWidth: true; text: "来源 / 观测时间"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                            Text { Layout.preferredWidth: 80; text: "数据类型"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                            Text { Layout.preferredWidth: 110; text: "现场状态"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                            Text { Layout.fillWidth: true; text: "定义来源"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                         }
                     }
 
@@ -334,7 +335,7 @@ Rectangle {
                                 const row = root.selectedRow()
                                 const base = root.baselineValues[root.selectedTag]
                                 if (!row) return "未选择 Tag"
-                                if (base === undefined) return "未提供现场观测值，不进行数值差异比较"
+                                if (base === undefined) return "未接入现场数据，不进行数值比较"
                                 return "基线 " + base + " → 当前 " + row.value
                                        + (base !== row.value ? "（存在差异）" : "（一致）")
                             }
