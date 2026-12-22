@@ -18,7 +18,6 @@ Rectangle {
     // 真实连接态须由 Runtime Backend 驱动，未连接时绝不显示绿/红等质量着色。
     // Read-only projection of the active ProjectDocumentController authority.
     property var projectDocument: ({})
-    property var projectTagDefinitions: []
     property var validationHandler: null
     property int editingRevision: -1
     // Internal provider seam only. No network transport or write capability is granted here.
@@ -33,7 +32,7 @@ Rectangle {
     }
     function acceptAnalysis(generation, response) {
         if (generation !== analysisGeneration || !diagnosticEvidence || !response
-                || !Array.isArray(response.suggestions) || response.suggestions.length > 32)
+                || !Array.isArray(response.suggestions) || response.suggestions.length === 0 || response.suggestions.length > 32)
             return false
         const known = diagnosticEvidence.evidence.map(function(e) { return e.evidenceId })
         const suggestions = []
@@ -100,13 +99,12 @@ Rectangle {
             diagnosticResult = result
     }
     property string selectedTag: ""
-    property var baselineValues: ({})
     readonly property var projectTags: {
         const doc = root.projectDocument || {}
-        const rows = root.projectTagDefinitions || []
+        const rows = (doc.project || {}).tags || []
         return rows.map(function (row) {
             return { tag: String(row.name || row.id || ""), value: "—",
-                     quality: String(row.dataType || "类型未定义"), freshness: "未观测",
+                     dataType: String(row.dataType || "类型未定义"), freshness: "未观测",
                      source: "工程定义", ts: "—" }
         })
     }
@@ -118,7 +116,7 @@ Rectangle {
         if (!rows.some(function (row) { return row.tag === root.selectedTag }))
             root.selectedTag = rows.length ? rows[0].tag : ""
     }
-    onProjectTagDefinitionsChanged: refreshProjectDiagnostics()
+    onProjectTagsChanged: refreshProjectDiagnostics()
     function refreshProjectDiagnostics() {
         const rows = root.projectTags
         if (!rows.some(function (row) { return row.tag === root.selectedTag }))
@@ -347,10 +345,10 @@ Rectangle {
                                     spacing: 4
                                     Rectangle {
                                         width: 8; height: 8; radius: 4
-                                        color: root.projectAvailable ? (root.qualityColor[modelData.quality] || HyTokens.textSecondary) : HyTokens.textSecondary
+                                        color: HyTokens.textSecondary
                                     }
                                     Text {
-                                        text: modelData.quality
+                                        text: modelData.dataType
                                         color: HyTokens.textSecondary
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 10
@@ -365,7 +363,7 @@ Rectangle {
                                 }
                                 Text {
                                     Layout.fillWidth: true
-                                    text: modelData.ts
+                                    text: modelData.source
                                     color: HyTokens.textSecondary
                                     font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 10
@@ -380,10 +378,10 @@ Rectangle {
                     }
 
                     Text {
-                        visible: !root.projectAvailable
+                        visible: root.projectAvailable
                         Layout.fillWidth: true
                         text: "当前展示工程定义数据；未接入现场观测值。"
-                        color: HyTokens.stateCriticalRed
+                        color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
@@ -420,7 +418,7 @@ Rectangle {
                         Repeater {
                             model: root.selectedRow() ? [
                                 { k: "当前值", v: root.selectedRow().value },
-                                { k: "样本质量", v: root.selectedRow().quality },
+                                { k: "数据类型", v: root.selectedRow().dataType },
                                 { k: "新鲜度", v: root.selectedRow().freshness },
                                 { k: "来源", v: root.selectedRow().source },
                                 { k: "来源时间", v: root.selectedRow().ts }
@@ -467,11 +465,8 @@ Rectangle {
                             anchors.margins: 8
                             text: {
                                 const row = root.selectedRow()
-                                const base = root.baselineValues[root.selectedTag]
                                 if (!row) return "未选择 Tag"
-                                if (base === undefined) return "未接入现场数据，不进行数值比较"
-                                return "基线 " + base + " → 当前 " + row.value
-                                       + (base !== row.value ? "（存在差异）" : "（一致）")
+                                return "未接入现场数据，不进行数值比较"
                             }
                             color: HyTokens.textPrimary
                             font.family: HyTokens.fontCodeFamily
