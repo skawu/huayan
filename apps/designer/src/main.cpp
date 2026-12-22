@@ -17,6 +17,7 @@
 #include <QFontDatabase>
 #include <QFont>
 #include <QQmlApplicationEngine>
+#include "hylocaldiagnosticmodel.h"
 #include <QQmlError>
 #include <QQmlContext>
 #include <QTimer>
@@ -625,7 +626,9 @@ int main(int argc, char *argv[]) {
         return 0;
     }
 
+    HyLocalDiagnosticModel localDiagnosticModel(&app);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("localDiagnosticModel", &localDiagnosticModel);
     QVariantMap designerAutomation;
     if (parser.isSet(QStringLiteral("automation-save"))) {
         designerAutomation.insert(QStringLiteral("savePath"), parser.value(QStringLiteral("automation-save")));
