@@ -20,6 +20,43 @@ Rectangle {
     property var projectTagDefinitions: []
     property var validationHandler: null
     property int editingRevision: -1
+    // Internal provider seam only. No network transport or write capability is granted here.
+    property var analysisProvider: null
+    property var analysisResult: null
+    property int analysisGeneration: 0
+    onDiagnosticEvidenceChanged: {
+        analysisGeneration += 1
+        analysisResult = null
+    }
+    function acceptAnalysis(generation, response) {
+        if (generation !== analysisGeneration || !diagnosticEvidence || !response
+                || !Array.isArray(response.suggestions) || response.suggestions.length > 32)
+            return false
+        const known = diagnosticEvidence.evidence.map(function(e) { return e.evidenceId })
+        const suggestions = []
+        for (const suggestion of response.suggestions) {
+            if (!suggestion || typeof suggestion.text !== "string"
+                    || suggestion.text.length === 0 || suggestion.text.length > 2000
+                    || !Array.isArray(suggestion.evidenceIds) || !suggestion.evidenceIds.length
+                    || suggestion.evidenceIds.length > 32
+                    || !suggestion.evidenceIds.every(function(id) { return known.indexOf(id) >= 0 }))
+                return false
+            suggestions.push({ text: suggestion.text, evidenceIds: suggestion.evidenceIds.slice() })
+        }
+        analysisResult = { suggestions: suggestions, advisoryOnly: true }
+        return true
+    }
+    function requestAnalysis() {
+        analysisGeneration += 1
+        analysisResult = null
+        if (!diagnosticEvidence || !diagnosticEvidence.complete
+                || typeof analysisProvider !== "function") return false
+        const generation = analysisGeneration
+        analysisProvider(JSON.parse(JSON.stringify(diagnosticEvidence)), function(response) {
+            root.acceptAnalysis(generation, response)
+        })
+        return true
+    }
     property var diagnosticResult: null
     onEditingRevisionChanged: diagnosticResult = null
     readonly property string diagnosticProjectId: String(((projectDocument || {}).project || {}).projectId || "")
