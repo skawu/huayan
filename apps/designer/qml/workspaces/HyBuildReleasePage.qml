@@ -34,6 +34,8 @@ Rectangle {
     readonly property var exportResult: resultMode === "formal" ? formalResult : compatibilityResult
     property var projectionCheck: ({})
     property bool exporting: false
+    property string boundProjectPath: ""
+    readonly property bool projectReady: boundProjectPath === projectFilePath && projectFilePath.length > 0
 
     function defaultTarget() {
         const src = root.projectFilePath
@@ -60,6 +62,7 @@ Rectangle {
         // The two output destinations and release credential belong to the
         // currently opened project. A project switch must never silently
         // retain the previous project's signed bundle or output paths.
+        root.boundProjectPath = root.projectFilePath
         targetField.text = root.defaultTarget()
         formalDirField.text = root.defaultFormalDir()
         bundleField.text = ""
@@ -109,7 +112,7 @@ Rectangle {
 
     function runProjectionCheck() {
         root.projectionCheck = ({})
-        if (root.projectDirty || !root.projectFilePath) {
+        if (root.projectDirty || !root.projectReady) {
             root.projectionCheck = ({ ok: false, error: "请先保存当前工程" })
             return false
         }
@@ -129,7 +132,7 @@ Rectangle {
 
     function runExport(target) {
         root.resultMode = "compatibility"
-        if (root.projectDirty) {
+        if (root.projectDirty || !root.projectReady) {
             root.compatibilityResult = ({ ok:false, error:"请先保存工程，再导出运行包" })
             return
         }
@@ -359,7 +362,7 @@ Rectangle {
                     Button {
                         objectName: "runExport"
                         text: root.exporting ? "处理中…" : "兼容 JSON 导出"
-                        enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
+                        enabled: !root.exporting && !root.projectDirty && root.projectReady
                         onClicked: root.runExport(targetField.text)
                     }
                 }
@@ -370,7 +373,7 @@ Rectangle {
                     Button {
                         objectName: "checkReleaseProjection"
                         text: "检查正式投影"
-                        enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
+                        enabled: !root.exporting && !root.projectDirty && root.projectReady
                         onClicked: root.runProjectionCheck()
                     }
                     Text {
@@ -464,7 +467,7 @@ Rectangle {
                         text: root.exporting ? "处理中…" : "正式发布（验签目录包）"
                         Accessible.name: "正式发布运行包"
                         Accessible.description: "核验已签名凭证并生成独立目录包；不自动激活现场"
-                        enabled: !root.exporting && !root.projectDirty && root.projectFilePath.length > 0
+                        enabled: !root.exporting && !root.projectDirty && root.projectReady
                         onClicked: root.runPublishFormal(formalDirField.text)
                     }
                 }
