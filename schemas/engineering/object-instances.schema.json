@@ -78,6 +78,22 @@
               "string"
             ]
           }
+        },
+        "owner": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "parentId",
+            "partRoleId"
+          ],
+          "properties": {
+            "parentId": {
+              "$ref": "#/definitions/canonicalId"
+            },
+            "partRoleId": {
+              "$ref": "#/definitions/canonicalId"
+            }
+          }
         }
       }
     }

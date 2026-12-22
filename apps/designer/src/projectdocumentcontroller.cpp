@@ -2508,6 +2508,27 @@ QVariantList ProjectDocumentController::editingObjectTypes() const
     return definitions.value(QStringLiteral("objectTypes")).toArray().toVariantList();
 }
 
+QVariantList ProjectDocumentController::editingEffectiveObjectTypes() const
+{
+    namespace draft = huayan::designer::objectdraft;
+    QJsonObject definitions;
+    if (!draft::sessionSlot(m_editingDocument,QStringLiteral("definitions"),&definitions)) return {};
+    const auto types=definitions.value(QStringLiteral("objectTypes")).toArray();
+    huayan::domain::engineering::ObjectTypeGraphResolution graph;
+    if (!draft::validateObjectTypeGraph(types,&graph,nullptr)) return {};
+    QVariantList result;
+    for (const auto &entry:types) {
+        auto type=entry.toObject();
+        const auto key=std::make_pair(type.value(QStringLiteral("id")).toString().toStdString(),
+                                      type.value(QStringLiteral("version")).toString().toStdString());
+        const auto projection=draft::objectTypeEffectiveProjection(graph.effective.at(key));
+        type.insert(QStringLiteral("members"),projection.value(QStringLiteral("members")));
+        type.insert(QStringLiteral("parts"),projection.value(QStringLiteral("parts")));
+        result.append(type.toVariantMap());
+    }
+    return result;
+}
+
 QVariantList ProjectDocumentController::editingObjectInstances() const
 {
     QJsonObject objects;
@@ -2805,113 +2826,76 @@ QVariantMap ProjectDocumentController::updateEditingObjectTypeDraft(
 }
 
 QVariantMap ProjectDocumentController::instantiateEditingObjectDraft(
-    const QString &typeId, const QString &typeVersion, const QString &name,
-    const QVariantMap &parameterOverrides, int expectedRevision)
+    const QString &typeId,const QString &typeVersion,const QString &name,
+    const QVariantMap &parameterOverrides,int expectedRevision)
 {
-    namespace draft = huayan::designer::objectdraft;
-    namespace model = huayan::domain::engineering;
-    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
-        setLastError(QStringLiteral("OBJECT_INSTANCE_STALE_EDITING_REVISION"));
-        return {};
+    return instantiateEditingObjectTreeDraft(typeId,typeVersion,name,parameterOverrides,{},expectedRevision);
+}
+
+QVariantMap ProjectDocumentController::instantiateEditingObjectTreeDraft(
+    const QString &typeId,const QString &typeVersion,const QString &name,
+    const QVariantMap &parameterOverrides,const QVariantMap &roleSelections,int expectedRevision)
+{
+    namespace draft=huayan::designer::objectdraft;
+    namespace model=huayan::domain::engineering;
+    if (!hasEditingSession() || expectedRevision!=m_editingRevision) {
+        setLastError(QStringLiteral("OBJECT_INSTANCE_STALE_EDITING_REVISION"));return {};
     }
-    QJsonObject definitions;
-    QJsonObject objects;
-    if (!draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
-        !draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects)) {
-        setLastError(QStringLiteral("INVALID_CANONICAL_OBJECT_MODEL"));
-        return {};
+    QJsonObject definitions,objects;
+    if (!draft::sessionSlot(m_editingDocument,QStringLiteral("definitions"),&definitions) ||
+        !draft::sessionSlot(m_editingDocument,QStringLiteral("objects"),&objects)) {
+        setLastError(QStringLiteral("INVALID_CANONICAL_OBJECT_MODEL"));return {};
     }
     if (!definitions.value(QStringLiteral("objectTypes")).isArray()) {
-        setLastError(QStringLiteral("OBJECT_TYPE_NOT_DEFINED"));
-        return {};
+        setLastError(QStringLiteral("OBJECT_TYPE_NOT_DEFINED"));return {};
     }
-    const QJsonValue original = objects.value(QStringLiteral("instances"));
+    auto original=objects.value(QStringLiteral("instances"));
     if (!original.isUndefined() && !original.isArray()) {
-        setLastError(QStringLiteral("OBJECT_INSTANCES_ARRAY_INVALID"));
-        return {};
+        setLastError(QStringLiteral("OBJECT_INSTANCES_ARRAY_INVALID"));return {};
     }
-
-    model::ObjectTypeDefinition resolved;
-    bool found = false;
-    for (const QJsonValue &v : definitions.value(QStringLiteral("objectTypes")).toArray()) {
-        if (!v.isObject()) {
-            setLastError(QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID"));
-            return {};
-        }
-        const QJsonObject candidate = v.toObject();
-        if (candidate.value(QStringLiteral("id")).toString() == typeId &&
-            candidate.value(QStringLiteral("version")).toString() == typeVersion) {
-            if (found || !draft::parseObjectType(candidate, &resolved)) {
-                setLastError(QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID"));
-                return {};
-            }
-            found = true;
-        }
+    QString error;
+    model::ObjectTypeGraphResolution graph;
+    if (!draft::validateObjectTypeGraph(definitions.value(QStringLiteral("objectTypes")).toArray(),&graph,&error)) {
+        setLastError(error);return {};
     }
-    if (!found) {
-        setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));
-        return {};
+    const model::ObjectTypeRef ref{{typeId.toStdString()},typeVersion.toStdString()};
+    const auto type=graph.effective.find(model::objectTypeKey(ref));
+    if (type==graph.effective.end()) {setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));return {};}
+    std::map<std::string,model::ObjectScalar> parameters;
+    if (!draft::parseObjectOverrides(QJsonObject::fromVariantMap(parameterOverrides),type->second,&parameters,&error)) {
+        setLastError(error);return {};
     }
-    if (resolved.kind != model::ObjectTypeKind::Atomic || resolved.baseTypeRef) {
-        setLastError(QStringLiteral("STRUCTURED_TYPE_INSTANCE_NOT_YET_SUPPORTED"));
-        return {};
+    std::map<std::string,std::uint32_t> selections;
+    const auto jsonCounts=QJsonObject::fromVariantMap(roleSelections);
+    for(auto it=jsonCounts.constBegin();it!=jsonCounts.constEnd();++it) {
+        const auto count=draft::parsePartCount(it.value());
+        if (!count) {setLastError(QStringLiteral("INVALID_PART_INSTANCE_COUNT"));return {};}
+        selections.emplace(it.key().toStdString(),*count);
     }
-    model::IndustrialObjectInstance instance;
-    instance.id = model::generateCanonicalId();
-    instance.typeRef = {resolved.id, resolved.version};
-    instance.name = name.toStdString();
-    QJsonObject serializedValues;
-    const QJsonObject values = QJsonObject::fromVariantMap(parameterOverrides);
-    for (auto it = values.begin(); it != values.end(); ++it) {
-        bool memberFound = false;
-        for (const auto &m : resolved.members) {
-            if (m.id.value != it.key().toStdString()) continue;
-            memberFound = true;
-            const auto scalar = draft::readScalar(it.value(), m.valueType);
-            if (!scalar) {
-                setLastError(QStringLiteral("OBJECT_INSTANCE_PARAMETER_TYPE_INVALID"));
-                return {};
-            }
-            instance.parameterValues.emplace(m.id.value, *scalar);
-            serializedValues.insert(it.key(), draft::scalarToJson(*scalar));
-            break;
-        }
-        if (!memberFound) {
-            setLastError(QStringLiteral("OBJECT_INSTANCE_UNKNOWN_MEMBER"));
-            return {};
-        }
+    const auto prepared=model::prepareObjectInstanceTree(graph,ref,name.trimmed().toStdString(),parameters,selections);
+    if (!prepared.validation.issues.empty() || prepared.instances.empty()) {
+        setLastError(prepared.validation.issues.empty()?QStringLiteral("OBJECT_INSTANCE_CREATION_FAILED"):
+            QString::fromStdString(prepared.validation.issues.front().code));return {};
     }
-    QVariantList warnings;
-    for (const auto &issue : model::validateObjectInstance(resolved, instance)) {
-        if (issue.code != "required-config-missing") {
-            setLastError(QString::fromStdString(issue.code));
-            return {};
-        }
-        warnings.append(QVariantMap{
-            {QStringLiteral("code"), QString::fromStdString(issue.code)},
-            {QStringLiteral("memberId"), QString::fromStdString(issue.memberId)}});
-    }
-
-    QJsonObject item;
-    item.insert(QStringLiteral("id"), QString::fromStdString(instance.id.value));
-    item.insert(QStringLiteral("name"), name);
-    item.insert(QStringLiteral("status"), QStringLiteral("draft"));
-    QJsonObject ref;
-    ref.insert(QStringLiteral("id"), typeId);
-    ref.insert(QStringLiteral("version"), typeVersion);
-    item.insert(QStringLiteral("typeRef"), ref);
-    item.insert(QStringLiteral("parameterValues"), serializedValues);
-    QJsonArray instances = original.toArray();
-    instances.append(item);
-    objects.insert(QStringLiteral("instances"), instances);
-    draft::setSessionSlot(&m_editingDocument, QStringLiteral("objects"), objects);
-    m_objectInstancesDirty = true;
+    auto instances=original.toArray();
+    for (const auto &instance:prepared.instances) instances.append(draft::serializeObjectInstance(instance));
+    // Validate the entire proposed forest before the one authority update.
+    if (!draft::validateObjectInstances(instances,graph,&error)) {setLastError(error);return {};}
+    objects.insert(QStringLiteral("instances"),instances);
+    draft::setSessionSlot(&m_editingDocument,QStringLiteral("objects"),objects);
+    m_objectInstancesDirty=true;
     ++m_editingRevision;
     emit editingRevisionChanged();
     emit editingDocumentChanged();
     setLastError(QString());
-    QVariantMap result = item.toVariantMap();
-    result.insert(QStringLiteral("warnings"), warnings);
+    auto result=draft::serializeObjectInstance(prepared.instances.front()).toVariantMap();
+    QVariantList warnings;
+    for (const auto &w:prepared.validation.draftWarnings)
+        warnings.append(QVariantMap{{QStringLiteral("code"),QString::fromStdString(w.code)},
+            {QStringLiteral("instanceId"),QString::fromStdString(w.instanceId)},
+            {QStringLiteral("memberId"),QString::fromStdString(w.elementId)}});
+    result.insert(QStringLiteral("warnings"),warnings);
+    result.insert(QStringLiteral("createdInstanceCount"),static_cast<qlonglong>(prepared.instances.size()));
     return result;
 }
 
@@ -2964,6 +2948,15 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
     if (source.isEmpty()) {
         setLastError(QStringLiteral("REUSE_SOURCE_OBJECT"));
         return {};
+    }
+    const auto reuseRef=source.value(QStringLiteral("typeRef")).toObject();
+    const auto reuseType=draft::effectiveObjectType(definitions.value(QStringLiteral("objectTypes")).toArray(),
+        reuseRef.value(QStringLiteral("id")).toString(),reuseRef.value(QStringLiteral("version")).toString());
+    // Legacy S3 clones presentation/role bindings, not an ownership subtree.
+    // It cannot quietly copy a part owner or omit required child objects.
+    if (!reuseType || source.contains(QStringLiteral("owner")) ||
+        reuseType->kind != huayan::domain::engineering::ObjectTypeKind::Atomic || reuseType->baseTypeRef) {
+        setLastError(QStringLiteral("REUSE_STRUCTURED_SUBTREE_UNSUPPORTED"));return {};
     }
     for (const QJsonValue &v : sourceInstances) {
         if (v.toObject().value(QStringLiteral("name")).toString() == name) {
@@ -3061,6 +3054,12 @@ QVariantMap ProjectDocumentController::reuseObjectInstanceDraftNamed(
     newInstance.insert(QStringLiteral("parameterValues"), parameters);
     QJsonArray newInstances = sourceInstances;
     newInstances.append(newInstance);
+    huayan::domain::engineering::ObjectTypeGraphResolution reuseGraph;
+    QString reuseError;
+    if (!draft::validateObjectTypeGraph(definitions.value(QStringLiteral("objectTypes")).toArray(),&reuseGraph,&reuseError) ||
+        !draft::validateObjectInstances(newInstances,reuseGraph,&reuseError)) {
+        setLastError(reuseError);return {};
+    }
     objects.insert(QStringLiteral("instances"), newInstances);
 
     QJsonArray assignments = app.value(QStringLiteral("roleAssignments")).toArray();
@@ -3354,30 +3353,14 @@ QVariantMap ProjectDocumentController::updateEditingObjectInstanceDraft(
     const QString typeId = ref.value(QStringLiteral("id")).toString();
     const QString typeVersion = ref.value(QStringLiteral("version")).toString();
 
-    // 定义身份按 (id, version) 精确解析；解析不到就拒绝编辑，绝不回退到别的版本。
-    model::ObjectTypeDefinition resolved;
-    bool found = false;
-    for (const QJsonValue &v : definitions.value(QStringLiteral("objectTypes")).toArray()) {
-        if (!v.isObject()) continue;
-        const QJsonObject candidate = v.toObject();
-        if (candidate.value(QStringLiteral("id")).toString() == typeId &&
-            candidate.value(QStringLiteral("version")).toString() == typeVersion) {
-            if (found || !draft::parseObjectType(candidate, &resolved)) {
-                setLastError(QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID"));
-                return {};
-            }
-            found = true;
-        }
+    QString error;
+    model::ObjectTypeGraphResolution graph;
+    if (!draft::validateObjectTypeGraph(definitions.value(QStringLiteral("objectTypes")).toArray(),&graph,&error)) {
+        setLastError(error);return {};
     }
-    if (!found) {
-        setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));
-        return {};
-    }
-
-    if (resolved.kind != model::ObjectTypeKind::Atomic || resolved.baseTypeRef) {
-        setLastError(QStringLiteral("STRUCTURED_TYPE_INSTANCE_NOT_YET_SUPPORTED"));
-        return {};
-    }
+    const auto resolvedIt=graph.effective.find({typeId.toStdString(),typeVersion.toStdString()});
+    if (resolvedIt==graph.effective.end()) {setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));return {};}
+    const auto &resolved=resolvedIt->second;
 
     const QJsonObject oldValues = item.value(QStringLiteral("parameterValues")).toObject();
     QJsonObject serializedValues = oldValues;
@@ -3407,6 +3390,9 @@ QVariantMap ProjectDocumentController::updateEditingObjectInstanceDraft(
     QJsonObject updated = item;
     updated.insert(QStringLiteral("parameterValues"), serializedValues);
     instances.replace(target, updated);
+    if (!draft::validateObjectInstances(instances,graph,&error)) {
+        setLastError(error);return {};
+    }
     objects.insert(QStringLiteral("instances"), instances);
     draft::setSessionSlot(&m_editingDocument, QStringLiteral("objects"), objects);
     m_objectInstancesDirty = true;
@@ -3878,16 +3864,11 @@ QVariantMap ProjectDocumentController::attachEditingMemberToWidgetDraft(
     }
     bool memberResolved = false;
     QString memberValueType;
-    for (const auto &tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
-        const auto type = tv.toObject();
-        if (type.value(QStringLiteral("id")) !=
-                object.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("id")) ||
-            type.value(QStringLiteral("version")) !=
-                object.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("version")))
-            continue;
-        eng::ObjectTypeDefinition parsed;
-        if (!dr::parseObjectType(type, &parsed)) continue;
-        for (const auto &member : parsed.members)
+    const auto typeRef=object.value(QStringLiteral("typeRef")).toObject();
+    const auto parsed=dr::effectiveObjectType(definitions.value(QStringLiteral("objectTypes")).toArray(),
+        typeRef.value(QStringLiteral("id")).toString(),typeRef.value(QStringLiteral("version")).toString());
+    if (parsed) {
+        for (const auto &member : parsed->members)
             if (member.id.value == memberId.toStdString() &&
                 member.category == eng::ObjectMemberCategory::Measurement) {
                 memberResolved = true;
@@ -4307,25 +4288,13 @@ QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
         return {};
     }
 
-    eng::ObjectTypeDefinition resolvedType;
-    int typesMatched = 0;
-    for (const auto &v : typeDefs.toArray()) {
-        const auto candidate = v.toObject();
-        if (candidate.value(QStringLiteral("id")) == typeRef.value(QStringLiteral("id")) &&
-            candidate.value(QStringLiteral("version")) == typeRef.value(QStringLiteral("version"))) {
-            if (!dr::parseObjectType(candidate, &resolvedType)) {
-                setLastError(QStringLiteral("MEMBER_CONNECTION_TYPE_INVALID"));
-                return {};
-            }
-            ++typesMatched;
-        }
-    }
-    if (typesMatched != 1) {
-        setLastError(QStringLiteral("MEMBER_CONNECTION_TYPE_AMBIGUOUS"));
-        return {};
+    const auto resolvedType=dr::effectiveObjectType(typeDefs.toArray(),
+        typeRef.value(QStringLiteral("id")).toString(),typeRef.value(QStringLiteral("version")).toString());
+    if (!resolvedType) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_TYPE_INVALID"));return {};
     }
     const eng::ObjectMemberDefinition *member = nullptr;
-    for (const auto &m : resolvedType.members) {
+    for (const auto &m : resolvedType->members) {
         if (m.id.value == memberId.toStdString()) {
             member = &m;
             break;
@@ -6497,6 +6466,12 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                 QStringLiteral("工业对象类型或实例集合结构无效。")));
         } else if ((!types.isUndefined() && !types.toArray().isEmpty()) ||
                    (!instances.isUndefined() && !instances.toArray().isEmpty())) {
+            huayan::domain::engineering::ObjectTypeGraphResolution graph;
+            QString modelError;
+            if (!huayan::designer::objectdraft::validateObjectTypeGraph(types.toArray(),&graph,&modelError) ||
+                !huayan::designer::objectdraft::validateObjectInstances(instances.toArray(),graph,&modelError))
+                errors.append(issue(QStringLiteral("error"),QStringLiteral("OBJECT_MODEL_GRAPH_INVALID"),
+                    QStringLiteral("工业对象结构或实例约束无效：") + modelError));
             warnings.append(issue(QStringLiteral("warning"),
                 QStringLiteral("OBJECT_MODEL_DRAFT_UNPUBLISHABLE"),
                 QStringLiteral("工业对象类型/实例仍为草稿；数据映射与 Runtime 投影尚未完成，工程可继续编辑但不可发布。")));
@@ -6781,20 +6756,13 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                     valid = valid && assigned;
                     bool validMember = false;
                     if (valid) {
-                        for (const auto &tv : definitions.value(QStringLiteral("objectTypes")).toArray()) {
-                            const auto type = tv.toObject();
-                            if (type.value(QStringLiteral("id")) !=
-                                    obj.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("id")) ||
-                                type.value(QStringLiteral("version")) !=
-                                    obj.value(QStringLiteral("typeRef")).toObject().value(QStringLiteral("version")))
-                                continue;
-                            huayan::domain::engineering::ObjectTypeDefinition parsed;
-                            if (!dr::parseObjectType(type, &parsed)) continue;
-                            for (const auto &member : parsed.members) {
-                                if (member.id.value == memberId.toStdString() &&
-                                    member.category == huayan::domain::engineering::ObjectMemberCategory::Measurement)
-                                    validMember = true;
-                            }
+                        const auto ref=obj.value(QStringLiteral("typeRef")).toObject();
+                        const auto parsed=dr::effectiveObjectType(definitions.value(QStringLiteral("objectTypes")).toArray(),
+                            ref.value(QStringLiteral("id")).toString(),ref.value(QStringLiteral("version")).toString());
+                        if (parsed) for (const auto &member:parsed->members) {
+                            if (member.id.value==memberId.toStdString() &&
+                                member.category==huayan::domain::engineering::ObjectMemberCategory::Measurement)
+                                validMember=true;
                         }
                     }
                     valid = valid && validMember;

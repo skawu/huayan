@@ -62,7 +62,7 @@ int main(int argc, char* argv[])
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
     const auto args = app.arguments();
-    if (args.size() == 8 && args[1] == QStringLiteral("--verify-object-type")) {
+    if (args.size() == 12 && args[1] == QStringLiteral("--verify-object-type")) {
         ProjectDocumentController c;
         const auto doc = c.loadProject(args[2]);
         check(!doc.isEmpty() && c.beginEditing(doc), "fresh process reopens saved real project");
@@ -85,6 +85,29 @@ int main(int argc, char* argv[])
             && !resolved.isEmpty() && resolved.value(QStringLiteral("min")).toInt()==2 &&
             resolved.value(QStringLiteral("max")).toInt()==2,
             "fresh process preserves composite role, exact type reference and narrowed inherited cardinality");
+        const auto allInstances=c.editingObjectInstances();
+        const auto rootA=findById(allInstances,args[8]);
+        const auto rootB=findById(allInstances,args[9]);
+        check(!rootA.isEmpty() && !rootB.isEmpty() && idOf(rootA)!=idOf(rootB) &&
+            rootA.value(QStringLiteral("typeRef")).toMap().value(QStringLiteral("id")).toString()==args[7] &&
+            rootB.value(QStringLiteral("typeRef")).toMap().value(QStringLiteral("id")).toString()==args[7] &&
+            paramsOf(rootA).value(args[10]).toDouble()==7.0 && paramsOf(rootB).value(args[10]).toDouble()==8.5,
+            "fresh process preserves same specialized definition and independent root parameters");
+        QStringList childIds;
+        int countA=0,countB=0;
+        for (const auto &entry:allInstances) {
+            const auto object=entry.toMap(); const auto owner=object.value(QStringLiteral("owner")).toMap();
+            const auto parent=owner.value(QStringLiteral("parentId")).toString();
+            if (parent!=args[8] && parent!=args[9])continue;
+            if (parent==args[8]) ++countA;else ++countB;
+            if (owner.value(QStringLiteral("partRoleId")).toString()!=args[6] ||
+                object.value(QStringLiteral("typeRef")).toMap().value(QStringLiteral("id")).toString()!=args[3])
+                check(false,"reopened owned child exact role and version");
+            childIds.append(idOf(object));
+        }
+        childIds.sort();
+        auto expected=args[11].split(QLatin1Char(','));expected.sort();
+        check(countA==2 && countB==2 && childIds==expected,"fresh process preserves stable independent owned part IDs");
         return g_failures == 0 ? 0 : 1;
     }
 
@@ -96,6 +119,8 @@ int main(int argc, char* argv[])
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
     QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, valveTypeId, reusedId;
     QString tankTypeId, tankMemberId, compositeTypeId, compositeRoleId, specializedId;
+    QString structuredA,structuredB,structuredMemberId;
+    QStringList structuredChildIds;
 
     {
         ProjectDocumentController c;
@@ -593,12 +618,65 @@ int main(int argc, char* argv[])
             {QStringLiteral("version"),QStringLiteral("9.0.0")}});
         check(c.createEditingObjectTypeDraft(missing,stableRevision).isEmpty()&&rev(c)==stableRevision,
               "unresolved base version fails without persistent mutation");
-        check(c.instantiateEditingObjectDraft(specializedId,QStringLiteral("1.0.0"),QStringLiteral("结构实例"),{},stableRevision).isEmpty()
-              && rev(c)==stableRevision,"structured instance execution remains explicitly gated for next slice");
         check(c.undoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().size()==5 &&
               c.redoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().size()==6,
               "structure undo/redo restores entire validated graph");
-        check(c.saveEditingProject(path), "actual QML-authored tank, composite and specialization saved through project authority");
+        check(eng::invokeVoid1s(window,"openModelCategory",QStringLiteral("industrialObject")),
+            "actual shell opens model instance Explorer");
+        QTest::qWait(200);
+        host=window->findChild<QObject*>(QStringLiteral("pageHost"));
+        QObject* instanceEditor=host ? host->property("item").value<QObject*>() : nullptr;
+        if (!instanceEditor || !QString::fromLatin1(instanceEditor->metaObject()->className())
+                .contains(QStringLiteral("HyModelInstanceExplorer"))) return 1;
+        const auto allTypes=c.editingEffectiveObjectTypes();
+        int selected=-1;
+        for (int i=0;i<allTypes.size();++i)
+            if (idOf(allTypes[i].toMap())==specializedId) selected=i;
+        structuredMemberId=idOf(own);
+        const int countBefore=c.editingObjectInstances().size();
+        check(selected>=0 && eng::invokeVoidArgs(instanceEditor,"selectTypeAtIndex",{selected}) &&
+            instanceEditor->setProperty("newObjectName",QStringLiteral("储罐监控 A")) &&
+            eng::invokeVoidArgs(instanceEditor,"setParameterInput",{structuredMemberId,QStringLiteral("6.5"),true}) &&
+            eng::invokeVoidArgs(instanceEditor,"setNewPartCount",{compositeRoleId,QStringLiteral("2")}) &&
+            eng::invokeVoid0(instanceEditor,"createIndustrialObject") &&
+            c.editingObjectInstances().size()==countBefore+3,
+            "real QML creates first specialized root with two required owned parts");
+        structuredA=idOf(c.editingObjectInstances().value(countBefore).toMap());
+        check(eng::invokeVoidArgs(instanceEditor,"selectTypeAtIndex",{selected}) &&
+            instanceEditor->setProperty("newObjectName",QStringLiteral("储罐监控 B")) &&
+            eng::invokeVoidArgs(instanceEditor,"setParameterInput",{structuredMemberId,QStringLiteral("8.5"),true}) &&
+            eng::invokeVoid0(instanceEditor,"createIndustrialObject") &&
+            c.editingObjectInstances().size()==countBefore+6,
+            "real QML creates second distinct specialized root and independent required parts");
+        structuredB=idOf(c.editingObjectInstances().value(countBefore+3).toMap());
+        check(!structuredA.isEmpty() && !structuredB.isEmpty() && structuredA!=structuredB,
+              "both root instances have stable separate identity");
+        int firstIndex=-1;
+        const auto list=c.editingObjectInstances();
+        for (int i=0;i<list.size();++i) {
+            const auto object=list[i].toMap();
+            if (idOf(object)==structuredA)firstIndex=i;
+            const auto owner=object.value(QStringLiteral("owner")).toMap();
+            const auto parent=owner.value(QStringLiteral("parentId")).toString();
+            if (parent==structuredA || parent==structuredB)
+                structuredChildIds.append(idOf(object));
+        }
+        check(structuredChildIds.size()==4 &&
+              firstIndex>=0 && eng::invokeVoidArgs(instanceEditor,"selectObjectAtIndex",{firstIndex}) &&
+              eng::invokeVoidArgs(instanceEditor,"setParameterInput",{structuredMemberId,QStringLiteral("7.0"),false}) &&
+              eng::invokeVoid0(instanceEditor,"updateSelectedObjectParams") &&
+              paramsOf(findById(c.editingObjectInstances(),structuredA)).value(structuredMemberId).toDouble()==7.0 &&
+              paramsOf(findById(c.editingObjectInstances(),structuredB)).value(structuredMemberId).toDouble()==8.5,
+              "real QML updates only selected root inherited parameter; sibling untouched");
+        const int badRev=rev(c);
+        const auto beforeBad=c.editingDocument();
+        check(c.updateEditingObjectInstanceDraft(structuredA,{{structuredMemberId,101.0}},badRev).isEmpty()
+            && c.editingDocument()==beforeBad && rev(c)==badRev,
+            "out-of-effective-domain update rejected atomically");
+        check(c.instantiateEditingObjectTreeDraft(specializedId,QStringLiteral("1.0.0"),QStringLiteral("非法基数"),
+            {},{{compositeRoleId,1}},badRev).isEmpty() && c.editingDocument()==beforeBad && rev(c)==badRev,
+            "invalid role cardinality leaves entire authority unchanged");
+        check(c.saveEditingProject(path), "actual QML-authored definitions and two structured roots saved through project authority");
     }
     // The writer session and QML engine are gone. A new OS process loads only
     // the actual project file, not an in-memory Controller projection.
@@ -607,7 +685,7 @@ int main(int argc, char* argv[])
         child.setProcessChannelMode(QProcess::ForwardedChannels);
         child.start(QCoreApplication::applicationFilePath(), {
             QStringLiteral("--verify-object-type"), path, tankTypeId, tankMemberId,
-            compositeTypeId,compositeRoleId,specializedId});
+            compositeTypeId,compositeRoleId,specializedId,structuredA,structuredB,structuredMemberId,structuredChildIds.join(QLatin1Char(','))});
         const bool completed = child.waitForStarted(5000) && child.waitForFinished(20000);
         check(completed && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
               "independent process verifies saved tank type");
