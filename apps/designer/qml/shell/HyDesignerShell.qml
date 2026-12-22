@@ -4658,6 +4658,7 @@ ApplicationWindow {
                         && String((projectDocumentController.editingDocument.project || {}).projectId || "")
                             === String((root.currentProject || {}).projectId || ""))
                         ? projectDocumentController.editingDocument : ({})
+                    projectTagDefinitions: root.projectReady ? root.projectTags : []
                 }
             }
 
