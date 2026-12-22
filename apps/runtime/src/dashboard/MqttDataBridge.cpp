@@ -486,12 +486,25 @@ void MqttDataBridge::setBrokerUrl(const QString &url)
         return;
     }
     if (m_brokerUri == url.toStdString()) return;
-    m_brokerUri = url.toStdString();
-
-    if (!m_mockMode && m_connected) {
-        disconnectFromBroker();
-        connectToBroker();
+    // The diagnostic projection also records an in-flight connection attempt.
+    // Snapshot it before disconnecting; do not auto-connect an idle bridge.
+    bool restart = m_connected;
+    {
+        QMutexLocker lock(&m_diagMutex);
+        for (const auto &diag : m_diagnostics) {
+            if (diag.name == QStringLiteral("MQTT Broker")
+                && diag.status == SourceStatus::Connecting) {
+                restart = true;
+                break;
+            }
+        }
     }
+    if (!m_mockMode && restart)
+        disconnectFromBroker();
+
+    m_brokerUri = url.toStdString();
+    if (!m_mockMode && restart)
+        connectToBroker();
 
     emit brokerUrlChanged();
 }
