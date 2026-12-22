@@ -2583,6 +2583,8 @@ QVariantMap ProjectDocumentController::createEditingObjectTypeDraft(
             member.insert(QStringLiteral("unit"), raw.value(QStringLiteral("unit")));
         if (raw.contains(QStringLiteral("defaultValue")))
             member.insert(QStringLiteral("defaultValue"), raw.value(QStringLiteral("defaultValue")));
+        if (raw.contains(QStringLiteral("constraints")))
+            member.insert(QStringLiteral("constraints"), raw.value(QStringLiteral("constraints")));
         if (raw.contains(QStringLiteral("description")))
             member.insert(QStringLiteral("description"), raw.value(QStringLiteral("description")));
         members.append(member);

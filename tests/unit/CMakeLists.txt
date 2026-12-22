@@ -45,6 +45,12 @@ target_link_libraries(huayan_canonical_tag_test PRIVATE hy_domain hy_application
 target_compile_features(huayan_canonical_tag_test PRIVATE cxx_std_20)
 add_test(NAME huayan_canonical_tag_test COMMAND huayan_canonical_tag_test)
 
+# Industrial object type value constraints are a pure canonical domain contract.
+add_executable(hyindustrialobjectconstraints_test hyindustrialobjectconstraints_test.cpp)
+target_link_libraries(hyindustrialobjectconstraints_test PRIVATE hy_domain)
+target_compile_features(hyindustrialobjectconstraints_test PRIVATE cxx_std_20)
+add_test(NAME hyindustrialobjectconstraints_test COMMAND hyindustrialobjectconstraints_test)
+
 # #1020 — Qt-free test for the canonical in-memory Tag store (hy_tagstore).
 add_executable(huayan_canonical_tagstore_test canonical_tagstore_test.cpp)
 target_link_libraries(huayan_canonical_tagstore_test PRIVATE hy_tagstore hy_domain hy_application)

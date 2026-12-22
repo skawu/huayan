@@ -19,6 +19,14 @@ enum class ObjectMemberCategory { Parameter, Configuration, Measurement };
 enum class ObjectValueType { Number, Integer, Boolean, String };
 using ObjectScalar = std::variant<double, std::int64_t, bool, std::string>;
 
+// Inclusive bounds apply only to numeric/integer members. Values use the
+// declared scalar type; an empty allowedValues list means no enumeration limit.
+struct ObjectValueConstraints {
+    std::optional<ObjectScalar> minimum;
+    std::optional<ObjectScalar> maximum;
+    std::vector<ObjectScalar> allowedValues;
+};
+
 struct ObjectMemberDefinition {
     CanonicalId id;
     std::string name;
@@ -28,6 +36,7 @@ struct ObjectMemberDefinition {
     bool required{false};
     std::optional<ObjectScalar> defaultValue;
     std::string unit;
+    ObjectValueConstraints constraints;
 };
 
 struct ObjectTypeDefinition {
@@ -71,6 +80,63 @@ struct ObjectModelIssue {
     return false;
 }
 
+[[nodiscard]] inline bool lessObjectNumber(
+    const ObjectScalar &a, const ObjectScalar &b, ObjectValueType type) noexcept
+{
+    // Callers validate scalar types first; integer comparisons remain exact.
+    if (type == ObjectValueType::Integer)
+        return std::get<std::int64_t>(a) < std::get<std::int64_t>(b);
+    const auto number = [](const ObjectScalar &v) {
+        if (const auto *n = std::get_if<double>(&v)) return *n;
+        return static_cast<double>(std::get<std::int64_t>(v));
+    };
+    return number(a) < number(b);
+}
+
+[[nodiscard]] inline bool sameObjectValue(
+    const ObjectScalar &a, const ObjectScalar &b, ObjectValueType type) noexcept
+{
+    if (!matchesObjectValueType(a, type) || !matchesObjectValueType(b, type)) return false;
+    if (type == ObjectValueType::Number || type == ObjectValueType::Integer)
+        return !lessObjectNumber(a, b, type) && !lessObjectNumber(b, a, type);
+    return a == b;
+}
+
+[[nodiscard]] inline bool validObjectConstraints(const ObjectMemberDefinition &member) noexcept
+{
+    const auto type = member.valueType;
+    const auto &c = member.constraints;
+    const bool numeric = type == ObjectValueType::Number || type == ObjectValueType::Integer;
+    if ((c.minimum || c.maximum) && !numeric) return false;
+    if (c.minimum && !matchesObjectValueType(*c.minimum, type)) return false;
+    if (c.maximum && !matchesObjectValueType(*c.maximum, type)) return false;
+    if (c.minimum && c.maximum && lessObjectNumber(*c.maximum, *c.minimum, type))
+        return false;
+    for (std::size_t i = 0; i < c.allowedValues.size(); ++i) {
+        const auto &v = c.allowedValues[i];
+        if (!matchesObjectValueType(v, type)) return false;
+        if (c.minimum && lessObjectNumber(v, *c.minimum, type)) return false;
+        if (c.maximum && lessObjectNumber(*c.maximum, v, type)) return false;
+        for (std::size_t j = 0; j < i; ++j)
+            if (sameObjectValue(c.allowedValues[j], v, type)) return false;
+    }
+    return true;
+}
+
+[[nodiscard]] inline bool satisfiesObjectConstraints(
+    const ObjectScalar &value, const ObjectMemberDefinition &member) noexcept
+{
+    if (!matchesObjectValueType(value, member.valueType) || !validObjectConstraints(member))
+        return false;
+    const auto &c = member.constraints;
+    if (c.minimum && lessObjectNumber(value, *c.minimum, member.valueType)) return false;
+    if (c.maximum && lessObjectNumber(*c.maximum, value, member.valueType)) return false;
+    if (c.allowedValues.empty()) return true;
+    for (const auto &allowed : c.allowedValues)
+        if (sameObjectValue(allowed, value, member.valueType)) return true;
+    return false;
+}
+
 [[nodiscard]] inline bool isExactObjectVersion(const std::string &version) noexcept
 {
     if (version.empty()) return false;
@@ -106,8 +172,13 @@ struct ObjectModelIssue {
             issues.push_back({"member-name-required", member.id.value});
         if (member.category == ObjectMemberCategory::Measurement && member.configurable)
             issues.push_back({"measurement-not-configurable", member.id.value});
+        if (!validObjectConstraints(member))
+            issues.push_back({"invalid-member-constraints", member.id.value});
         if (member.defaultValue && !matchesObjectValueType(*member.defaultValue, member.valueType))
             issues.push_back({"invalid-default-type", member.id.value});
+        else if (member.defaultValue && validObjectConstraints(member) &&
+                 !satisfiesObjectConstraints(*member.defaultValue, member))
+            issues.push_back({"default-out-of-constraints", member.id.value});
     }
     return issues;
 }
@@ -134,6 +205,8 @@ struct ObjectModelIssue {
             issues.push_back({"override-not-permitted", memberId});
         else if (!matchesObjectValueType(value, m.valueType))
             issues.push_back({"override-type-mismatch", memberId});
+        else if (!satisfiesObjectConstraints(value, m))
+            issues.push_back({"override-out-of-constraints", memberId});
     }
     // Draft incompleteness is a diagnostic, never a fabricated default value.
     for (const auto &m : type.members) {

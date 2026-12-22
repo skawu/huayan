@@ -75,6 +75,20 @@
         },
         "description": {
           "type": "string"
+        },
+        "constraints": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minimum": {"type": "number"},
+            "maximum": {"type": "number"},
+            "allowedValues": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {"type": ["string", "number", "integer", "boolean"]}
+            }
+          }
         }
       }
     },

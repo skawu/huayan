@@ -138,6 +138,31 @@ inline bool parseObjectType(const QJsonObject &json,
         else if (valueType == QStringLiteral("boolean")) member.valueType = ObjectValueType::Boolean;
         else if (valueType == QStringLiteral("string")) member.valueType = ObjectValueType::String;
         else return false;
+        if (m.contains(QStringLiteral("constraints"))) {
+            const auto raw = m.value(QStringLiteral("constraints"));
+            if (!raw.isObject()) return false;
+            const auto c = raw.toObject();
+            for (auto it = c.constBegin(); it != c.constEnd(); ++it)
+                if (it.key() != QStringLiteral("minimum") &&
+                    it.key() != QStringLiteral("maximum") &&
+                    it.key() != QStringLiteral("allowedValues")) return false;
+            for (const auto &key : {QStringLiteral("minimum"), QStringLiteral("maximum")}) {
+                if (!c.contains(key)) continue;
+                const auto value = readScalar(c.value(key), member.valueType);
+                if (!value) return false;
+                if (key == QStringLiteral("minimum")) member.constraints.minimum = *value;
+                else member.constraints.maximum = *value;
+            }
+            if (c.contains(QStringLiteral("allowedValues"))) {
+                const auto values = c.value(QStringLiteral("allowedValues"));
+                if (!values.isArray() || values.toArray().isEmpty()) return false;
+                for (const auto &v : values.toArray()) {
+                    const auto scalar = readScalar(v, member.valueType);
+                    if (!scalar) return false;
+                    member.constraints.allowedValues.push_back(*scalar);
+                }
+            }
+        }
         if (m.contains(QStringLiteral("defaultValue"))) {
             auto value = readScalar(m.value(QStringLiteral("defaultValue")), member.valueType);
             if (!value) return false;
