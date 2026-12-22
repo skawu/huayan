@@ -18,6 +18,18 @@ Rectangle {
     // Read-only projection of the active ProjectDocumentController authority.
     property var projectDocument: ({})
     property var projectTagDefinitions: []
+    property var validationHandler: null
+    property int editingRevision: -1
+    property var diagnosticResult: null
+    onEditingRevisionChanged: diagnosticResult = null
+    function runEngineeringDiagnosis() {
+        diagnosticResult = null
+        if (!projectAvailable || typeof validationHandler !== "function") return
+        const revision = editingRevision
+        const result = validationHandler(projectDocument)
+        if (revision === editingRevision && result && typeof result.ok === "boolean")
+            diagnosticResult = result
+    }
     property string selectedTag: ""
     property var baselineValues: ({})
     readonly property var projectTags: {
@@ -30,7 +42,7 @@ Rectangle {
         })
     }
     readonly property bool projectAvailable: !!(root.projectDocument && root.projectDocument.project)
-    readonly property bool canRefresh: projectAvailable
+    readonly property bool canRefresh: projectAvailable && typeof validationHandler === "function"
     onProjectDocumentChanged: {
         const rows = root.projectTags
         if (!rows.some(function (row) { return row.tag === root.selectedTag }))
@@ -92,16 +104,38 @@ Rectangle {
                     spacing: 6
                     Rectangle {
                         width: 8; height: 8; radius: 4
-                        color: root.connected ? HyTokens.stateGood : HyTokens.stateCriticalRed
+                        color: root.projectAvailable ? HyTokens.stateGood : HyTokens.stateCriticalRed
                     }
                     Text {
                         id: connText
-                        text: root.connected ? "工程已加载" : "无可诊断工程"
+                        text: root.projectAvailable ? "工程已加载" : "无可诊断工程"
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 12
                     }
                 }
+            }
+        }
+
+        Text {
+            Layout.fillWidth: true
+            text: !root.diagnosticResult ? "尚未执行工程检查" :
+                "当前修订 " + root.editingRevision + " · 错误 " + (root.diagnosticResult.errors || []).length
+                + " · 警告 " + (root.diagnosticResult.warnings || []).length
+            color: HyTokens.textPrimary
+            wrapMode: Text.WordWrap
+        }
+        ListView {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(contentHeight, 160)
+            clip: true
+            model: root.diagnosticResult ? [].concat(root.diagnosticResult.errors || [], root.diagnosticResult.warnings || []) : []
+            delegate: Text {
+                required property var modelData
+                width: ListView.view.width
+                text: String(modelData.code || "") + " · " + String(modelData.message || "")
+                color: HyTokens.textPrimary
+                wrapMode: Text.WordWrap
             }
         }
 
@@ -141,7 +175,7 @@ Rectangle {
                             Text {
                                 id: refreshText
                                 anchors.centerIn: parent
-                                text: "刷新"
+                                text: "检查工程"
                                 color: HyTokens.textOnAccent
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: 12
@@ -151,7 +185,7 @@ Rectangle {
                                 enabled: root.canRefresh
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
-                                    if (root.canRefresh) root.refreshProjectDiagnostics()
+                                    if (root.canRefresh) root.runEngineeringDiagnosis()
                                 }
                             }
                         }
@@ -180,7 +214,7 @@ Rectangle {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 2
-                        model: root.connected ? root.projectTags : []
+                        model: root.projectAvailable ? root.projectTags : []
                         delegate: Rectangle {
                             required property var modelData
                             width: ListView.view.width
@@ -213,7 +247,7 @@ Rectangle {
                                     spacing: 4
                                     Rectangle {
                                         width: 8; height: 8; radius: 4
-                                        color: root.connected ? (root.qualityColor[modelData.quality] || HyTokens.textSecondary) : HyTokens.textSecondary
+                                        color: root.projectAvailable ? (root.qualityColor[modelData.quality] || HyTokens.textSecondary) : HyTokens.textSecondary
                                     }
                                     Text {
                                         text: modelData.quality
@@ -246,7 +280,7 @@ Rectangle {
                     }
 
                     Text {
-                        visible: !root.connected
+                        visible: !root.projectAvailable
                         Layout.fillWidth: true
                         text: "当前展示工程定义数据；未接入现场观测值。"
                         color: HyTokens.stateCriticalRed
