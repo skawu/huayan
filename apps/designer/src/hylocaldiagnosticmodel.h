@@ -12,6 +12,9 @@
 #include <QUrl>
 #include <QVariantMap>
 #include <QRegularExpression>
+#include <QSet>
+#include <QLoggingCategory>
+#include <QElapsedTimer>
 
 // Explicitly enabled local Ollama adapter. No tools, credentials, redirects or cloud endpoint.
 class HyLocalDiagnosticModel final : public QObject {
@@ -35,6 +38,7 @@ public:
             callback.call({QJSValue(QJSValue::NullValue)}); return;
         }
         QJsonArray safe;
+        QSet<QString> ids;
         for (const auto &v : rows) {
             const auto row = v.toObject();
             const auto id = row.value("evidenceId").toString();
@@ -42,26 +46,30 @@ public:
             const auto level = row.value("level").toString();
             if (!QRegularExpression("^[E][0-9]{1,4}$").match(id).hasMatch()
                 || !QRegularExpression("^[A-Z][A-Z0-9_]{0,95}$").match(code).hasMatch()
-                || (level != "error" && level != "warning")) {
+                || ids.contains(id) || (level != "error" && level != "warning")) {
                 callback.call({QJSValue(QJSValue::NullValue)}); return;
             }
+            ids.insert(id);
             safe.append(QJsonObject{{"evidenceId",id},{"code",code},{"level",level}});
         }
         QJsonObject payload{{"model",qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")},
             {"stream",false},{"format","json"},
-            {"prompt",QStringLiteral("Explain these design-time validation codes in Chinese. Do not invent project facts. Return JSON only: {\\\"suggestions\\\":[{\\\"text\\\":\\\"...\\\",\\\"evidenceIds\\\":[\\\"E1\\\"]}]}. Advisory only, no control or release approval. Evidence: ")
+            {"prompt",QStringLiteral("Explain these design-time validation codes in Chinese. Do not invent project facts. Return JSON only: {\"suggestions\":[{\"text\":\"...\",\"evidenceIds\":[\"E1\"]}]}. Advisory only, no control or release approval. Evidence: ")
                 + QString::fromUtf8(QJsonDocument(safe).toJson(QJsonDocument::Compact))}};
         QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:11434/api/generate")));
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
         busy_ = true;
+        QElapsedTimer elapsed;
+        elapsed.start();
+        qInfo("Huayan local diagnostic request: evidence_count=%d", int(safe.size()));
         auto *reply = network_.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
         reply->setReadBufferSize(65537);
         connect(reply, &QNetworkReply::readyRead, reply, [reply] {
             if (reply->bytesAvailable() > 65536) reply->abort();
         });
         QTimer::singleShot(30000, reply, [reply] { if (!reply->isFinished()) reply->abort(); });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, callback]() mutable {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, callback, elapsed]() mutable {
             busy_ = false;
             QJSValue result(QJSValue::NullValue);
             if (reply->error() == QNetworkReply::NoError && reply->bytesAvailable() <= 65536
@@ -73,6 +81,8 @@ public:
                     result = QJSValue(QString::fromUtf8(inner.toJson(QJsonDocument::Compact)));
                 }
             }
+            qInfo("Huayan local diagnostic response: parsed=%d elapsed_ms=%lld",
+                  int(!result.isNull()), static_cast<long long>(elapsed.elapsed()));
             reply->deleteLater();
             callback.call({result});
         });
