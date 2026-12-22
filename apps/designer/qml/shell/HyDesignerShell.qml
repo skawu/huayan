@@ -4652,7 +4652,13 @@ ApplicationWindow {
 
             Component {
                 id: onlineDiagnosticsPageComponent
-                Workspaces.HyDiagnosticsPage { anchors.fill: parent }
+                Workspaces.HyDiagnosticsPage {
+                    anchors.fill: parent
+                    projectDocument: (root.projectReady && projectDocumentController.hasEditingSession
+                        && String((projectDocumentController.editingDocument.project || {}).projectId || "")
+                            === String((root.currentProject || {}).projectId || ""))
+                        ? projectDocumentController.editingDocument : ({})
+                }
             }
 
             Component {
