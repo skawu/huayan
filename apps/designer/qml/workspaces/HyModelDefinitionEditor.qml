@@ -31,6 +31,12 @@ Rectangle {
     property string objectMeasurementName: ""
     property string objectTypeStatus: ""
     property var pendingMembers: []
+    property string objectTypeKind: "atomic"
+    property var objectBaseTypeRef: ({})
+    property var objectBasePreview: ({})
+    readonly property var inheritedMembers: (root.objectBasePreview.effectiveDefinition || {}).members || []
+    readonly property var inheritedParts: (root.objectBasePreview.effectiveDefinition || {}).parts || []
+    property var pendingParts: []
     property var pendingRoles: []
     property string editingObjectTypeId: ""
     property string editingObjectTypeVersion: ""
@@ -41,6 +47,13 @@ Rectangle {
     onObjectParameterNameChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
     onObjectMeasurementNameChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
     onPendingMembersChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
+    onObjectTypeKindChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
+    onObjectBaseTypeRefChanged: {
+        root.objectTypePreview = ({})
+        root.objectTypePreviewRevision = -1
+        root.refreshBasePreview()
+    }
+    onPendingPartsChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
 
     function resetIndustrialTypeEditor() {
         root.editingObjectTypeId = ""
@@ -50,6 +63,9 @@ Rectangle {
         root.objectParameterName = ""
         root.objectMeasurementName = ""
         root.pendingMembers = []
+        root.objectTypeKind = "atomic"
+        root.objectBaseTypeRef = ({})
+        root.pendingParts = []
         root.objectTypePreview = ({})
         root.objectTypePreviewRevision = -1
     }
@@ -59,10 +75,74 @@ Rectangle {
         root.editingObjectTypeVersion = String(type.version || "")
         root.editingObjectTypeRevision = projectDocumentController ? projectDocumentController.editingRevision : -1
         root.objectTypeName = String(type.name || "")
+        root.objectTypeKind = String(type.kind || "atomic")
+        root.objectBaseTypeRef = Object.assign({}, type.baseTypeRef || {})
+        root.pendingParts = (type.parts || []).map(function(p) {
+            return Object.assign({}, p, {typeRef:Object.assign({},p.typeRef || {})})
+        })
         root.pendingMembers = (type.members || []).map(function(m) {
             return Object.assign({}, m)
         })
         root.objectTypeStatus = "编辑 v" + root.editingObjectTypeVersion + " 草稿；已引用的结构需要新版本后迁移。"
+    }
+    function refreshBasePreview() {
+        root.objectBasePreview = ({})
+        if (!root.objectBaseTypeRef.id || !projectDocumentController) return
+        const i = root.typeChoiceIndex(root.objectBaseTypeRef.id,root.objectBaseTypeRef.version)
+        if (i < 0) return
+        root.objectBasePreview = projectDocumentController.previewEditingObjectTypeDraft(
+            root.objectTypeDrafts[i],projectDocumentController.editingRevision) || ({})
+    }
+    function addInheritedMember(index) {
+        const m = root.inheritedMembers[index]
+        if (!m || root.pendingMembers.some(function(item) { return item.id === m.id })) return
+        root.pendingMembers = root.pendingMembers.concat([Object.assign({},m)])
+    }
+    function addInheritedPart(index) {
+        const p = root.inheritedParts[index]
+        if (!p || root.pendingParts.some(function(item) { return item.id === p.id })) return
+        root.pendingParts = root.pendingParts.concat([Object.assign({},p,{typeRef:Object.assign({},p.typeRef)})])
+    }
+    function objectTypeRefChoices() {
+        return root.objectTypeDrafts.filter(function(t) {
+            return t.id !== root.editingObjectTypeId
+        }).map(function(t) {
+            return {id:String(t.id), version:String(t.version), label:String(t.name) + " · v" + String(t.version)}
+        })
+    }
+    function objectRefIndex(choices, ref) {
+        return choices.findIndex(function(t) {
+            return t.id === String((ref || {}).id || "") && t.version === String((ref || {}).version || "")
+        })
+    }
+    function objectRefLabel(ref) {
+        const i = root.typeChoiceIndex(ref.id,ref.version)
+        const t = root.objectTypeDrafts[i]
+        return t ? (t.name + " · v" + t.version) : String(ref.id || "") + " · v" + String(ref.version || "")
+    }
+    function addPartRole() {
+        const t = root.objectTypeRefChoices()[0]
+        if (!t) {
+            root.objectTypeStatus = "请先建立可引用的其他对象类型。"
+            return
+        }
+        root.pendingParts = root.pendingParts.concat([{name:"",typeRef:{id:t.id,version:t.version},min:1,max:1}])
+    }
+    function updatePartRole(index, patch) {
+        if (!root.pendingParts[index]) return
+        const next = root.pendingParts.slice()
+        next[index] = Object.assign({},next[index],patch)
+        root.pendingParts = next
+    }
+    function removePartRole(index) {
+        const next = root.pendingParts.slice()
+        next.splice(index,1)
+        root.pendingParts = next
+    }
+    function partCount(value) {
+        if (String(value).trim() === "") return null
+        const n = Number(value)
+        return Number.isSafeInteger(n) && n >= 0 && n <= 4294967295 ? n : null
     }
     function scalarText(value) {
         return value === undefined || value === null ? "" : String(value)
@@ -185,6 +265,7 @@ Rectangle {
     function reloadObjectTypes() {
         root.objectTypeDrafts = projectDocumentController
             ? projectDocumentController.editingObjectTypes() : []
+        root.refreshBasePreview()
     }
     // 应用定义：真实 controller 命令，角色必须引用已存在的对象类型草稿 (id+version)。
     property var applicationDefinitions: []
@@ -299,12 +380,30 @@ Rectangle {
             if (m.unit !== undefined) m.unit = String(m.unit).trim()
             members.push(m)
         }
-        if (!root.objectTypeName.trim() || !members.length
+        if (!root.objectTypeName.trim() ||
+                (!members.length && root.objectTypeKind === "atomic" && !root.objectBaseTypeRef.id)
                 || members.some(function(m, i) { return members.findIndex(function(other) { return other.name === m.name }) !== i })) {
-            root.objectTypeStatus = "请填写类型名称和至少一个成员，成员名称不能重复"
+            root.objectTypeStatus = "请填写类型名称；独立原子类型至少一个成员，成员名称不能重复"
             return null
         }
-        const def = { name:root.objectTypeName.trim(),members:members }
+        const def = { name:root.objectTypeName.trim(),kind:root.objectTypeKind,members:members }
+        if (root.objectBaseTypeRef.id) def.baseTypeRef = Object.assign({},root.objectBaseTypeRef)
+        const parts = []
+        for (const part of root.pendingParts) {
+            const min = root.partCount(part.min)
+            const max = part.max === null ? null : root.partCount(part.max)
+            if (!String(part.name || "").trim() || !part.typeRef || !part.typeRef.id || !part.typeRef.version ||
+                min === null || (part.max !== null && (max === null || max < min))) {
+                root.objectTypeStatus = "请填写部件角色、精确类型版本及有效基数（或明确开放上限）。"
+                return null
+            }
+            parts.push(Object.assign({},part,{name:String(part.name).trim(),min:min,max:max}))
+        }
+        if (parts.length || root.objectTypeKind === "composite") def.parts = parts
+        if (root.objectTypeKind === "atomic" && parts.length) {
+            root.objectTypeStatus = "原子对象不能拥有部件，请明确移除部件或选择组合对象。"
+            return null
+        }
         if (root.editingObjectTypeId) {
             def.id = root.editingObjectTypeId
             def.version = root.editingObjectTypeVersion
@@ -312,6 +411,28 @@ Rectangle {
             if (old && old.description !== undefined) def.description = old.description
         }
         return def
+    }
+    function objectTypeErrorText(raw) {
+        const code = String(raw || "").split(" [")[0]
+        const errors = {
+            "missing-part-type-version": "部件引用的准确对象类型版本不存在，请重新选择。",
+            "missing-specialization-version": "专业化基础版本不存在，请重新选择。",
+            "specialization-cycle": "专业化关系形成循环，不能提交。",
+            "part-ownership-cycle": "组合拥有关系形成循环，不能提交。",
+            "invalid-part-cardinality": "部件最少/最多数量不成立。",
+            "inherited-role-semantics-widened": "继承部件只能收窄基数或选择明确的专业化类型，不能扩大或改换语义。",
+            "inherited-member-semantics-changed": "继承成员的类型、分类、单位及语义必须保持，约束只能收窄。",
+            "inherited-default-out-of-constraints": "收窄后的约束不接受原默认值，请提供符合约束的默认值。",
+            "duplicate-effective-member-name": "生效成员名称重复，不能用新身份替换继承成员。",
+            "duplicate-effective-role-name": "生效部件角色名称重复。",
+            "duplicate-effective-element-id": "生效成员或角色身份冲突。",
+            "unrelated-model-element-id": "继承成员或部件身份不能被无关类型复用。",
+            "composite-type-requires-part": "组合对象必须具有至少一个生效部件角色。",
+            "atomic-type-owns-parts": "原子对象不能拥有部件。",
+            "OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION": "该类型已被引用，结构变更需要建立新版本。",
+            "OBJECT_TYPE_CONTRACT_INVALID": "类型或成员约束不符合正式模型定义，请核对输入。"
+        }
+        return errors[code] || String(raw || "定义校验未通过")
     }
     function previewIndustrialType() {
         if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
@@ -326,7 +447,7 @@ Rectangle {
         }
         const preview = projectDocumentController.previewEditingObjectTypeDraft(def, rev)
         if (!preview || !preview.id) {
-            root.objectTypeStatus = "定义校验未通过：" + projectDocumentController.lastError
+            root.objectTypeStatus = "定义校验未通过：" + root.objectTypeErrorText(projectDocumentController.lastError)
             return
         }
         // Persist only the exact validated candidate. Editing any field requires
@@ -346,7 +467,7 @@ Rectangle {
             ? projectDocumentController.updateEditingObjectTypeDraft(root.editingObjectTypeId, root.editingObjectTypeVersion, preview, rev)
             : projectDocumentController.createEditingObjectTypeDraft(preview, rev)
         if (!saved || !saved.id) {
-            root.objectTypeStatus = "提交失败：" + projectDocumentController.lastError
+            root.objectTypeStatus = "提交失败：" + root.objectTypeErrorText(projectDocumentController.lastError)
             return
         }
         root.shellRoot.projectDirty = true
@@ -750,6 +871,111 @@ Rectangle {
                             }
                             RowLayout {
                                 Layout.fillWidth: true
+                                Label { text: "结构"; color: root.inkColor }
+                                ComboBox {
+                                    objectName: "objectTypeKindCombo"
+                                    Layout.preferredWidth: 130
+                                    model: [{label:"原子",key:"atomic"},{label:"组合",key:"composite"}]
+                                    textRole: "label"
+                                    currentIndex: root.objectTypeKind === "composite" ? 1 : 0
+                                    onActivated: function(i) { root.objectTypeKind = model[i].key }
+                                }
+                                Label { text: "专业化基础"; color: root.inkColor }
+                                ComboBox {
+                                    objectName: "objectBaseTypeCombo"
+                                    Layout.fillWidth: true
+                                    model: [{label:"无（独立定义）",id:"",version:""}].concat(root.objectTypeRefChoices())
+                                    textRole: "label"
+                                    currentIndex: root.objectRefIndex(model,root.objectBaseTypeRef)
+                                    onActivated: function(i) {
+                                        root.objectBaseTypeRef = model[i].id ? {id:model[i].id,version:model[i].version} : ({})
+                                    }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "部件角色及基数"; color: root.inkColor; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Button {
+                                    objectName: "addObjectPartRole"
+                                    text: "＋ 部件"
+                                    enabled: root.objectTypeKind === "composite" && root.objectTypeRefChoices().length > 0
+                                    onClicked: root.addPartRole()
+                                }
+                            }
+                            RowLayout {
+                                visible: root.inheritedParts.length > 0
+                                Layout.fillWidth: true
+                                ComboBox {
+                                    id: inheritedPartChoice
+                                    Layout.fillWidth: true
+                                    model: root.inheritedParts.map(function(p){ return p.name + " · " + root.objectRefLabel(p.typeRef) })
+                                }
+                                Button {
+                                    text: "收窄继承部件"
+                                    enabled: inheritedPartChoice.currentIndex >= 0
+                                    onClicked: root.addInheritedPart(inheritedPartChoice.currentIndex)
+                                }
+                            }
+                            Repeater {
+                                model: root.pendingParts.length
+                                delegate: ColumnLayout {
+                                    id: partEditor
+                                    required property int index
+                                    readonly property var part: root.pendingParts[index] || ({})
+                                    Layout.fillWidth: true
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            placeholderText: "部件角色"
+                                            text: partEditor.part.name || ""
+                                            onTextEdited: root.updatePartRole(partEditor.index,{name:text})
+                                        }
+                                        ComboBox {
+                                            Layout.fillWidth: true
+                                            model: root.objectTypeRefChoices()
+                                            textRole: "label"
+                                            currentIndex: root.objectRefIndex(model,partEditor.part.typeRef)
+                                            onActivated: function(i) {
+                                                root.updatePartRole(partEditor.index,{typeRef:{id:model[i].id,version:model[i].version}})
+                                            }
+                                        }
+                                        ToolButton { text: "移除"; onClicked: root.removePartRole(partEditor.index) }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: "最少数量"; color: root.mutedColor }
+                                        TextField {
+                                            Layout.preferredWidth: 90
+                                            text: root.scalarText(partEditor.part.min)
+                                            onTextEdited: root.updatePartRole(partEditor.index,{min:text})
+                                        }
+                                        Label { text: "最多数量"; color: root.mutedColor }
+                                        TextField {
+                                            Layout.preferredWidth: 90
+                                            enabled: partEditor.part.max !== null
+                                            text: root.scalarText(partEditor.part.max)
+                                            onTextEdited: root.updatePartRole(partEditor.index,{max:text})
+                                        }
+                                        CheckBox {
+                                            text: "开放上限"
+                                            checked: partEditor.part.max === null
+                                            onToggled: root.updatePartRole(partEditor.index,{
+                                                max:checked ? null : Math.max(1,root.partCount(partEditor.part.min) || 0)})
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                visible: root.objectTypeKind === "composite" || !!root.objectBaseTypeRef.id
+                                text: "仅编辑结构草稿；有效成员来自专业化关系，部件成员不会自动提升。组合/专业化实例化在下一阶段开放。"
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
                                 Label { text: "自定义成员"; color: root.inkColor; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Button { text: "＋ 添加成员"; onClicked: root.addMember() }
@@ -767,6 +993,20 @@ Rectangle {
                                     onClicked: root.applyIndustrialTypeHistory(true)
                                 }
                                 Button { text: "新建"; onClicked: root.resetIndustrialTypeEditor() }
+                            }
+                            RowLayout {
+                                visible: root.inheritedMembers.length > 0
+                                Layout.fillWidth: true
+                                ComboBox {
+                                    id: inheritedMemberChoice
+                                    Layout.fillWidth: true
+                                    model: root.inheritedMembers.map(function(m){ return m.name + " · " + m.valueType })
+                                }
+                                Button {
+                                    text: "收窄继承成员"
+                                    enabled: inheritedMemberChoice.currentIndex >= 0
+                                    onClicked: root.addInheritedMember(inheritedMemberChoice.currentIndex)
+                                }
                             }
                             Repeater {
                                 model: root.pendingMembers.length
@@ -879,7 +1119,7 @@ Rectangle {
                                     color: root.inkColor; font.bold: true
                                 }
                                 Repeater {
-                                    model: root.objectTypePreview.members || []
+                                    model: (root.objectTypePreview.effectiveDefinition || {}).members || root.objectTypePreview.members || []
                                     delegate: Text {
                                         required property var modelData
                                         Layout.fillWidth: true
@@ -893,6 +1133,17 @@ Rectangle {
                                         color: root.inkColor
                                     }
                                 }
+                                Repeater {
+                                    model: (root.objectTypePreview.effectiveDefinition || {}).parts || []
+                                    delegate: Text {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        text: "部件：" + modelData.name + " · " + root.objectRefLabel(modelData.typeRef)
+                                            + " · 基数 " + modelData.min + "–" + (modelData.max === null ? "不限" : modelData.max)
+                                        color: root.inkColor
+                                    }
+                                }
                             }
                             Repeater {
                                 model: root.objectTypeDrafts
@@ -902,7 +1153,9 @@ Rectangle {
                                     Text {
                                         Layout.fillWidth: true
                                         wrapMode: Text.WordWrap
-                                        text: "· " + modelData.name + " · v" + modelData.version + " · 草稿（不可发布）"
+                                        text: "· " + modelData.name + " · v" + modelData.version +
+                                              " · " + (modelData.kind === "composite" ? "组合" : "原子") +
+                                              (modelData.baseTypeRef ? " · 专业化" : "") + " · 草稿（不可发布）"
                                         color: root.inkColor; font.pixelSize: 11
                                     }
                                     Button { text: "编辑"; onClicked: root.editIndustrialType(modelData) }

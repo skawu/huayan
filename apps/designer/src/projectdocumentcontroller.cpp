@@ -2619,19 +2619,55 @@ bool ProjectDocumentController::applyObjectTypeHistory(bool redo, int expectedRe
 QVariantMap ProjectDocumentController::previewEditingObjectTypeDraft(
     const QVariantMap &definition, int expectedRevision)
 {
+    namespace draft = huayan::designer::objectdraft;
     if (!hasEditingSession() || expectedRevision != m_editingRevision) {
         setLastError(QStringLiteral("OBJECT_TYPE_STALE_EDITING_REVISION"));
         return {};
     }
-    QJsonObject normalized;
+    QJsonObject normalized, slot, objects;
     QString error;
-    if (!huayan::designer::objectdraft::normalizeObjectType(
-            QJsonObject::fromVariantMap(definition), &normalized, &error)) {
+    if (!draft::normalizeObjectType(QJsonObject::fromVariantMap(definition), &normalized, &error)) {
         setLastError(error);
         return {};
     }
+    if (!draft::sessionSlot(m_editingDocument,QStringLiteral("definitions"),&slot) ||
+        !draft::sessionSlot(m_editingDocument,QStringLiteral("objects"),&objects)) {
+        setLastError(QStringLiteral("INVALID_CANONICAL_OBJECT_MODEL")); return {};
+    }
+    const auto previous = slot.value(QStringLiteral("objectTypes"));
+    if (!previous.isUndefined() && !previous.isArray()) {
+        setLastError(QStringLiteral("OBJECT_TYPES_ARRAY_INVALID")); return {};
+    }
+    auto types = previous.toArray();
+    const auto id = normalized.value(QStringLiteral("id")).toString();
+    const auto version = normalized.value(QStringLiteral("version")).toString();
+    qsizetype index = -1;
+    for (qsizetype i=0;i<types.size();++i) {
+        if (!types.at(i).isObject()) { setLastError(QStringLiteral("OBJECT_TYPES_EXISTING_INVALID")); return {}; }
+        const auto item = types.at(i).toObject();
+        if (item.value(QStringLiteral("id")).toString() != id ||
+            item.value(QStringLiteral("version")).toString() != version) continue;
+        if (index >= 0) { setLastError(QStringLiteral("OBJECT_TYPE_VERSION_EXISTS")); return {}; }
+        index=i;
+        if (draft::structuralObjectTypeChange(item,normalized) &&
+            (draft::containsExactTypeRef(slot,id,version) || draft::containsExactTypeRef(objects,id,version))) {
+            setLastError(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION")); return {};
+        }
+    }
+    if (index>=0) types.replace(index,normalized);
+    else types.append(normalized);
+    huayan::domain::engineering::ObjectTypeGraphResolution graph;
+    if (!draft::validateObjectTypeGraph(types,&graph,&error)) {
+        setLastError(error); return {};
+    }
+    const auto key = std::make_pair(id.toStdString(),version.toStdString());
+    auto output = normalized.toVariantMap();
+    // Keep authored fields and effective structure separate. The commit
+    // normalizer ignores this display-only projection and revalidates.
+    output.insert(QStringLiteral("effectiveDefinition"),
+                  draft::objectTypeEffectiveProjection(graph.effective.at(key)).toVariantMap());
     setLastError(QString());
-    return normalized.toVariantMap();
+    return output;
 }
 
 QVariantMap ProjectDocumentController::createEditingObjectTypeDraft(
@@ -2674,6 +2710,10 @@ QVariantMap ProjectDocumentController::createEditingObjectTypeDraft(
         }
     }
     types.append(normalized);
+    if (!draft::validateObjectTypeGraph(types,nullptr,&error)) {
+        setLastError(error);
+        return {};
+    }
     slot.insert(QStringLiteral("objectTypes"), types);
     const QVariantMap before = m_editingDocument;
     draft::setSessionSlot(&m_editingDocument, QStringLiteral("definitions"), slot);
@@ -2737,7 +2777,7 @@ QVariantMap ProjectDocumentController::updateEditingObjectTypeDraft(
         setLastError(error);
         return {};
     }
-    if (normalized.value(QStringLiteral("members")) != previous.value(QStringLiteral("members")) &&
+    if (draft::structuralObjectTypeChange(previous,normalized) &&
         (draft::containsExactTypeRef(definitions, typeId, typeVersion) ||
          draft::containsExactTypeRef(objects, typeId, typeVersion))) {
         setLastError(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION"));
@@ -2748,6 +2788,10 @@ QVariantMap ProjectDocumentController::updateEditingObjectTypeDraft(
         return normalized.toVariantMap();
     }
     types.replace(index, normalized);
+    if (!draft::validateObjectTypeGraph(types,nullptr,&error)) {
+        setLastError(error);
+        return {};
+    }
     definitions.insert(QStringLiteral("objectTypes"), types);
     const QVariantMap before = m_editingDocument;
     draft::setSessionSlot(&m_editingDocument, QStringLiteral("definitions"), definitions);
@@ -2806,6 +2850,10 @@ QVariantMap ProjectDocumentController::instantiateEditingObjectDraft(
     }
     if (!found) {
         setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));
+        return {};
+    }
+    if (resolved.kind != model::ObjectTypeKind::Atomic || resolved.baseTypeRef) {
+        setLastError(QStringLiteral("STRUCTURED_TYPE_INSTANCE_NOT_YET_SUPPORTED"));
         return {};
     }
     model::IndustrialObjectInstance instance;
@@ -3323,6 +3371,11 @@ QVariantMap ProjectDocumentController::updateEditingObjectInstanceDraft(
     }
     if (!found) {
         setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));
+        return {};
+    }
+
+    if (resolved.kind != model::ObjectTypeKind::Atomic || resolved.baseTypeRef) {
+        setLastError(QStringLiteral("STRUCTURED_TYPE_INSTANCE_NOT_YET_SUPPORTED"));
         return {};
     }
 

@@ -124,6 +124,8 @@ int main()
     require(hasIssue(eng::resolveObjectTypeGraph(bad),"duplicate-effective-element-id"),"role cannot collide with inherited member id");
     bad=valid;bad[3].kind=eng::ObjectTypeKind::Atomic;bad[3].parts.clear();
     require(hasIssue(eng::resolveObjectTypeGraph(bad),"atomic-type-owns-parts"),"atomic specialization cannot inherit owned parts");
+    bad=valid;bad[3].baseTypeRef.reset();
+    require(hasIssue(eng::resolveObjectTypeGraph(bad),"unrelated-model-element-id"),"unrelated definition cannot reuse inherited stable identity");
     bad=valid;bad.push_back(sensor);
     require(hasIssue(eng::resolveObjectTypeGraph(bad),"duplicate-type-version"),"duplicate exact definition identity rejected");
     auto emptyComposite=atomic("Empty");emptyComposite.kind=eng::ObjectTypeKind::Composite;

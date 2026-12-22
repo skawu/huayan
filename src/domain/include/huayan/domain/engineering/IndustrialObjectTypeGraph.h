@@ -191,6 +191,34 @@ inline ObjectTypeGraphResolution resolveObjectTypeGraph(
         return result;
     }
 
+    // The same contributed element ID can occur in concrete versions of
+    // its own lineage and in descendant overrides, but never as a new
+    // unrelated declaration. Resolve its earliest declaring ancestor.
+    std::map<std::string,std::pair<std::string,bool>> elementOwners;
+    for (const auto &[key,type] : indexed) {
+        auto checkOwner = [&](const std::string &id,bool part) {
+            std::string origin = key.first;
+            auto parent = type->baseTypeRef;
+            while (parent) {
+                const auto *ancestor = indexed.at(objectTypeKey(*parent));
+                const bool declared = part
+                    ? std::any_of(ancestor->parts.begin(),ancestor->parts.end(),[&](const auto &p){return p.id.value==id;})
+                    : std::any_of(ancestor->members.begin(),ancestor->members.end(),[&](const auto &m){return m.id.value==id;});
+                if (declared) origin = ancestor->id.value;
+                parent = ancestor->baseTypeRef;
+            }
+            const auto identity = std::make_pair(origin,part);
+            const auto [it,inserted] = elementOwners.emplace(id,identity);
+            if (!inserted && it->second != identity) report(key,"unrelated-model-element-id",id);
+        };
+        for (const auto &m : type->members) checkOwner(m.id.value,false);
+        for (const auto &p : type->parts) checkOwner(p.id.value,true);
+    }
+    if (!result.issues.empty()) {
+        result.effective.clear();
+        return result;
+    }
+
     // Validate ownership on effective definitions, not merely local edges:
     // inherited parts can introduce a cycle even when each local graph was acyclic.
     std::map<ObjectTypeKey, Visit> ownership;
