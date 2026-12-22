@@ -13,6 +13,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QHash>
+#include <QSet>
 
 #include <huayan/foundation/schema/SchemaValidator.h>
 
@@ -43,6 +44,8 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
         return std::nullopt;
     }
     const QByteArray catalogBytes = catalogFile.readAll();
+    if (catalogFile.error() != QFileDevice::NoError)
+        return std::nullopt;
     const QJsonDocument catalogDoc = QJsonDocument::fromJson(catalogBytes);
     if (!catalogDoc.isObject()) {
         return std::nullopt;
@@ -119,6 +122,8 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
             return {};
         }
         const QByteArray raw = f.readAll();
+        if (f.error() != QFileDevice::NoError)
+            return {};
 
         const QString actual = QString::fromLatin1(
             QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex()).toLower();
@@ -145,12 +150,24 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
     };
 
     DesignerAssetCatalogSnapshot snapshot;
+    QSet<QString> componentIds, kitIds, templateIds;
+    const auto uniqueIdentity = [](QSet<QString>& ids, const QJsonObject& o) {
+        const auto id = o.value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || ids.contains(id)) {
+            qWarning() << "[AssetPackage] 重复或空资产身份:" << id;
+            return false;
+        }
+        ids.insert(id);
+        return true;
+    };
 
     for (const auto& v : catalog.value(QStringLiteral("components")).toArray()) {
         const QJsonObject o = readValidated(v.toString(), QStringLiteral("component"));
         if (o.isEmpty()) {
             continue;
         }
+        if (!uniqueIdentity(componentIds, o))
+            return std::nullopt;
         const QJsonObject sz = o.value(QStringLiteral("defaultSize")).toObject();
         std::vector<DesignerComponentBindingModel> bindingModels;
         for (const auto& bm : o.value(QStringLiteral("bindingModels")).toArray()) {
@@ -196,6 +213,8 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
         if (o.isEmpty()) {
             continue;
         }
+        if (!uniqueIdentity(kitIds, o))
+            return std::nullopt;
         DesignerKitCatalogItem kit;
         kit.id = o.value(QStringLiteral("id")).toString().toStdString();
         kit.name = o.value(QStringLiteral("name")).toString().toStdString();
@@ -240,6 +259,8 @@ using huayan::application::assets::DesignerTemplateCatalogItem;
         if (o.isEmpty()) {
             continue;
         }
+        if (!uniqueIdentity(templateIds, o))
+            return std::nullopt;
         const QJsonObject res = o.value(QStringLiteral("resolution")).toObject();
 
         // key：优先用 JSON 显式字段，否则由 id 推导（去 "template." 前缀，'.' -> '-'）。
