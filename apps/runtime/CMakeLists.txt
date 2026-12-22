@@ -336,6 +336,21 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
         WIN32_EXECUTABLE FALSE
     )
     add_test(NAME runtime-scene-binding COMMAND HuayanRuntimeSceneBindingTest)
+
+    # CLI rejection must occur before the runtime store is opened.
+    foreach(_mode IN ITEMS rollback switch)
+        set(_args --${_mode})
+        if(_mode STREQUAL "switch")
+            list(APPEND _args --package-dir "${CMAKE_CURRENT_BINARY_DIR}/nonexistent-package")
+        endif()
+        add_test(NAME runtime-cli-${_mode}-requires-activation
+            COMMAND HuayanRuntime ${_args})
+        set_tests_properties(runtime-cli-${_mode}-requires-activation PROPERTIES
+            PASS_REGULAR_EXPRESSION "RUNTIME_ACTIVATION_REQUIRED"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            TIMEOUT 15)
+    endforeach()
+
 endif()
 
 install(
