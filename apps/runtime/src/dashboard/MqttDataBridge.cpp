@@ -69,9 +69,14 @@ void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
 {
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, update] { onPortTagUpdate(update); },
+            this, [this, update, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                    onPortTagUpdate(update);
+            },
             Qt::QueuedConnection);
         return;
     }
@@ -82,9 +87,14 @@ void MqttDataBridge::deliverSourceUpdate(const msg::SourceUpdate &update)
 {
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, update] { onPortSourceUpdate(update); },
+            this, [this, update, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                    onPortSourceUpdate(update);
+            },
             Qt::QueuedConnection);
         return;
     }
@@ -95,9 +105,14 @@ void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
 {
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, state] { onPortStateChange(state); },
+            this, [this, state, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                    onPortStateChange(state);
+            },
             Qt::QueuedConnection);
         return;
     }
@@ -212,9 +227,11 @@ void MqttDataBridge::connectToBroker()
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    // Cancel pending connection attempts as well as established sessions.
+    // Invalidate queued projections before and after transport teardown.
+    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
     if (m_port)
         m_port->disconnect();
+    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
 
     m_connected = false;
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
