@@ -3,29 +3,129 @@
   "metadata": {
     "id": "a6201222-0000-4000-8000-000000000301",
     "name": "公用工程动力设备监测",
-    "description": "只读参考工程候选；未配置现场数据源，不预置观测值。",
+    "description": "只读参考工程候选；对象与应用模型为设计期草稿，现有画面使用独立标签绑定，未配置现场数据源。",
     "industry": "utilities",
     "scenario": "utility-drive-monitoring"
   },
   "revision": {
-    "revisionId": "a6201222-0000-4000-8000-000000000302",
-    "sequence": 1,
-    "parentRevision": null,
+    "revisionId": "a6201222-0000-4000-8000-000000000303",
+    "sequence": 2,
+    "parentRevision": "a6201222-0000-4000-8000-000000000302",
     "sourceRevision": null,
     "committedAt": "2026-12-22T00:00:00Z",
     "committedBy": "designer",
-    "changeSummary": "创建参考工程候选"
+    "changeSummary": "补充设计期对象与应用模型，尚未建立成员运行投影"
   },
   "content": {
     "definitions": {
-      "applicationDefinitions": [],
-      "objectTypes": []
+      "objectTypes": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000320",
+          "name": "工业电机",
+          "kind": "atomic",
+          "members": [
+            {
+              "id": "a6201222-0000-4000-8000-000000000310",
+              "name": "电流",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "number"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000311",
+              "name": "转速",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "number"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000312",
+              "name": "温度",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "number"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000313",
+              "name": "运行状态",
+              "category": "measurement",
+              "configurable": false,
+              "valueType": "boolean"
+            }
+          ],
+          "status": "draft",
+          "version": "1.0.0"
+        }
+      ],
+      "applicationDefinitions": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000322",
+          "name": "公用工程动力设备监测",
+          "roles": [
+            {
+              "id": "a6201222-0000-4000-8000-000000000321",
+              "name": "监测设备",
+              "min": 1,
+              "max": 2,
+              "typeRef": {
+                "id": "a6201222-0000-4000-8000-000000000320",
+                "version": "1.0.0"
+              }
+            }
+          ],
+          "status": "draft",
+          "version": "1.0.0"
+        }
+      ]
     },
     "objects": {
-      "instances": []
+      "instances": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000330",
+          "name": "UTILITIES-1",
+          "parameterValues": {},
+          "status": "draft",
+          "typeRef": {
+            "id": "a6201222-0000-4000-8000-000000000320",
+            "version": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000331",
+          "name": "UTILITIES-2",
+          "parameterValues": {},
+          "status": "draft",
+          "typeRef": {
+            "id": "a6201222-0000-4000-8000-000000000320",
+            "version": "1.0.0"
+          }
+        }
+      ]
     },
     "applications": {
-      "applicationInstances": []
+      "applicationInstances": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000340",
+          "name": "公用工程动力设备监测",
+          "definitionRef": {
+            "id": "a6201222-0000-4000-8000-000000000322",
+            "version": "1.0.0"
+          },
+          "status": "draft",
+          "roleAssignments": [
+            {
+              "id": "a6201222-0000-4000-8000-000000000341",
+              "objectInstanceId": "a6201222-0000-4000-8000-000000000330",
+              "roleId": "a6201222-0000-4000-8000-000000000321"
+            },
+            {
+              "id": "a6201222-0000-4000-8000-000000000342",
+              "objectInstanceId": "a6201222-0000-4000-8000-000000000331",
+              "roleId": "a6201222-0000-4000-8000-000000000321"
+            }
+          ]
+        }
+      ]
     },
     "presentation": {
       "entryPageId": "page-utilities",
