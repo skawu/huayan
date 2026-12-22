@@ -36,164 +36,278 @@ std::string buildAddress(const MqttBroker& b) {
 }
 }  // namespace
 
+MqttRepository::~MqttRepository() {
+    std::lock_guard lock(m_transportMutex);
+    while (!m_connections.empty()) closeTransport(m_connections.begin()->first);
+}
+
+void MqttRepository::closeTransport(const std::string& brokerId) {
+    // Invalidate while the context still exists; a delayed callback cannot
+    // affect the same broker ID after reconnect or a different broker.
+    {
+        std::lock_guard lock(m_mutex);
+        m_activeContexts.erase(brokerId);
+    }
+    auto it = m_connections.find(brokerId);
+    if (it == m_connections.end()) return;
+    if (it->second.client) {
+        if (MQTTClient_isConnected(it->second.client))
+            MQTTClient_disconnect(it->second.client, 1000);
+        MQTTClient_destroy(&it->second.client);
+    }
+    m_connections.erase(it);
+}
+
+void MqttRepository::setError(const std::string& brokerId, std::string detail) {
+    std::lock_guard lock(m_mutex);
+    auto& status = m_status[brokerId];
+    status.adapterId = brokerId;
+    status.state = ConnectionState::error;
+    ++status.errorCount;
+    status.detail = std::move(detail);
+}
+
 MqttBroker MqttRepository::addBroker(const MqttBroker& b) {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::lock_guard transport(m_transportMutex);
     auto br = b;
     br.brokerId = br.brokerId.empty() ? makeId("brk") : br.brokerId;
+    bool changed = false;
+    {
+        std::lock_guard lock(m_mutex);
+        const auto it = m_brokers.find(br.brokerId);
+        if (it != m_brokers.end()) {
+            changed = it->second.host != br.host || it->second.port != br.port ||
+                      it->second.clientId != br.clientId;
+        }
+    }
+    if (changed) closeTransport(br.brokerId);
+    std::lock_guard lock(m_mutex);
     m_brokers[br.brokerId] = br;
-    m_status[br.brokerId].adapterId = br.brokerId;
+    auto& status = m_status[br.brokerId];
+    status.adapterId = br.brokerId;
+    if (changed) {
+        status.state = ConnectionState::disconnected;
+        status.detail.clear();
+        // Samples from the previous endpoint cannot be evidence for the new one.
+        for (const auto& [id, topic] : m_topics)
+            if (topic.brokerId == br.brokerId) m_messages.erase(id);
+    }
     return br;
 }
 
 MqttTopic MqttRepository::addTopic(const MqttTopic& t) {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
+    std::lock_guard transport(m_transportMutex);
     auto tp = t;
     tp.topicId = tp.topicId.empty() ? makeId("topic") : tp.topicId;
-    m_topics[tp.topicId] = tp;
-    m_topicNameToId[tp.topic] = tp.topicId;
+    {
+        std::lock_guard lock(m_mutex);
+        if (!m_brokers.contains(tp.brokerId) || tp.topic.empty() ||
+            tp.qos < 0 || tp.qos > 2) return {};
+        const auto old = m_topics.find(tp.topicId);
+        if (old != m_topics.end() &&
+            (old->second.brokerId != tp.brokerId || old->second.topic != tp.topic))
+            return {}; // stable identity cannot be retargeted implicitly
+        m_topics[tp.topicId] = tp;
+    }
+    const auto connection = m_connections.find(tp.brokerId);
+    if (tp.direction == "sub" && connection != m_connections.end() &&
+        MQTTClient_isConnected(connection->second.client) &&
+        MQTTClient_subscribe(connection->second.client, tp.topic.c_str(), tp.qos)
+            != MQTTCLIENT_SUCCESS) {
+        closeTransport(tp.brokerId);
+        setError(tp.brokerId, "subscribe failed");
+    }
     return tp;
 }
 
 AdapterStatus MqttRepository::connect(std::string_view brokerId) {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto it = m_brokers.find(std::string(brokerId));
-    if (it == m_brokers.end()) {
-        return getStatus(brokerId);
+    std::lock_guard transport(m_transportMutex);
+    const std::string id(brokerId);
+    MqttBroker br;
+    std::vector<MqttTopic> subscriptions;
+    {
+        std::lock_guard lock(m_mutex);
+        const auto it = m_brokers.find(id);
+        if (it == m_brokers.end()) return AdapterStatus{id, ConnectionState::disconnected, {}, 0, 0};
+        br = it->second;
+        for (const auto& [topicId, topic] : m_topics)
+            if (topic.brokerId == id && topic.direction == "sub")
+                subscriptions.push_back(topic);
     }
-    const auto& br = it->second;
+    const auto existing = m_connections.find(id);
+    if (existing != m_connections.end() &&
+        MQTTClient_isConnected(existing->second.client) &&
+        getStatus(id).state == ConnectionState::connected) return getStatus(id);
+    closeTransport(id);
+    {
+        std::lock_guard lock(m_mutex);
+        auto& status = m_status[id];
+        status.adapterId = id;
+        status.state = ConnectionState::connecting;
+        status.detail.clear();
+        // Reconnect starts a new observation window; old samples are not current.
+        for (const auto& [topicId, topic] : m_topics)
+            if (topic.brokerId == id) m_messages.erase(topicId);
+    }
 
     MqttConnection conn;
-    conn.address   = buildAddress(br);
-    conn.clientId = br.clientId.empty() ? ("huayan-" + br.brokerId) : br.clientId;
-
-    int rc = MQTTClient_create(&conn.client, conn.address.c_str(),
-                              conn.clientId.c_str(),
+    conn.context = std::make_shared<ConnectionContext>(ConnectionContext{this, id});
+    const auto address = buildAddress(br);
+    const auto clientId = br.clientId.empty() ? ("huayan-" + br.brokerId) : br.clientId;
+    int rc = MQTTClient_create(&conn.client, address.c_str(), clientId.c_str(),
                               MQTTCLIENT_PERSISTENCE_NONE, nullptr);
     if (rc != MQTTCLIENT_SUCCESS) {
-        m_status[br.brokerId].state     = ConnectionState::error;
-        m_status[br.brokerId].adapterId = br.brokerId;
-        ++m_status[br.brokerId].errorCount;
-        m_status[br.brokerId].detail = "MQTTClient_create failed";
-        return m_status[br.brokerId];
+        setError(id, "MQTTClient_create failed");
+        return getStatus(id);
     }
-
-    MQTTClient_setCallbacks(conn.client, this, connLost, msgArrived, nullptr);
-
-    MQTTClient_connectOptions opts = MQTTClient_connectOptions_initializer;
-    opts.connectTimeout    = 3;     // 秒：无 broker 时快速失败，避免单测挂起
-    opts.keepAliveInterval = 20;
-
-    rc = MQTTClient_connect(conn.client, &opts);
+    m_connections.emplace(id, std::move(conn));
+    auto& active = m_connections.at(id);
+    {
+        std::lock_guard lock(m_mutex);
+        m_activeContexts[id] = active.context.get();
+    }
+    rc = MQTTClient_setCallbacks(active.client, active.context.get(), connLost, msgArrived, nullptr);
+    if (rc == MQTTCLIENT_SUCCESS) {
+        MQTTClient_connectOptions opts = MQTTClient_connectOptions_initializer;
+        opts.connectTimeout = 3;
+        opts.keepAliveInterval = 20;
+        rc = MQTTClient_connect(active.client, &opts);
+    }
     if (rc != MQTTCLIENT_SUCCESS) {
-        MQTTClient_destroy(&conn.client);
-        m_status[br.brokerId].state     = ConnectionState::error;
-        m_status[br.brokerId].adapterId = br.brokerId;
-        ++m_status[br.brokerId].errorCount;
-        m_status[br.brokerId].detail = "connect failed (no broker / refused)";
-        return m_status[br.brokerId];
+        closeTransport(id);
+        setError(id, "connect failed (no broker / refused)");
+        return getStatus(id);
     }
-
-    m_connections[br.brokerId]        = conn;
-    m_status[br.brokerId].state       = ConnectionState::connected;
-    m_status[br.brokerId].adapterId   = br.brokerId;
-    m_status[br.brokerId].lastConnected = nowSec();
-    m_status[br.brokerId].detail.clear();
-
-    // 已注册的订阅在重连后重新订阅
-    for (const auto& kv : m_topics) {
-        if (kv.second.brokerId == br.brokerId && kv.second.direction == "sub") {
-            MQTTClient_subscribe(conn.client, kv.second.topic.c_str(),
-                                kv.second.qos);
+    for (const auto& topic : subscriptions) {
+        if (MQTTClient_subscribe(active.client, topic.topic.c_str(), topic.qos)
+            != MQTTCLIENT_SUCCESS) {
+            closeTransport(id);
+            setError(id, "subscribe failed");
+            return getStatus(id);
         }
     }
-    return m_status[br.brokerId];
+    {
+        std::lock_guard lock(m_mutex);
+        auto& status = m_status[id];
+        // A loss callback racing the initial handshake always wins.
+        if (status.state == ConnectionState::connecting) {
+            status.state = ConnectionState::connected;
+            status.lastConnected = nowSec();
+            status.detail.clear();
+        }
+    }
+    return getStatus(id);
 }
 
 AdapterStatus MqttRepository::disconnect(std::string_view brokerId) {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto it = m_connections.find(std::string(brokerId));
-    if (it != m_connections.end() && it->second.client) {
-        MQTTClient_disconnect(it->second.client, 1000);
-        MQTTClient_destroy(&it->second.client);
-        m_connections.erase(it);
-    }
-    auto& s = m_status[std::string(brokerId)];
-    s.state     = ConnectionState::disconnected;
-    s.adapterId = std::string(brokerId);
-    return s;
+    std::lock_guard transport(m_transportMutex);
+    const std::string id(brokerId);
+    closeTransport(id);
+    std::lock_guard lock(m_mutex);
+    auto& status = m_status[id];
+    status.state = ConnectionState::disconnected;
+    status.adapterId = id;
+    status.detail.clear();
+    return status;
 }
 
 void MqttRepository::publish(const MqttMessage& m) {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto msg = m;
-    msg.timestamp = nowSec();
-    m_messages[m.topicId].push_back(msg);   // 本地保存，供无 broker 时检索
-
-    auto tit = m_topics.find(m.topicId);
-    if (tit != m_topics.end()) {
-        auto cit = m_connections.find(tit->second.brokerId);
-        if (cit != m_connections.end() && cit->second.client) {
-            MQTTClient_message pub = MQTTClient_message_initializer;
-            pub.payload     = const_cast<void*>(static_cast<const void*>(msg.payload.data()));
-            pub.payloadlen = static_cast<int>(msg.payload.size());
-            pub.qos        = tit->second.qos;
-            pub.retained   = 0;
-            MQTTClient_deliveryToken token;
-            MQTTClient_publishMessage(cit->second.client,
-                                     tit->second.topic.c_str(), &pub, &token);
-        }
+    std::lock_guard transport(m_transportMutex);
+    MqttTopic topic;
+    MqttMessage msg = m;
+    {
+        std::lock_guard lock(m_mutex);
+        const auto tit = m_topics.find(m.topicId);
+        if (tit == m_topics.end()) return;
+        topic = tit->second;
+        msg.timestamp = nowSec();
+        msg.brokerId = topic.brokerId;
+        msg.topic = topic.topic;
+        msg.origin = MqttMessageOrigin::LocalCache;
+        msg.retained = false;
+        m_messages[m.topicId].push_back(msg);
     }
+    const auto connection = m_connections.find(topic.brokerId);
+    if (connection == m_connections.end() || !MQTTClient_isConnected(connection->second.client))
+        return;
+    MQTTClient_message pub = MQTTClient_message_initializer;
+    pub.payload = const_cast<char*>(msg.payload.data());
+    pub.payloadlen = static_cast<int>(msg.payload.size());
+    pub.qos = topic.qos;
+    MQTTClient_deliveryToken token;
+    if (MQTTClient_publishMessage(connection->second.client, topic.topic.c_str(), &pub, &token)
+        != MQTTCLIENT_SUCCESS)
+        setError(topic.brokerId, "publish failed");
 }
 
 std::vector<MqttMessage> MqttRepository::getMessages(std::string_view tid) const {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto it = m_messages.find(std::string(tid));
+    std::lock_guard lock(m_mutex);
+    const auto it = m_messages.find(std::string(tid));
     return it != m_messages.end() ? it->second : std::vector<MqttMessage>{};
 }
 
 AdapterStatus MqttRepository::getStatus(std::string_view bid) const {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto it = m_status.find(std::string(bid));
-    return it != m_status.end() ? it->second : AdapterStatus{std::string(bid)};
+    std::lock_guard lock(m_mutex);
+    const auto it = m_status.find(std::string(bid));
+    return it != m_status.end() ? it->second : AdapterStatus{std::string(bid), ConnectionState::disconnected, {}, 0, 0};
 }
 
-// ── 回调 ──
-
-void MqttRepository::storeMessage(std::string_view topic,
-                                 const void* payload, int len) {
-    std::lock_guard<std::recursive_mutex> lock(m_mutex);
-    auto it = m_topicNameToId.find(std::string(topic));
-    if (it == m_topicNameToId.end()) return;
-    MqttMessage m;
-    m.topicId   = it->second;
-    m.payload.assign(static_cast<const char*>(payload),
-                    static_cast<size_t>(len));
-    m.timestamp = nowSec();
-    m_messages[m.topicId].push_back(m);
+void MqttRepository::storeMessage(const ConnectionContext& context,
+                                  std::string_view topic, const void* payload,
+                                  int len, bool retained) {
+    if (len < 0 || (len > 0 && !payload)) return;
+    std::lock_guard lock(m_mutex);
+    const auto active = m_activeContexts.find(context.brokerId);
+    if (active == m_activeContexts.end() || active->second != &context) return;
+    // Exact topic alone is not a global identity: match the broker captured
+    // by this connection's callback context, then its registered topic IDs.
+    for (const auto& [id, registration] : m_topics) {
+        if (registration.brokerId != context.brokerId ||
+            registration.topic != topic || registration.direction != "sub") continue;
+        MqttMessage msg;
+        msg.topicId = id;
+        if (len > 0) msg.payload.assign(static_cast<const char*>(payload), static_cast<size_t>(len));
+        msg.timestamp = nowSec();
+        msg.brokerId = context.brokerId;
+        msg.topic = registration.topic;
+        msg.origin = MqttMessageOrigin::BrokerObservation;
+        msg.retained = retained;
+        m_messages[id].push_back(std::move(msg));
+    }
 }
 
-int MqttRepository::msgArrived(void* context, char* topicName, int /*topicLen*/,
+int MqttRepository::msgArrived(void* context, char* topicName, int topicLen,
                                MQTTClient_message* msg) {
-    auto* self = static_cast<MqttRepository*>(context);
-    if (self && msg) {
-        self->storeMessage(topicName, msg->payload, msg->payloadlen);
+    auto* source = static_cast<ConnectionContext*>(context);
+    if (source && topicName && msg) {
+        const auto topic = topicLen > 0
+            ? std::string_view(topicName, static_cast<size_t>(topicLen)) : std::string_view(topicName);
+        source->repository->storeMessage(*source, topic, msg->payload, msg->payloadlen,
+                                         msg->retained != 0);
     }
     MQTTClient_freeMessage(&msg);
     MQTTClient_free(topicName);
     return 1;
 }
 
+void MqttRepository::connectionLost(const ConnectionContext& context) {
+    std::lock_guard lock(m_mutex);
+    const auto active = m_activeContexts.find(context.brokerId);
+    if (active == m_activeContexts.end() || active->second != &context) return;
+    // Invalidate observations immediately on a loss, even before the
+    // transport owner has destroyed the old Paho handle.
+    m_activeContexts.erase(active);
+    auto& status = m_status[context.brokerId];
+    status.state = ConnectionState::error;
+    status.detail = "broker connection lost";
+    ++status.errorCount;
+}
+
 void MqttRepository::connLost(void* context, char* cause) {
-    auto* self = static_cast<MqttRepository*>(context);
-    if (self) {
-        std::lock_guard<std::recursive_mutex> lock(self->m_mutex);
-        for (auto& kv : self->m_status) {
-            kv.second.state = ConnectionState::error;
-            ++kv.second.errorCount;
-        }
-    }
+    auto* source = static_cast<ConnectionContext*>(context);
+    if (source) source->repository->connectionLost(*source);
+    // Paho documents cause as currently NULL; it does not transfer ownership.
     (void)cause;
-    if (cause) MQTTClient_free(cause);
 }
 
 }  // namespace huayan::infrastructure::adapter

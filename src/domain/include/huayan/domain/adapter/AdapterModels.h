@@ -88,10 +88,17 @@ struct MqttTopic {
     std::string dataType;
 };
 
+enum class MqttMessageOrigin { LocalCache, BrokerObservation };
+
 struct MqttMessage {
     std::string topicId;
     std::string payload;
     std::int64_t timestamp{0};
+    // These fields are assigned by the Adapter, not supplied by the caller.
+    std::string brokerId;
+    std::string topic;
+    MqttMessageOrigin origin{MqttMessageOrigin::LocalCache};
+    bool retained{false};
 };
 
 }  // namespace huayan::domain::adapter
