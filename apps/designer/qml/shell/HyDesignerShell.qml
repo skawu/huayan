@@ -4659,6 +4659,10 @@ ApplicationWindow {
                             === String((root.currentProject || {}).projectId || ""))
                         ? projectDocumentController.editingDocument : ({})
                     projectTagDefinitions: root.projectReady ? root.projectTags : []
+                    editingRevision: root.currentEditingRevision()
+                    validationHandler: function(doc) {
+                        return projectDocumentController.validateDesignerDocument(doc)
+                    }
                 }
             }
 
