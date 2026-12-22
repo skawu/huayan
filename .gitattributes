@@ -4,3 +4,9 @@
 # `set` tokens; LF merges lines and breaks parsing) while Linux checkouts keep LF
 # with a valid `#!/bin/sh` shebang as the first line.
 build.cmd text eol=native
+
+# Built-in package catalog authenticates raw resource bytes. Preserve the exact
+# committed bytes (including existing CRLF) on every OS and in git archives.
+assets/primitives/industrial-assets/components/*.json -text
+assets/primitives/industrial-assets/kits/*.json -text
+assets/primitives/industrial-assets/templates/*.json -text

@@ -336,6 +336,11 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
         WIN32_EXECUTABLE FALSE
     )
     add_test(NAME runtime-scene-binding COMMAND HuayanRuntimeSceneBindingTest)
+    # These QGuiApplication regressions exercise QML without a desktop session.
+    # Apply offscreen only to the test processes, not the installed Runtime.
+    set_tests_properties(runtime-statusbar-datasource runtime-widget-freshness
+        runtime-action-button runtime-scene-binding PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 install(
