@@ -22,12 +22,39 @@ Rectangle {
     property int editingRevision: -1
     property var diagnosticResult: null
     onEditingRevisionChanged: diagnosticResult = null
+    readonly property string diagnosticProjectId: String(((projectDocument || {}).project || {}).projectId || "")
+    onDiagnosticProjectIdChanged: diagnosticResult = null
+    // Explicit allowlist: no document, tag values, endpoint, credentials,
+    // free-text messages or sourceRef are exported to an AI consumer.
+    readonly property var diagnosticEvidence: {
+        if (!diagnosticResult || !diagnosticProjectId || editingRevision < 0) return null
+        const rows = []
+        const append = function (items, level) {
+            for (let i = 0; i < items.length; ++i) {
+                const item = items[i] || {}
+                const code = String(item.code || "")
+                if (!/^[A-Z][A-Z0-9_]{0,95}$/.test(code)) continue
+                rows.push({ evidenceId: "E" + (rows.length + 1), code: code, level: level })
+            }
+        }
+        append(diagnosticResult.errors || [], "error")
+        append(diagnosticResult.warnings || [], "warning")
+        return { schemaVersion: "huayan-engineering-diagnostic-evidence/1",
+                 editingRevision: editingRevision, scope: "design-time",
+                 evidence: rows, errorCount: (diagnosticResult.errors || []).length,
+                 warningCount: (diagnosticResult.warnings || []).length,
+                 complete: rows.length === (diagnosticResult.errors || []).length
+                     + (diagnosticResult.warnings || []).length,
+                 releaseAdmission: "not-evaluated" }
+    }
     function runEngineeringDiagnosis() {
         diagnosticResult = null
         if (!projectAvailable || typeof validationHandler !== "function") return
         const revision = editingRevision
+        const projectId = diagnosticProjectId
+        if (!projectId || revision < 0) return
         const result = validationHandler(projectDocument)
-        if (revision === editingRevision && result && typeof result.ok === "boolean")
+        if (revision === editingRevision && projectId === diagnosticProjectId && result && typeof result.ok === "boolean")
             diagnosticResult = result
     }
     property string selectedTag: ""
@@ -44,6 +71,7 @@ Rectangle {
     readonly property bool projectAvailable: !!(root.projectDocument && root.projectDocument.project)
     readonly property bool canRefresh: projectAvailable && typeof validationHandler === "function"
     onProjectDocumentChanged: {
+        diagnosticResult = null
         const rows = root.projectTags
         if (!rows.some(function (row) { return row.tag === root.selectedTag }))
             root.selectedTag = rows.length ? rows[0].tag : ""
