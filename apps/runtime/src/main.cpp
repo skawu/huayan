@@ -385,6 +385,15 @@ int main(int argc, char *argv[])
         return 2;
     }
     
+    // Explicit activation-changing commands must not silently degrade to an
+    // inactive candidate preview. Reject before touching the durable store.
+    if ((parser.isSet(QStringLiteral("rollback"))
+         || parser.isSet(QStringLiteral("switch")))
+        && parser.value(QStringLiteral("broker")).trimmed().isEmpty()) {
+        std::fputs("RUNTIME_ACTIVATION_REQUIRED: --rollback and --switch require an authorized broker\n", stderr);
+        return 2;
+    }
+
     // ????QML??
     QQmlApplicationEngine engine;
 
