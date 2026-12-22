@@ -8,13 +8,13 @@
     "scenario": "conveyor-monitoring"
   },
   "revision": {
-    "revisionId": "a6201222-0000-4000-8000-000000000103",
-    "sequence": 2,
-    "parentRevision": "a6201222-0000-4000-8000-000000000102",
+    "revisionId": "a6201222-0000-4000-8000-000000000104",
+    "sequence": 3,
+    "parentRevision": "a6201222-0000-4000-8000-000000000103",
     "sourceRevision": null,
     "committedAt": "2026-12-22T00:00:00Z",
     "committedBy": "designer",
-    "changeSummary": "补充设计期对象与应用模型，尚未建立成员运行投影"
+    "changeSummary": "建立设计期成员连接及画面表现引用，未接入现场数据源"
   },
   "content": {
     "definitions": {
@@ -195,7 +195,33 @@
               "designerEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml",
               "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml",
               "sourceVersion": "0.1.0",
-              "fromAssetCatalog": true
+              "fromAssetCatalog": true,
+              "memberPresentationRefs": [
+                {
+                  "id": "a6201222-0000-4000-8000-000000000190",
+                  "connectionId": "a6201222-0000-4000-8000-000000000170",
+                  "memberId": "a6201222-0000-4000-8000-000000000110",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000130",
+                  "status": "draft",
+                  "targetProperty": "speed"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000191",
+                  "connectionId": "a6201222-0000-4000-8000-000000000171",
+                  "memberId": "a6201222-0000-4000-8000-000000000111",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000130",
+                  "status": "draft",
+                  "targetProperty": "deviation"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000192",
+                  "connectionId": "a6201222-0000-4000-8000-000000000172",
+                  "memberId": "a6201222-0000-4000-8000-000000000112",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000130",
+                  "status": "draft",
+                  "targetProperty": "isRunning"
+                }
+              ]
             },
             {
               "id": "conveyor-2",
@@ -256,7 +282,33 @@
               "designerEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml",
               "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml",
               "sourceVersion": "0.1.0",
-              "fromAssetCatalog": true
+              "fromAssetCatalog": true,
+              "memberPresentationRefs": [
+                {
+                  "id": "a6201222-0000-4000-8000-000000000195",
+                  "connectionId": "a6201222-0000-4000-8000-000000000180",
+                  "memberId": "a6201222-0000-4000-8000-000000000110",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000131",
+                  "status": "draft",
+                  "targetProperty": "speed"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000196",
+                  "connectionId": "a6201222-0000-4000-8000-000000000181",
+                  "memberId": "a6201222-0000-4000-8000-000000000111",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000131",
+                  "status": "draft",
+                  "targetProperty": "deviation"
+                },
+                {
+                  "id": "a6201222-0000-4000-8000-000000000197",
+                  "connectionId": "a6201222-0000-4000-8000-000000000182",
+                  "memberId": "a6201222-0000-4000-8000-000000000112",
+                  "objectInstanceId": "a6201222-0000-4000-8000-000000000131",
+                  "status": "draft",
+                  "targetProperty": "isRunning"
+                }
+              ]
             }
           ]
         }
@@ -269,37 +321,147 @@
           "name": "conveyor1.speed",
           "dataType": "double",
           "description": "带速",
-          "unit": "m/s"
+          "unit": "m/s",
+          "id": "a6201222-0000-4000-8000-000000000150"
         },
         {
           "name": "conveyor1.deviation",
           "dataType": "bool",
           "description": "跑偏状态",
-          "unit": ""
+          "unit": "",
+          "id": "a6201222-0000-4000-8000-000000000151"
         },
         {
           "name": "conveyor1.isRunning",
           "dataType": "bool",
           "description": "运行状态",
-          "unit": ""
+          "unit": "",
+          "id": "a6201222-0000-4000-8000-000000000152"
         },
         {
           "name": "conveyor2.speed",
           "dataType": "double",
           "description": "带速",
-          "unit": "m/s"
+          "unit": "m/s",
+          "id": "a6201222-0000-4000-8000-000000000160"
         },
         {
           "name": "conveyor2.deviation",
           "dataType": "bool",
           "description": "跑偏状态",
-          "unit": ""
+          "unit": "",
+          "id": "a6201222-0000-4000-8000-000000000161"
         },
         {
           "name": "conveyor2.isRunning",
           "dataType": "bool",
           "description": "运行状态",
-          "unit": ""
+          "unit": "",
+          "id": "a6201222-0000-4000-8000-000000000162"
+        }
+      ],
+      "objectMemberConnections": [
+        {
+          "id": "a6201222-0000-4000-8000-000000000170",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000140",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000141",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000150"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000110",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000130",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000171",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000140",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000141",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000151"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000111",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000130",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000172",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000140",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000141",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000152"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000112",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000130",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000180",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000140",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000142",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000160"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000110",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000131",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000181",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000140",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000142",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000161"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000111",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000131",
+            "typeVersion": "1.0.0"
+          }
+        },
+        {
+          "id": "a6201222-0000-4000-8000-000000000182",
+          "applicationInstanceId": "a6201222-0000-4000-8000-000000000140",
+          "roleAssignmentId": "a6201222-0000-4000-8000-000000000142",
+          "direction": "Read",
+          "formation": "Direct",
+          "resolution": "Unresolved",
+          "source": {
+            "kind": "projectPoint",
+            "pointId": "a6201222-0000-4000-8000-000000000162"
+          },
+          "target": {
+            "memberId": "a6201222-0000-4000-8000-000000000112",
+            "objectInstanceId": "a6201222-0000-4000-8000-000000000131",
+            "typeVersion": "1.0.0"
+          }
         }
       ]
     },
