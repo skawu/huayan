@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQuickItem>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVariant>
@@ -433,6 +434,21 @@ int main(int argc, char* argv[])
             check(false, "actual industrial object-type editor instantiated");
             return 1;
         }
+        check(window->activeFocusItem() &&
+              window->activeFocusItem()->property("placeholderText").toString() == QStringLiteral("对象类型，如：离心泵"),
+              "object type navigation focuses the actual editor input");
+        check(eng::invokeVoid1s(window, "openModelCategory", QStringLiteral("industrialAppDefinition")),
+              "real shell navigates to application definition section");
+        QTest::qWait(100);
+        check(window->activeFocusItem() &&
+              window->activeFocusItem()->property("placeholderText").toString().contains(QStringLiteral("应用")),
+              "application definition navigation focuses its real editor input");
+        check(eng::invokeVoid1s(window, "openModelCategory", QStringLiteral("industrialObjectType")),
+              "real shell returns to object type section");
+        QTest::qWait(100);
+        host = window->findChild<QObject*>(QStringLiteral("pageHost"));
+        editor = host ? host->property("item").value<QObject*>() : nullptr;
+        if (!editor) return 1;
         check(editor->setProperty("objectTypeName", QStringLiteral("压力传感器"))
               && eng::invokeVoid0(editor, "addMember")
               && eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("量程")})

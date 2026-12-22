@@ -510,10 +510,10 @@ Rectangle {
     function applyRequestedSection() {
         if (root.presentationMode) return
         if (root.requestedSection === "objectType") {
-            editorFlick.contentY = Math.max(0, objectTypeCard.mapToItem(editorCol).y - 14)
+            editorFlick.contentY = Math.max(0, objectTypeCard.mapToItem(editorCol, 0, 0).y - 14)
             objectTypeNameField.forceActiveFocus()
         } else if (root.requestedSection === "applicationDefinition") {
-            editorFlick.contentY = Math.max(0, appDefCard.mapToItem(editorCol).y - 14)
+            editorFlick.contentY = Math.max(0, appDefCard.mapToItem(editorCol, 0, 0).y - 14)
             if (root.objectTypeDrafts.length === 0) {
                 appDefinitionStatus = "请先建立至少一个工业对象类型草稿（角色必须引用对象类型 id+version）。"
             }
