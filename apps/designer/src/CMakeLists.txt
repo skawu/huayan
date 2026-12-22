@@ -8,6 +8,7 @@ qt_add_executable(HuayanDesigner
     main.cpp
     projectdocumentcontroller.cpp
     projectdocumentcontroller.h
+    hylocaldiagnosticmodel.h
     # P0-F1：正式发布复用唯一原生权威 + 正式 Producer（与 service/CLI 同源，不分叉）。
     ../../../src/runtime/runtime_native/RuntimePackageAdmission.cpp
     ../../../src/runtime/runtime_native/RuntimePackageIntegrity.cpp
