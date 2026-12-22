@@ -4568,6 +4568,7 @@ bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &docume
     resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
+    emit editingDocumentChanged();
     return true;
 }
 
