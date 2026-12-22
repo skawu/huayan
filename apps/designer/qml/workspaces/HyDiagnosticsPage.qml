@@ -15,18 +15,31 @@ Rectangle {
 
     // #1177 U4 边界：本页为只读诊断原型，示例数据不代表实时质量信号；
     // 真实连接态须由 Runtime Backend 驱动，未连接时绝不显示绿/红等质量着色。
-    property bool connected: false
-    property var tags: []
+    // Read-only projection of the active ProjectDocumentController authority.
+    property var projectDocument: ({})
     property string selectedTag: ""
     property var baselineValues: ({})
-    property var refreshHandler: null
-    readonly property bool canRefresh: connected && typeof refreshHandler === "function"
-    onConnectedChanged: {
-        if (!connected) {
-            tags = []
-            selectedTag = ""
-            baselineValues = ({})
-        }
+    readonly property var projectTags: {
+        const doc = root.projectDocument || {}
+        const data = doc.data || {}
+        const rows = data.tags || []
+        return rows.map(function (row) {
+            return { tag: String(row.name || row.id || ""), value: "—",
+                     quality: "未观测", freshness: "未观测",
+                     source: "工程定义", ts: "—" }
+        })
+    }
+    readonly property bool projectAvailable: !!(root.projectDocument && root.projectDocument.project)
+    readonly property bool canRefresh: projectAvailable
+    onProjectDocumentChanged: {
+        const rows = root.projectTags
+        if (!rows.some(function (row) { return row.tag === root.selectedTag }))
+            root.selectedTag = rows.length ? rows[0].tag : ""
+    }
+    function refreshProjectDiagnostics() {
+        const rows = root.projectTags
+        if (!rows.some(function (row) { return row.tag === root.selectedTag }))
+            root.selectedTag = rows.length ? rows[0].tag : ""
     }
 
     readonly property var qualityColor: ({
@@ -37,8 +50,8 @@ Rectangle {
     })
 
     function selectedRow() {
-        if (!connected) return null
-        for (let i = 0; i < tags.length; ++i) if (tags[i].tag === selectedTag) return tags[i]
+        if (!projectAvailable) return null
+        for (let i = 0; i < projectTags.length; ++i) if (projectTags[i].tag === selectedTag) return tags[i]
         return null
     }
 
@@ -53,14 +66,14 @@ Rectangle {
                 Layout.fillWidth: true
                 spacing: 2
                 Text {
-                    text: "diagnostics · 在线诊断"
+                    text: "diagnostics · 工程诊断"
                     color: HyTokens.textPrimary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 18
                     font.bold: true
                 }
                 Text {
-                    text: "通过 Runtime Backend 执行只读诊断、差异查看和受控操作；Designer 不直接控制现场设备。"
+                    text: "基于当前工程文档进行只读检查；工程定义与现场观测数据严格区分。"
                     color: HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 12
@@ -71,7 +84,7 @@ Rectangle {
                 implicitHeight: 24
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanel
-                border.color: root.connected ? HyTokens.stateGood : HyTokens.stateCriticalRed
+                border.color: root.projectAvailable ? HyTokens.stateGood : HyTokens.stateCriticalRed
                 border.width: 1
                 RowLayout {
                     anchors.centerIn: parent
@@ -82,7 +95,7 @@ Rectangle {
                     }
                     Text {
                         id: connText
-                        text: root.connected ? "Backend 已连接" : "Backend 未连接"
+                        text: root.connected ? "工程已加载" : "无可诊断工程"
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 12
@@ -113,7 +126,7 @@ Rectangle {
                         Layout.fillWidth: true
                         Text {
                             Layout.fillWidth: true
-                            text: "实时 Tag（只读）"
+                            text: "工程数据点（只读）"
                             color: HyTokens.textPrimary
                             font.family: HyTokens.fontFamily
                             font.pixelSize: 13
@@ -137,7 +150,7 @@ Rectangle {
                                 enabled: root.canRefresh
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                 onClicked: {
-                                    if (root.canRefresh) root.refreshHandler()
+                                    if (root.canRefresh) root.refreshProjectDiagnostics()
                                 }
                             }
                         }
@@ -157,7 +170,7 @@ Rectangle {
                             Text { Layout.preferredWidth: 80; text: "值"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                             Text { Layout.preferredWidth: 80; text: "质量"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                             Text { Layout.preferredWidth: 110; text: "新鲜度"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                            Text { Layout.fillWidth: true; text: "来源时间"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                            Text { Layout.fillWidth: true; text: "来源 / 观测时间"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                         }
                     }
 
@@ -166,7 +179,7 @@ Rectangle {
                         Layout.fillHeight: true
                         clip: true
                         spacing: 2
-                        model: root.connected ? root.tags : []
+                        model: root.connected ? root.projectTags : []
                         delegate: Rectangle {
                             required property var modelData
                             width: ListView.view.width
@@ -234,7 +247,7 @@ Rectangle {
                     Text {
                         visible: !root.connected
                         Layout.fillWidth: true
-                        text: "Backend 未连接：无实时数据。"
+                        text: "当前展示工程定义数据；未接入现场观测值。"
                         color: HyTokens.stateCriticalRed
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 11
@@ -301,7 +314,7 @@ Rectangle {
 
                     Text {
                         Layout.topMargin: HyTokens.spaceSm
-                        text: "差异视图（当前 vs 基线修订）"
+                        text: "工程定义检查"
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 12
@@ -321,7 +334,7 @@ Rectangle {
                                 const row = root.selectedRow()
                                 const base = root.baselineValues[root.selectedTag]
                                 if (!row) return "未选择 Tag"
-                                if (base === undefined) return "无可核验的基线数据"
+                                if (base === undefined) return "未提供现场观测值，不进行数值差异比较"
                                 return "基线 " + base + " → 当前 " + row.value
                                        + (base !== row.value ? "（存在差异）" : "（一致）")
                             }
@@ -351,7 +364,7 @@ Rectangle {
                         Text {
                             anchors.fill: parent
                             anchors.margins: 8
-                            text: "只读模式：诊断不提供写入口。受控写操作（如参数调整）需在获得明确授权的运行时入口执行，并留审计证据。"
+                            text: "只读模式：本页不修改工程，不控制现场设备。AI 诊断尚未接入时，仅展示工程事实。"
                             color: HyTokens.textSecondary
                             font.family: HyTokens.fontFamily
                             font.pixelSize: 10
