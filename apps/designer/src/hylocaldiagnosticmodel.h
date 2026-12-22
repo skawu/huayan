@@ -1,0 +1,83 @@
+#pragma once
+#include <QObject>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
+#include <QNetworkProxy>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QJSValue>
+#include <QTimer>
+#include <QUrl>
+#include <QVariantMap>
+#include <QRegularExpression>
+
+// Explicitly enabled local Ollama adapter. No tools, credentials, redirects or cloud endpoint.
+class HyLocalDiagnosticModel final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool available READ available CONSTANT)
+public:
+    explicit HyLocalDiagnosticModel(QObject *parent = nullptr) : QObject(parent) {
+        network_.setProxy(QNetworkProxy::NoProxy);
+    }
+    bool available() const {
+        return QRegularExpression(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"))
+            .match(qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")).hasMatch();
+    }
+    Q_INVOKABLE void analyze(const QVariantMap &evidence, QJSValue callback) {
+        if (!callback.isCallable()) return;
+        if (!available() || busy_) { callback.call({QJSValue(QJSValue::NullValue)}); return; }
+        const auto input = QJsonObject::fromVariantMap(evidence);
+        const auto rows = input.value("evidence").toArray();
+        if (input.value("schemaVersion").toString() != "huayan-engineering-diagnostic-evidence/1"
+            || !input.value("complete").toBool() || rows.isEmpty() || rows.size() > 128) {
+            callback.call({QJSValue(QJSValue::NullValue)}); return;
+        }
+        QJsonArray safe;
+        for (const auto &v : rows) {
+            const auto row = v.toObject();
+            const auto id = row.value("evidenceId").toString();
+            const auto code = row.value("code").toString();
+            const auto level = row.value("level").toString();
+            if (!QRegularExpression("^[E][0-9]{1,4}$").match(id).hasMatch()
+                || !QRegularExpression("^[A-Z][A-Z0-9_]{0,95}$").match(code).hasMatch()
+                || (level != "error" && level != "warning")) {
+                callback.call({QJSValue(QJSValue::NullValue)}); return;
+            }
+            safe.append(QJsonObject{{"evidenceId",id},{"code",code},{"level",level}});
+        }
+        QJsonObject payload{{"model",qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")},
+            {"stream",false},{"format","json"},
+            {"prompt",QStringLiteral("Explain these design-time validation codes in Chinese. Do not invent project facts. Return JSON only: {\\\"suggestions\\\":[{\\\"text\\\":\\\"...\\\",\\\"evidenceIds\\\":[\\\"E1\\\"]}]}. Advisory only, no control or release approval. Evidence: ")
+                + QString::fromUtf8(QJsonDocument(safe).toJson(QJsonDocument::Compact))}};
+        QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:11434/api/generate")));
+        req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+        req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        busy_ = true;
+        auto *reply = network_.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+        reply->setReadBufferSize(65537);
+        connect(reply, &QNetworkReply::readyRead, reply, [reply] {
+            if (reply->bytesAvailable() > 65536) reply->abort();
+        });
+        QTimer::singleShot(30000, reply, [reply] { if (!reply->isFinished()) reply->abort(); });
+        connect(reply, &QNetworkReply::finished, this, [this, reply, callback]() mutable {
+            busy_ = false;
+            QJSValue result(QJSValue::NullValue);
+            if (reply->error() == QNetworkReply::NoError && reply->bytesAvailable() <= 65536
+                && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) {
+                const auto outer = QJsonDocument::fromJson(reply->readAll()).object();
+                const auto inner = QJsonDocument::fromJson(outer.value("response").toString().toUtf8());
+                if (inner.isObject()) {
+                    // JSON string is parsed in the caller's own JS engine.
+                    result = QJSValue(QString::fromUtf8(inner.toJson(QJsonDocument::Compact)));
+                }
+            }
+            reply->deleteLater();
+            callback.call({result});
+        });
+    }
+private:
+    QNetworkAccessManager network_;
+    bool busy_ = false;
+};
