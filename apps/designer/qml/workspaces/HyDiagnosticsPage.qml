@@ -6,6 +6,7 @@ pragma ComponentBehavior: Bound
 //       受控操作区（只读禁用，附说明）。
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 import "../components"
 
@@ -23,10 +24,12 @@ Rectangle {
     // Internal provider seam only. No network transport or write capability is granted here.
     property var analysisProvider: null
     property var analysisResult: null
+    property string analysisStatus: ""
     property int analysisGeneration: 0
     onDiagnosticEvidenceChanged: {
         analysisGeneration += 1
         analysisResult = null
+        analysisStatus = ""
     }
     function acceptAnalysis(generation, response) {
         if (generation !== analysisGeneration || !diagnosticEvidence || !response
@@ -52,8 +55,10 @@ Rectangle {
         if (!diagnosticEvidence || !diagnosticEvidence.complete
                 || typeof analysisProvider !== "function") return false
         const generation = analysisGeneration
+        analysisStatus = "正在分析…"
         analysisProvider(JSON.parse(JSON.stringify(diagnosticEvidence)), function(response) {
-            root.acceptAnalysis(generation, response)
+            if (generation !== root.analysisGeneration) return
+            root.analysisStatus = root.acceptAnalysis(generation, response) ? "分析完成，仅供参考" : "分析失败或响应不符合证据约束"
         })
         return true
     }
@@ -189,6 +194,36 @@ Rectangle {
                 + " · 警告 " + (root.diagnosticResult.warnings || []).length
             color: HyTokens.textPrimary
             wrapMode: Text.WordWrap
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Button {
+                text: "AI 分析"
+                enabled: typeof root.analysisProvider === "function" && !!root.diagnosticEvidence
+                    && root.diagnosticEvidence.complete && root.diagnosticEvidence.evidence.length > 0
+                    && root.analysisStatus !== "正在分析…"
+                onClicked: root.requestAnalysis()
+            }
+            Text {
+                Layout.fillWidth: true
+                text: typeof root.analysisProvider !== "function" ? "本机模型未配置" : root.analysisStatus
+                color: HyTokens.textSecondary
+                wrapMode: Text.WordWrap
+            }
+        }
+        ListView {
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(contentHeight, 120)
+            clip: true
+            model: root.analysisResult ? root.analysisResult.suggestions : []
+            delegate: Text {
+                required property var modelData
+                width: ListView.view.width
+                textFormat: Text.PlainText
+                text: modelData.text + "（证据：" + modelData.evidenceIds.join(", ") + "）"
+                color: HyTokens.textPrimary
+                wrapMode: Text.WordWrap
+            }
         }
         ListView {
             Layout.fillWidth: true
