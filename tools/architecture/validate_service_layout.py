@@ -52,6 +52,30 @@ def _has_target_command(text: str, command: str, target: str) -> bool:
     return bool(pattern.search(active))
 
 
+
+def _service_helper_contract(root: Path) -> tuple[bool, bool]:
+    """Check the exact shared service target helper, not an arbitrary CMake macro."""
+    entry = root / "CMakeLists.txt"
+    helper = root / "cmake/HuayanService.cmake"
+    if not entry.is_file() or not helper.is_file():
+        return False, False
+    if not re.search(r"\binclude\s*\(\s*cmake/HuayanService\.cmake\s*\)",
+                     _active_cmake_text(entry.read_text(encoding="utf-8")), re.I):
+        return False, False
+    active = _active_cmake_text(helper.read_text(encoding="utf-8"))
+    matches = re.findall(
+        r"\bfunction\s*\(\s*huayan_hy_service_executable\s+name\s*\)"
+        r"(.*?)\bendfunction\s*\(\s*\)", active, re.I | re.S)
+    if len(matches) != 1:
+        return False, False
+    body = matches[0]
+    created = _has_target_command(body, "add_executable", "${name}")
+    installed = bool(re.search(
+        r"\binstall\s*\(\s*TARGETS\s+\$\{name\}\s+RUNTIME\s+DESTINATION\s+",
+        body, re.I))
+    return created, installed
+
+
 def validate(root: Path) -> list[str]:
     errors: list[str] = []
     services_root = root / "services"
@@ -98,6 +122,7 @@ def validate(root: Path) -> list[str]:
     if extra_physical:
         errors.append("存在未登记或 legacy 服务物理目录：" + ", ".join(extra_physical))
 
+    helper_creates, helper_installs = _service_helper_contract(root)
     for service_name in TARGET_SERVICE_UNITS:
         service_dir = services_root / service_name
         if not service_dir.is_dir():
@@ -111,13 +136,16 @@ def validate(root: Path) -> list[str]:
             errors.append(f"{service_name} 缺少 CMakeLists.txt")
         else:
             cmake_text = cmake_path.read_text(encoding="utf-8")
-            if not _has_target_command(cmake_text, "add_executable", service_name):
+            uses_helper = _has_target_command(cmake_text, "huayan_hy_service_executable", service_name)
+            if not (_has_target_command(cmake_text, "add_executable", service_name)
+                    or uses_helper and helper_creates):
                 errors.append(f"{service_name}/CMakeLists.txt 未创建同名可执行 target")
             install_pattern = re.compile(
                 rf"\binstall\s*\(\s*TARGETS\s+{re.escape(service_name)}(?:\s|\))",
                 re.IGNORECASE,
             )
-            if not install_pattern.search(_active_cmake_text(cmake_text)):
+            if not (install_pattern.search(_active_cmake_text(cmake_text))
+                    or uses_helper and helper_installs):
                 errors.append(f"{service_name}/CMakeLists.txt 未安装同名 target")
 
         if not main_path.is_file():

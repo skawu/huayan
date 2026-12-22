@@ -10,6 +10,7 @@
 #include <rapidjson/writer.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -361,7 +362,7 @@ int main()
 
         rapidjson::Document probe(rapidjson::kObjectType);
         auto& probeAlloc = probe.GetAllocator();
-        for (std::int64_t seq : {0LL, 2147483648LL, 9007199254740993LL, maxSourceSeq}) {
+        for (std::int64_t seq : std::array<std::int64_t, 4>{0, 2147483648LL, 9007199254740993LL, maxSourceSeq}) {
             probe.RemoveMember("sequence");
             probe.AddMember("sequence", rapidjson::Value().SetInt64(seq), probeAlloc);
             const auto parsed = rt::readRevisionSequence(probe, "sequence");

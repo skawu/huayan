@@ -49,12 +49,13 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: ${{ matrix.qt_host }}
           target: desktop
           arch: ${{ matrix.qt_arch }}
           tools: ${{ matrix.platform == 'win-mingw' && 'tools_mingw1510,qt.tools.win64_mingw1510' || '' }}
           add-tools-to-path: false
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install dependencies (Linux)

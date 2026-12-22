@@ -193,10 +193,11 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install Ubuntu dependencies
@@ -245,10 +246,11 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install dependencies
@@ -307,12 +309,13 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: windows
           target: desktop
           arch: win64_mingw
           tools: "tools_mingw1510,qt.tools.win64_mingw1510"
           add-tools-to-path: false
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install dependencies (Qt Scope 使用 Qt Kit 自带 MinGW，不抢装 Chocolatey MinGW)
@@ -502,10 +505,11 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Setup Qt (Windows MSVC)
@@ -513,10 +517,11 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Setup Qt (Windows MinGW)
@@ -524,12 +529,13 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: windows
           target: desktop
           arch: win64_mingw
           tools: "tools_mingw1510,qt.tools.win64_mingw1510"
           add-tools-to-path: false
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install Linux deps
