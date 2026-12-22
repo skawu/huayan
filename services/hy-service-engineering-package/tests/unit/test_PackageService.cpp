@@ -743,6 +743,32 @@ int main()
                 const auto reAdmit = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
                     root / "exports" / "exported-pkg");
                 check(reAdmit.admitted, "导出的目录包可被原生 admit 再次接纳");
+
+                // #3111: Another process can create an empty destination after
+                // validation but before publication. POSIX rename would replace
+                // that directory; the actual repository must refuse replacement.
+                const auto lateTarget = root / "exports" / "late-export";
+                bool stagedAdmitted = false;
+                bool lateCreated = false;
+                bool lateRejected = false;
+                try {
+                    lateRejected = !repoRaw->exportFormalDirectoryTo(
+                        *pkg, "late-export", [&](const std::filesystem::path& staged) {
+                            stagedAdmitted = huayan::infrastructure::runtime::
+                                RuntimePackageAdmission().admit(staged).admitted;
+                            if (!stagedAdmitted) return false;
+                            lateCreated = std::filesystem::create_directory(lateTarget);
+                            return lateCreated;
+                        });
+                } catch (const std::exception&) {
+                    lateRejected = true;
+                }
+                check(stagedAdmitted && lateCreated && lateRejected,
+                      "并发晚到的空目标必须被拒绝，且拒绝发生在真实包校验之后");
+                check(std::filesystem::is_directory(lateTarget)
+                          && std::filesystem::is_empty(lateTarget)
+                          && !std::filesystem::exists(root / "exports" / "late-export.staging"),
+                      "晚到目标保持原样且仅清理本次自有 staging");
             }
 
             // #3091: a persisted record that disagrees with its admitted package must fail.
