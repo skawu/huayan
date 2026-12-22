@@ -75,10 +75,9 @@ Huayan（华颜）是**模型驱动工业应用平台**，不是以传统 SCADA/
 - 只用现有日志及必要命令计时，不增加计时框架、复杂 Hook 或额外测试专项；Stop Hook 只检查耗时段与来源标识是否存在，**不验证时间真实性**。
 - 强约束执行细则见 `.codebuddy/rules/response-timing-checklist.md`。规则本身只写在项目目录内，不得写入工作空间外的用户目录/IDE 记忆区。
 
-## 7. “继续工作”的唯一入口（2026-11-25）
+## 7. “继续工作”的唯一入口：禅道（2026-12-22 Human 正式切换）
 
-- 用户说“继续工作”时，先读取 PR #3109 正文中的 `OWNER-CURRENT-EXECUTION` 段：
-  - 优先 `gh pr view 3109 --repo skawu/huayan --json body,headRefOid`；
-  - 或 GitHub MCP 读取同一 PR body 与 headRefOid。
-- 以该段中的云端 Owner 最新任务为准执行；不得沿用历史对话计划、早期 Issue body 或过期 PR 评论作为任务来源。
-- 若 `OWNER-CURRENT-EXECUTION` 不存在或不可读，才回退到用户本轮明确给出的指令；不得自行继续历史批次。
+- Cloud Owner（huayan-rd）与 Local Owner（huayan-local）每次“继续工作”及任务完成后，**先从禅道 [Huayan 项目 #5](https://openhuayan.chandao.net/project-view-5.html) 当前有效开发迭代领取本人指派的未完成任务**，以实际账户、对象 ID、优先级、已评审需求、依赖及验收条件为准；本期入口为 [迭代 #6](https://openhuayan.chandao.net/execution-task-6.html)。详情与任务列表 assignedTo 表示不一致时，查原生账户和列表交叉核对，不擅自更改指派，不因一处映射歧义停止工作。
+- 确认禅道任务后才读取关联 GitHub Issue/PR、当前精确 SHA、技术合同及本地未提交工作。GitHub PR #3109 的旧 OWNER-CURRENT-EXECUTION 段已退役为历史技术实施合同；PR、Issue、评论、历史聊天均不是另一个任务领取入口。负责人直接沟通仅用于技术交流，新增/变更工作以禅道记录为准；Human 不负责常规转发调度。
+- 领取后按禅道开发流程更新本人真实开始、进行中、阻塞、完成和实际工时/证据；不可凭推测填工时或通过。按任务验收条件关联真实代码、构建、测试和缺陷证据；不逐条复制 GitHub 提交或 CI 日志。遇到一项阻塞，记录具体原因、依赖和恢复条件，立即查其他本人可执行任务。U12 等无关等待不阻断已准入工作。无任务时核对当前迭代、任务池及负责人身份，不擅自开始未评审需求。
+- 开发迭代固定两周，版本发布按产品路线、实际范围和验收决定，可跨多个迭代。维持单写者、正常 Git Flow、现行 Draft/NO MERGE、产品数据、安全及正式验收边界。禅道连接失败仅允许继续已授权的研发内容，恢复后回写。项目通用规则后续在 #3114 正常合入；此节优先于本分支旧任务入口陈述。
