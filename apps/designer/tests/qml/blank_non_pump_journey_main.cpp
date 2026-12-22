@@ -105,19 +105,28 @@ int main(int argc, char* argv[])
               "redo restores the exact created definition");
         QVariantMap valveEdit = valve;
         auto editedMembers = membersOf(valve);
+        if (editedMembers.size() != 5) return 1;
         auto opening = editedMembers.first().toMap();
         opening.insert(QStringLiteral("constraints"), QVariantMap{
             {QStringLiteral("minimum"), 0.0}, {QStringLiteral("maximum"), 100.0}});
         opening.insert(QStringLiteral("defaultValue"), 40.0);
         editedMembers[0] = opening;
+        auto fault = editedMembers[2].toMap();
+        fault.insert(QStringLiteral("defaultValue"), false);
+        fault.insert(QStringLiteral("constraints"), QVariantMap{
+            {QStringLiteral("allowedValues"), QVariantList{false, true}}});
+        editedMembers[2] = fault;
         valveEdit.insert(QStringLiteral("members"), editedMembers);
         check(c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
               valveEdit, initialRev).isEmpty(), "stale revision cannot change definition");
         const auto edited = c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
               valveEdit, rev(c));
-        check(idOf(edited) == idOf(valve) && membersOf(edited).first().toMap().value(QStringLiteral("id"))
+        check(idOf(edited) == idOf(valve) && !membersOf(edited).isEmpty()
+              && membersOf(edited).first().toMap().value(QStringLiteral("id"))
               == membersOf(valve).first().toMap().value(QStringLiteral("id")),
               "in-place unreferenced draft edit preserves type and member identity");
+        check(c.previewEditingObjectTypeDraft(valveEdit, initialRev).isEmpty(),
+              "earlier edit selection cannot obtain a fresh preview after another commit");
         check(c.undoEditingObjectTypeDraft(rev(c)) &&
               c.editingObjectTypes().first().toMap() == valve, "undo restores exact definition");
         check(c.redoEditingObjectTypeDraft(rev(c)) &&
@@ -131,6 +140,14 @@ int main(int argc, char* argv[])
         const int beforeInvalid = rev(c);
         check(c.previewEditingObjectTypeDraft(invalid, beforeInvalid).isEmpty() &&
               rev(c) == beforeInvalid, "invalid default outside range rejected without mutation");
+        auto invalidFault = invalidMembers[2].toMap();
+        invalidFault.insert(QStringLiteral("constraints"), QVariantMap{
+            {QStringLiteral("allowedValues"), QVariantList{false, QStringLiteral("true")}}});
+        invalidMembers[0] = opening;
+        invalidMembers[2] = invalidFault;
+        invalid.insert(QStringLiteral("members"), invalidMembers);
+        check(c.previewEditingObjectTypeDraft(invalid, beforeInvalid).isEmpty() &&
+              rev(c) == beforeInvalid, "wrong typed allowed value rejected without mutation");
 
         const QVariantMap levelRequest{
             {QStringLiteral("name"), QStringLiteral("液位计")},
@@ -347,6 +364,13 @@ int main(int argc, char* argv[])
               persistedConstraints.value(QStringLiteral("maximum")).toDouble() == 100.0 &&
               persistedConstraints.contains(QStringLiteral("minimum")),
               "reopen preserves edited type default, constraints and member identity");
+        const auto persistedMembers = membersOf(persistedType);
+        const auto persistedFault = persistedMembers.value(2).toMap();
+        check(persistedFault.value(QStringLiteral("defaultValue")).isValid()
+              && !persistedFault.value(QStringLiteral("defaultValue")).toBool()
+              && persistedFault.value(QStringLiteral("constraints")).toMap()
+                    .value(QStringLiteral("allowedValues")).toList() == QVariantList{false, true},
+              "reopen preserves explicit false default and typed enumerated values");
 
         const QVariantMap a1Re = findById(reopened.editingObjectInstances(), a1Id);
         const QVariantMap a2Re = findById(reopened.editingObjectInstances(), a2Id);

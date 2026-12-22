@@ -34,6 +34,7 @@ Rectangle {
     property var pendingRoles: []
     property string editingObjectTypeId: ""
     property string editingObjectTypeVersion: ""
+    property int editingObjectTypeRevision: -1
     property var objectTypePreview: ({})
     property int objectTypePreviewRevision: -1
     onObjectTypeNameChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
@@ -44,6 +45,7 @@ Rectangle {
     function resetIndustrialTypeEditor() {
         root.editingObjectTypeId = ""
         root.editingObjectTypeVersion = ""
+        root.editingObjectTypeRevision = -1
         root.objectTypeName = ""
         root.objectParameterName = ""
         root.objectMeasurementName = ""
@@ -55,6 +57,7 @@ Rectangle {
         root.resetIndustrialTypeEditor()
         root.editingObjectTypeId = String(type.id || "")
         root.editingObjectTypeVersion = String(type.version || "")
+        root.editingObjectTypeRevision = projectDocumentController ? projectDocumentController.editingRevision : -1
         root.objectTypeName = String(type.name || "")
         root.pendingMembers = (type.members || []).map(function(m) {
             return Object.assign({}, m)
@@ -86,10 +89,9 @@ Rectangle {
     }
     function setMemberDefault(index, text) {
         const m = Object.assign({}, root.pendingMembers[index])
-        const parsed = root.typedScalar(text, m.valueType)
-        // Invalid text is preserved as input so the authority rejects it;
-        // an empty string is a valid explicit string default, not absence.
-        m.defaultValue = parsed.ok ? parsed.value : String(text)
+        // Keep the exact field text until preview/commit; clicking a button
+        // while the field is focused must not depend on editingFinished.
+        m.defaultValue = String(text)
         const next = root.pendingMembers.slice()
         next[index] = m
         root.pendingMembers = next
@@ -99,15 +101,49 @@ Rectangle {
         const m = Object.assign({}, member)
         const c = Object.assign({}, m.constraints || {})
         if (String(text).trim() === "") delete c[key]
-        else {
-            const parsed = root.typedScalar(text, m.valueType)
-            c[key] = parsed.ok ? parsed.value : String(text)
-        }
+        else c[key] = String(text)
         if (Object.keys(c).length) m.constraints = c
         else delete m.constraints
         const next = root.pendingMembers.slice()
         next[index] = m
         root.pendingMembers = next
+    }
+    function setMemberValueType(index, valueType) {
+        const m = Object.assign({}, root.pendingMembers[index])
+        if (m.valueType === valueType) return
+        m.valueType = valueType
+        // Constraints and defaults are typed. Do not carry incompatible,
+        // potentially hidden restrictions into a new value type.
+        delete m.defaultValue
+        delete m.constraints
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+        root.objectTypeStatus = "成员类型已变更，请重新配置该成员的默认值及约束；尚未提交。"
+    }
+    function changeAllowedValue(index, valueIndex, text, action) {
+        if (!root.pendingMembers[index]) return
+        const m = Object.assign({}, root.pendingMembers[index])
+        const c = Object.assign({}, m.constraints || {})
+        const values = (c.allowedValues || []).slice()
+        if (action !== "add" && (valueIndex < 0 || valueIndex >= values.length)) return
+        if (action === "remove") values.splice(valueIndex, 1)
+        else {
+            const value = String(text)
+            if (action === "add") values.push(value)
+            else values[valueIndex] = value
+        }
+        if (values.length) c.allowedValues = values
+        else delete c.allowedValues
+        if (Object.keys(c).length) m.constraints = c
+        else delete m.constraints
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+    }
+    function addAllowedValue(index) {
+        const type = root.pendingMembers[index].valueType
+        root.changeAllowedValue(index, -1, type === "boolean" ? "false" : type === "string" ? "" : "0", "add")
     }
     function addMember() {
         root.pendingMembers = root.pendingMembers.concat([{name:"", category:"parameter", valueType:"number", unit:""}])
@@ -213,6 +249,34 @@ Rectangle {
         reloadApplicationDefinitions()
     }
 
+    function normalizeMemberInput(member) {
+        const m = Object.assign({}, member)
+        if (m.defaultValue !== undefined) {
+            const parsed = root.typedScalar(m.defaultValue, m.valueType)
+            if (!parsed.ok) return null
+            m.defaultValue = parsed.value
+        }
+        if (m.constraints) {
+            const c = Object.assign({}, m.constraints)
+            for (const key of ["minimum", "maximum"]) {
+                if (c[key] === undefined) continue
+                const parsed = root.typedScalar(c[key], m.valueType)
+                if (!parsed.ok) return null
+                c[key] = parsed.value
+            }
+            if (c.allowedValues) {
+                const values = []
+                for (const value of c.allowedValues) {
+                    const parsed = root.typedScalar(value, m.valueType)
+                    if (!parsed.ok) return null
+                    values.push(parsed.value)
+                }
+                c.allowedValues = values
+            }
+            m.constraints = c
+        }
+        return m
+    }
     function industrialTypeRequest() {
         const members = []
         if (root.objectParameterName.trim())
@@ -224,7 +288,11 @@ Rectangle {
                 root.objectTypeStatus = "请填写每个成员的名称"
                 return null
             }
-            const m = Object.assign({}, member)
+            const m = root.normalizeMemberInput(member)
+            if (!m) {
+                root.objectTypeStatus = "成员「" + member.name + "」的默认值或约束不符合所选类型。"
+                return null
+            }
             m.name = member.name.trim()
             if (m.category === "measurement") m.configurable = false
             else if (m.configurable === undefined) m.configurable = true
@@ -251,7 +319,11 @@ Rectangle {
         root.objectTypePreview = ({})
         root.objectTypePreviewRevision = -1
         if (!def) return
-        const rev = projectDocumentController.editingRevision
+        const rev = root.editingObjectTypeId ? root.editingObjectTypeRevision : projectDocumentController.editingRevision
+        if (rev !== projectDocumentController.editingRevision) {
+            root.objectTypeStatus = "该草稿编辑期间工程已变更，请重新选择当前类型后编辑。"
+            return
+        }
         const preview = projectDocumentController.previewEditingObjectTypeDraft(def, rev)
         if (!preview || !preview.id) {
             root.objectTypeStatus = "定义校验未通过：" + projectDocumentController.lastError
@@ -723,7 +795,7 @@ Rectangle {
                                         model: [{label:"数值",key:"number"},{label:"整数",key:"integer"},{label:"布尔",key:"boolean"},{label:"文本",key:"string"}]
                                         textRole: "label"
                                         currentIndex: model.findIndex(function(v) { return v.key === memberEditor.member.valueType })
-                                        onActivated: function(i) { root.updateMember(memberEditor.index,"valueType",model[i].key) }
+                                        onActivated: function(i) { root.setMemberValueType(memberEditor.index,model[i].key) }
                                     }
                                     TextField {
                                         Layout.preferredWidth: 82
@@ -745,26 +817,50 @@ Rectangle {
                                             enabled: memberEditor.member.defaultValue !== undefined
                                             placeholderText: memberEditor.member.valueType === "boolean" ? "true / false" : "输入默认值"
                                             text: root.scalarText(memberEditor.member.defaultValue)
-                                            onEditingFinished: if (enabled) root.setMemberDefault(memberEditor.index, text)
+                                            onTextEdited: if (enabled) root.setMemberDefault(memberEditor.index, text)
                                         }
                                         TextField {
                                             Layout.preferredWidth: 110
                                             placeholderText: "最小值"
                                             visible: memberEditor.member.valueType === "number" || memberEditor.member.valueType === "integer"
                                             text: root.scalarText((memberEditor.member.constraints || {}).minimum)
-                                            onEditingFinished: root.setMemberBound(memberEditor.index, "minimum", text)
+                                            onTextEdited: root.setMemberBound(memberEditor.index, "minimum", text)
                                         }
                                         TextField {
                                             Layout.preferredWidth: 110
                                             placeholderText: "最大值"
                                             visible: memberEditor.member.valueType === "number" || memberEditor.member.valueType === "integer"
                                             text: root.scalarText((memberEditor.member.constraints || {}).maximum)
-                                            onEditingFinished: root.setMemberBound(memberEditor.index, "maximum", text)
+                                            onTextEdited: root.setMemberBound(memberEditor.index, "maximum", text)
                                         }
                                         CheckBox {
                                             text: "必填"
                                             checked: !!memberEditor.member.required
                                             onToggled: root.updateMember(memberEditor.index, "required", checked)
+                                        }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: "允许值（空表示不限）"; color: root.mutedColor }
+                                        Item { Layout.fillWidth: true }
+                                        Button { text: "＋ 允许值"; onClicked: root.addAllowedValue(memberEditor.index) }
+                                    }
+                                    Repeater {
+                                        model: ((memberEditor.member.constraints || {}).allowedValues || []).length
+                                        delegate: RowLayout {
+                                            id: allowedEditor
+                                            required property int index
+                                            Layout.fillWidth: true
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                placeholderText: memberEditor.member.valueType === "boolean" ? "true / false" : "输入允许值"
+                                                text: root.scalarText(((memberEditor.member.constraints || {}).allowedValues || [])[allowedEditor.index])
+                                                onTextEdited: root.changeAllowedValue(memberEditor.index, allowedEditor.index, text, "edit")
+                                            }
+                                            ToolButton {
+                                                text: "移除"
+                                                onClicked: root.changeAllowedValue(memberEditor.index, allowedEditor.index, "", "remove")
+                                            }
                                         }
                                     }
                                 }
