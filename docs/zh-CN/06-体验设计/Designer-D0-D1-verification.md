@@ -1,4 +1,59 @@
+---
+doc_id: "HY-UX-EVID-D0D1-20261105"
+title: "Designer D0/D1 验证记录（#1177，2026-11-05）"
+locale: "zh-CN"
+document_type: "experience-evidence"
+source_role: "canonical"
+normative_level: "informative"
+generation_mode: "manual"
+lifecycle_code: "draft"
+lifecycle: "草稿"
+implementation_scope: "not-applicable"
+document_revision: "1.0"
+product_baseline: "历史原型（原文所列基线）"
+owner: "ux-owner"
+approver: "project-owner"
+effective_on: null
+approved_on: null
+last_reviewed: "—"
+review_due: null
+classification: "internal"
+retention_class: "product-lifecycle"
+trace_links: ["#1177"]
+---
+
 # Designer D0/D1 验证记录（#1177，2026-11-05）
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-UX-EVID-D0D1-20261105 | 1.0 | 草稿 | 历史原型（原文所列基线） |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 体验设计负责人 | 项目负责人 | — | — |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+历史 D0/D1 验证盘点，保留原始历史资料用于追溯。
+
+## 适用范围
+
+验证范围以内的构建与无头证据。
+
+## 目标读者
+
+研发与产品评审人员。
+
+## 约束与限制
+
+不得替代真实 GUI 验收。本次只补充文档控制信息，不重新签认原文，不赋予历史资料当前规范效力。
+
+## 相关文档与追踪
+
+关联历史研发线 #1177；具体源提交、验证与文档引用见下方原文。
+
 
 基线：`develop@7a56792f5a1974a73ab0455bc6e2db8278043ec9`（云端 compare 确认）。
 本记录对应 #1177 comment 6648676666 的 D0/D1 任务。**本地构建、无头验证及源码盘点已执行；可见 GUI 与独立用户操作均为 NOT VERIFIED**。本记录是证据盘点，不是 D0/D1 产品验收通过证书。
@@ -41,3 +96,8 @@
 
 ## 约束遵守
 未启用新增付费 API；未绕过权限；未改动 Designer 生产代码（本分支相对 develop 无源码 diff，仅此验证文档）；未关闭 #1177（仅 Refs）。
+
+
+## 修订记录
+
+- 1.0（2026-12-22）：仅补齐历史资料的文档外壳；原始正文、结果及证据引用保持不变。未新增批准或验收结论。
