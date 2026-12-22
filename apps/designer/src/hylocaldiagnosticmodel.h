@@ -15,22 +15,26 @@
 #include <QSet>
 #include <QLoggingCategory>
 #include <QElapsedTimer>
+#include <QUuid>
 
 // Explicitly enabled local Ollama adapter. No tools, credentials, redirects or cloud endpoint.
 class HyLocalDiagnosticModel final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool available READ available CONSTANT)
 public:
-    explicit HyLocalDiagnosticModel(QObject *parent = nullptr) : QObject(parent) {
+    explicit HyLocalDiagnosticModel(QObject *parent = nullptr) : QObject(parent),
+        model_(qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")),
+        enabled_(qEnvironmentVariable("HUAYAN_ENABLE_LOCAL_AI") == QStringLiteral("1")) {
         network_.setProxy(QNetworkProxy::NoProxy);
     }
     bool available() const {
-        return QRegularExpression(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"))
-            .match(qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")).hasMatch();
+        return enabled_ && QRegularExpression(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"))
+            .match(model_).hasMatch();
     }
     Q_INVOKABLE void analyze(const QVariantMap &evidence, QJSValue callback) {
-        if (!callback.isCallable()) return;
-        if (!available() || busy_) { callback.call({QJSValue(QJSValue::NullValue)}); return; }
+        const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        if (!callback.isCallable()) { qWarning("Huayan AI rejected: invalid callback"); return; }
+        if (!available() || busy_) { qWarning("Huayan AI rejected: disabled or busy"); callback.call({QJSValue(QJSValue::NullValue)}); return; }
         const auto input = QJsonObject::fromVariantMap(evidence);
         const auto rows = input.value("evidence").toArray();
         if (input.value("schemaVersion").toString() != "huayan-engineering-diagnostic-evidence/1"
@@ -52,7 +56,7 @@ public:
             ids.insert(id);
             safe.append(QJsonObject{{"evidenceId",id},{"code",code},{"level",level}});
         }
-        QJsonObject payload{{"model",qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")},
+        QJsonObject payload{{"model",model_},
             {"stream",false},{"format","json"},
             {"prompt",QStringLiteral("Explain these design-time validation codes in Chinese. Do not invent project facts. Return JSON only: {\"suggestions\":[{\"text\":\"...\",\"evidenceIds\":[\"E1\"]}]}. Advisory only, no control or release approval. Evidence: ")
                 + QString::fromUtf8(QJsonDocument(safe).toJson(QJsonDocument::Compact))}};
@@ -62,14 +66,14 @@ public:
         busy_ = true;
         QElapsedTimer elapsed;
         elapsed.start();
-        qInfo("Huayan local diagnostic request: evidence_count=%d", int(safe.size()));
+        qInfo("Huayan local diagnostic request: id=%s evidence_count=%d", qPrintable(requestId), int(safe.size()));
         auto *reply = network_.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
         reply->setReadBufferSize(65537);
         connect(reply, &QNetworkReply::readyRead, reply, [reply] {
             if (reply->bytesAvailable() > 65536) reply->abort();
         });
         QTimer::singleShot(30000, reply, [reply] { if (!reply->isFinished()) reply->abort(); });
-        connect(reply, &QNetworkReply::finished, this, [this, reply, callback, elapsed]() mutable {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, callback, elapsed, requestId]() mutable {
             busy_ = false;
             QJSValue result(QJSValue::NullValue);
             if (reply->error() == QNetworkReply::NoError && reply->bytesAvailable() <= 65536
@@ -81,13 +85,15 @@ public:
                     result = QJSValue(QString::fromUtf8(inner.toJson(QJsonDocument::Compact)));
                 }
             }
-            qInfo("Huayan local diagnostic response: parsed=%d elapsed_ms=%lld",
-                  int(!result.isNull()), static_cast<long long>(elapsed.elapsed()));
+            qInfo("Huayan local diagnostic response: id=%s parsed=%d elapsed_ms=%lld",
+                  qPrintable(requestId), int(!result.isNull()), static_cast<long long>(elapsed.elapsed()));
             reply->deleteLater();
             callback.call({result});
         });
     }
 private:
     QNetworkAccessManager network_;
+    const QString model_;
+    const bool enabled_;
     bool busy_ = false;
 };
