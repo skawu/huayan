@@ -54,6 +54,10 @@ add_executable(hyindustrialobjecttypegraph_test hyindustrialobjecttypegraph_test
 target_link_libraries(hyindustrialobjecttypegraph_test PRIVATE hy_domain)
 target_compile_features(hyindustrialobjecttypegraph_test PRIVATE cxx_std_20)
 add_test(NAME hyindustrialobjecttypegraph_test COMMAND hyindustrialobjecttypegraph_test)
+add_executable(hyindustrialobjectinstancegraph_test hyindustrialobjectinstancegraph_test.cpp)
+target_link_libraries(hyindustrialobjectinstancegraph_test PRIVATE hy_domain)
+target_compile_features(hyindustrialobjectinstancegraph_test PRIVATE cxx_std_20)
+add_test(NAME hyindustrialobjectinstancegraph_test COMMAND hyindustrialobjectinstancegraph_test)
 
 # #1020 — Qt-free test for the canonical in-memory Tag store (hy_tagstore).
 add_executable(huayan_canonical_tagstore_test canonical_tagstore_test.cpp)

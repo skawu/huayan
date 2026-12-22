@@ -67,6 +67,11 @@ struct ObjectTypeDefinition {
     std::optional<ObjectTypeRef> baseTypeRef{};
 };
 
+struct ObjectPartOwner {
+    CanonicalId parentId;
+    CanonicalId partRoleId;
+};
+
 struct IndustrialObjectInstance {
     CanonicalId id;
     ObjectTypeRef typeRef;
@@ -74,6 +79,9 @@ struct IndustrialObjectInstance {
     // Only explicit, type-permitted configuration. Live values and data mappings
     // belong respectively to Runtime and IndustrialApplication/DataConnection.
     std::map<std::string, ObjectScalar> parameterValues;  // key = member CanonicalId
+    // Stored on the child only: the unique owning parent and role, not a
+    // copied nested instance or an identity derived from its array position.
+    std::optional<ObjectPartOwner> owner{};
 };
 
 struct ObjectModelIssue {
