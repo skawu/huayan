@@ -39,16 +39,32 @@ struct ObjectMemberDefinition {
     ObjectValueConstraints constraints;
 };
 
+struct ObjectTypeRef {
+    CanonicalId id;
+    std::string version;
+};
+
+enum class ObjectTypeKind { Atomic, Composite };
+
+// A declaration owns a role, not the referenced definition or an instance.
+// The optional maximum is an explicit open upper bound, never a magic number.
+// Concrete part instances and ownership links are created in the instance slice.
+struct ObjectPartDeclaration {
+    CanonicalId id;
+    std::string name;
+    ObjectTypeRef typeRef;
+    std::uint32_t minimum{1};
+    std::optional<std::uint32_t> maximum{1};
+};
+
 struct ObjectTypeDefinition {
     CanonicalId id;
     std::string version;  // concrete version, never "latest"
     std::string name;
     std::vector<ObjectMemberDefinition> members;
-};
-
-struct ObjectTypeRef {
-    CanonicalId id;
-    std::string version;
+    ObjectTypeKind kind{ObjectTypeKind::Atomic};
+    std::vector<ObjectPartDeclaration> parts{};
+    std::optional<ObjectTypeRef> baseTypeRef{};
 };
 
 struct IndustrialObjectInstance {
@@ -179,6 +195,28 @@ struct ObjectModelIssue {
         else if (member.defaultValue && validObjectConstraints(member) &&
                  !satisfiesObjectConstraints(*member.defaultValue, member))
             issues.push_back({"default-out-of-constraints", member.id.value});
+    }
+    if (type.baseTypeRef &&
+        (!isCanonicalId(type.baseTypeRef->id.value) ||
+         !isExactObjectVersion(type.baseTypeRef->version) ||
+         type.baseTypeRef->id.value == type.id.value))
+        issues.push_back({"invalid-specialization-reference", {}});
+    if (type.kind == ObjectTypeKind::Atomic && !type.parts.empty())
+        issues.push_back({"atomic-type-owns-parts", {}});
+    std::set<std::string> roleNames;
+    for (const auto &part : type.parts) {
+        if (!isCanonicalId(part.id.value))
+            issues.push_back({"invalid-part-role-id", part.id.value});
+        if (!seen.insert(part.id.value).second)
+            issues.push_back({"duplicate-model-element-id", part.id.value});
+        if (part.name.empty() || !roleNames.insert(part.name).second)
+            issues.push_back({"invalid-or-duplicate-part-role-name", part.id.value});
+        if (!isCanonicalId(part.typeRef.id.value) ||
+            !isExactObjectVersion(part.typeRef.version) ||
+            part.typeRef.id.value == type.id.value)
+            issues.push_back({"invalid-part-type-reference", part.id.value});
+        if (part.maximum && *part.maximum < part.minimum)
+            issues.push_back({"invalid-part-cardinality", part.id.value});
     }
     return issues;
 }
