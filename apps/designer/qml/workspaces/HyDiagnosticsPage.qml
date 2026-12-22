@@ -17,12 +17,12 @@ Rectangle {
     // 真实连接态须由 Runtime Backend 驱动，未连接时绝不显示绿/红等质量着色。
     // Read-only projection of the active ProjectDocumentController authority.
     property var projectDocument: ({})
+    property var projectTagDefinitions: []
     property string selectedTag: ""
     property var baselineValues: ({})
     readonly property var projectTags: {
         const doc = root.projectDocument || {}
-        const data = doc.data || {}
-        const rows = data.tags || []
+        const rows = root.projectTagDefinitions || []
         return rows.map(function (row) {
             return { tag: String(row.name || row.id || ""), value: "—",
                      quality: "未观测", freshness: "未观测",
@@ -51,7 +51,7 @@ Rectangle {
 
     function selectedRow() {
         if (!projectAvailable) return null
-        for (let i = 0; i < projectTags.length; ++i) if (projectTags[i].tag === selectedTag) return tags[i]
+        for (let i = 0; i < projectTags.length; ++i) if (projectTags[i].tag === selectedTag) return projectTags[i]
         return null
     }
 
