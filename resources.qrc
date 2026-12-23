@@ -287,6 +287,7 @@
         <file>apps/common/qml/components/process/qmldir</file>
         <file>apps/common/qml/components/status/HyStatusCard.qml</file>
         <file>apps/common/qml/components/status/HyStatusLight.qml</file>
+        <file>apps/common/qml/components/status/HyStatusSemantics.js</file>
         <file>apps/common/qml/components/status/qmldir</file>
         <file>apps/common/qml/components/video/HyIndustrialVideoTile.qml</file>
         <file>apps/common/qml/components/video/qmldir</file>

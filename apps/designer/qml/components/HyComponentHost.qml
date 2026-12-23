@@ -67,7 +67,7 @@ Item {
         if (kind === "IndustrialMetricCard")
             return "apps/designer/qml/components/industrial/HyIndustrialMetricCardRuntime.qml"
         if (kind === "IndustrialStatusLight")
-            return "apps/designer/qml/components/industrial/HyIndustrialStatusLightRuntime.qml"
+            return "huayan/runtime/components/HyIndustrialStatusLightRuntime.qml"
         if (kind === "IndustrialLabeledValue")
             return "apps/designer/qml/components/industrial/HyIndustrialLabeledValueRuntime.qml"
         return ""
@@ -106,7 +106,8 @@ Item {
         const p = propertyMap
         try {
             if (p.label !== undefined && !("title" in p)) target.title = String(p.label)
-            if (p.state !== undefined) {
+            if (p.state !== undefined && (!host.componentMetadata
+                    || host.componentMetadata.type !== "IndustrialStatusLight")) {
                 target.status = String(p.state)
                 target.on = true
             }
@@ -123,17 +124,32 @@ Item {
         if ("theme" in item && host.theme) {
             applyPropertyMap(item, {theme: host.theme})
         }
+        if (host.componentMetadata && host.componentMetadata.type === "IndustrialStatusLight") {
+            const props = host.componentProperties || {}
+            // The explicit current state is authoritative in design preview.
+            // Removing a property must not retain the previous item's value.
+            if (!("state" in props) && "state" in item) item.state = undefined
+            if (!("status" in props) && "status" in item) item.status = "unknown"
+            if (!("on" in props) && "on" in item) item.on = false
+        }
         applyPropertyMap(item, host.componentProperties)
         if ("offlinePreview" in item)
             applyPropertyMap(item, {offlinePreview: host.offlinePreview})
         // Only pass a binding model when the concrete component declares
         // that capability. Its dynamic property is not part of QtQuick.Item.
-        if (("bindingModels" in item) && host.componentMetadata
-            && host.componentMetadata.bindingModels && host.componentMetadata.bindingModels.length > 0) {
-            applyPropertyMap(item, {bindingModels: host.componentMetadata.bindingModels})
+        if (("bindingModels" in item) && host.componentMetadata) {
+            const bindings = host.componentMetadata.bindingModels || []
+            // Empty state-light bindings must be forwarded too: a reused
+            // component must not retain a previous project's tag source.
+            if (host.componentMetadata.type === "IndustrialStatusLight" || bindings.length > 0)
+                applyPropertyMap(item, {bindingModels: bindings})
         }
     }
 
+    onComponentMetadataChanged: {
+        if (host.componentMetadata && host.componentMetadata.type === "IndustrialStatusLight")
+            syncLoadedItem()
+    }
     onOfflinePreviewChanged: syncLoadedItem()
     onComponentPropertiesChanged: syncLoadedItem()
     onThemeChanged: syncLoadedItem()
