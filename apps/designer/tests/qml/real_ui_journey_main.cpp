@@ -37,7 +37,7 @@
 #include <QString>
 #include <QPointF>
 #include <cstdio>
-#include <cstdlib>
+#include "hytestprocessexit.h"
 
 #include "projectdocumentcontroller.h"
 
@@ -314,7 +314,7 @@ int main(int argc, char** argv)
         const QString expectedTarget = argc >= 4 ? QString::fromLocal8Bit(argv[3]) : QString();
         const int expectedTheme = argc >= 5 ? QString::fromLocal8Bit(argv[4]).toInt() : -1;
         const int r = verifyReopen(QString::fromLocal8Bit(argv[2]), expectedTarget, expectedTheme);
-        fflush(stdout); fflush(stderr); std::_Exit(r);
+        hyExitTestProcess(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("REAL-UI-JOURNEY start\n");
@@ -649,6 +649,5 @@ int main(int argc, char** argv)
 
     const int f = g_failures;
     std::printf(f == 0 ? "REAL-UI-JOURNEY PASS\n" : "REAL-UI-JOURNEY FAIL (%d)\n", f);
-    fflush(stdout); fflush(stderr);
-    std::_Exit(f == 0 ? 0 : 1);
+    hyExitTestProcess(f == 0 ? 0 : 1);
 }

@@ -53,7 +53,7 @@
 #include <QJsonArray>
 #include <QString>
 #include <cstdio>
-#include <cstdlib>   // std::_Exit：offscreen 测试结果打印后跳过静态析构
+#include "hytestprocessexit.h"
 
 #include "projectdocumentcontroller.h"
 
@@ -271,7 +271,7 @@ int main(int argc, char** argv)
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen-disk")) {
         QCoreApplication core(argc, argv);
         const int r = verifyReopenedDiskJson(QString::fromLocal8Bit(argv[2]));
-        fflush(stdout); fflush(stderr); std::_Exit(r);
+        hyExitTestProcess(r);
     }
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--reopen-designer")) {
         QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -280,7 +280,7 @@ int main(int argc, char** argv)
         qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
         QGuiApplication app(argc, argv);   // 需 GUI app 才能加载 QML 引擎
         const int r = reopenDesignerAndVerify(QString::fromLocal8Bit(argv[2]));
-        fflush(stdout); fflush(stderr); std::_Exit(r);
+        hyExitTestProcess(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("INSPECTOR-SYNTHETIC-INPUT start\n"); fflush(stdout);
@@ -564,7 +564,6 @@ int main(int argc, char** argv)
     }
 
     std::printf(g_failures == 0 ? "INSPECTOR-SYNTHETIC-INPUT PASS\n" : "INSPECTOR-SYNTHETIC-INPUT FAIL (%d)\n", g_failures);
-    fflush(stdout); fflush(stderr);
-    // offscreen 下 QGuiApplication 静态析构可能挂起；结果已打印，std::_Exit 跳过析构强制退出（不冒充产品退出问题）。
-    std::_Exit(g_failures == 0 ? 0 : 1);
+    // offscreen 下 QGuiApplication 静态析构可能挂起；保留原退出码，不冒充产品退出验证。
+    hyExitTestProcess(g_failures == 0 ? 0 : 1);
 }
