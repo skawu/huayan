@@ -130,6 +130,30 @@ file(WRITE "${_stage}/secrets/HuayanRuntime"
     "${_prefix}-----BEGIN ENCRYPTED PRIVATE KEY-----${_safe_large}")
 _expect_install("large-private-key-crosses-block" FALSE)
 file(REMOVE "${_stage}/secrets/HuayanRuntime")
+# A text key disguised with a versioned shared library name is still rejected.
+file(WRITE "${_stage}/secrets/libfake.so.6"
+    "-----BEGIN PRIVATE KEY-----\nforbidden\n-----END PRIVATE KEY-----\n")
+_expect_install("versioned-so-text-key-rejected" FALSE)
+file(REMOVE "${_stage}/secrets/libfake.so.6")
+
+# On a Linux build runner, use an actual shared object produced by the system C
+# compiler. The string is a format marker (just as in QtNetwork), not a key.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+    find_program(_host_cc NAMES cc gcc clang REQUIRED)
+    file(WRITE "${_src}/elf.c"
+        "const char* pem_format_marker(void) { return \"-----BEGIN PRIVATE KEY-----\"; }\n")
+    execute_process(COMMAND "${_host_cc}" -shared -fPIC
+        "${_src}/elf.c" -o "${_stage}/secrets/libmarker.so.6.0"
+        RESULT_VARIABLE _elf_rc ERROR_VARIABLE _elf_err)
+    if(NOT _elf_rc EQUAL 0)
+        message(FATAL_ERROR "Could not build real ELF test fixture: ${_elf_err}")
+    endif()
+    _expect_install("versioned-elf-code-marker" TRUE)
+    file(RENAME "${_stage}/secrets/libmarker.so.6.0" "${_stage}/secrets/renamed-elf")
+    _expect_install("extensionless-elf-marker-still-scanned" FALSE)
+    file(REMOVE "${_stage}/secrets/renamed-elf")
+endif()
+
 _expect_install("clean-again" TRUE)
 file(REMOVE_RECURSE "${_tmp}")
 message(STATUS "HUAYAN-RELEASE-INSTALL-SECRET-GATE PASS")

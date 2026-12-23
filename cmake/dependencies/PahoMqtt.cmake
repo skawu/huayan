@@ -109,3 +109,43 @@ foreach(_huayan_paho_target
     endif()
 endforeach()
 unset(_huayan_paho_target)
+
+# Paho 1.3.16 uses DWORD for the Windows MQTTAsync_init return variable,
+# but the mutex/event APIs take int*. GCC 14+ rejects the mismatch.
+# Upstream cfa4620c72c8d93ded04be602d367d886512dfc9 fixes exactly this
+# declaration. Backport without editing the locked submodule or weakening
+# compiler diagnostics; generate only the affected translation unit.
+if(MINGW AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    set(_paho_async_src "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c/src/MQTTAsync.c")
+    file(READ "${_paho_async_src}" _paho_async_text)
+    string(REPLACE "\r\n" "\n" _paho_async_text "${_paho_async_text}")
+    set(_paho_before "int MQTTAsync_init(void)\n{\n\tDWORD rc = 0;")
+    set(_paho_after "int MQTTAsync_init(void)\n{\n\tint rc = 0;")
+    string(FIND "${_paho_async_text}" "${_paho_before}" _paho_before_pos)
+    if(NOT _paho_before_pos EQUAL -1)
+        string(REPLACE "${_paho_before}" "${_paho_after}" _paho_patched "${_paho_async_text}")
+        set(_paho_patch_dir "${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c/huayan-compat")
+        file(MAKE_DIRECTORY "${_paho_patch_dir}")
+        file(CONFIGURE OUTPUT "${_paho_patch_dir}/MQTTAsync.c"
+            CONTENT "${_paho_patched}" @ONLY)
+        foreach(_target IN ITEMS paho-mqtt3a paho-mqtt3a-static paho-mqtt3as paho-mqtt3as-static)
+            if(TARGET ${_target})
+                # Paho 1.3.16 lists MQTTAsync.c in this target's own src
+                # directory; preserve every other source and dependency.
+                get_target_property(_paho_sources ${_target} SOURCES)
+                if(NOT "MQTTAsync.c" IN_LIST _paho_sources)
+                    message(FATAL_ERROR "Paho async target source layout changed: ${_target}; review compatibility backport")
+                endif()
+                list(REMOVE_ITEM _paho_sources "MQTTAsync.c")
+                list(APPEND _paho_sources "${_paho_patch_dir}/MQTTAsync.c")
+                set_property(TARGET ${_target} PROPERTY SOURCES "${_paho_sources}")
+                target_include_directories(${_target} PRIVATE "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c/src")
+            endif()
+        endforeach()
+    else()
+        string(FIND "${_paho_async_text}" "${_paho_after}" _paho_after_pos)
+        if(_paho_after_pos EQUAL -1)
+            message(FATAL_ERROR "Paho Windows MQTTAsync_init changed; review the upstream GCC fix before building")
+        endif()
+    endif()
+endif()
