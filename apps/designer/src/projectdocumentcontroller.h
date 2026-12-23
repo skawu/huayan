@@ -166,6 +166,8 @@ public:
     // Read-only candidate using the same validation and stable IDs as commit.
     Q_INVOKABLE QVariantMap previewEditingObjectTypeDraft(const QVariantMap &definition,
                                                           int expectedRevision);
+    Q_INVOKABLE QVariantMap previewUpdatingObjectTypeDraft(const QString &typeId,
+        const QString &typeVersion, const QVariantMap &definition, int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
     // Change one exact draft type; structural changes to referenced definitions
@@ -455,6 +457,8 @@ private:
     QList<ObjectTypeHistoryEntry> m_objectTypeUndo;
     QList<ObjectTypeHistoryEntry> m_objectTypeRedo;
     void recordObjectTypeHistory(const QVariantMap &before);
+    QVariantMap applyEditingObjectTypeDraft(bool update, const QString &typeId,
+        const QString &typeVersion, const QVariantMap &definition, int expectedRevision, bool preview);
     bool applyObjectTypeHistory(bool redo, int expectedRevision);
     bool m_objectTypesDirty{false};
     bool m_objectInstancesDirty{false};

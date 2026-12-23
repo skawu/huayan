@@ -324,7 +324,10 @@ Rectangle {
             root.objectTypeStatus = "该草稿编辑期间工程已变更，请重新选择当前类型后编辑。"
             return
         }
-        const preview = projectDocumentController.previewEditingObjectTypeDraft(def, rev)
+        const preview = root.editingObjectTypeId
+            ? projectDocumentController.previewUpdatingObjectTypeDraft(root.editingObjectTypeId,
+                root.editingObjectTypeVersion, def, rev)
+            : projectDocumentController.previewEditingObjectTypeDraft(def, rev)
         if (!preview || !preview.id) {
             root.objectTypeStatus = "定义校验未通过：" + projectDocumentController.lastError
             return

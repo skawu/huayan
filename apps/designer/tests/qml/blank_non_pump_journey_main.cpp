@@ -123,6 +123,13 @@ int main(int argc, char* argv[])
               "undo of first definition restores the absent/empty model");
         check(c.redoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().size() == 1,
               "redo restores the exact created definition");
+        const int beforeDuplicate = rev(c);
+        const auto beforeDuplicateTypes = c.editingObjectTypes();
+        check(c.previewEditingObjectTypeDraft(valve, beforeDuplicate).isEmpty() &&
+              c.lastError().contains(QStringLiteral("OBJECT_TYPE_VERSION_EXISTS")) &&
+              c.createEditingObjectTypeDraft(valve, beforeDuplicate).isEmpty() &&
+              c.editingObjectTypes() == beforeDuplicateTypes && rev(c) == beforeDuplicate,
+              "duplicate create preview and commit both reject exact existing identity without mutation");
         QVariantMap valveEdit = valve;
         auto editedMembers = membersOf(valve);
         if (editedMembers.size() != 5) return 1;
@@ -139,13 +146,27 @@ int main(int argc, char* argv[])
         valveEdit.insert(QStringLiteral("members"), editedMembers);
         check(c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
               valveEdit, initialRev).isEmpty(), "stale revision cannot change definition");
+        const auto beforeUpdate = rev(c);
+        const auto updatePreview = c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+            valveEdit, beforeUpdate);
+        check(!updatePreview.isEmpty() && rev(c) == beforeUpdate &&
+              c.editingObjectTypes() == beforeDuplicateTypes,
+              "explicit existing-definition update preview uses commit validation without mutation");
+        auto missingEdit = valveEdit;
+        const auto missingId = QStringLiteral("deadbeef-abcd-4abc-8abc-deadbeefabcd");
+        missingEdit.insert(QStringLiteral("id"), missingId);
+        check(c.previewUpdatingObjectTypeDraft(missingId, QStringLiteral("1.0.0"), missingEdit,
+              beforeUpdate).isEmpty() && c.lastError().contains(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND")) &&
+              c.updateEditingObjectTypeDraft(missingId, QStringLiteral("1.0.0"), missingEdit,
+              beforeUpdate).isEmpty() && rev(c) == beforeUpdate,
+              "missing update target cannot be previewed as create");
         const auto edited = c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
-              valveEdit, rev(c));
+              updatePreview, beforeUpdate);
         check(idOf(edited) == idOf(valve) && !membersOf(edited).isEmpty()
               && membersOf(edited).first().toMap().value(QStringLiteral("id"))
               == membersOf(valve).first().toMap().value(QStringLiteral("id")),
               "in-place unreferenced draft edit preserves type and member identity");
-        check(c.previewEditingObjectTypeDraft(valveEdit, initialRev).isEmpty(),
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"), valveEdit, initialRev).isEmpty(),
               "earlier edit selection cannot obtain a fresh preview after another commit");
         check(c.undoEditingObjectTypeDraft(rev(c)) &&
               c.editingObjectTypes().first().toMap() == valve, "undo restores exact definition");
@@ -158,7 +179,7 @@ int main(int argc, char* argv[])
         invalidMembers[0] = invalidOpening;
         invalid.insert(QStringLiteral("members"), invalidMembers);
         const int beforeInvalid = rev(c);
-        check(c.previewEditingObjectTypeDraft(invalid, beforeInvalid).isEmpty() &&
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"), invalid, beforeInvalid).isEmpty() &&
               rev(c) == beforeInvalid, "invalid default outside range rejected without mutation");
         auto invalidFault = invalidMembers[2].toMap();
         invalidFault.insert(QStringLiteral("constraints"), QVariantMap{
@@ -166,7 +187,7 @@ int main(int argc, char* argv[])
         invalidMembers[0] = opening;
         invalidMembers[2] = invalidFault;
         invalid.insert(QStringLiteral("members"), invalidMembers);
-        check(c.previewEditingObjectTypeDraft(invalid, beforeInvalid).isEmpty() &&
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"), invalid, beforeInvalid).isEmpty() &&
               rev(c) == beforeInvalid, "wrong typed allowed value rejected without mutation");
 
         const QVariantMap levelRequest{
@@ -206,9 +227,14 @@ int main(int argc, char* argv[])
         referencedMembers[0] = referencedOpening;
         referencedEdit.insert(QStringLiteral("members"), referencedMembers);
         const int beforeReferenced = rev(c);
-        check(c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
-              referencedEdit, beforeReferenced).isEmpty() && rev(c) == beforeReferenced,
-              "referenced definition structural changes require explicit migration");
+        const auto beforeReferencedTypes = c.editingObjectTypes();
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              referencedEdit, beforeReferenced).isEmpty() &&
+              c.lastError().contains(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION")) &&
+              c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              referencedEdit, beforeReferenced).isEmpty() && rev(c) == beforeReferenced &&
+              c.editingObjectTypes() == beforeReferencedTypes,
+              "referenced definition structural changes reject both preview and commit without mutation");
 
         QVariantMap overridesA2;
         overridesA2.insert(vOpen, 65.0);
@@ -465,6 +491,16 @@ int main(int argc, char* argv[])
         host = window->findChild<QObject*>(QStringLiteral("pageHost"));
         editor = host ? host->property("item").value<QObject*>() : nullptr;
         if (!editor) return 1;
+        const auto referencedType = findById(c.editingObjectTypes(), valveTypeId);
+        const auto beforeQmlRejected = rev(c);
+        check(eng::invokeVoidArgs(editor, "editIndustrialType", {referencedType}) &&
+              eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("不兼容编辑")}) &&
+              eng::invokeVoid0(editor, "previewIndustrialType") &&
+              editor->property("objectTypePreviewRevision").toInt() == -1 &&
+              c.lastError().contains(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION")) &&
+              rev(c) == beforeQmlRejected && findById(c.editingObjectTypes(), valveTypeId) == referencedType,
+              "real editor refuses invalid referenced-draft preview rather than displaying validated status");
+        check(eng::invokeVoid0(editor, "resetIndustrialTypeEditor"), "reset editor after rejected update");
         check(editor->setProperty("objectTypeName", QStringLiteral("储罐"))
               && eng::invokeVoid0(editor, "addMember")
               && eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("量程")})
