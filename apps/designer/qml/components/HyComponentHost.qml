@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 
 import "../../../common/qml/theme" as SharedTokens
@@ -18,6 +19,34 @@ Item {
     // 此时加载 Designer 侧已做 live-tag 绑定的运行态变体（复用 tagManager + bindingModels），
     // 使画布资产组件显示真实标签值，而非设计态静态预览。
     property bool livePreview: false
+    property bool offlinePreview: false
+    // Asset cards are type previews, not placed instances with actual bindings.
+    property bool showBindingBadge: true
+
+    // 绑定可见化：用户点击图元上的绑定徽标，跳到绑定检查器查看/修改来源。
+    signal bindingBadgeClicked()
+
+    readonly property int bindingCount: {
+        const bms = (componentMetadata && componentMetadata.bindingModels)
+                  ? componentMetadata.bindingModels : []
+        return bms.length
+    }
+
+    // 用户语言绑定摘要：画布不展示内部 id，只显示“属性 ← 点位”，鼠标悬停即可核对。
+    readonly property string bindingSummary: {
+        const bms = (componentMetadata && componentMetadata.bindingModels)
+                  ? componentMetadata.bindingModels : []
+        const lines = []
+        for (let i = 0; i < bms.length && i < 6; ++i) {
+            const bm = bms[i] || {}
+            const property = String(bm.targetProperty || bm.property || "属性")
+            const source = String(bm.sourceRef || bm.source || bm.tag || "未指定点位")
+            const path = String(bm.sourcePath || "")
+            lines.push(property + " ← " + source + (path && path !== "value" ? "." + path : ""))
+        }
+        if (bms.length > 6) lines.push("另有 " + (bms.length - 6) + " 条绑定")
+        return lines.join("\n")
+    }
 
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
                                          ? String(componentMetadata.runtimeEntry)
@@ -46,7 +75,7 @@ Item {
     // 修复双重 qrc:/ 前缀：designerEntryUri 已含 qrc:/ 前缀，叠加会导致
     // `qrc:/qrc:/huayan/...` 加载失败。兼容两种写法（带/不带前缀）。
     // live 模式下优先用 liveSource（按 type 映射的 Designer 运行态变体）。
-    readonly property string effectiveSource: (host.livePreview && host.liveSource.length > 0)
+    readonly property string effectiveSource: (!host.offlinePreview && host.livePreview && host.liveSource.length > 0)
                                             ? ("qrc:/" + host.liveSource)
                                             : (designerEntry.length > 0
                                                ? (designerEntry.startsWith("qrc:/")
@@ -54,6 +83,7 @@ Item {
                                                   : ("qrc:/" + designerEntry))
                                                : "")
     readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
+    readonly property bool previewFailed: host.effectiveSource.length === 0 || componentLoader.status === Loader.Error
 
     function applyPropertyMap(target, propertyMap) {
         if (!target || !propertyMap) {
@@ -94,6 +124,8 @@ Item {
             applyPropertyMap(item, {theme: host.theme})
         }
         applyPropertyMap(item, host.componentProperties)
+        if ("offlinePreview" in item)
+            applyPropertyMap(item, {offlinePreview: host.offlinePreview})
         // Only pass a binding model when the concrete component declares
         // that capability. Its dynamic property is not part of QtQuick.Item.
         if (("bindingModels" in item) && host.componentMetadata
@@ -102,6 +134,7 @@ Item {
         }
     }
 
+    onOfflinePreviewChanged: syncLoadedItem()
     onComponentPropertiesChanged: syncLoadedItem()
     onThemeChanged: syncLoadedItem()
     onWidthChanged: syncLoadedItem()
@@ -115,6 +148,37 @@ Item {
         asynchronous: false
 
         onLoaded: host.syncLoadedItem()
+    }
+
+    // 绑定徽标：只在该图元确有绑定时出现。显示数量而非内部 id，
+    // 点击把用户带到绑定检查器（错误可理解且能定位）。
+    Rectangle {
+        z: 4
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 4
+        width: 20
+        height: 20
+        radius: 10
+        visible: host.showBindingBadge && host.bindingCount > 0
+        color: HyTokens.brandPrimary
+        border.width: 1
+        border.color: HyTokens.surfacePanel
+        ToolTip.visible: !!badgeMouse.hovered
+        ToolTip.text: host.bindingSummary
+        Text {
+            anchors.centerIn: parent
+            text: String(host.bindingCount)
+            color: HyTokens.textOnAccent
+            font.pixelSize: 10
+            font.bold: true
+        }
+        MouseArea {
+            id: badgeMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: host.bindingBadgeClicked()
+        }
     }
 
     // 组件未加载时的诚实错误态：浅底深字，明确告知用户预览不可用与组件类型，

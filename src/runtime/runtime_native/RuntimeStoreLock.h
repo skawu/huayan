@@ -7,9 +7,9 @@ namespace huayan::infrastructure::runtime {
 
 /// Exclusive, fail-closed lock for one durable Runtime store root.
 /// A second live process (or a second lock in the same process) is rejected;
-/// stale locks are never stolen. The lock file is removed by the OS/process
-/// on release, so a crashed writer leaves the root blocked until an operator
-/// explicitly clears it.
+/// Windows uses an exclusive, delete-on-close file handle. POSIX uses a
+/// persistent, version-marked regular file with an OS-owned advisory lock.
+/// A live lock is never stolen; legacy or unrecognized lock files fail closed.
 class RuntimeStoreLock final {
 public:
     explicit RuntimeStoreLock(std::filesystem::path root);

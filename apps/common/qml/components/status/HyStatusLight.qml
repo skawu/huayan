@@ -15,16 +15,20 @@ Item {
     // Runtime sample state, projected by HyRuntimeScene from every bound sourceRef.
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
+    // Presentation evaluation outcome, independent of sample quality.
+    property bool bindingEvaluationFailed: false
 
     width: showLabel ? 110 : dotSize
     height: dotSize + 8
 
     readonly property string __qualityLabel:
+        bindingEvaluationFailed ? (tagQuality === 1 ? "绑定失败·BAD" : "绑定求值失败") :
         tagFreshness === "never-observed" ? "无数据" :
         tagFreshness === "stale" ? "陈旧" :
         tagQuality === 0 ? "Good" :
         tagQuality === 1 ? "BAD" : "Uncertain"
     readonly property string __effectiveState:
+        bindingEvaluationFailed ? (tagQuality === 1 ? "alarm" : "warning") :
         tagFreshness === "never-observed" ? "offline" :
         tagFreshness === "stale" ? "warning" :
         tagQuality === 1 ? "alarm" :

@@ -38,7 +38,7 @@ QString fidelityFixture(const QString& id)
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
-        "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Fidelity\" },\n"
+        "  \"metadata\": { \"id\": \"%1\", \"name\": \"session-fidelity\" },\n"
         "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
         "  \"content\": {\n"
         "    \"presentation\": {\n"
@@ -193,8 +193,7 @@ int main(int argc, char* argv[])
     }
 
     // ── 重开（模拟退出后新进程打开）验证可恢复 ──
-    eng::invokeBool(window, "openProjectAt", QVariant(path));
-    QTest::qWait(300);
+    eng::openAndLoad(window, path);
     {
         const int n = eng::canvasWidgets(window).size();
         const QVariantList ws = eng::canvasWidgets(window);
@@ -227,12 +226,12 @@ int main(int argc, char* argv[])
     }
 
     // #1177 UX-P0: actual page lifecycle against the ONE editing authority.
-    // Former P11 buttons modified only pageModel; such fake tabs were lost
+    // Former canvas buttons modified only pageModel; such fake tabs were lost
     // by every save because canonical _loadedPages never changed.
     {
         QObject* p11 = eng::canvasItem(window);
         if (!p11) {
-            eng::check(false, "P11 available for page lifecycle");
+            eng::check(false, "canvas available for page lifecycle");
         } else {
             p11->setProperty("projectSourcePath", path);
             const int baselineRevision = controller.editingRevision();
@@ -252,7 +251,7 @@ int main(int argc, char* argv[])
                 .value(QStringLiteral("pages")).toList();
             eng::check(invoked && created.toBool() && tabs.size() == 3
                     && authorityPages.size() == 3,
-                "new P11 page exists in tabs AND authoritative editing document");
+                "new canvas page exists in tabs AND authoritative editing document");
             if (created.toBool()) {
                 QVariant inserted;
                 const QVariantMap component{
@@ -292,8 +291,7 @@ int main(int argc, char* argv[])
                 }
                 eng::check(savedPage, "new page and its widget persist in canonical .hy");
 
-                eng::invokeBool(window, "openProjectAt", QVariant(path));
-                QTest::qWait(250);
+                eng::openAndLoad(window, path);
                 p11 = eng::canvasItem(window);
                 QVariant selected;
                 if (p11) QMetaObject::invokeMethod(p11, "applyPageIndex",
@@ -303,15 +301,57 @@ int main(int argc, char* argv[])
                 eng::check(restored.size() == 1
                         && restored.first().toMap().value(QStringLiteral("type")).toString()
                             == QStringLiteral("Text"),
-                    "P11 reload and tab switch restore added page's actual widget");
+                    "canvas reload and tab switch restore added page's actual widget");
 
-                QVariant removed;
-                const bool deleted = p11 && QMetaObject::invokeMethod(
-                    p11, "deleteCanvasPage", Q_RETURN_ARG(QVariant, removed));
-                eng::check(deleted && removed.toBool()
-                        && controller.editingDocument().value(QStringLiteral("project"))
-                            .toMap().value(QStringLiteral("pages")).toList().size() == 2,
-                    "delete changes canonical page list, not only visible tabs");
+                // 真实删除入口携带「工程身份 + 目标画面 id + 预期修订」。
+                const QString delProjectId = window->property("currentProject").toMap()
+                    .value(QStringLiteral("projectId")).toString();
+                const QVariantList delPages = p11 ? p11->property("_loadedPages").toList() : QVariantList();
+                const int delIdx = p11 ? p11->property("currentPageIndex").toInt() : -1;
+                const QString delPageId = (delIdx >= 0 && delIdx < delPages.size())
+                    ? delPages.at(delIdx).toMap().value(QStringLiteral("id")).toString() : QString();
+                const int delRevision = controller.editingRevision();
+                const auto authorityPageCount = [&controller]() {
+                    return controller.editingDocument().value(QStringLiteral("project"))
+                        .toMap().value(QStringLiteral("pages")).toList().size();
+                };
+                const auto tryDelete = [p11](const QVariantMap& req) {
+                    if (p11) p11->setProperty("pendingDeleteRequest", QVariant(req));
+                    QVariant ok;
+                    const bool invoked = p11 && QMetaObject::invokeMethod(
+                        p11, "deleteCanvasPage", Q_RETURN_ARG(QVariant, ok));
+                    return invoked && ok.toBool();
+                };
+                // 反例：错误工程身份 / 失效画面 id / 过期 revision / 非当前页签，均须拒绝且不改权威。
+                const QVariantMap wrongProject{{QStringLiteral("projectId"), QStringLiteral("other")},
+                    {QStringLiteral("pageId"), delPageId}, {QStringLiteral("revision"), delRevision}};
+                eng::check(!tryDelete(wrongProject) && authorityPageCount() == 3
+                        && controller.editingRevision() == delRevision,
+                    "delete rejects mismatched project identity");
+                const QVariantMap staleId{{QStringLiteral("projectId"), delProjectId},
+                    {QStringLiteral("pageId"), QStringLiteral("page-NOPE")}, {QStringLiteral("revision"), delRevision}};
+                eng::check(!tryDelete(staleId) && authorityPageCount() == 3
+                        && controller.editingRevision() == delRevision,
+                    "delete rejects stale/nonexistent target page id");
+                const QVariantMap staleRev{{QStringLiteral("projectId"), delProjectId},
+                    {QStringLiteral("pageId"), delPageId}, {QStringLiteral("revision"), delRevision - 1}};
+                eng::check(!tryDelete(staleRev) && authorityPageCount() == 3
+                        && controller.editingRevision() == delRevision,
+                    "delete rejects stale editing revision");
+                const QString otherPageId = delPages.size() >= 2
+                    ? delPages.at(delIdx == 0 ? 1 : 0).toMap().value(QStringLiteral("id")).toString() : QString();
+                const QVariantMap nonActive{{QStringLiteral("projectId"), delProjectId},
+                    {QStringLiteral("pageId"), otherPageId}, {QStringLiteral("revision"), delRevision}};
+                eng::check(!tryDelete(nonActive) && authorityPageCount() == 3
+                        && controller.editingRevision() == delRevision,
+                    "delete rejects target that is not the active page tab");
+                // 正例：与当前画面身份一致的请求才真正删除。
+                const QVariantMap validReq{{QStringLiteral("projectId"), delProjectId},
+                    {QStringLiteral("pageId"), delPageId}, {QStringLiteral("label"), QStringLiteral("新增画面")},
+                    {QStringLiteral("revision"), controller.editingRevision()}};
+                const bool deleted = tryDelete(validReq);
+                eng::check(deleted && authorityPageCount() == 2,
+                    "identified delete changes canonical page list, not only visible tabs");
                 eng::invokeVoid0(window, "saveActivePage");
                 QTest::qWait(150);
                 saved = eng::readRaw(path)
@@ -334,8 +374,7 @@ int main(int argc, char* argv[])
                 }
                 eng::check(removedIdAbsent && originalPagesIntact,
                     "explicitly removed page stays deleted, untouched canonical pages remain intact");
-                eng::invokeBool(window, "openProjectAt", QVariant(path));
-                QTest::qWait(250);
+                eng::openAndLoad(window, path);
                 QObject* reopenedCanvas = eng::canvasItem(window);
                 const QVariantList reloadedPages = reopenedCanvas
                     ? reopenedCanvas->property("pageModel").toList() : QVariantList{};
@@ -345,7 +384,7 @@ int main(int argc, char* argv[])
                 for (const QVariant &tab : reloadedPages)
                     actualIds.append(tab.toMap().value(QStringLiteral("templateName")).toString());
                 eng::check(actualIds == expectedIds,
-                    "freshly reloaded P11 tabs match the two surviving canonical page IDs");
+                    "freshly reloaded canvas tabs match the two surviving canonical page IDs");
             }
         }
     }

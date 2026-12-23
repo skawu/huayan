@@ -3,8 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../prototype"
-import "../prototype/binding-action/components" as BAct
+import Huayan.DesignSystem 1.0
+import "../components"
+import "../components/binding-action" as BAct
 
 import "../../../common/qml/theme" as SharedTokens
 Dialog {
@@ -18,7 +19,7 @@ Dialog {
 
     // Dark overlay background
     background: Rectangle {
-        color: HyPrototypeTheme.bgDark
+        color: HyTokens.surfaceCanvas
         radius: 8
     }
 
@@ -38,7 +39,7 @@ Dialog {
 
                 Label {
                     text: "绑定与动作"
-                    color: HyPrototypeTheme.ink
+                    color: HyTokens.textPrimary
                     font.pixelSize: 16
                     font.bold: true
                 }
@@ -52,7 +53,7 @@ Dialog {
                     onClicked: root.close()
                     contentItem: Text {
                         text: parent.text
-                        color: HyPrototypeTheme.muted
+                        color: HyTokens.textSecondary
                         font.pixelSize: 18
                     }
                     background: Rectangle {
@@ -66,7 +67,7 @@ Dialog {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 1
-            color: HyPrototypeTheme.border
+            color: HyTokens.borderSubtle
         }
 
         // Content area: 2-column layout
@@ -98,7 +99,7 @@ Dialog {
             Rectangle {
                 width: parent.width
                 height: 1
-                color: HyPrototypeTheme.border
+                color: HyTokens.borderSubtle
             }
 
             RowLayout {
@@ -111,13 +112,13 @@ Dialog {
                     text: "取消"
                     flat: true
                     onClicked: root.close()
-                    contentItem: Text { text: parent.text; color: HyPrototypeTheme.muted }
+                    contentItem: Text { text: parent.text; color: HyTokens.textSecondary }
                 }
 
                 Button {
                     text: "确定"
-                    contentItem: Text { text: parent.text; color: HyPrototypeTheme.onAccentText }
-                    background: Rectangle { radius: 4; color: HyPrototypeTheme.primaryBlue }
+                    contentItem: Text { text: parent.text; color: HyTokens.textOnAccent }
+                    background: Rectangle { radius: 4; color: HyTokens.brandPrimary }
                 }
             }
         }

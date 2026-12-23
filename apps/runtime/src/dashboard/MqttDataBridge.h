@@ -149,6 +149,7 @@ private:
     bool m_connected = false;
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
     std::atomic<bool> sinksDetached_{false};
+    std::atomic<unsigned long long> sinkEpoch_{0};
 
     /// Explicit Mock-mode data only. Real transport samples are never inserted.
     mutable QMutex m_dataMutex;

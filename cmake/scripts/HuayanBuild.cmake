@@ -227,7 +227,7 @@ endif()
 
 set(HUAYAN_BUILD_DIR "${HUAYAN_ROOT}/build/${HUAYAN_PRESET}")
 set(HUAYAN_INSTALL_DIR "${HUAYAN_BUILD_DIR}/install")
-set(HUAYAN_REPORT_DIR "${HUAYAN_ROOT}/build/reports")
+set(HUAYAN_REPORT_DIR "${HUAYAN_ROOT}/tmp/reports")
 set(HUAYAN_ARTIFACT_DIR "${HUAYAN_ROOT}/build/artifacts")
 
 huayan_product_version(HUAYAN_PRODUCT_VERSION)
@@ -261,8 +261,8 @@ endif()
 
 # ── 2.5 阶段失败出口：先落盘报告，再失败 ─────────────────────────────────────
 # CMake Script Mode 下 message(FATAL_ERROR) 会立即终止脚本 ⇒ 动作末尾的 report 阶段
-# 不会执行 ⇒ 失败运行没有 build/reports/latest.json。而构建使用指南要求"无法完成环境
-# 修复时，任务状态必须写为 blocked，并附 build/reports/latest.json 与日志路径"。
+# 不会执行 ⇒ 失败运行没有 tmp/reports/latest.json。而构建使用指南要求"无法完成环境
+# 修复时，任务状态必须写为 blocked，并附 tmp/reports/latest.json 与日志路径"。
 # 因此所有**阶段级**失败统一走本函数：先写 failure 报告（含 failedStage 与已完成阶段），
 # 再 FATAL_ERROR。参数校验类失败（尚未进入任何阶段）保持原样。
 function(huayan_stage_fail _stage _message)

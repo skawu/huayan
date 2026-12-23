@@ -1,9 +1,11 @@
 #pragma once
 
 #include <QObject>
+#include <QByteArray>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
+#include <QMap>
 #include <memory>
 #include <string>
 
@@ -69,23 +71,26 @@ public:
     Q_INVOKABLE QVariantMap exportEngineeringCopy(const QString &sourcePath,
                                                   const QString &targetPath);
     /// #1177/#3077：把已保存 canonical 工程导出为正式 RuntimePackage
-    /// （huayan-runtime-package/1.0，含 contentHash + manifestJson），供 P23 发布 UI 调用。
+    /// （huayan-runtime-package/1.0，含 contentHash + manifestJson），供 publish 发布 UI 调用。
     /// 与 CLI --export-runtime-package 共用 buildRuntimePackage，产出逐字节一致的制品。
     /// 返回 { ok, size, contentHash, error }；解析失败/写入失败一律 fail-closed。
     Q_INVOKABLE QVariantMap exportRuntimePackage(const QString &sourcePath,
                                                  const QString &outPath);
-    /// P0-F1: 正式发布（目录包）。以真实 P19 blocker 阻断，调用唯一 FormalRuntimePackageProducer
+    /// P0-F1: 正式发布（目录包）。以真实 validation blocker 阻断，调用唯一 FormalRuntimePackageProducer
     /// 生成正式 ReleaseBaseline + manifest + runtime-snapshot 目录包。返回
     /// { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode, blockers }。
     Q_INVOKABLE QVariantMap publishFormalPackage(const QString &sourcePath,
                                                  const QString &outDir,
                                                  const QString &publishedBy);
-    /// #1177 / PR #3097 B3: P23 正式发布（目录包）的真实正向链路。
+    /// #1177 / PR #3097 B3: publish 正式发布（目录包）的真实正向链路。
     /// Designer 只消费由「受控签名器」在审批票验证后产出的已签名 release bundle，
     /// 用内嵌 PUBLIC key 独立验签并绑定到当前工程源（防重放），再交给同一
     /// FormalRuntimePackageProducer 冻结 #2966 目录包，最后由原生
     /// RuntimePackageAdmission 独立再接纳。Designer 全程不加载任何签名私钥。
     /// 返回 { ok, packageDir, packageId, packageDigest, releaseBaselineId, error, errorCode }。
+    // Read-only check of saved bytes using the actual frozen /1 projection.
+    // This is not approval, package creation, activation or a complete release check.
+    Q_INVOKABLE QVariantMap checkReleaseProjection(const QString &sourcePath);
     Q_INVOKABLE QVariantMap publishSignedRuntimePackage(const QString &sourcePath,
                                                         const QString &outDir,
                                                         const QString &bundlePath);
@@ -102,11 +107,109 @@ public:
     // beginEditing：loadProject 成功后把整份 UI 投影交给 C++ 持有，此后所有编辑与保存
     // 都以本权威为准；QML 的 canvasWidgets / objectBindings / _loadedPages 只作投影缓存。
     Q_INVOKABLE bool beginEditing(const QVariantMap &document);
+    // Industrial-object editing goes through the same revisioned ProjectDocument
+    // authority as screens and bindings, not through a second QML model.
+    // Only draft ObjectTypeDefinition / ObjectInstance are supported here.
+    Q_INVOKABLE QVariantList editingObjectTypes() const;
+    Q_INVOKABLE QVariantList editingObjectInstances() const;
+    // Application definitions and engineering instances are distinct domain facts.
+    // All three commands use the same expected-revision editing authority.
+    Q_INVOKABLE QVariantList editingApplicationDefinitions() const;
+    Q_INVOKABLE QVariantList editingApplicationInstances() const;
+    Q_INVOKABLE QVariantMap createEditingApplicationDefinitionDraft(
+        const QVariantMap &definition, int expectedRevision);
+    Q_INVOKABLE QVariantMap instantiateEditingApplicationDraft(
+        const QString &definitionId, const QString &version, const QString &name,
+        int expectedRevision);
+    Q_INVOKABLE QVariantMap assignEditingObjectToApplicationRole(
+        const QString &applicationId, const QString &roleId,
+        const QString &objectInstanceId, int expectedRevision);
+    // One user operation, one editing revision: define a monitor application,
+    // instantiate it and assign the first real industrial object atomically.
+    Q_INVOKABLE QVariantMap createEditingMonitoringApplicationDraft(
+        const QString &name, const QString &objectInstanceId,
+        int maxObjects, int expectedRevision);
+    // Create one stable engineering point and connect it to a measurement
+    // member of an object assigned to this application. This is a design-time
+    // unresolved connection, never a simulated or observed runtime value.
+    Q_INVOKABLE QVariantMap createEditingMeasurementConnectionDraft(
+        const QString &applicationId, const QString &objectInstanceId,
+        const QString &memberId, const QString &pointName, int expectedRevision);
+    Q_INVOKABLE QVariantList editingMeasurementConnections() const;
+    // 按稳定 connectionId 编辑/删除设计期成员连接；点名点位可改，引用闭包与
+    // 表现引用一并校验；陈旧/缺失/跨工程上下文一律拒绝（authority fail-closed）。
+    Q_INVOKABLE QVariantMap updateEditingMeasurementConnectionDraft(
+        const QString &connectionId, const QString &pointName, int expectedRevision);
+    // 为某条成员连接配置真实 MQTT 数据来源身份 + 点位路径（tagPath）。
+    // 与点位名分离：只改 connection.source 的 dataSourceId/tagPath，不动 pointId，
+    // 也不置 resolution（配置有效 != 已连接/有现场值）。校验：来源存在且为已启用的
+    // mqtt 源、tagPath 合法且不与另一条连接复用（两台泵来源身份必须独立）。
+    Q_INVOKABLE QVariantMap configureEditingConnectionSource(
+        const QString &connectionId, const QString &dataSourceId,
+        const QString &tagPath, int expectedRevision);
+    Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
+        const QString &connectionId, int expectedRevision);
+    // 全工程跨页成员引用查询（权威投影）：不再由 QML 用 lastCanvasWidgets 猜测统计。
+    Q_INVOKABLE QVariantList editingMemberPresentationRefs() const;
+    // Bind a visual property to an already-authored application member
+    // connection; never synthesize a live tag Binding or observed value.
+    Q_INVOKABLE QVariantMap attachEditingMemberToWidgetDraft(
+        const QString &pageId, const QString &widgetId,
+        const QString &targetProperty, const QString &connectionId,
+        int expectedRevision);
+    // C03/C04: 同一属性同时存在普通点位绑定与设计期成员引用时，用户显式选择保留其一，
+    // 在单一事务中移除另一来源并一次提交修订；取消或任一步失败保持原工程零变更。
+    Q_INVOKABLE QVariantMap resolveEditingBindingSourceConflict(
+        const QString &pageId, const QString &widgetId,
+        const QString &targetProperty, const QString &mode,
+        const QString &bindingId, const QString &refId, int expectedRevision);
+    Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
+                                                         int expectedRevision);
+    Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
+                                                          const QString &typeVersion,
+                                                          const QString &name,
+                                                          const QVariantMap &parameterOverrides,
+                                                          int expectedRevision);
+    // S3 同型复用：一次受控提交生成独立新实例、角色分配、点/成员连接与画面表现引用。
+    // 只继承 typeRef/memberId，不复制采集路径、观测值或质量；任一拒绝条件命中时不改权威。
+    Q_INVOKABLE QVariantMap reuseObjectInstanceDraft(const QString &sourceObjectId,
+                                                     const QString &applicationInstanceId,
+                                                     const QString &roleId,
+                                                     const QString &pageId,
+                                                     const QString &newName,
+                                                     const QVariantMap &parameterOverrides,
+                                                     int expectedRevision);
+    // 与上面同源同语义，额外接受按源连接 id 指定的新点位名称（确认前可编辑）。
+    Q_INVOKABLE QVariantMap reuseObjectInstanceDraftNamed(const QString &sourceObjectId,
+                                                          const QString &applicationInstanceId,
+                                                          const QString &roleId,
+                                                          const QString &pageId,
+                                                          const QString &newName,
+                                                          const QVariantMap &parameterOverrides,
+                                                          const QVariantMap &pointNameOverrides,
+                                                          int expectedRevision);
+    // 编辑既有实例的可配置参数：绑定工程/对象/类型版本/预期修订，
+    // 只允许定义许可的配置项，测量值不可写；陈旧或缺失上下文一律拒绝。
+    Q_INVOKABLE QVariantMap updateEditingObjectInstanceDraft(
+        const QString &instanceId, const QVariantMap &parameterOverrides, int expectedRevision);
     /// 兼容接口：仅用于会话初始化/迁移。正式保存路径禁止调用——它会整份覆盖权威。
     Q_INVOKABLE bool replaceEditingDocument(const QVariantMap &document);
     Q_INVOKABLE void endEditing();
     /// 按稳定 objectId 取当前对象的 canonical item（跨页查找，找不到返回空 map）。
     Q_INVOKABLE QVariantMap editingItem(const QString &objectId) const;
+    Q_INVOKABLE QString allocateEditingItemId() const;
+    // Kit insertion and its history commit the page and new independent tags together.
+    // An unsupported asset or a changed document leaves the editing authority untouched.
+    Q_INVOKABLE QVariantMap insertEditingAssetKit(const QString &pageId, const QString &kitId,
+        const QString &kitVersion, const QString &instanceName, int x, int y, int expectedRevision);
+    Q_INVOKABLE bool applyEditingAssetKitHistory(const QVariantMap &receipt, bool redo,
+                                                int expectedRevision);
+    // User-initiated canvas edits capture the exact canonical page items,
+    // including field absence. History is conditional on the full document state.
+    Q_INVOKABLE QVariantMap commitEditingCanvasItems(const QString &pageId,
+        const QVariantList &items, int expectedRevision);
+    Q_INVOKABLE bool applyEditingCanvasHistory(const QVariantMap &receipt, bool redo,
+                                               int expectedRevision);
     /// 按 objectId 增量更新对象（patch 为 canonical item 字段，浅合并；properties 整体替换）。
     /// 成功后发 editingDocumentChanged，QML 据此刷新投影（含组件预览）。
     Q_INVOKABLE bool updateEditingItem(const QString &objectId, const QVariantMap &patch);
@@ -129,16 +232,19 @@ public:
     Q_INVOKABLE bool renameEditingPage(const QString &pageId, const QString &title,
                                       int expectedRevision);
     Q_INVOKABLE bool setEditingEntryPage(const QString &pageId, int expectedRevision);
-    // P13: data source definitions are Designer-owned content.data facts.
+    // dataSources: data source definitions are Designer-owned content.data facts.
     // Updates target one stable source ID under the editing revision; connection
     // state and credentials are NOT created by Designer.
     Q_INVOKABLE QVariantMap addEditingDataSource(int expectedRevision);
     Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
-    // P14: tag definitions are Designer-owned content.data facts. QML may only
-    // request a mutation through the editing authority; projectTags in QML is a
-    // read-only projection refreshed from editingDocument, never written back.
+    // tags：Designer-owned 工程事实，QML projectTags 只读投影，不得整表回写。
+    // 两个入口共用同一权威实现：QML 使用 addEditingTagDraft（稳定 id），
+    // addEditingTag 保留 definition map 形式供契约测试与兼容调用。
+    Q_INVOKABLE QVariantMap addEditingTagDraft(const QString &name, const QString &dataType,
+                                               const QString &unit, const QString &description,
+                                               int expectedRevision);
     Q_INVOKABLE QVariantMap addEditingTag(const QVariantMap &definition, int expectedRevision);
     /// 保存前把 QML 独有的编辑投影（尤其 objectBindings 合并出的 bindings/bindingModels）
     /// 作为受控补丁按 pageId/objectId 合并进权威；权威中 QML 未提供的页面、根字段、
@@ -152,13 +258,18 @@ public:
 
     // ── 新增：工程版本管理（委托给 IProjectService） ──
     Q_INVOKABLE QVariantMap createProject(const QString &name, const QString &description, const QString &createdBy);
+    /// 从随程序安装的只读 canonical 样例铸造一个**新的独立工程实例**：新身份 + 新可写路径 +
+    /// 复制 content（画面/图元/绑定/模型），源工程一字不改。没有盲目全局替换 UUID：只有工程
+    /// metadata 身份被重铸，页面/图元/点位 id 属于新工程内容原样保留。返回 {projectId,name,path}；
+    /// 失败返回空并保留 lastError，不建立半截编辑会话。
+    Q_INVOKABLE QVariantMap createProjectFromTemplate(const QString &sourcePath, const QString &name, const QString &createdBy);
     Q_INVOKABLE QVariantList listProjects();
     Q_INVOKABLE QVariantMap getProject(const QString &projectId);
     Q_INVOKABLE QVariantMap updateProjectModel(const QString &projectId, const QVariantMap &model, int baseRevision, const QString &changedBy, const QString &changeSummary);
     Q_INVOKABLE QVariantMap validateProject(const QString &projectId);
     /// #1177：Designer 生产校验的真实规则（只读 UI 工程投影，不改模型、不缓存假结果）。
     /// 返回 { ok, errors, warnings, infos, counts }；每条 issue 含
-    /// level/code/message/pageId/objectId/sourceRef，供 P19 问题中心分级呈现。
+    /// level/code/message/pageId/objectId/sourceRef，供 validation 问题中心分级呈现。
     /// 与 validateProject(projectId) 的 offline baseline 分开：后者只判「工程非空」，
     /// 是发布服务缓存契约，不得当作 Designer 的校验结论。
     Q_INVOKABLE QVariantMap validateDesignerDocument(const QVariantMap &document);
@@ -201,10 +312,10 @@ public:
         const QVariantMap &propertyOverrides,
         const QVariantList &bindingOverrides);
 
-    /// #1177 模型创作 UI（P07）：暴露本工程「正式拥有的本地定义」中的可复用类型
+    /// #1177 模型创作 UI（modelBrowser）：暴露本工程「正式拥有的本地定义」中的可复用类型
     /// （content.definitions 内的 componentTypes）。返回 { components: [...] }，与 assetCatalog()
     /// 同形状（id/type/name/category/defaultWidth/defaultHeight/bindingModels/defaultProperties/...），
-    /// 使 P12 组件库可直接合并这类用户定义类型，并复用实例化继承链路（同 B）。
+    /// 使 library 组件库可直接合并这类用户定义类型，并复用实例化继承链路（同 B）。
     Q_INVOKABLE QVariantMap userComponentCatalog() const;
     /// 新增/更新一个用户定义可复用类型（按 id upsert）；内存权威，下一次 saveProject 经
     /// content.definitions 落盘。仅改工程本地定义，不动冻结的 assetCatalog() 输出。
@@ -215,6 +326,14 @@ public:
     Q_INVOKABLE bool reorderUserComponentTypes(int from, int to);
     Q_INVOKABLE QString exportUserComponentTypes() const;
     Q_INVOKABLE bool importUserComponentTypes(const QString &json);
+    // ── 工程打开事务（#1177 复核）：一次打开读取可能改用户构件目录/lastError/
+    // persistenceState，而合法性核验或 beginEditing 之后才可能失败。此处在 loadProject
+    // 之前快照全部易变权威状态：成功 commitOpenTransaction 丢弃快照；失败
+    // rollbackOpenTransaction 无副作用地恢复（不标脏、不发 userComponentsChanged、
+    // 不清空失败原因），由调用方在回滚后自行设置面向用户的错误。
+    Q_INVOKABLE int beginOpenTransaction();
+    Q_INVOKABLE void commitOpenTransaction(int token);
+    Q_INVOKABLE void rollbackOpenTransaction(int token);
     // #1177 模型创作 UI 打磨：类型 JSON 导入/导出的本地文件读写工具（通用工具，纯本地文件）。
     Q_INVOKABLE bool writeTextFile(const QString &path, const QString &content);
     Q_INVOKABLE QString readTextFile(const QString &path);
@@ -222,6 +341,8 @@ public:
     /// 在 C++ 边界用 QUrl::toLocalFile() 转换为本地路径，正确解码百分号转义并兼容
     /// Windows/macOS/Linux；避免在 QML 手动剥离 `file://` 前缀导致的相对路径/转义错误。
     Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
+    /// 只读文件存在性检查（最近工程列表标记失效文件用；无副作用、不写盘）。
+    Q_INVOKABLE bool fileExists(const QString &filePath) const;
 
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
@@ -244,7 +365,7 @@ signals:
     void projectSaved(const QString &projectId);
     void projectLoaded(const QString &projectId);
     void validationCompleted(const QString &projectId, const QVariantMap &result);
-    /// #1177 模型创作：用户定义可复用类型集合变化（P07/P12 据此刷新）。
+    /// #1177 模型创作：用户定义可复用类型集合变化（modelBrowser/library 据此刷新）。
     void userComponentsChanged();
     /// 当前编辑文档发生任何增量变化时发出；QML 投影据此刷新。
     void editingDocumentChanged();
@@ -253,6 +374,34 @@ signals:
     void editingRevisionChanged();
 
 private:
+    struct OpenTransactionSnapshot {
+        QVariantList userComponentTypes;
+        bool hasLoadedDefinitions{false};
+        bool userComponentTypesDirty{false};
+        QVariantMap editingDocument;
+        int editingRevision{0};
+        QStringList deletedEditingPageIds;
+        QString lastError;
+        QString lastErrorDetail;
+        PersistenceState persistenceState{PersistenceState::CanonicalOpened};
+        // 工业模型创作状态同样会被 createProject/createProjectFromTemplate 清空。
+        // 打开事务必须一并快照，失败回滚才能恢复旧工程的未保存模型编辑与基线签名。
+        bool authorizedEditingSave{false};
+        bool objectTypesDirty{false};
+        bool objectInstancesDirty{false};
+        bool applicationDefinitionsDirty{false};
+        bool applicationInstancesDirty{false};
+        bool measurementConnectionsDirty{false};
+        QByteArray applicationDefinitionsBaseline;
+        QByteArray applicationInstancesBaseline;
+        QByteArray measurementConnectionsBaseline;
+        QByteArray tagDefinitionsBaseline;
+        QByteArray objectTypesBaseline;
+        QByteArray objectInstancesBaseline;
+    };
+    QMap<int, OpenTransactionSnapshot> m_openTransactions;
+    int m_nextOpenTransactionToken{1};
+
     void setLastError(const QString &message);
     void setPersistenceState(PersistenceState state, const QString &detail = QString());
     void ensureService();
@@ -283,7 +432,20 @@ private:
     bool m_hasLoadedDefinitions{false};
     bool m_userComponentTypesDirty{false};
     void loadUserComponentTypesFromCanonical(const std::string &definitionsJson);
-    std::string serializeUserComponentTypes() const;
+    // Exact subkey snapshots prevent overwriting concurrent changes in target .hy.
+    bool m_objectTypesDirty{false};
+    bool m_objectInstancesDirty{false};
+    bool m_applicationDefinitionsDirty{false};
+    bool m_applicationInstancesDirty{false};
+    QByteArray m_applicationDefinitionsBaseline;
+    QByteArray m_applicationInstancesBaseline;
+    bool m_measurementConnectionsDirty{false};
+    QByteArray m_measurementConnectionsBaseline;
+    QByteArray m_tagDefinitionsBaseline;
+    QByteArray m_objectTypesBaseline;
+    QByteArray m_objectInstancesBaseline;
+    void resetObjectDraftEditingBaseline();
+    std::string serializeUserComponentTypes(const std::string &baselineDefinitionsJson) const;
     // #1177 版本化模板：把版本号补丁号 +1（解析失败则归零后自增）。
     QString bumpVersionPatch(const QString &ver) const;
 };

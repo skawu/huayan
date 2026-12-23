@@ -93,7 +93,7 @@ function designerTemplateEntries() {
     return _Catalogs.templateCatalog()
 }
 
-// 规范为 P02 面板字段：委托 required key/shortLabel；标题/按钮读 label/description；
+// 规范为 projectNew 面板字段：委托 required key/shortLabel；标题/按钮读 label/description；
 // makeDefaultPage 读 key/background。C++ 目录模板无 shortLabel/background，这里补齐默认。
 function normalizeDesignerTemplate(src, index) {
     src = src || {}

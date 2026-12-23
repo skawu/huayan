@@ -1,4 +1,4 @@
-// #1177 P15 闭环回归：验证生产 Designer Shell 的「创建/加载 → 画布编辑 → 保存 → 重新打开」链路。
+// #1177 bindings 闭环回归：验证生产 Designer Shell 的「创建/加载 → 画布编辑 → 保存 → 重新打开」链路。
 // 证据边界：offscreen headless、同一进程内重新打开；不代表真实桌面 GUI、跨进程退出重启或真实设备运行。
 #include <QByteArray>
 #include <QCoreApplication>
@@ -106,11 +106,11 @@ int main(int argc, char* argv[])
         return 1;
     }
     record(QStringLiteral("create-project"), true,
-           QStringLiteral("已调用 createAndOpenNewProject，按基线导航至 P04（项目驾驶舱）"));
+           QStringLiteral("已调用 createAndOpenNewProject，按基线导航至 projectOverview（项目驾驶舱）"));
 
-    // HY-UX-DES-002：新建工程先进入 P04；本闭环验证需要画布，故显式进入 P11
+    // HY-UX-DES-002：新建工程先进入 projectOverview；本闭环验证需要画布，故显式进入 canvas
     // （等价于驾驶舱上的「进入画面编辑」），并等待画布异步载入完成。
-    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
     huayanSpinEvents(300);
 
     // #1177 模型创作 UI（C 切片）真实运行证据：经控制器定义可复用类型 → 进入目录 → 实例化继承。
@@ -341,7 +341,7 @@ int main(int argc, char* argv[])
             app.exit(1); return;
         }
 
-        // #1177/#3077 阶段 C-publish：P23 正式发布链——经真实 ProjectDocumentController 导出
+        // #1177/#3077 阶段 C-publish：publish 正式发布链——经真实 ProjectDocumentController 导出
         // RuntimePackage（与 CLI --export-runtime-package 共用 buildRuntimePackage，逐字节一致），
         // 并独立校验产物结构 + 内容寻址哈希自洽（Runtime --package 摄取的同款契约）。
         {
@@ -350,7 +350,7 @@ int main(int argc, char* argv[])
             const bool pubOk = pub.value(QStringLiteral("ok")).toBool();
             const QString contentHash = pub.value(QStringLiteral("contentHash")).toString();
             record(QStringLiteral("p23-publish-package"), pubOk && !contentHash.isEmpty(),
-                   pubOk ? (QStringLiteral("P23 发布运行包成功：") + pkgPath
+                   pubOk ? (QStringLiteral("publish 发布运行包成功：") + pkgPath
                             + QStringLiteral(" contentHash=") + contentHash)
                          : (QStringLiteral("发布失败：") + pub.value(QStringLiteral("error")).toString()));
             if (pubOk) {
@@ -382,9 +382,9 @@ int main(int argc, char* argv[])
             }
         }
 
-        // 阶段 D：重新打开（loadProject 在打开层敲定会话并落 P04，显式进主画面投影画布）。
+        // 阶段 D：重新打开（loadProject 在打开层敲定会话并落 projectOverview，显式进主画面投影画布）。
         invoke1(root, "openProjectAt", QVariant(projectPath));
-        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
         QTimer::singleShot(800, &app, [&, projectPath]() {
             QObject* canvas2 = findCanvas(root);
             if (canvas2 == nullptr) {
@@ -436,17 +436,21 @@ int main(int argc, char* argv[])
                    foundBinding ? QStringLiteral("重开后 Tag 绑定 pump.current→value 已恢复（画布 widget bindingModels）")
                                 : QStringLiteral("重开后未恢复 obj-loop-1 绑定"));
 
-            // 阶段 E0：回到 P11，运行时断言「Insert」打开构件库选择器覆盖层
+            // 阶段 E0：回到 canvas，运行时断言「Insert」打开构件库选择器覆盖层
             // （资产复用垂直打通切片：onInsertRequested → libraryOverlay.visible=true）。
-            invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+            invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
             QTimer::singleShot(800, &app, [&, projectPath]() {
                 QObject* p11 = findCanvas(root);
                 QObject* overlay = p11 ? p11->findChild<QObject*>(QStringLiteral("libraryOverlay")) : nullptr;
                 QObject* toolbar = p11 ? p11->findChild<QObject*>(QStringLiteral("canvasToolbar")) : nullptr;
                 auto gotoP20 = [&, projectPath]() {
-                    // 阶段 E：导航到 P20（预览与仿真），运行时断言修订投影反映真实当前工程
-                    // 且绑定门控生效（P20 模拟就绪切片：修订投影=当前工程本身；仅当已绑定点位才 validated）。
-                    invoke1(root, "activatePage", QVariant(QStringLiteral("P20")));
+                    // 阶段 E：重开后进入画布会重新标脏；按产品规则先保存，再运行真实校验，
+                    // 否则测试自身的顺序错误会被伪装成产品门控失败。
+                    invokeVoid(root, "saveActivePage");
+                    invokeVoid(root, "runValidation");
+                    // 导航到 preview（预览与仿真），运行时断言修订投影反映真实当前工程
+                    // 且绑定门控生效（预览模拟就绪切片：修订投影=当前工程本身）。
+                    invoke1(root, "activatePage", QVariant(QStringLiteral("preview")));
                     QTimer::singleShot(800, &app, [&, projectPath]() {
                         QObject* p20 = findCanvas(root);
                         const QVariant curProj = root->property("currentProject");
@@ -469,7 +473,7 @@ int main(int argc, char* argv[])
                                 revDetail = QStringLiteral("revisions 数量=%1(期望 1)").arg(revs.size());
                             }
                         } else {
-                            revDetail = QStringLiteral("P20 未就绪或当前工程为空");
+                            revDetail = QStringLiteral("preview 未就绪或当前工程为空");
                         }
                         record(QStringLiteral("p20-sim-projection"), projOk && revOk, revDetail);
 
@@ -526,7 +530,7 @@ int main(int argc, char* argv[])
                         }
                     });
                 } else {
-                    QString why = p11 ? QStringLiteral("") : QStringLiteral("P11 未就绪; ");
+                    QString why = p11 ? QStringLiteral("") : QStringLiteral("canvas 未就绪; ");
                     if (p11) {
                         if (!overlay) why += QStringLiteral("libraryOverlay 未找到; ");
                         if (!toolbar) why += QStringLiteral("canvasToolbar 未找到; ");

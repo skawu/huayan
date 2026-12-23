@@ -9,7 +9,7 @@
 #   apps/designer/qml/shell/HyDesignerShell.qml            ← 实现事实
 # 分别校验：页面身份（id→名称）、页面归属（七工作区）、路由契约（每页独立组件，
 # 禁止 case 穿透共用）、实现成熟度（real/prototype/placeholder，real 集必须等于
-# 批准清单）、导航契约（新建→P04、编辑器页签、顶栏命令化）。
+# 批准清单）、导航契约（新建→projectOverview、编辑器页签、顶栏命令化）。
 
 cmake_minimum_required(VERSION 3.21)
 cmake_policy(SET CMP0007 NEW)
@@ -47,9 +47,11 @@ endif()
 
 # ------------------------------------------------- 1. 文档：23 页身份（id→名称）
 set(_doc_ids "")
-string(REGEX MATCHALL "\\|[ \t]*P[0-9][0-9][ \t]*\\|[^|\n]*\\|" _rows "${_doc_text}")
+set(_doc_ids_ordered "")
+string(REGEX MATCHALL "\\|[ \t]*[a-z][A-Za-z0-9]*[ \t]*\\|[^|\n]*\\|[^|\n]*\\|" _rows "${_doc_text}")
 foreach(_row IN LISTS _rows)
-    string(REGEX MATCH "P[0-9][0-9]" _pid "${_row}")
+    string(REGEX MATCH "\\|[ \t]*([a-z][A-Za-z0-9]*)[ \t]*\\|" _tmp "${_row}")
+    set(_pid "${CMAKE_MATCH_1}")
     if(DEFINED _DOC_NAME_${_pid})
         continue()
     endif()
@@ -60,6 +62,7 @@ foreach(_row IN LISTS _rows)
         string(STRIP "${_name}" _name)
         set(_DOC_NAME_${_pid} "${_name}")
         list(APPEND _doc_ids "${_pid}")
+        list(APPEND _doc_ids_ordered "${_pid}")
     endif()
 endforeach()
 list(SORT _doc_ids)
@@ -69,31 +72,30 @@ if(NOT _doc_count EQUAL 23)
 endif()
 
 # ------------------------------------- 2. 文档：七工作区 → 页面区间 → 期望集合
-string(REGEX MATCHALL "\\|[ \t]*[0-9]+[ \t]*\\|[^|]*\\|[^|]*\\|[ \t]*P[0-9][0-9][^|\n]*\\|" _ws_rows "${_doc_text}")
+string(REGEX MATCHALL "\\|[ \t]*[0-9]+[ \t]*\\|[^|]*\\|[^|]*\\|[ \t]*[a-z][A-Za-z0-9]*[^|\n]*\\|" _ws_rows "${_doc_text}")
 set(_doc_ws_count 0)
 foreach(_row IN LISTS _ws_rows)
-    string(REGEX MATCHALL "P[0-9][0-9]" _pids "${_row}")
+    # 只从第四列「主页面」取区间端点，避免职责列中的英文词被误当页面。
+    string(REPLACE "|" ";" _ws_cells "${_row}")
+    list(GET _ws_cells 4 _pages_cell)
+    string(REGEX MATCHALL "[a-z][A-Za-z0-9]*" _pids "${_pages_cell}")
     list(LENGTH _pids _pn)
     if(_pn LESS 2)
         continue()
     endif()
     list(GET _pids 0 _a)
     list(GET _pids 1 _b)
-    string(REGEX REPLACE "P" "" _an "${_a}")
-    string(REGEX REPLACE "P" "" _bn "${_b}")
-    math(EXPR _an "${_an}+0")
-    math(EXPR _bn "${_bn}+0")
     math(EXPR _doc_ws_count "${_doc_ws_count}+1")
-    set(_expect "")
-    set(_i ${_an})
-    while(_i LESS_EQUAL ${_bn})
-        if(_i LESS 10)
-            list(APPEND _expect "P0${_i}")
-        else()
-            list(APPEND _expect "P${_i}")
-        endif()
-        math(EXPR _i "${_i}+1")
-    endwhile()
+    # 语义区间：在工作区表的起止语义键之间取页面表顺序子列表（不再做 P## 数值展开）。
+    list(FIND _doc_ids_ordered "${_a}" _an)
+    list(FIND _doc_ids_ordered "${_b}" _bn)
+    if(_an LESS 0 OR _bn LESS 0 OR _bn LESS _an)
+        _fail("工作区 ${_doc_ws_count} 的语义页面区间 ${_a}–${_b} 无法在批准页面表中定位")
+        set(_expect "")
+    else()
+        math(EXPR _len "${_bn}-${_an}+1")
+        list(SUBLIST _doc_ids_ordered ${_an} ${_len} _expect)
+    endif()
     list(SORT _expect)
     string(REPLACE ";" "," _expect_str "${_expect}")
     set(_DOC_WS_${_doc_ws_count} "${_expect_str}")
@@ -126,10 +128,11 @@ foreach(_idx RANGE 0 6)
     math(EXPR _len "${_e}-${_s}")
     string(SUBSTRING "${_shell_text}" ${_s} ${_len} _block)
     math(EXPR _ws_no "${_ws_no}+1")
-    string(REGEX MATCHALL "\\{ id: \"P[0-9][0-9]\"[^}]*\\}" _entries "${_block}")
+    string(REGEX MATCHALL "\\{ id: \"[a-z][A-Za-z0-9]*\", title:[^}]*\\}" _entries "${_block}")
     set(_block_ids "")
     foreach(_ent IN LISTS _entries)
-        string(REGEX MATCH "P[0-9][0-9]" _pid "${_ent}")
+        string(REGEX MATCH "id: \"([a-z][A-Za-z0-9]*)\"" _tmp "${_ent}")
+        set(_pid "${CMAKE_MATCH_1}")
         string(REGEX MATCH "title: \"([^\"]*)\"" _tmp "${_ent}")
         set(_REG_TITLE_${_pid} "${CMAKE_MATCH_1}")
         set(_REG_WS_${_pid} "${_ws_no}")
@@ -166,11 +169,11 @@ else()
 endif()
 string(REPLACE "\n" " " _router_flat "${_router}")
 string(REPLACE ";" " " _router_flat "${_router_flat}")
-string(REGEX MATCHALL "case \"P[0-9][0-9]\":" _case_hits "${_router_flat}")
+string(REGEX MATCHALL "case \"[a-z][A-Za-z0-9]*\":" _case_hits "${_router_flat}")
 list(LENGTH _case_hits _case_count)
-string(REGEX MATCHALL "case \"P[0-9][0-9]\": +return +[A-Za-z0-9_]+" _route_hits "${_router_flat}")
+string(REGEX MATCHALL "case \"[a-z][A-Za-z0-9]*\": +return +[A-Za-z0-9_]+" _route_hits "${_router_flat}")
 foreach(_h IN LISTS _route_hits)
-    string(REGEX MATCH "case \"(P[0-9][0-9])\": +return +([A-Za-z0-9_]+)" _hm "${_h}")
+    string(REGEX MATCH "case \"([a-z][A-Za-z0-9]*)\": +return +([A-Za-z0-9_]+)" _hm "${_h}")
     set(_ROUTE_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
 endforeach()
 list(LENGTH _route_hits _route_count)
@@ -196,16 +199,9 @@ endforeach()
 
 # ------------------------------------------ 6. 断言：页面总数与首页顺序（含归属）
 if(_reg_count EQUAL _doc_count)
-    set(_expect_order "")
-    foreach(_i RANGE 1 23)
-        if(_i LESS 10)
-            list(APPEND _expect_order "P0${_i}")
-        else()
-            list(APPEND _expect_order "P${_i}")
-        endif()
-    endforeach()
-    if(NOT "${_reg_order}" STREQUAL "${_expect_order}")
-        _fail("页面在注册表中的顺序/工作区归属与批准基线不一致：实现=[${_reg_order}]")
+    # 期望顺序直接来自批准文档的页面表（语义键的业务顺序，非字母序）。
+    if(NOT "${_reg_order}" STREQUAL "${_doc_ids_ordered}")
+        _fail("页面在注册表中的顺序/工作区归属与批准基线不一致：实现=[${_reg_order}] 期望=[${_doc_ids_ordered}]")
     endif()
 endif()
 
@@ -232,7 +228,7 @@ foreach(_id IN LISTS _doc_ids)
         _fail("${_id} 没有独立页面路由（Router 未覆盖该页）")
     endif()
 endforeach()
-# 任意两个页面 id 不得显式共用同一组件（P16 复用 P15 即属此类）。
+# 任意两个页面 id 不得显式共用同一组件（actionEditor 复用 bindings 即属此类）。
 foreach(_id IN LISTS _doc_ids)
     if(NOT DEFINED _ROUTE_${_id})
         continue()
@@ -262,10 +258,10 @@ endforeach()
 
 # "真实实现"集合必须等于批准清单；任何页想升级为 real 都必须先改本清单，
 # 在评审中显式暴露，防止把交互原型悄悄当成已完成能力。
-# P23 real 的范围：真实页面、真实工程副本导出、真实 verify-only 签名 bundle
+# publish real 的范围：真实页面、真实工程副本导出、真实 verify-only 签名 bundle
 # 验签/目录包链路与缺 bundle 的受控拒绝。它不等于正式签发、现场授权、GA
 # 或生产发布验收；这些仍由独立 RuntimePackage/发布证据判定。
-set(_approved_real P01 P07 P08 P09 P11 P12 P15 P19 P23)
+set(_approved_real welcome modelBrowser modelDefinition modelInstances canvas library bindings validation publish)
 set(_reg_real "")
 foreach(_id IN LISTS _reg_ids)
     if("${_REG_MAT_${_id}}" STREQUAL "real")
@@ -279,13 +275,13 @@ if(NOT "${_reg_real}" STREQUAL "${_approved_real}")
 endif()
 
 # --------------------------------------------------------- 10. 断言：导航契约
-# 10.1 新建工程成功后进入 P04（驾驶舱），不是直接进 P11（画布）。
+# 10.1 新建工程成功后进入 projectOverview（驾驶舱），不是直接进 canvas（画布）。
 string(FIND "${_shell_text}" "function createAndOpenNewProject" _np)
 if(_np LESS 0)
     _fail("未找到 createAndOpenNewProject，无法校验新建工程落地页")
 else()
     # 不能用固定字节窗口：函数含中文注释，CMake SUBSTRING 按 UTF-8 字节计，
-    # P04 导航会被截断。改用下一个顶层函数边界提取完整函数体。
+    # projectOverview 导航会被截断。改用下一个顶层函数边界提取完整函数体。
     string(SUBSTRING "${_shell_text}" ${_np} -1 _np_tail)
     string(FIND "${_np_tail}" "\n    function openProjectAt" _np_end)
     if(_np_end LESS 0)
@@ -293,22 +289,34 @@ else()
     else()
         string(SUBSTRING "${_np_tail}" 0 ${_np_end} _npblock)
     endif()
-    if(NOT _npblock MATCHES "activatePage\\(\"P04\"\\)")
-        _fail("新建工程成功后未进入 P04（项目驾驶舱），违反已批准基线")
+    if(NOT _npblock MATCHES "activatePage\\(\"projectOverview\"\\)")
+        _fail("新建工程成功后未进入 projectOverview（项目驾驶舱），违反已批准基线")
     endif()
 endif()
 
-# 10.2 编辑器页签（三层导航的第三层）必须存在并绑定 openTabs。
-if(NOT _shell_text MATCHES "model: root\\.openTabs")
-    _fail("编辑器页签条缺失（应存在 model: root.openTabs）——不得以隐藏内部编号为由删除已批准的三层导航")
+# 10.2 编辑器页签绑定统一会话投影；投影必须继续消费已打开页面和对象会话。
+# 不把旧的直接 openTabs model 绑定当成唯一合法实现，也不允许仅删除第三层导航。
+if(NOT _shell_text MATCHES "objectName: \"editorTabBar\""
+        OR NOT _shell_text MATCHES "model: root\\.editorSessions"
+        OR NOT _shell_text MATCHES "readonly property var editorSessions:"
+        OR NOT _shell_text MATCHES "const pages = root\\.openTabs"
+        OR NOT _shell_text MATCHES "const objects = root\\.objectTabs")
+    _fail("编辑器页签或统一会话投影缺失（editorTabBar / editorSessions / openTabs / objectTabs）")
 endif()
 
-# 10.3 顶栏必须是"命令或明确导航"：打开=真实命令，发布=显式导航到 P23 发布工作区。
-if(NOT _shell_text MATCHES "action: \"openFile\", kind: \"command\"")
-    _fail("顶栏「打开」必须是真实命令（action: openFile / kind: command），不能只跳转欢迎页")
+# 10.3 顶栏必须是"命令或明确导航"：打开=真实命令，发布=显式导航到 publish 发布工作区。
+# 顶栏为始终实例化的独立按钮（稳定 objectName），门禁检查按钮存在且调用真实命令/导航。
+if(NOT _shell_text MATCHES "objectName: \"topbar-openFile\"")
+    _fail("顶栏「打开」按钮缺失（topbar-openFile）")
 endif()
-if(NOT _shell_text MATCHES "action: \"publish\", kind: \"navigate\", target: \"P23\"")
-    _fail("顶栏「发布」必须显式导航到 P23 正式发布工作区，不得伪装为未实现或跳转到其他页")
+if(NOT _shell_text MATCHES "requestOpenProjectFile\\(\\)")
+    _fail("顶栏「打开」必须调用真实打开命令 requestOpenProjectFile()，不能只跳转欢迎页")
+endif()
+if(NOT _shell_text MATCHES "objectName: \"topbar-publish\"")
+    _fail("顶栏「发布」按钮缺失（topbar-publish）")
+endif()
+if(NOT _shell_text MATCHES "navigateTo\\(\"publish\"")
+    _fail("顶栏「发布」必须显式导航到 publish 正式发布工作区，不得伪装为未实现或跳转到其他页")
 endif()
 
 # ------------------------------- 11. 声明与证明同步：real 页必须有行为探针
@@ -321,10 +329,10 @@ if(NOT EXISTS "${_probe_file}")
 else()
     file(READ "${_probe_file}" _probe_text)
     string(REPLACE "\r" "" _probe_text "${_probe_text}")
-    string(REGEX MATCHALL "PROBE\\(P[0-9][0-9]\\)" _probe_hits "${_probe_text}")
+    string(REGEX MATCHALL "PROBE\\([a-z][A-Za-z0-9]*\\)" _probe_hits "${_probe_text}")
     set(_probe_ids "")
     foreach(_h IN LISTS _probe_hits)
-        string(REGEX MATCH "P[0-9][0-9]" _p "${_h}")
+        string(REGEX MATCH "[a-z][A-Za-z0-9]*" _p "${_h}")
         list(APPEND _probe_ids "${_p}")
     endforeach()
     list(SORT _probe_ids)
@@ -343,7 +351,7 @@ endif()
 
 # 原型页允许有「局部行为探针」：证明该页某条链路已接上工程事实，
 # 但不因此把整页升级为 real（升级仍需显式改 _approved_real 清单）。
-set(_allowed_prototype_probes P14 P23)
+set(_allowed_prototype_probes tags publish)
 set(_probe_without_real "")
 foreach(_id IN LISTS _probe_ids)
     if(NOT _id IN_LIST _reg_real AND NOT _id IN_LIST _allowed_prototype_probes)

@@ -230,6 +230,22 @@ int main()
         check(ok.status != pre.status, "case13 statuses mutually exclusive");
     }
 
+    // case 14: publish a credential using an ordinary relative output path.
+    {
+        const auto previousCwd = fs::current_path();
+        fs::current_path(base);
+        fs::create_directory("output");
+        const auto bare = commitFileAtomically("ticket.json", "TICKET");
+        check(bare.committed(), "case14 bare relative reports Committed");
+        check(readFile("ticket.json") == "TICKET", "case14 bare relative bytes intact");
+        check(stageResidue(base, "ticket.json") == 0, "case14 no stage residue");
+        check(commitFileAtomically("./ticket.json", "NEW").committed() &&
+              readFile("ticket.json") == "NEW", "case14 dot-relative replacement");
+        check(commitFileAtomically("output/bundle.json", "BUNDLE").committed() &&
+              readFile("output/bundle.json") == "BUNDLE", "case14 subdirectory relative output");
+        fs::current_path(previousCwd);
+    }
+
     std::error_code ec;
     setPhysicalCommitFaultMask(0);
     fs::remove_all(base, ec);

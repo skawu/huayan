@@ -18,6 +18,8 @@ Rectangle {
     // tagFreshness: never-observed|fresh|stale。质量须诚实呈现，不得冒充实时 Good。
     property int tagQuality: 0
     property string tagFreshness: "never-observed"
+    // Presentation evaluation outcome, independent of sample quality.
+    property bool bindingEvaluationFailed: false
     // 连接轴（TagConnectivity 字符串），由 HyRuntimeScene 独立投影。
     // stale + connected = 重连后尚未取得新样本；offline = 断线。均不得显示 Fresh Good。
     property string tagConnectivity: "unknown"
@@ -52,6 +54,7 @@ Rectangle {
 
     // 样本质量诚实呈现：连接 / 新鲜度 / 质量三轴分别表达，互不替代。
     readonly property string __qualityLabel:
+        bindingEvaluationFailed ? (tagQuality === 1 ? "绑定失败·BAD" : "绑定求值失败") :
         tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
         __offline ? "离线·保留值" :
         __reconnectPending ? "重连待新样本" :
@@ -60,6 +63,7 @@ Rectangle {
         tagQuality === 1 ? "新鲜·BAD" :
         tagQuality === 2 ? "Uncertain" : ""
     readonly property color __qualityColor:
+        bindingEvaluationFailed ? HyThemeTokens.colorWarning :
         tagFreshness === "never-observed" ? HyThemeTokens.colorTextSecondary :
         __offline ? HyThemeTokens.colorDanger :
         __reconnectPending ? HyThemeTokens.colorWarning :
@@ -72,7 +76,7 @@ Rectangle {
     // #3102: no observed sample is not a measured zero; stale/bad data
     // cannot justify a green NORMAL badge independently of its quality stamp.
     readonly property bool __hasObservedValue:
-        tagFreshness === "fresh" || tagFreshness === "stale"
+        !bindingEvaluationFailed && (tagFreshness === "fresh" || tagFreshness === "stale")
     // 数值只保留 3 位小数，消除 mock/现场 double 的 15 位尾噪；
     // 陈旧/离线保留值明确加「历史」，绝不当实时读数。
     function __formatReading(v) {
@@ -86,7 +90,7 @@ Rectangle {
             ? __formatReading(value) + " · 历史"
             : __formatReading(value))
     readonly property bool __statusVisible:
-        tagFreshness === "fresh" && tagQuality === 0 && status.length > 0
+        !bindingEvaluationFailed && tagConnectivity === "connected" && tagFreshness === "fresh" && tagQuality === 0 && status.length > 0
 
     radius: 12
     color: panelColor

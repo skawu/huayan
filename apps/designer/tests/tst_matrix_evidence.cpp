@@ -256,7 +256,7 @@ int main()
         const auto root = makeRoot("m8");
         const auto target = root / "existing.hyp";
         writeText(target, "OLD-CONTENT-AAAA");
-        const std::string oldHash = sha256Hex(target);
+        const std::string invalidHash = sha256Hex(target);
 
         auto repo =
             std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(root);
@@ -265,15 +265,30 @@ int main()
         doc.metadata.name = "replace me";
         doc.schemaVersion = "1.0.0";
 
-        const auto outcome = huayan::infrastructure::engineering::ProjectRepository::
+        const auto blocked = huayan::infrastructure::engineering::ProjectRepository::
             commitDocumentToPath(doc, target);
+        check(blocked == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure
+                  && sha256Hex(target) == invalidHash,
+              "m8: unrecognized existing target is preserved, not overwritten");
+
+        // Use a separate canonical target to prove ordinary atomic replacement.
+        const auto validTarget = root / "canonical.hy";
+        doc.metadata.name = "initial canonical";
+        const auto first = huayan::infrastructure::engineering::ProjectRepository::
+            commitDocumentToPath(doc, validTarget);
+        check(first == huayan::application::engineering::ProjectWriteOutcome::Committed,
+              "m8: initial canonical target committed");
+        const std::string oldHash = sha256Hex(validTarget);
+        doc.metadata.name = "replace me";
+        const auto outcome = huayan::infrastructure::engineering::ProjectRepository::
+            commitDocumentToPath(doc, validTarget);
         check(outcome == huayan::application::engineering::ProjectWriteOutcome::Committed,
               "m8: atomic replace over existing target commits");
-        check(sha256Hex(target) != oldHash,
+        check(sha256Hex(validTarget) != oldHash,
               "m8: target content replaced (not left as old bytes)");
-        check(readAll(target).find("replace me") != std::string::npos,
+        check(readAll(validTarget).find("replace me") != std::string::npos,
               "m8: replaced target carries the new canonical document");
-        check(listDir(root).size() == 1,
+        check(listDir(root).size() == 2,
               "m8: no leftover stage after successful replace");
 
         std::filesystem::remove_all(root);
@@ -301,6 +316,8 @@ int main()
             check(reopened.has_value(), "m12: reopen via canonical seam succeeds");
             if (reopened.has_value()) {
                 // R3 五域必须round-trip 存在（防「open→edit→save 擦除」）
+                check(reopened->model.objects.size() == 1,
+                      "m12: objects survive first canonical save");
                 check(reopened->model.actions.size() == 1,
                       "m12: actions survive round-trip");
                 check(reopened->model.rules.size() == 1,
@@ -349,7 +366,8 @@ int main()
                       "m12(r3): new revisionId minted for the new revision");
                 // content 仍完好
                 check(second->model.objects.size() == 1
-                          && second->model.actions.size() == 1,
+                          && second->model.actions.size() == 1
+                          && second->model.adapterMappings.size() == 1,
                       "m12(r3): content preserved across revision advance");
             }
         }

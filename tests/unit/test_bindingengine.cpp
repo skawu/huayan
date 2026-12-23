@@ -559,13 +559,53 @@ private slots:
         b["fallback"] = "fallback";
 
         QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
-        QVERIFY(m_engine->registerBinding(b, &target));
-
-        // TypeMismatch 应产生 qWarning，但不触发 bindingFailed
-        QVERIFY2(g_typeMismatchWarningCaught, "TypeMismatch qWarning should have been emitted");
-        QCOMPARE(failSpy.size(), 0);
+        QSignalSpy updateSpy(m_engine, &BindingEngine::bindingUpdated);
+        const bool registered = m_engine->registerBinding(b, &target);
         qInstallMessageHandler(nullptr);
+
+        QVERIFY(registered);
+        QVERIFY2(g_typeMismatchWarningCaught, "TypeMismatch qWarning should have been emitted");
+        QCOMPARE(failSpy.size(), 1);
+        QCOMPARE(updateSpy.size(), 0);
+        QCOMPARE(target.objectName(), QString("typeMismatchTarget"));
+        QCOMPARE(target.property("objectNameAvailable").toBool(), false);
     }
+    void testMissingSourcePathIsNotLiveFallback()
+    {
+        QObject target;
+        target.setProperty("value", -1.0);
+        QVariantMap binding;
+        binding["id"] = "missing_path";
+        binding["tagName"] = "test.value";
+        binding["sourcePath"] = "value.nonexistent";
+        binding["property"] = "value";
+        binding["fallback"] = 42.5; // same numeric value as the actual Tag
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+        QSignalSpy updateSpy(m_engine, &BindingEngine::bindingUpdated);
+        QVERIFY(m_engine->registerBinding(binding, &target));
+        QCOMPARE(failSpy.size(), 1);
+        QVERIFY(failSpy.first().at(1).toString().contains("SourceValueUnavailable"));
+        QCOMPARE(updateSpy.size(), 0);
+        QCOMPARE(target.property("value").toDouble(), 42.5);
+        QCOMPARE(target.property("valueAvailable").toBool(), false);
+    }
+
+    void testDynamicPropertyWriteIsActuallyAvailable()
+    {
+        QObject target;
+        QVariantMap binding;
+        binding["id"] = "new_dynamic_property";
+        binding["tagName"] = "test.value";
+        binding["property"] = "reading";
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+        QSignalSpy updateSpy(m_engine, &BindingEngine::bindingUpdated);
+        QVERIFY(m_engine->registerBinding(binding, &target));
+        QCOMPARE(failSpy.size(), 0);
+        QCOMPARE(updateSpy.size(), 1);
+        QCOMPARE(target.property("reading").toDouble(), 42.5);
+        QCOMPARE(target.property("readingAvailable").toBool(), true);
+    }
+
     // ── 测试：tag 处于负态(Bad/Stale/Disconnected)时绑定必须 fail-closed ──
     // #1438 契约：present 但质量为负态的 tag 不得被当作有效值写出；不伪造 Good，
     // 仅显式 emit bindingFailed(TagNotGood)，并标记 <property>Available=false。

@@ -3,8 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../prototype"
-import "../prototype/device-library/components"
+import Huayan.DesignSystem 1.0
+import "../components"
+import "../components/device-library"
 
 import "../../../common/qml/theme" as SharedTokens
 
@@ -70,7 +71,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: HyPrototypeTheme.bgDark
+            color: HyTokens.surfaceCanvas
 
             ColumnLayout {
                 anchors.fill: parent
@@ -80,9 +81,9 @@ Item {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 52
-                    color: HyPrototypeTheme.bgTopbar
+                    color: HyTokens.surfacePanel
                     border.width: 1
-                    border.color: HyPrototypeTheme.border
+                    border.color: HyTokens.borderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -93,10 +94,10 @@ Item {
                         // Page title
                         Text {
                             text: "设备库"
-                            color: HyPrototypeTheme.ink
+                            color: HyTokens.textPrimary
                             font.pixelSize: 16
                             font.bold: true
-                            font.family: HyPrototypeTheme.headingFont
+                            font.family: HyTokens.fontFamily
                         }
 
                         // Divider
@@ -105,17 +106,17 @@ Item {
                             Layout.fillHeight: true
                             Layout.topMargin: 10
                             Layout.bottomMargin: 10
-                            color: HyPrototypeTheme.border
+                            color: HyTokens.borderSubtle
                         }
 
                         // Search input
                         Rectangle {
                             Layout.preferredWidth: 220
                             implicitHeight: 30
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.bgDark
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.surfaceCanvas
                             border.width: 1
-                            border.color: HyPrototypeTheme.border
+                            border.color: HyTokens.borderSubtle
 
                             RowLayout {
                                 anchors.fill: parent
@@ -125,16 +126,16 @@ Item {
 
                                 Text {
                                     text: "搜索设备..."
-                                    color: HyPrototypeTheme.muted
+                                    color: HyTokens.textSecondary
                                     font.pixelSize: 12
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    font.family: HyTokens.fontFamily
                                 }
 
                                 Item { Layout.fillWidth: true }
 
                                 Text {
                                     text: "⌕"
-                                    color: HyPrototypeTheme.muted
+                                    color: HyTokens.textSecondary
                                     font.pixelSize: 14
                                 }
                             }
@@ -152,18 +153,18 @@ Item {
                         // Device count
                         Text {
                             text: root._devices.length + " 个设备"
-                            color: HyPrototypeTheme.muted
+                            color: HyTokens.textSecondary
                             font.pixelSize: 11
-                            font.family: HyPrototypeTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                         }
 
                         // View toggle button
                         Rectangle {
                             implicitWidth: 60; implicitHeight: 28
-                            radius: HyPrototypeTheme.radiusSm
-                            color: HyPrototypeTheme.bgDark
+                            radius: HyTokens.radiusSm
+                            color: HyTokens.surfaceCanvas
                             border.width: 1
-                            border.color: HyPrototypeTheme.border
+                            border.color: HyTokens.borderSubtle
 
                             RowLayout {
                                 anchors.fill: parent
@@ -176,15 +177,15 @@ Item {
                                     Layout.fillHeight: true
                                     radius: 3
                                     color: root._viewMode === 0
-                                        ? HyPrototypeTheme.accent
+                                        ? HyTokens.brandPrimary
                                         : "transparent"
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "⊞"
                                         color: root._viewMode === 0
-                                            ? HyPrototypeTheme.bgDark
-                                            : HyPrototypeTheme.muted
+                                            ? HyTokens.surfaceCanvas
+                                            : HyTokens.textSecondary
                                         font.pixelSize: 13
                                     }
 
@@ -201,15 +202,15 @@ Item {
                                     Layout.fillHeight: true
                                     radius: 3
                                     color: root._viewMode === 1
-                                        ? HyPrototypeTheme.accent
+                                        ? HyTokens.brandPrimary
                                         : "transparent"
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: "≡"
                                         color: root._viewMode === 1
-                                            ? HyPrototypeTheme.bgDark
-                                            : HyPrototypeTheme.muted
+                                            ? HyTokens.surfaceCanvas
+                                            : HyTokens.textSecondary
                                         font.pixelSize: 13
                                     }
 
@@ -269,10 +270,10 @@ Item {
                         delegate: Rectangle {
                             width: deviceList.width
                             height: 52
-                            radius: HyPrototypeTheme.radiusSm
+                            radius: HyTokens.radiusSm
                             color: rowHover.hovered
-                                ? HyPrototypeTheme.panelSoft
-                                : HyPrototypeTheme.panel
+                                ? HyTokens.surfacePanelSoft
+                                : HyTokens.surfacePanel
 
                             Rectangle {
                                 anchors.fill: parent
@@ -280,8 +281,8 @@ Item {
                                 color: "transparent"
                                 border.width: 1
                                 border.color: rowHover.hovered
-                                    ? HyPrototypeTheme.highlight
-                                    : HyPrototypeTheme.border
+                                    ? HyTokens.brandPrimaryHover
+                                    : HyTokens.borderSubtle
                             }
 
                             RowLayout {
@@ -307,10 +308,10 @@ Item {
                                 // Device name
                                 Text {
                                     text: modelData.name
-                                    color: HyPrototypeTheme.ink
+                                    color: HyTokens.textPrimary
                                     font.pixelSize: 12
                                     font.bold: true
-                                    font.family: HyPrototypeTheme.bodyFont
+                                    font.family: HyTokens.fontFamily
                                     Layout.preferredWidth: 200
                                 }
 
@@ -324,9 +325,9 @@ Item {
                                         id: brandText
                                         anchors.centerIn: parent
                                         text: modelData.brand
-                                        color: HyPrototypeTheme.highlight
+                                        color: HyTokens.brandPrimaryHover
                                         font.pixelSize: 10
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        font.family: HyTokens.fontFamily
                                     }
                                 }
 
@@ -340,9 +341,9 @@ Item {
                                         id: protoText
                                         anchors.centerIn: parent
                                         text: modelData.protocol
-                                        color: HyPrototypeTheme.accent
+                                        color: HyTokens.brandPrimary
                                         font.pixelSize: 10
-                                        font.family: HyPrototypeTheme.bodyFont
+                                        font.family: HyTokens.fontFamily
                                     }
                                 }
 
@@ -367,10 +368,10 @@ Item {
 
         implicitWidth: Math.max(labelTxt.implicitWidth + 20, 60)
         implicitHeight: 28
-        radius: HyPrototypeTheme.radiusSm
-        color: HyPrototypeTheme.bgDark
+        radius: HyTokens.radiusSm
+        color: HyTokens.surfaceCanvas
         border.width: 1
-        border.color: HyPrototypeTheme.border
+        border.color: HyTokens.borderSubtle
 
         RowLayout {
             anchors.fill: parent
@@ -381,14 +382,14 @@ Item {
             Text {
                 id: labelTxt
                 text: label
-                color: HyPrototypeTheme.muted
+                color: HyTokens.textSecondary
                 font.pixelSize: 11
-                font.family: HyPrototypeTheme.bodyFont
+                font.family: HyTokens.fontFamily
             }
 
             Text {
                 text: "▾"
-                color: HyPrototypeTheme.muted
+                color: HyTokens.textSecondary
                 font.pixelSize: 8
             }
         }

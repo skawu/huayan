@@ -7,23 +7,172 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
 import QtQuick.Dialogs
-import "../prototype"
+import "../components"
 
 Rectangle {
     id: root
-    color: HyPrototypeTheme.bgDark
+    color: HyTokens.surfaceCanvas
 
-    readonly property color panelColor: HyPrototypeTheme.panel
-    readonly property color panelAltColor: HyPrototypeTheme.panelAlt
-    readonly property color borderColor: HyPrototypeTheme.border
-    readonly property color inkColor: HyPrototypeTheme.ink
-    readonly property color mutedColor: HyPrototypeTheme.muted
-    readonly property color accentColor: HyPrototypeTheme.accent
-    readonly property color dangerColor: HyPrototypeTheme.danger
-    readonly property color successColor: HyPrototypeTheme.success
+    readonly property color panelColor: HyTokens.surfacePanel
+    readonly property color panelAltColor: HyTokens.surfacePanelAlt
+    readonly property color borderColor: HyTokens.borderSubtle
+    readonly property color inkColor: HyTokens.textPrimary
+    readonly property color mutedColor: HyTokens.textSecondary
+    readonly property color accentColor: HyTokens.brandPrimary
+    readonly property color dangerColor: HyTokens.stateCritical
+    readonly property color successColor: HyTokens.stateGood
 
     property var types: []
+    property var objectTypeDrafts: []
+    property string objectTypeName: ""
+    property string objectParameterName: ""
+    property string objectMeasurementName: ""
+    property string objectTypeStatus: ""
+    property var pendingMembers: []
+    property var pendingRoles: []
+    function addMember() {
+        root.pendingMembers = root.pendingMembers.concat([{name:"", category:"parameter", valueType:"number", unit:""}])
+    }
+    function updateMember(index, key, value) {
+        const next = root.pendingMembers.slice()
+        if (!next[index]) return
+        const member = Object.assign({}, next[index])
+        member[key] = value
+        next[index] = member
+        root.pendingMembers = next
+    }
+    function removeMember(index) {
+        const next = root.pendingMembers.slice()
+        next.splice(index, 1)
+        root.pendingMembers = next
+    }
+    function addRole() {
+        const firstType = root.objectTypeDrafts[0] || null
+        root.pendingRoles = root.pendingRoles.concat([{
+            name: "", typeId: firstType ? String(firstType.id || "") : "",
+            version: firstType ? String(firstType.version || "") : "", min: 1, max: 1
+        }])
+    }
+    function updateRole(index, patch) {
+        const next = root.pendingRoles.slice()
+        if (!next[index]) return
+        next[index] = Object.assign({}, next[index], patch)
+        root.pendingRoles = next
+    }
+    function removeRole(index) {
+        const next = root.pendingRoles.slice()
+        next.splice(index, 1)
+        root.pendingRoles = next
+    }
+    function typeChoiceIndex(typeId, version) {
+        return root.objectTypeDrafts.findIndex(function(t) { return t.id === typeId && t.version === version })
+    }
+    function reloadObjectTypes() {
+        root.objectTypeDrafts = projectDocumentController
+            ? projectDocumentController.editingObjectTypes() : []
+    }
+    // 应用定义：真实 controller 命令，角色必须引用已存在的对象类型草稿 (id+version)。
+    property var applicationDefinitions: []
+    property string appDefinitionName: ""
+    property string appRoleName: ""
+    property int appRoleMin: 1
+    property int appRoleMax: 2
+    property int selectedAppTypeIndex: -1
+    property string selectedAppTypeId: ""
+    property string selectedAppTypeVersion: ""
+    property string appDefinitionStatus: ""
+    function reloadApplicationDefinitions() {
+        applicationDefinitions = projectDocumentController
+            ? projectDocumentController.editingApplicationDefinitions() : []
+        if (root.selectedAppTypeId) root.selectedAppTypeIndex = root.typeChoiceIndex(root.selectedAppTypeId, root.selectedAppTypeVersion)
+        else if (selectedAppTypeIndex >= objectTypeDrafts.length) selectedAppTypeIndex = -1
+    }
+    function createApplicationDefinition() {
+        if (!projectDocumentController || !shellRoot || !shellRoot.projectReady) return
+        const roles = []
+        // Existing quick entry remains available; additional roles use exact type versions.
+        if (appRoleName.trim()) {
+            // 类型下拉 currentIndex<0 时 Qt 仍显示首项文本；提交与视觉一致，
+            // 未显式点选时采用显示的首个类型，避免「看起来已选却被拒」。
+            const idx = root.selectedAppTypeIndex >= 0 ? root.selectedAppTypeIndex : 0
+            let type = root.selectedAppTypeId
+                ? root.objectTypeDrafts[root.typeChoiceIndex(root.selectedAppTypeId, root.selectedAppTypeVersion)]
+                : null
+            if (!type) type = root.objectTypeDrafts[idx]
+            if (!type || appRoleMin > appRoleMax) {
+                appDefinitionStatus = "请选择有效对象类型及角色数量范围"
+                return
+            }
+            roles.push({ name: appRoleName.trim(), typeRef: {id:type.id, version:type.version},
+                         min: appRoleMin, max: appRoleMax })
+        }
+        for (const role of root.pendingRoles) {
+            if (!role.name.trim() || root.typeChoiceIndex(role.typeId, role.version) < 0 || role.min > role.max) {
+                appDefinitionStatus = "请填写每个角色的名称、对象类型版本及有效数量范围"
+                return
+            }
+            roles.push({name:role.name.trim(), typeRef:{id:role.typeId,version:role.version},
+                        min:role.min,max:role.max})
+        }
+        if (!appDefinitionName.trim() || !roles.length
+                || roles.some(function(r, i) { return roles.findIndex(function(other) { return other.name === r.name }) !== i })) {
+            appDefinitionStatus = "请填写应用名称和至少一个角色，角色名称不能重复"
+            return
+        }
+        const def = { name: appDefinitionName.trim(), roles: roles }
+        const saved = projectDocumentController.createEditingApplicationDefinitionDraft(
+            def, projectDocumentController.editingRevision)
+        if (!saved || !saved.id) {
+            appDefinitionStatus = "创建失败：" + projectDocumentController.lastError
+            return
+        }
+        shellRoot.projectDirty = true
+        appDefinitionStatus = "应用定义草稿已加入工程；实例创建在「模型实例」完成。"
+        appDefinitionName = ""
+        appRoleName = ""
+        root.pendingRoles = []
+        reloadApplicationDefinitions()
+    }
+
+    function createIndustrialType() {
+        if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
+        const members = []
+        if (root.objectParameterName.trim())
+            members.push({ name:root.objectParameterName.trim(),category:"parameter",valueType:"number",configurable:true })
+        if (root.objectMeasurementName.trim())
+            members.push({ name:root.objectMeasurementName.trim(),category:"measurement",valueType:"number",configurable:false })
+        for (const member of root.pendingMembers) {
+            if (!member.name.trim()) {
+                root.objectTypeStatus = "请填写每个成员的名称"
+                return
+            }
+            const m = {name:member.name.trim(),category:member.category,valueType:member.valueType,
+                       configurable:member.category !== "measurement"}
+            if (member.unit.trim()) m.unit = member.unit.trim()
+            members.push(m)
+        }
+        if (!root.objectTypeName.trim() || !members.length
+                || members.some(function(m, i) { return members.findIndex(function(other) { return other.name === m.name }) !== i })) {
+            root.objectTypeStatus = "请填写类型名称和至少一个成员，成员名称不能重复"
+            return
+        }
+        const def = { name:root.objectTypeName.trim(),members:members }
+        const saved = projectDocumentController.createEditingObjectTypeDraft(
+            def, projectDocumentController.editingRevision)
+        if (!saved || !saved.id) {
+            root.objectTypeStatus = "创建失败：" + projectDocumentController.lastError
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.objectTypeStatus = "类型草稿已加入工程。保存后持久化，可在「模型实例」中创建具体对象。"
+        root.pendingMembers = []
+        root.objectTypeName = ""
+        root.objectParameterName = ""
+        root.objectMeasurementName = ""
+        root.reloadObjectTypes()
+    }
     property var draft: ({})
     property string selectedId: ""
     property int dragFromIndex: -1
@@ -31,7 +180,7 @@ Rectangle {
     // 加载/新建/保存后刷新快照；任意字段编辑使 draft 变化即触发（与预览缩略同源实时）。
     property string savedSnapshot: "{}"
     readonly property bool draftDirty: JSON.stringify(root.draft || {}) !== root.savedSnapshot
-    // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时，统计其当前画布实例数，提示保存后的影响范围（与 P11 同源）。
+    // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时，统计其当前画布实例数，提示保存后的影响范围（与 canvas 同源）。
     readonly property int editImpactCount: (function () {
         if (!root.selectedId || typeof root.shellRoot === "undefined" || !root.shellRoot) return 0
         const lw = typeof root.shellRoot.projectModelInstances === "function"
@@ -43,6 +192,9 @@ Rectangle {
     })()
     // 由壳注入：用于「类型→实例实时联动」（把选中类型广播为壳级 selectedComponentType）。
     property var shellRoot: null
+    // 业务模式：industrial=模型工作区工业对象类型；presentation=画面工作区可复用表现类型。
+    property string domain: "industrial"
+    readonly property bool presentationMode: domain === "presentation"
 
     function refreshTypes() {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) { root.types = []; return }
@@ -65,7 +217,7 @@ Rectangle {
             if (root.types[i].id === id) {
                 const t = root.types[i]
                 root.selectedId = id
-                // #1177 GUI 打磨：把选中类型广播为壳级选中类型，使 P09（where-used 分组）/ P11（实例）实时高亮。
+                // #1177 GUI 打磨：把选中类型广播为壳级选中类型，使 modelInstances（where-used 分组）/ canvas（实例）实时高亮。
                 if (typeof root.shellRoot !== "undefined" && root.shellRoot) root.shellRoot.selectedComponentType = id
                 root.draft = {
                     id: t.id, name: t.name || "", type: t.type || "CustomComponent",
@@ -157,20 +309,98 @@ Rectangle {
         if (ok) root.savedSnapshot = JSON.stringify(root.draft)
     }
 
-    Component.onCompleted: root.refreshTypes()
+    // #1177 F-11：跨页导航请求的目标表单分区（objectType|applicationDefinition）。
+    // 进入页面/属性变化时滚动到对应表单并聚焦首个输入，不让用户寻找入口或依赖隐藏快捷方式。
+    property string requestedSection: ""
+    function applyRequestedSection() {
+        if (root.presentationMode) return
+        if (root.requestedSection === "objectType") {
+            editorFlick.contentY = Math.max(0, objectTypeCard.mapToItem(editorCol).y - 14)
+            objectTypeNameField.forceActiveFocus()
+        } else if (root.requestedSection === "applicationDefinition") {
+            editorFlick.contentY = Math.max(0, appDefCard.mapToItem(editorCol).y - 14)
+            if (root.objectTypeDrafts.length === 0) {
+                appDefinitionStatus = "请先建立至少一个工业对象类型草稿（角色必须引用对象类型 id+version）。"
+            }
+            appDefinitionNameField.forceActiveFocus()
+        }
+    }
+    Connections {
+        target: root.shellRoot
+        enabled: !!root.shellRoot
+        function onPendingModelSectionChanged() {
+            root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+            root.applyRequestedSection()
+        }
+    }
+    Component.onCompleted: {
+        root.refreshTypes(); root.reloadObjectTypes(); root.reloadApplicationDefinitions(); root.syncInspector()
+        if (root.shellRoot) root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+        root.applyRequestedSection()
+    }
     Connections {
         target: projectDocumentController
         function onUserComponentsChanged() { root.refreshTypes() }
+        function onEditingDocumentChanged() { root.reloadObjectTypes(); root.reloadApplicationDefinitions() }
+        function onEditingRevisionChanged() { root.reloadApplicationDefinitions() }
+    }
+    // 工程身份变化必须丢弃上一工程的未提交草稿；普通成员编辑只刷新集合，不清输入。
+    property string loadedProjectId: ""
+    Connections {
+        target: root.shellRoot
+        enabled: !!root.shellRoot
+        function onCurrentProjectChanged() {
+            const pid = root.shellRoot.currentProject ? String(root.shellRoot.currentProject.projectId || "") : ""
+            if (pid === root.loadedProjectId) return
+            root.loadedProjectId = pid
+            root.newDraft()
+            root.pendingMembers = []
+            root.pendingRoles = []
+            root.objectTypeName = ""
+            root.objectParameterName = ""
+            root.objectMeasurementName = ""
+            root.objectTypeStatus = ""
+            root.appDefinitionName = ""
+            root.appRoleName = ""
+            root.appRoleMin = 1
+            root.appRoleMax = 2
+            root.appDefinitionStatus = ""
+            root.selectedAppTypeId = ""
+            root.selectedAppTypeVersion = ""
+            root.selectedAppTypeIndex = -1
+            root.reloadObjectTypes()
+            root.reloadApplicationDefinitions()
+        }
     }
 
     property string statusText: "定义可复用类型：一次定义默认属性与绑定，画布实例自动继承（差异化闭环·定义端）。"
+
+    // 定义工作区按业务模式投影真实身份；表现定义归画面、工业对象类型归模型。
+    function syncInspector() {
+        if (!shellRoot || typeof shellRoot.setContextSelection !== "function") return
+        if (root.presentationMode) {
+            shellRoot.setContextSelection("表现类型定义", [
+                { label: "编辑身份", value: root.selectedId || "未选择类型" },
+                { label: "所属工作区", value: "画面" },
+                { label: "边界", value: "定义只写本地工程；实例继承与版本影响在画面工作区查看。" }
+            ])
+            return
+        }
+        shellRoot.setContextSelection("工业对象类型定义", [
+            { label: "类型草稿数", value: String(root.objectTypeDrafts.length) },
+            { label: "所属工作区", value: "模型" },
+            { label: "边界", value: "定义只写本地工程；不自动产生实例、绑定或现场数据。" }
+        ])
+    }
+    onDomainChanged: root.syncInspector()
 
     RowLayout {
         anchors.fill: parent
         spacing: 0
 
-        // 左：类型列表
+        // 左：表现类型列表（仅画面工作区）
         Rectangle {
+            visible: root.presentationMode
             Layout.preferredWidth: 280
             Layout.fillHeight: true
             color: root.panelColor
@@ -182,11 +412,11 @@ Rectangle {
                 Item { Layout.fillWidth: true; Layout.preferredHeight: 8 }
                 RowLayout {
                     Layout.fillWidth: true; Layout.leftMargin: 10; Layout.rightMargin: 10
-                    Text { text: "可复用类型"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 14 }
+                    Text { text: "可复用类型"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 14 }
                     Item { Layout.fillWidth: true }
                     Button {
                         text: "新建"
-                        font.family: HyPrototypeTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                         onClicked: root.newDraft()
                     }
                 }
@@ -202,7 +432,7 @@ Rectangle {
                         width: ListView.view.width
                         implicitHeight: 46
                         radius: 6
-                        color: (modelData.id === root.selectedId) ? HyPrototypeTheme.rowActive : root.panelAltColor
+                        color: (modelData.id === root.selectedId) ? HyTokens.selectionBackground : root.panelAltColor
                         border.width: 1; border.color: root.borderColor
                         opacity: ma.drag.active ? 0.6 : 1.0
                         z: ma.drag.active ? 10 : 0
@@ -229,15 +459,15 @@ Rectangle {
                             anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
                             Column {
                                 Layout.fillWidth: true
-                                Text { text: modelData.name || modelData.id; color: root.inkColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
+                                Text { text: modelData.name || modelData.id; color: root.inkColor; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                                 Text {
                                     text: (modelData.category || "") + " · v" + (modelData.version || "1.0.0") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定"
-                                    color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                                    color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                                 }
                             }
                             Button {
                                 text: "删"
-                                font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                                font.family: HyTokens.fontFamily; font.pixelSize: 10
                                 onClicked: root.deleteType(modelData.id)
                             }
                         }
@@ -245,8 +475,8 @@ Rectangle {
                 }
                 RowLayout {
                     Layout.fillWidth: true; Layout.leftMargin: 8; Layout.rightMargin: 8; Layout.bottomMargin: 8
-                    Button { text: "导出 JSON"; font.family: HyPrototypeTheme.bodyFont; onClicked: root.doExport() }
-                    Button { text: "导入 JSON"; font.family: HyPrototypeTheme.bodyFont; onClicked: { root.ioText = ""; root.ioMode = "import" } }
+                    Button { text: "导出 JSON"; font.family: HyTokens.fontFamily; onClicked: root.doExport() }
+                    Button { text: "导入 JSON"; font.family: HyTokens.fontFamily; onClicked: { root.ioText = ""; root.ioMode = "import" } }
                 }
             }
         }
@@ -257,6 +487,7 @@ Rectangle {
             color: root.panelAltColor
 
             Flickable {
+                id: editorFlick
                 anchors.fill: parent
                 anchors.margins: 14
                 contentHeight: editorCol.implicitHeight
@@ -267,21 +498,255 @@ Rectangle {
                     spacing: 10
 
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
-                        Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 15 }
+                        Text { text: root.selectedId ? ("编辑类型：" + root.selectedId) : "新建可复用类型"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15 }
                         Item { Layout.fillWidth: true }
                         // #1177 GUI 打磨：类型编辑「未保存」即时反馈（与预览缩略同源实时）。
                         Rectangle {
                             visible: root.draftDirty
                             Layout.preferredWidth: 76; Layout.preferredHeight: 22; radius: 11
-                            color: HyPrototypeTheme.rowActive; border.width: 1; border.color: root.dangerColor
-                            Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                            color: HyTokens.selectionBackground; border.width: 1; border.color: root.dangerColor
+                            Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                        }
+                    }
+
+                    Rectangle {
+                        id: objectTypeCard
+                        visible: !root.presentationMode
+                        Layout.fillWidth: true
+                        implicitHeight: objectTypeCol.implicitHeight + 20
+                        radius: 8
+                        color: root.panelColor
+                        border.color: root.borderColor
+                        ColumnLayout {
+                            id: objectTypeCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+                            Text { text: "工业对象类型（工程草稿）"; color: root.inkColor; font.bold: true; font.pixelSize: 14 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "对象定义与图元资产分离。描述可配置参数和测量属性后，在「模型实例」中创建具体对象；不会自动产生现场数据或监控画面。"
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                TextField {
+                                    id: objectTypeNameField
+                                    Layout.fillWidth: true
+                                    placeholderText: "对象类型，如：离心泵"
+                                    text: root.objectTypeName
+                                    onTextEdited: root.objectTypeName = text
+                                }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "参数（可选）"
+                                    text: root.objectParameterName
+                                    onTextEdited: root.objectParameterName = text
+                                }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "测量属性（可选）"
+                                    text: root.objectMeasurementName
+                                    onTextEdited: root.objectMeasurementName = text
+                                }
+                                Button {
+                                    text: "建立类型草稿"
+                                    enabled: !!root.shellRoot && root.shellRoot.projectReady
+                                    onClicked: root.createIndustrialType()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "自定义成员"; color: root.inkColor; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Button { text: "＋ 添加成员"; onClicked: root.addMember() }
+                            }
+                            Repeater {
+                                model: root.pendingMembers.length
+                                delegate: RowLayout {
+                                    id: memberEditor
+                                    required property int index
+                                    readonly property var member: root.pendingMembers[index] || ({})
+                                    Layout.fillWidth: true
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        placeholderText: "成员名称"
+                                        text: memberEditor.member.name || ""
+                                        onTextEdited: root.updateMember(memberEditor.index, "name", text)
+                                    }
+                                    ComboBox {
+                                        Layout.preferredWidth: 106
+                                        model: [{label:"参数",key:"parameter"},{label:"配置",key:"configuration"},{label:"测量",key:"measurement"}]
+                                        textRole: "label"
+                                        currentIndex: model.findIndex(function(v) { return v.key === memberEditor.member.category })
+                                        onActivated: function(i) { root.updateMember(memberEditor.index,"category",model[i].key) }
+                                    }
+                                    ComboBox {
+                                        Layout.preferredWidth: 100
+                                        model: [{label:"数值",key:"number"},{label:"整数",key:"integer"},{label:"布尔",key:"boolean"},{label:"文本",key:"string"}]
+                                        textRole: "label"
+                                        currentIndex: model.findIndex(function(v) { return v.key === memberEditor.member.valueType })
+                                        onActivated: function(i) { root.updateMember(memberEditor.index,"valueType",model[i].key) }
+                                    }
+                                    TextField {
+                                        Layout.preferredWidth: 82
+                                        placeholderText: "单位"
+                                        text: memberEditor.member.unit || ""
+                                        onTextEdited: root.updateMember(memberEditor.index,"unit",text)
+                                    }
+                                    ToolButton { text: "移除"; onClicked: root.removeMember(memberEditor.index) }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.objectTypeStatus
+                                visible: root.objectTypeStatus.length > 0
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            Repeater {
+                                model: root.objectTypeDrafts
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: "· " + modelData.name + " · v" + modelData.version + " · 草稿（不可发布）"
+                                    color: root.inkColor; font.pixelSize: 11
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        id: appDefCard
+                        visible: !root.presentationMode
+                        Layout.fillWidth: true
+                        implicitHeight: appDefCol.implicitHeight + 20
+                        radius: 8
+                        color: root.panelColor
+                        border.color: root.borderColor
+                        ColumnLayout {
+                            id: appDefCol
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+                            spacing: 6
+                            Text { text: "工业应用定义（工程草稿）"; color: root.inkColor; font.bold: true; font.pixelSize: 14 }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "角色必须引用一个已建立的对象类型草稿 (id+version)；这里只生成定义，应用实例与角色分配在「模型实例」完成。"
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                TextField {
+                                    id: appDefinitionNameField
+                                    Layout.fillWidth: true
+                                    placeholderText: "应用定义名称，如：泵组监控"
+                                    text: root.appDefinitionName
+                                    onTextEdited: root.appDefinitionName = text
+                                }
+                                TextField {
+                                    Layout.fillWidth: true
+                                    placeholderText: "角色名，如：主泵"
+                                    text: root.appRoleName
+                                    onTextEdited: root.appRoleName = text
+                                }
+                                ComboBox {
+                                    Layout.preferredWidth: 180
+                                    model: root.objectTypeDrafts.map(function (t) { return (t.name || t.id) + " · " + t.version })
+                                    enabled: root.objectTypeDrafts.length > 0
+                                    currentIndex: root.selectedAppTypeIndex
+                                    onActivated: function (index) {
+                                        const t = root.objectTypeDrafts[index]
+                                        root.selectedAppTypeIndex = index
+                                        root.selectedAppTypeId = t ? t.id : ""
+                                        root.selectedAppTypeVersion = t ? t.version : ""
+                                    }
+                                }
+                                SpinBox { from: 1; to: 64; value: root.appRoleMin; onValueModified: root.appRoleMin = value }
+                                SpinBox { from: 1; to: 64; value: root.appRoleMax; onValueModified: root.appRoleMax = value }
+                                Button {
+                                    text: "建立应用定义草稿"
+                                    enabled: root.objectTypeDrafts.length > 0
+                                    onClicked: root.createApplicationDefinition()
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: "应用角色"; color: root.inkColor; font.bold: true }
+                                Item { Layout.fillWidth: true }
+                                Button { text: "＋ 添加角色"; enabled: root.objectTypeDrafts.length > 0; onClicked: root.addRole() }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: root.objectTypeDrafts.length === 0
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: "尚无对象类型：应用角色的类型引用需要先建立对象类型草稿。"
+                                    color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                                }
+                                Button { text: "回到对象类型表单"; onClicked: { root.requestedSection = "objectType"; root.applyRequestedSection() } }
+                            }
+                            Repeater {
+                                model: root.pendingRoles.length
+                                delegate: ColumnLayout {
+                                    id: roleEditor
+                                    required property int index
+                                    readonly property var role: root.pendingRoles[index] || ({})
+                                    Layout.fillWidth: true
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            placeholderText: "角色名称"
+                                            text: roleEditor.role.name || ""
+                                            onTextEdited: root.updateRole(roleEditor.index,{name:text})
+                                        }
+                                        ComboBox {
+                                            Layout.fillWidth: true
+                                            model: root.objectTypeDrafts.map(function(t) { return (t.name || t.id) + " · " + t.version })
+                                            currentIndex: root.typeChoiceIndex(roleEditor.role.typeId,roleEditor.role.version)
+                                            onActivated: function(i) {
+                                                const t = root.objectTypeDrafts[i]
+                                                if (t) root.updateRole(roleEditor.index,{typeId:t.id,version:t.version})
+                                            }
+                                        }
+                                        ToolButton { text:"移除"; onClicked: root.removeRole(roleEditor.index) }
+                                    }
+                                    RowLayout {
+                                        Label { text:"最少对象" }
+                                        SpinBox { from:0; to:64; value:roleEditor.role.min || 0; onValueModified:root.updateRole(roleEditor.index,{min:value}) }
+                                        Label { text:"最多对象" }
+                                        SpinBox { from:1; to:64; value:roleEditor.role.max || 1; onValueModified:root.updateRole(roleEditor.index,{max:value}) }
+                                    }
+                                }
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: root.appDefinitionStatus
+                                visible: root.appDefinitionStatus.length > 0
+                                color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
+                            }
+                            Text {
+                                Layout.fillWidth: true; visible: root.objectTypeDrafts.length === 0
+                                text: "尚无对象类型草稿：请先建立工业对象类型。"
+                                color: root.mutedColor; font.pixelSize: 11
+                            }
+                            Repeater {
+                                model: root.applicationDefinitions
+                                delegate: Text {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    text: "· " + (modelData.name || modelData.id) + " · v" + (modelData.version || "1.0.0")
+                                        + " · " + ((modelData.roles || []).length) + " 角色（草稿）"
+                                    color: root.inkColor; font.pixelSize: 11
+                                }
+                            }
                         }
                     }
 
                     // #1177 GUI 打磨：类型预览缩略——以迷你构件呈现该类型的默认继承（属性/绑定），
                     // 让「定义端」所见即「实例端」所得，强化差异化闭环的"定义→实例"直觉。
                     Rectangle {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         radius: 8
                         color: root.panelAltColor
@@ -293,14 +758,14 @@ Rectangle {
                             spacing: 6
                             RowLayout {
                                 Layout.fillWidth: true
-                                Text { text: (root.draft.name || root.draft.id || "（未命名类型）"); color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 13 }
+                                Text { text: (root.draft.name || root.draft.id || "（未命名类型）"); color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 13 }
                                 Rectangle {
                                     Layout.preferredWidth: 60; Layout.preferredHeight: 18; radius: 9
-                                    color: HyPrototypeTheme.rowActive; border.width: 1; border.color: root.successColor
-                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: root.successColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                                    color: HyTokens.selectionBackground; border.width: 1; border.color: root.successColor
+                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: root.successColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                                 }
                                 Item { Layout.fillWidth: true }
-                                Text { text: ((root.draft.bindingModels || []).length) + " 默认绑定 · " + ((root.draft.editableProperties || []).length) + " 默认属性"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10 }
+                                Text { text: ((root.draft.bindingModels || []).length) + " 默认绑定 · " + ((root.draft.editableProperties || []).length) + " 默认属性"; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                             }
                             Flow {
                                 Layout.fillWidth: true
@@ -314,7 +779,7 @@ Rectangle {
                                         Text {
                                             id: chipText
                                             anchors.centerIn: parent; text: (modelData.sourceRef || "?") + " → " + (modelData.targetProperty || "?")
-                                            color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                                            color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                                         }
                                     }
                                 }
@@ -322,62 +787,72 @@ Rectangle {
                             Text {
                                 Layout.fillWidth: true; visible: (root.draft.bindingModels || []).length === 0
                                 text: "（该类型暂无默认绑定；落位实例不继承任何 Tag 绑定）"
-                                color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10
+                                color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
                             }
                         }
                     }
 
                     GridLayout {
+                        visible: root.presentationMode
                         columns: 2; Layout.fillWidth: true
                         columnSpacing: 10; rowSpacing: 8
-                        Label { text: "类型 id"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont }
+                        Label { text: "类型 id"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         TextField {
                             Layout.fillWidth: true
                             text: root.draft.id || ""
                             placeholderText: "如 user.pump.custom"
                             onTextChanged: root.draft = Object.assign({}, root.draft, { id: text })
                         }
-                        Label { text: "显示名"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont }
+                        Label { text: "显示名"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         TextField {
                             Layout.fillWidth: true
                             text: root.draft.name || ""
                             onTextChanged: root.draft = Object.assign({}, root.draft, { name: text })
                         }
-                        Label { text: "类别"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont }
+                        Label { text: "类别"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         TextField {
                             Layout.fillWidth: true
                             text: root.draft.category || ""
                             onTextChanged: root.draft = Object.assign({}, root.draft, { category: text })
                         }
-                        Label { text: "默认尺寸"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont }
+                        Label { text: "默认尺寸"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         RowLayout {
                             TextField {
                                 Layout.preferredWidth: 70
                                 text: root.draft.defaultWidth ? String(root.draft.defaultWidth) : "160"
-                                onTextChanged: root.draft = Object.assign({}, root.draft, { defaultWidth: text })
+                                // 只在真实输入与草稿不同时写回，避免 text<->draft 绑定循环。
+                                onTextEdited: {
+                                    if (String(root.draft.defaultWidth || "160") !== text)
+                                        root.draft = Object.assign({}, root.draft, { defaultWidth: text })
+                                }
                             }
                             Text { text: "×"; color: root.mutedColor }
                             TextField {
                                 Layout.preferredWidth: 70
                                 text: root.draft.defaultHeight ? String(root.draft.defaultHeight) : "100"
-                                onTextChanged: root.draft = Object.assign({}, root.draft, { defaultHeight: text })
+                                onTextEdited: {
+                                    if (String(root.draft.defaultHeight || "100") !== text)
+                                        root.draft = Object.assign({}, root.draft, { defaultHeight: text })
+                                }
                             }
                         }
-                        Label { text: "版本"; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont }
+                        Label { text: "版本"; color: root.mutedColor; font.family: HyTokens.fontFamily }
                         Text {
                             text: (root.draft.version || "1.0.0") + (root.selectedId ? "（保存时若定义变更自动升级）" : "（新建为 1.0.0）")
-                            color: root.inkColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11
+                            color: root.inkColor; font.family: HyTokens.fontFamily; font.pixelSize: 11
                         }
                     }
 
                     // editableProperties
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
-                        Text { text: "默认可编辑属性（实例继承）"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
+                        Text { text: "默认可编辑属性（实例继承）"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
-                        Button { text: "添加属性"; font.family: HyPrototypeTheme.bodyFont; onClicked: root.addPropRow() }
+                        Button { text: "添加属性"; font.family: HyTokens.fontFamily; onClicked: root.addPropRow() }
                     }
                     Repeater {
+                        visible: root.presentationMode
                         model: root.draft.editableProperties || []
                         RowLayout {
                             Layout.fillWidth: true
@@ -395,7 +870,7 @@ Rectangle {
                             }
                             Button {
                                 text: "×"
-                                font.family: HyPrototypeTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                                 onClicked: root.removePropRow(index)
                             }
                         }
@@ -403,12 +878,14 @@ Rectangle {
 
                     // bindingModels
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
-                        Text { text: "默认绑定（sourceRef → targetProperty，实例继承）"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 12 }
+                        Text { text: "默认绑定（sourceRef → targetProperty，实例继承）"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                         Item { Layout.fillWidth: true }
-                        Button { text: "添加绑定"; font.family: HyPrototypeTheme.bodyFont; onClicked: root.addBindingRow() }
+                        Button { text: "添加绑定"; font.family: HyTokens.fontFamily; onClicked: root.addBindingRow() }
                     }
                     Repeater {
+                        visible: root.presentationMode
                         model: root.draft.bindingModels || []
                         RowLayout {
                             Layout.fillWidth: true
@@ -427,27 +904,28 @@ Rectangle {
                             }
                             Button {
                                 text: "×"
-                                font.family: HyPrototypeTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                                 onClicked: root.removeBindingRow(index)
                             }
                         }
                     }
 
                     RowLayout {
+                        visible: root.presentationMode
                         Layout.fillWidth: true
                         Button {
                             text: "保存到本工程"
-                            font.family: HyPrototypeTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                             onClicked: root.saveDraft()
                         }
-                        Text { text: root.statusText; color: root.mutedColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                        Text { text: root.statusText; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11; wrapMode: Text.Wrap; Layout.fillWidth: true }
                     }
                     // #1177 GUI 打磨：类型编辑影响提示——编辑已有类型时提示其画布实例数（保存后重载实例继承新默认；已「冻结」实例不受影响）。
                     Text {
                         Layout.fillWidth: true
-                        visible: root.selectedId && root.editImpactCount > 0
+                        visible: root.presentationMode && root.selectedId && root.editImpactCount > 0
                         text: "编辑将影响 " + root.editImpactCount + " 个画布实例（保存后重载实例继承新默认；已「冻结」的实例不受影响）。"
-                        color: root.accentColor; font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 10; wrapMode: Text.Wrap
+                        color: root.accentColor; font.family: HyTokens.fontFamily; font.pixelSize: 10; wrapMode: Text.Wrap
                     }
                 }
             }
@@ -499,7 +977,7 @@ Rectangle {
         visible: root.ioMode !== ""
         Rectangle {
             anchors.fill: parent
-            color: HyPrototypeTheme.bgDark
+            color: HyTokens.surfaceCanvas
             opacity: 0.6
             MouseArea { anchors.fill: parent; onClicked: root.ioMode = "" }
         }
@@ -509,21 +987,21 @@ Rectangle {
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             ColumnLayout {
                 anchors.fill: parent; anchors.margins: 14; spacing: 10
-                Text { text: root.ioMode === "export" ? "导出可复用类型 JSON" : "导入可复用类型 JSON"; color: root.inkColor; font.bold: true; font.family: HyPrototypeTheme.headingFont; font.pixelSize: 14 }
+                Text { text: root.ioMode === "export" ? "导出可复用类型 JSON" : "导入可复用类型 JSON"; color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 14 }
                 TextArea {
                     Layout.fillWidth: true; Layout.fillHeight: true
                     text: root.ioText
                     readOnly: root.ioMode === "export"
-                    font.family: HyPrototypeTheme.bodyFont; font.pixelSize: 11
+                    font.family: HyTokens.fontFamily; font.pixelSize: 11
                     wrapMode: Text.Wrap
                     background: Rectangle { color: root.panelAltColor; radius: 6; border.width: 1; border.color: root.borderColor }
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Button { text: root.ioMode === "export" ? "保存到文件" : "从文件读取"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.ioMode === "export") exportDialog.open(); else importDialog.open() } }
-                    Button { text: "完成"; font.family: HyPrototypeTheme.bodyFont; onClicked: { if (root.ioMode === "import") root.doImportText(); else root.ioMode = "" } }
+                    Button { text: root.ioMode === "export" ? "保存到文件" : "从文件读取"; font.family: HyTokens.fontFamily; onClicked: { if (root.ioMode === "export") exportDialog.open(); else importDialog.open() } }
+                    Button { text: "完成"; font.family: HyTokens.fontFamily; onClicked: { if (root.ioMode === "import") root.doImportText(); else root.ioMode = "" } }
                     Item { Layout.fillWidth: true }
-                    Button { text: "关闭"; font.family: HyPrototypeTheme.bodyFont; onClicked: root.ioMode = "" }
+                    Button { text: "关闭"; font.family: HyTokens.fontFamily; onClicked: root.ioMode = "" }
                 }
             }
         }

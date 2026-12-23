@@ -25,6 +25,10 @@ Item {
     /*! Discharge pressure in MPa. Displayed on the component. */
     property real dischargePressure: 0.0
 
+    /*! When false, hides the four corner readings so an embedding card can render
+        the same values once. Runtime keeps the default true. */
+    property bool showReadings: true
+
     /*! Rotational speed in RPM. Drives impeller animation speed. */
     property real rpm: 0.0
 
@@ -58,8 +62,10 @@ Item {
     // Runtime sample state, conservatively projected by HyRuntimeScene from
     // all bindingModels.sourceRef values. Design-time defaults do not become
     // a live running/normal claim until fresh Good evidence arrives.
-    property int tagQuality: 0
+    property int tagQuality: 2
     property string tagFreshness: "never-observed"
+    // Presentation evaluation outcome, independent of sample quality.
+    property bool bindingEvaluationFailed: false
     // 连接轴（TagConnectivity 字符串），由 HyRuntimeScene 独立投影。
     property string tagConnectivity: "unknown"
     readonly property bool __offline: tagConnectivity === "disconnected" || tagConnectivity === "error"
@@ -70,26 +76,35 @@ Item {
     implicitHeight: 120
 
     readonly property bool __hasLiveQuality:
-        tagFreshness === "fresh" && tagQuality === 0
+        !bindingEvaluationFailed && tagFreshness === "fresh" && tagQuality === 0 && tagConnectivity === "connected"
     readonly property int __effectiveCurrentState:
-        tagFreshness === "never-observed" ? 1 :
-        tagFreshness === "stale" ? 3 :
+        tagFreshness === "never-observed" || __offline ? 1 :
         tagQuality === 1 ? 2 :
-        tagQuality === 2 ? 3 : currentState
+        bindingEvaluationFailed ? 3 :
+        tagFreshness !== "fresh" || tagConnectivity !== "connected" || tagQuality !== 0 ? 3 :
+        currentState
     readonly property bool __effectiveIsRunning: __hasLiveQuality && isRunning
-    readonly property bool __effectiveHasAlarm: __hasLiveQuality && hasAlarm
+    // Retain an observed alarm as a historical indication when the source
+    // is no longer live; only a current observation may animate it.
+    readonly property bool __observedAlarm:
+        tagFreshness !== "never-observed" && hasAlarm && (!__hasBindings || __isBound("hasAlarm"))
+    readonly property bool __effectiveHasAlarm: __hasLiveQuality && __observedAlarm
     readonly property string __qualityLabel:
+        bindingEvaluationFailed ? (tagQuality === 1 ? "绑定失败·BAD" : "绑定求值失败") :
         tagFreshness === "never-observed" ? (__offline ? "离线·无数据" : "从未观测") :
-        __offline ? "离线·保留值" :
+        __offline ? (tagQuality === 1 ? "离线·BAD保留值" : "离线·保留值") :
         __reconnectPending ? "重连待新样本" :
-        tagFreshness === "stale" ? "陈旧·历史" :
+        tagConnectivity === "connecting" ? (tagQuality === 1 ? "连接中·BAD" : "连接中·保留值") :
+        tagConnectivity !== "connected" ? (tagQuality === 1 ? "连接未知·BAD" : "连接未知·保留值") :
+        tagFreshness !== "fresh" ? (tagQuality === 1 ? "陈旧·BAD" : "陈旧·历史") :
         tagQuality === 0 ? "新鲜·Good" :
         tagQuality === 1 ? "新鲜·BAD" : "Uncertain"
     readonly property color __qualityColor:
+        bindingEvaluationFailed ? themeColor("themeWarning", "#FFA500") :
         tagFreshness === "never-observed" ? themeColor("themeMuted", "#9E9E9E") :
         __offline ? themeColor("themeDanger", "#B71C1C") :
         __reconnectPending ? themeColor("themeWarning", "#FFA500") :
-        tagFreshness === "stale" ? themeColor("themeWarning", "#FFA500") :
+        tagConnectivity !== "connected" || tagFreshness !== "fresh" ? themeColor("themeWarning", "#FFA500") :
         tagQuality === 0 ? themeColor("themeSuccess", "#1B5E20") :
         tagQuality === 1 ? themeColor("themeDanger", "#B71C1C") :
         themeColor("themeWarning", "#E65100")
@@ -170,18 +185,21 @@ Item {
         with an explicit suffix, fresh Good -> the observed value.
     */
     function __valueText(name, observedText) {
+        if (root.bindingEvaluationFailed) return "—"
         if (!root.__hasBindings)
             return observedText
         if (!root.__isBound(name) || root.tagFreshness === "never-observed")
             return "—"
-        // 断线/陈旧保留值一律标历史；重连未收新样本继续保持历史标识，绝不冒充实时。
-        if (root.tagFreshness === "stale")
-            return observedText + (root.__offline ? " · 离线历史" : " · 陈旧")
-        if (root.tagQuality === 1)
-            return observedText + " BAD"
-        if (root.tagQuality === 2)
-            return observedText + " ?"
-        return observedText
+        // Connection and quality are independent; never present a retained
+        // value as live simply because its last sample was fresh and Good.
+        let text = observedText
+        if (root.__offline) text += " · 离线历史"
+        else if (root.tagConnectivity === "connecting") text += " · 连接中"
+        else if (root.tagConnectivity !== "connected") text += " · 连接未知"
+        else if (root.tagFreshness !== "fresh") text += " · 陈旧"
+        if (root.tagQuality === 1) text += " BAD"
+        else if (root.tagQuality !== 0) text += " ?"
+        return text
     }
 
     function __valueColor(name) {
@@ -444,6 +462,7 @@ Item {
     Text {
         id: flowLabel
         objectName: "pumpFlowValue"
+        visible: root.showReadings
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.rightMargin: 4
@@ -462,6 +481,7 @@ Item {
     Text {
         id: pressureLabel
         objectName: "pumpPressureValue"
+        visible: root.showReadings
         anchors.right: parent.right
         anchors.top: flowLabel.bottom
         anchors.rightMargin: 4
@@ -480,6 +500,7 @@ Item {
     Text {
         id: valveLabel
         objectName: "pumpValveValue"
+        visible: root.showReadings
         anchors.bottom: pumpGroup.bottom
         anchors.bottomMargin: -14
         anchors.horizontalCenter: parent.horizontalCenter
@@ -497,6 +518,7 @@ Item {
     Text {
         id: rpmLabel
         objectName: "pumpRpmValue"
+        visible: root.showReadings
         anchors.right: parent.right
         anchors.verticalCenter: pumpGroup.verticalCenter
         anchors.rightMargin: 4
@@ -523,7 +545,7 @@ Item {
         height: 10
         radius: 5
         color: "#FF1744"
-        visible: root.__effectiveHasAlarm
+        visible: root.__observedAlarm
 
         SequentialAnimation on opacity {
             running: root.__effectiveHasAlarm

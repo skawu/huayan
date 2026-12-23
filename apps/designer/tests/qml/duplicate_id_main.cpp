@@ -50,7 +50,7 @@ int main(int argc, char** argv)
 
     const QString src = QStringLiteral(HUAYAN_SOURCE_ROOT)
         + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
-    // 安全用户副本（与产品 P01「样例」同源：保存只写副本，安装样例 SHA 不变）。
+    // 安全用户副本（与产品 welcome「样例」同源：保存只写副本，安装样例 SHA 不变）。
     const QString userCopy = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
         + QStringLiteral("/huayan-duplicateid-usercopy.hy");
     QFile::remove(userCopy);
@@ -68,10 +68,10 @@ int main(int argc, char** argv)
     }
 
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy)));
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(700);
     QObject* canvas = findCanvas(root);
-    check(canvas != nullptr, QStringLiteral("P11 canvas instantiated"));
+    check(canvas != nullptr, QStringLiteral("canvas canvas instantiated"));
     check(root->property("projectReady").toBool(), QStringLiteral("openProjectAt(userCopy) loaded project"));
 
     auto idxOfId = [canvas](const QString& id) -> int {

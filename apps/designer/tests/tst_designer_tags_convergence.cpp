@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
     ProjectDocumentController controller;
 
     QVariantMap page;
-    page.insert(QStringLiteral("id"), QStringLiteral("P11"));
+    page.insert(QStringLiteral("id"), QStringLiteral("canvas"));
     page.insert(QStringLiteral("items"), QVariantList() << QVariantMap{{QStringLiteral("id"), QStringLiteral("w1")}});
     QVariantMap project;
     project.insert(QStringLiteral("pages"), QVariantList() << page);

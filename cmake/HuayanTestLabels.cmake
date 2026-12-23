@@ -155,7 +155,7 @@ function(huayan_register_source_gates)
     set(HUAYAN_TEST_LABEL "boundary")
 
     # 传入 HUAYAN_SCOPE：边界报告需要记录是哪一次 Scope 扫描产出的结果。
-    # 报告路径用脚本默认值 build/reports/boundary-report.json，与 latest.json、
+    # 报告路径用脚本默认值 tmp/reports/boundary-report.json，与 latest.json、
     # install-report.json 同一目录，保持报告族路径一致。
     add_test(NAME huayan.boundary
              COMMAND "${CMAKE_COMMAND}"

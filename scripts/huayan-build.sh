@@ -85,7 +85,7 @@ Huayan 统一构建入口
   --config <name>     Debug | Release
   --platform <name>   win-msvc | win-mingw | linux-gcc
   --preset <name>     直接指定 CMakePresets 名称
-  --qt-prefix <path>  Qt 6.8.3 Kit 前缀目录
+  --qt-prefix <path>  Qt 6.12.1 Kit 前缀目录
   --target <name>     dev 专用：仅增量编译当前 Scope 的指定产品目标，不安装、不测试
   --jobs <n>          并行编译任务数
   --verbose           输出详细命令

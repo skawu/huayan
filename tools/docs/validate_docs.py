@@ -221,7 +221,7 @@ def validate_governance_controls(root: Path, rules: dict, errors: list[str]) -> 
         template = template_path.read_text(encoding="utf-8")
         for section in controls.get("required_pr_sections", []):
             if section not in template:
-                errors.append(f"PR 模板缺少文档治理字段：{section}")
+                errors.append(f"PR 模板缺少现行评审章节：{section}")
 
 
 def validate_manifest(root: Path, errors: list[str]) -> None:

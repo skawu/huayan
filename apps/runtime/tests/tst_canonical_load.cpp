@@ -194,6 +194,7 @@ void s0MonitorModelCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-monitor: reference pump loaded before derivation");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     const auto model = huayan::runtime::s0::deriveS0MonitorModel(result.document);
 
@@ -239,6 +240,7 @@ void s0MqttBindingCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-mqtt: reference pump loaded before binding");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     const auto model = huayan::runtime::s0::deriveS0MonitorModel(result.document);
     const auto bindings = huayan::runtime::s0::deriveS0MqttBindings(model);
@@ -267,7 +269,8 @@ void s0MqttBindingCase()
                         running->direction == "subscribe" && fault->direction == "subscribe" &&
                         pressure->direction == "subscribe" && flow->direction == "subscribe";
     check(allSubscribe, "s0-mqtt: all bindings subscribe to Local Runtime MQTT");
-    bool allQos1 = running->qos == 1 && fault->qos == 1 && pressure->qos == 1 && flow->qos == 1;
+    bool allQos1 = running && fault && pressure && flow &&
+                   running->qos == 1 && fault->qos == 1 && pressure->qos == 1 && flow->qos == 1;
     check(allQos1, "s0-mqtt: all bindings use QoS 1");
 }
 
@@ -279,6 +282,7 @@ void s0RuntimePackageCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-package: reference pump loaded before package build");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     const auto pkg = huayan::runtime::s0::buildS0RuntimePackage(result.document);
 
@@ -292,7 +296,9 @@ void s0RuntimePackageCase()
 
     rapidjson::Document m;
     m.Parse(pkg.manifestJson.c_str(), pkg.manifestJson.size());
-    check(!m.HasParseError() && m.IsObject(), "s0-package: manifestJson is valid JSON object");
+    const bool manifestValid = !m.HasParseError() && m.IsObject();
+    check(manifestValid, "s0-package: manifestJson is valid JSON object");
+    if (!manifestValid) return;
 
     const auto hasMemberArray = [&](const char* k, std::size_t n) {
         return m.HasMember(k) && m[k].IsArray() && m[k].GetArray().Size() == n;
@@ -305,9 +311,14 @@ void s0RuntimePackageCase()
     check(hasMemberArray("mqttBindings", 4), "s0-package: manifest carries 4 mqtt bindings");
 
     bool pressureIsDouble = false;
-    for (const auto& v : m["metrics"].GetArray()) {
-        if (v["name"].GetString() == std::string("pump.pressure")) {
-            pressureIsDouble = (std::string(v["dataType"].GetString()) == "double");
+    if (m.HasMember("metrics") && m["metrics"].IsArray()) {
+        for (const auto& v : m["metrics"].GetArray()) {
+            const bool valid = v.IsObject() && v.HasMember("name") && v["name"].IsString()
+                && v.HasMember("dataType") && v["dataType"].IsString();
+            check(valid, "s0-package: metric has string name and dataType");
+            if (valid && std::string(v["name"].GetString()) == "pump.pressure") {
+                pressureIsDouble = (std::string(v["dataType"].GetString()) == "double");
+            }
         }
     }
     check(pressureIsDouble, "s0-package: pump.pressure metric is double in manifest");
@@ -320,6 +331,7 @@ void s0DisconnectReconnectCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-session: reference pump loaded before session");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     huayan::runtime::s0::S0MonitorSession session;
 
@@ -377,6 +389,7 @@ void s0PackageAdmissionCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-admit: reference pump loaded before admission");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     const auto pkg = huayan::runtime::s0::buildS0RuntimePackage(result.document);
     const auto admit = huayan::runtime::s0::s0AssessPackageAdmission(pkg);
@@ -398,6 +411,7 @@ void s0MqttIngestCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-ingest: reference pump loaded before ingest");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     const auto model = huayan::runtime::s0::deriveS0MonitorModel(result.document);
     const auto bindings = huayan::runtime::s0::deriveS0MqttBindings(model);
@@ -456,6 +470,7 @@ void s0TrialBundleMonitorCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-monitor: reference pump loaded before orchestrator");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     auto m = huayan::runtime::s0::S0TrialBundleMonitor::fromDocument(result.document);
     check(m.admissible(), "s0-monitor: orchestrator admits reference pump");
@@ -537,6 +552,7 @@ void s0RuntimeLinkCase()
     const auto result = loadFixture("reference-pump.json");
     check(result.state == RuntimeProjectLoadState::CanonicalLoaded,
           "s0-link: reference pump loaded before runtime link");
+    if (!result.ok()) return;  // The required load assertion above has already failed.
 
     auto monitor = huayan::runtime::s0::S0TrialBundleMonitor::fromDocument(result.document);
     check(monitor.admissible(), "s0-link: monitor admissible");
@@ -577,19 +593,25 @@ void s0RuntimeLinkCase()
     // 且因刚在连接态到达，freshness 仍为 good（质量差 ≠ 不新鲜，二者独立可辨）。
     port.pushTag("pump.pressure", 0.0,
                  static_cast<int>(huayan::runtime::messaging::TagQuality::Bad));
-    check(std::stod(findIn(monitor.view(), "pump.pressure")->value) == 0.0
-              && findIn(monitor.view(), "pump.pressure")->sampleQuality == "bad"
-              && findIn(monitor.view(), "pump.pressure")->freshness == "good",
+    const auto badView = monitor.view();
+    const auto* badPressure = findIn(badView, "pump.pressure");
+    check(badPressure && std::stod(badPressure->value) == 0.0
+              && badPressure->sampleQuality == "bad"
+              && badPressure->freshness == "good",
           "s0-link: bad-quality sample recorded (value=0.0, sample-quality=bad, freshness=good)");
 
     // 断线 -> stale；重连 -> 新样本转 good
     port.pushState(huayan::runtime::messaging::ConnectionState::Disconnected);
-    check(findIn(monitor.view(), "pump.running")->freshness == "stale",
+    const auto staleView = monitor.view();
+    const auto* staleRunning = findIn(staleView, "pump.running");
+    check(staleRunning && staleRunning->freshness == "stale",
           "s0-link: disconnect flags stale");
     port.pushState(huayan::runtime::messaging::ConnectionState::Connected);
     port.pushTag("pump.running", 0.0);
-    check(findIn(monitor.view(), "pump.running")->freshness == "good"
-              && findIn(monitor.view(), "pump.running")->value == "false",
+    const auto recoveredView = monitor.view();
+    const auto* recoveredRunning = findIn(recoveredView, "pump.running");
+    check(recoveredRunning && recoveredRunning->freshness == "good"
+              && recoveredRunning->value == "false",
           "s0-link: reconnect + fresh sample -> good=false");
 }
 
@@ -880,6 +902,7 @@ void canonicalRoundTripFidelityCase()
     const auto reloaded =
         huayan::infrastructure::engineering::ProjectRepository::readDocumentFromPath(tmp);
     check(reloaded.has_value(), "fidelity: reopen ok");
+    if (!reloaded.has_value()) return;
     const auto& doc1 = reloaded.value();
 
     // 保真：用户创作内容逐字节一致（content 不被派生 model 镜像覆盖）。
@@ -892,7 +915,7 @@ void canonicalRoundTripFidelityCase()
     const auto t0 = huayan::infrastructure::engineering::extractTags(doc0);
     const auto t1 = huayan::infrastructure::engineering::extractTags(doc1);
     check(t0.size() == t1.size() && t0.size() == 3, "fidelity: tag count preserved (3)");
-    for (std::size_t i = 0; i < t0.size(); ++i) {
+    for (std::size_t i = 0; i < t0.size() && i < t1.size(); ++i) {
         const bool same = t0[i].name == t1[i].name
                           && t0[i].dataType == t1[i].dataType
                           && t0[i].valueJson == t1[i].valueJson;
@@ -908,6 +931,7 @@ void canonicalRoundTripFidelityCase()
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
+    std::cout << std::unitbuf;
     std::cout << "== #983 Runtime canonical load chain regression ==\n";
     canonicalSuccessCase();
     referencePumpCase();

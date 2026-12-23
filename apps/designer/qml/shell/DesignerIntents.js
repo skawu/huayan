@@ -1,89 +1,147 @@
-// Designer 领域导航意图 → 兼容路由键适配层。
-// Pxx 仅作为历史兼容路由键保留在此文件；业务代码应以意图表达用户目的，
-// 不再把原型页编号当作模块名、导航动作或业务状态。
-var LEGACY_PAGE = {
-    welcome: "P01",
-    projectOverview: "P04",
-    projectSettings: "P06",
-    modelBrowser: "P07",
-    modelDefinition: "P08",
-    modelInstances: "P09",
-    canvas: "P11",
-    library: "P12",
-    tags: "P14",
-    bindings: "P15",
-    validation: "P19",
-    publish: "P23"
+// Designer 正式语义路由表。
+// P01–P23 只是历史原型图编号：本文件是唯一允许出现旧编号的地方，且仅用于
+// 读取历史持久化/外部入参（见 LEGACY_PAGE_ALIASES 与 normalizePageId）。
+// 业务层、页面注册表、导航、状态判断只使用下方语义 PAGES 键；不再写旧编号。
+var PAGES = {
+    welcome: "welcome",
+    projectNew: "projectNew",
+    projectImport: "projectImport",
+    projectOverview: "projectOverview",
+    projectStructure: "projectStructure",
+    projectSettings: "projectSettings",
+    modelBrowser: "modelBrowser",
+    modelDefinition: "modelDefinition",
+    modelInstances: "modelInstances",
+    pageManager: "pageManager",
+    canvas: "canvas",
+    library: "library",
+    dataSources: "dataSources",
+    tags: "tags",
+    bindings: "bindings",
+    actionEditor: "actionEditor",
+    alarmRules: "alarmRules",
+    historyTrend: "historyTrend",
+    validation: "validation",
+    preview: "preview",
+    diagnostics: "diagnostics",
+    deployTarget: "deployTarget",
+    publish: "publish"
 }
 
-function legacyPage(intent) {
-    return LEGACY_PAGE[intent] || ""
+// 唯一旧值读取兼容：历史 QSettings byProject / CLI --open-page。
+// 仅把旧编号翻译成语义键；任何写入路径只写语义键。
+var LEGACY_PAGE_ALIASES = {
+    P01: "welcome", P02: "projectNew", P03: "projectImport",
+    P04: "projectOverview", P05: "projectStructure", P06: "projectSettings",
+    P07: "modelBrowser", P08: "modelDefinition", P09: "modelInstances",
+    P10: "pageManager", P11: "canvas", P12: "library",
+    P13: "dataSources", P14: "tags", P15: "bindings", P16: "actionEditor",
+    P17: "alarmRules", P18: "historyTrend", P19: "validation", P20: "preview",
+    P21: "diagnostics", P22: "deployTarget", P23: "publish"
 }
 
-function intentForLegacyPage(pageId) {
-    for (const name in LEGACY_PAGE) {
-        if (LEGACY_PAGE[name] === String(pageId)) return name
-    }
-    return ""
+function normalizePageId(value) {
+    const key = String(value || "")
+    return LEGACY_PAGE_ALIASES[key] || key
 }
 
 function resolve(intent, context) {
     const ctx = context || {}
     switch (String(intent || "")) {
     case "project.entry":
-        return { pageId: LEGACY_PAGE.welcome }
+        return { pageId: PAGES.welcome }
+    case "project.new":
+        return { pageId: PAGES.projectNew }
     case "project.overview":
-        return { pageId: LEGACY_PAGE.projectOverview }
+        return { pageId: PAGES.projectOverview }
     case "project.settings":
-        return { pageId: LEGACY_PAGE.projectSettings }
+        return { pageId: PAGES.projectSettings }
     case "model.browser":
-        return { pageId: LEGACY_PAGE.modelBrowser }
+        return { pageId: PAGES.modelBrowser }
     case "model.definition":
-        return { pageId: LEGACY_PAGE.modelDefinition }
+        return { pageId: PAGES.modelDefinition }
     case "model.instances":
-        return { pageId: LEGACY_PAGE.modelInstances }
+        return { pageId: PAGES.modelInstances }
     case "component.library":
-        return { pageId: LEGACY_PAGE.library }
+        return { pageId: PAGES.library, libraryMode: ctx.libraryMode ? String(ctx.libraryMode) : "browse" }
+    case "screen.presentationDefinition":
+        return { pageId: PAGES.library, libraryMode: "presentationDefinition" }
+    case "screen.presentationInstances":
+        return { pageId: PAGES.library, libraryMode: "presentationInstances" }
+    case "screen.manage":
+        return { pageId: PAGES.pageManager }
     case "screen.canvas":
         return {
-            pageId: LEGACY_PAGE.canvas,
+            pageId: PAGES.canvas,
             screenId: ctx.screenId ? String(ctx.screenId) : ""
         }
     case "model.instance.locate":
         return {
-            pageId: LEGACY_PAGE.canvas,
+            pageId: PAGES.canvas,
             screenId: ctx.screenId ? String(ctx.screenId) : "",
             widgetId: ctx.widgetId ? String(ctx.widgetId) : "",
             inspectorTab: ctx.inspectorTab ? String(ctx.inspectorTab) : "properties"
         }
+    case "model.instance.open":
+        return {
+            pageId: PAGES.modelInstances,
+            kind: "industrialObject",
+            objectId: ctx.objectId ? String(ctx.objectId) : "",
+            title: ctx.title ? String(ctx.title) : "",
+            section: "objectInstance"
+        }
+    case "data.connection.locate":
+        return {
+            pageId: PAGES.dataSources,
+            kind: "connection",
+            objectId: ctx.objectId ? String(ctx.objectId) : "",
+            parentId: ctx.parentId ? String(ctx.parentId) : ""
+        }
+    case "data.connection.new":
+        return {
+            pageId: PAGES.dataSources,
+            newConnection: true,
+            parentId: ctx.objectId ? String(ctx.objectId) : "",
+            applicationId: ctx.applicationId ? String(ctx.applicationId) : ""
+        }
+    case "data.sources":
+        return { pageId: PAGES.dataSources }
+    case "data.points":
     case "tags":
-        return { pageId: LEGACY_PAGE.tags }
+        return { pageId: PAGES.tags }
     case "bindings":
         return {
-            pageId: LEGACY_PAGE.bindings,
+            pageId: PAGES.bindings,
             widgetId: ctx.widgetId ? String(ctx.widgetId) : ""
         }
     case "validation":
-        return { pageId: LEGACY_PAGE.validation }
+    case "validation.run":
+        return { pageId: PAGES.validation }
+    case "preview":
+        return { pageId: PAGES.preview }
+    case "publish":
+        return { pageId: PAGES.publish }
     case "validation.issue":
         if (ctx.pageId && ctx.objectId) {
             return {
-                pageId: LEGACY_PAGE.canvas,
+                pageId: PAGES.canvas,
                 screenId: String(ctx.pageId),
                 widgetId: String(ctx.objectId),
                 inspectorTab: "binding"
             }
         }
         return {
-            pageId: ctx.targetPageId ? String(ctx.targetPageId) : LEGACY_PAGE.validation,
+            pageId: ctx.targetPageId ? normalizePageId(ctx.targetPageId) : PAGES.validation,
             widgetId: ctx.objectId ? String(ctx.objectId) : ""
         }
     case "workContext.restore": {
-        const restoredIntent = ctx.intent || intentForLegacyPage(ctx.legacyPageId || ctx.pageId || "")
-        if (!restoredIntent) return null
-        const target = resolve(restoredIntent, ctx)
+        // 旧设置 legacyPageId 仅在此读取一次并归一化为语义键；今后只写语义键。
+        const restoredIntent = ctx.intent || ""
+        const route = normalizePageId(ctx.routeId || ctx.legacyPageId || ctx.pageId || "")
+        const target = restoredIntent ? resolve(restoredIntent, ctx)
+            : (route ? { pageId: route, screenId: ctx.screenId || "", widgetId: ctx.widgetId || "" } : null)
         if (!target) return null
-        target.restoredIntent = restoredIntent
+        target.restoredIntent = restoredIntent || route
         return target
     }
     default:

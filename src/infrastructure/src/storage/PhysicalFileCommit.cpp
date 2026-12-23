@@ -106,7 +106,8 @@ bool barrierDirectory(const std::filesystem::path& dir)
     (void)dir;
     return true;
 #else
-    const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY);
+    const auto directory = dir.empty() ? std::filesystem::path(".") : dir;
+    const int fd = ::open(directory.c_str(), O_RDONLY | O_DIRECTORY);
     if (fd < 0) return false;
     const int ok = ::fsync(fd);
     ::close(fd);

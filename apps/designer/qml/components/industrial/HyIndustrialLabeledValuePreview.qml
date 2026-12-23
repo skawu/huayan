@@ -8,6 +8,7 @@ import "../../../../common/qml/theme" as SharedTokens
 // 上下文里宽度坍塌导致整卡空白。
 Item {
     id: root
+    property bool offlinePreview: false
     property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "标签数值"
@@ -27,8 +28,9 @@ Item {
         if (u.indexOf("%") >= 0) return "78.0"
         return "0.00"
     }
-    readonly property string shownValue: root.hasValue ? String(root.value) : root.designSample
-    readonly property color statusColor: root.status === "alarm" ? HyTokens.stateCritical
+    readonly property string shownValue: root.offlinePreview ? "—" : (root.hasValue ? String(root.value) : root.designSample)
+    readonly property color statusColor: root.offlinePreview ? HyTokens.textDisabled
+        : root.status === "alarm" ? HyTokens.stateCritical
         : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
 
     Rectangle {
@@ -36,7 +38,8 @@ Item {
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.status === "alarm" ? HyTokens.stateCritical
+        border.color: root.offlinePreview ? HyTokens.borderSubtle
+                     : root.status === "alarm" ? HyTokens.stateCritical
                      : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
 
         Column {
@@ -73,7 +76,8 @@ Item {
 
             Text {
                 visible: !root.compact
-                text: (root.hasValue ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
+                text: root.offlinePreview ? "离线只读 · 无观测数据"
+                    : (root.hasValue ? "设计配置值" : "设计态示例") + " · 未连接实时数据"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }

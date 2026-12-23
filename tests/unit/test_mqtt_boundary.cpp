@@ -314,6 +314,45 @@ private slots:
         QVERIFY(bridge.isConnected());
     }
 
+    void unit_queued_samples_cannot_cross_reconnect()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.connectToBroker();
+        QSignalSpy samples(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
+        std::thread oldSession([&] {
+            port->pushTag("test/value", 11.0, 0);
+        });
+        oldSession.join();
+        QCOMPARE(samples.count(), 0);
+        bridge.disconnectFromBroker();
+        bridge.connectToBroker();
+        QCoreApplication::processEvents();
+        QCOMPARE(samples.count(), 0);
+        std::thread newSession([&] {
+            port->pushTag("test/value", 22.0, 0);
+        });
+        newSession.join();
+        QTRY_COMPARE(samples.count(), 1);
+        QCOMPARE(samples.at(0).at(1).toDouble(), 22.0);
+    }
+
+    void unit_queued_source_cannot_cross_reconnect()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.connectToBroker();
+        std::thread oldSession([&] {
+            port->pushSource("old-session-only", "mqtt");
+        });
+        oldSession.join();
+        bridge.disconnectFromBroker();
+        bridge.connectToBroker();
+        QCoreApplication::processEvents();
+        for (const auto &item : bridge.diagnostics())
+            QVERIFY(item.toMap().value("name").toString() != QStringLiteral("old-session-only"));
+    }
+
     void unit_diagnostics_changed_allows_reentrant_qml_style_readback()
     {
         // QML's diagnostics binding immediately calls diagnostics() when the

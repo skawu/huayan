@@ -24,6 +24,17 @@ Item {
     signal updateSelectedMetadataProperty(string fieldName, string fieldType, var rawValue, var fallbackValue)
     signal selectedItemLabelChanged(string label)
 
+    // 元数据字段分组的折叠态是纯 UI 状态，默认全展开；不改变属性事实。
+    property var collapsedMetadataGroups: []
+
+    function toggleMetadataGroup(group) {
+        const key = String(group || "")
+        const list = propertiesPanel.collapsedMetadataGroups
+        propertiesPanel.collapsedMetadataGroups = list.indexOf(key) >= 0
+            ? list.filter(function (g) { return g !== key })
+            : list.concat([key])
+    }
+
     function parseWholeNumber(text, fallbackValue) {
         var parsed = parseInt(text, 10)
         return isNaN(parsed) ? fallbackValue : parsed
@@ -124,9 +135,16 @@ Item {
                         model: selectedEditableMetadataFields
 
                         delegate: ColumnLayout {
+                            required property int index
                             required property var modelData
+                            readonly property bool isGroupStart: index === 0
+                                                                 || selectedEditableMetadataFields[index - 1].group !== modelData.group
+                            readonly property bool groupCollapsed: propertiesPanel.collapsedMetadataGroups.indexOf(String(modelData.group || "")) >= 0
                             Layout.fillWidth: true
                             spacing: 6
+                            // 折叠时只保留组标题行，字段控件隐藏；属性事实不变。
+                            visible: propertiesPanel.collapsedMetadataGroups.length === 0
+                                     || isGroupStart || !groupCollapsed
 
                             Rectangle {
                                 Layout.fillWidth: true
@@ -135,17 +153,22 @@ Item {
                                 color: panelColor
                                 border.width: 1
                                 border.color: borderColor
-                                visible: index === 0 || selectedEditableMetadataFields[index - 1].group !== modelData.group
+                                visible: isGroupStart
 
                                 Label {
                                     anchors.verticalCenter: parent.verticalCenter
                                     anchors.left: parent.left
                                     anchors.leftMargin: 10
-                                    text: modelData.groupTitle
+                                    text: (groupCollapsed ? "▸ " : "▾ ") + modelData.groupTitle
                                     color: accentColor
                                     font.pixelSize: 10
                                     font.bold: true
                                     font.family: headingFontFamily
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: propertiesPanel.toggleMetadataGroup(modelData.group)
                                 }
                             }
 
@@ -154,7 +177,7 @@ Item {
                                 implicitHeight: 1
                                 color: accentColor
                                 opacity: 0.4
-                                visible: index === 0 || selectedEditableMetadataFields[index - 1].group !== modelData.group
+                                visible: isGroupStart
                             }
 
                             Label {

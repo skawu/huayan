@@ -29,6 +29,29 @@
 
 namespace eng {
 
+// Windows 上 qWarning 默认只写 OutputDebugString，CTest 因此看不到 QML 加载错误，
+// 曾导致 "Button is not a type" 被长时间误判。所有 Designer QML 测试经由本公共头
+// 自动把 Qt 消息镜像到 stdout，加载失败时 --output-on-failure 可直接看到根因。
+namespace detail {
+inline void qmlDiagnosticsHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+{
+    const char* tag = "QT";
+    switch (type) {
+    case QtDebugMsg: tag = "QT-DEBUG"; break;
+    case QtInfoMsg: tag = "QT-INFO"; break;
+    case QtWarningMsg: tag = "QT-WARN"; break;
+    case QtCriticalMsg: tag = "QT-CRIT"; break;
+    case QtFatalMsg: tag = "QT-FATAL"; break;
+    }
+    std::printf("%s: %s\n", tag, msg.toLocal8Bit().constData());
+    std::fflush(stdout);
+}
+struct QmlDiagnosticsInstaller {
+    QmlDiagnosticsInstaller() { qInstallMessageHandler(&qmlDiagnosticsHandler); }
+};
+static QmlDiagnosticsInstaller s_qmlDiagnosticsInstaller;
+} // namespace detail
+
 inline int g_failures = 0;
 
 inline void check(bool ok, const char* what)
@@ -39,6 +62,7 @@ inline void check(bool ok, const char* what)
     } else {
         std::printf("PASS: %s\n", what);
     }
+    std::fflush(stdout);
 }
 
 inline bool invokeBool(QObject* obj, const char* method, const QVariant& arg)
@@ -62,40 +86,62 @@ inline bool invokeVoid1s(QObject* obj, const char* method, const QString& a0)
 
 // 多参 QML 调用（QML 函数形参为 QVariant）。用于 updateWidgetPos/resizeWidget/
 // updateWidgetProperties/updateWidgetBindings 等真实画布编辑入口。
+// QML 函数元对象要求精确参数个数；固定 8 槽会让 2/3 参函数匹配失败
+// （"No such method ...(QGenericArgument x8)"）。按实际个数精确调用。
 inline bool invokeVoidArgs(QObject* obj, const char* method, const QVariantList& args)
 {
+    if (obj == nullptr) return false;
     const int n = args.size();
-    QVariant copy[8];
-    QGenericArgument ga[8];
-    for (int i = 0; i < 8; ++i) {
-        if (i < n) {
-            copy[i] = args[i];
-            ga[i] = QGenericArgument(QMetaType::fromType<QVariant>().name(), &copy[i]);
-        } else {
-            ga[i] = QGenericArgument();
-        }
+    const QVariant& a0 = n > 0 ? args[0] : QVariant();
+    const QVariant& a1 = n > 1 ? args[1] : QVariant();
+    const QVariant& a2 = n > 2 ? args[2] : QVariant();
+    const QVariant& a3 = n > 3 ? args[3] : QVariant();
+    const QVariant& a4 = n > 4 ? args[4] : QVariant();
+    const QVariant& a5 = n > 5 ? args[5] : QVariant();
+    switch (n) {
+    case 0: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection);
+    case 1: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0));
+    case 2: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1));
+    case 3: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2));
+    case 4: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2), Q_ARG(QVariant, a3));
+    case 5: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2), Q_ARG(QVariant, a3),
+                Q_ARG(QVariant, a4));
+    default: return QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_ARG(QVariant, a0), Q_ARG(QVariant, a1), Q_ARG(QVariant, a2), Q_ARG(QVariant, a3),
+                Q_ARG(QVariant, a4), Q_ARG(QVariant, a5));
     }
-    return obj != nullptr && QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
-        ga[0], ga[1], ga[2], ga[3], ga[4], ga[5], ga[6], ga[7]);
 }
 
 // 多参 QML 调用并返回 bool（如 confirmOpenSave）。
 inline bool invokeBoolArgs(QObject* obj, const char* method, const QVariantList& args)
 {
+    if (obj == nullptr) return false;
     const int n = args.size();
-    QVariant copy[8];
-    QGenericArgument ga[8];
-    for (int i = 0; i < 8; ++i) {
-        if (i < n) {
-            copy[i] = args[i];
-            ga[i] = QGenericArgument(QMetaType::fromType<QVariant>().name(), &copy[i]);
-        } else {
-            ga[i] = QGenericArgument();
-        }
-    }
+    const QVariant& a0 = n > 0 ? args[0] : QVariant();
+    const QVariant& a1 = n > 1 ? args[1] : QVariant();
+    const QVariant& a2 = n > 2 ? args[2] : QVariant();
+    const QVariant& a3 = n > 3 ? args[3] : QVariant();
     QVariant result;
-    const bool invoked = obj != nullptr && QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
-        Q_RETURN_ARG(QVariant, result), ga[0], ga[1], ga[2], ga[3], ga[4], ga[5], ga[6], ga[7]);
+    bool invoked = false;
+    switch (n) {
+    case 0: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result)); break;
+    case 1: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0)); break;
+    case 2: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0), Q_ARG(QVariant, a1)); break;
+    case 3: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0), Q_ARG(QVariant, a1),
+                Q_ARG(QVariant, a2)); break;
+    default: invoked = QMetaObject::invokeMethod(obj, method, Qt::DirectConnection,
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, a0), Q_ARG(QVariant, a1),
+                Q_ARG(QVariant, a2), Q_ARG(QVariant, a3)); break;
+    }
     Q_UNUSED(invoked);
     return result.toBool();
 }
@@ -105,7 +151,7 @@ inline QObject* pageHost(QObject* window)
     return window ? window->findChild<QObject*>(QStringLiteral("pageHost")) : nullptr;
 }
 
-// 返回当前 P11 画布实例（等待 Loader 实例化）。
+// 返回当前 canvas 画布实例（等待 Loader 实例化）。
 inline QObject* canvasItem(QObject* window)
 {
     QObject* ph = pageHost(window);
@@ -119,10 +165,10 @@ inline QObject* canvasItem(QObject* window)
     return it;
 }
 
-// 切换并等待 P11 画布就绪。
+// 切换并等待 canvas 画布就绪。
 inline void activateP11(QObject* window)
 {
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("P11")));
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
     for (int i = 0; i < 12; ++i) {
         QTest::qWait(40);
         QCoreApplication::processEvents();
@@ -136,11 +182,14 @@ inline QVariantList canvasWidgets(QObject* window)
     return p11 ? p11->property("canvasWidgets").value<QVariantList>() : QVariantList();
 }
 
-// 打开工程并强制画布重新载入（规避「已停留 P11 时 activatePage 为 no-op」导致画布不重载）。
+// 打开工程并强制画布重新载入。
+// openProjectAt 按产品设计落在 projectOverview 工程概览，ensureCanvasLoaded 有 canvasActive 守卫，
+// 因此必须先显式进入 canvas 才能载入画布——否则测试会读到空画布并误判为数据保真缺陷。
 inline void openAndLoad(QObject* window, const QString& path)
 {
     invokeBool(window, "openProjectAt", QVariant(path));
     QTest::qWait(60);
+    activateP11(window);
     invokeVoid0(window, "ensureCanvasLoaded");
     QTest::qWait(180);
 }

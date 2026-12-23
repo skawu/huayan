@@ -65,8 +65,8 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    struct Case { const char* mode; const char* expect; };
-    const Case cases[] = {
+    struct RuntimeStatusbarModeCase { const char* mode; const char* expect; };
+    const RuntimeStatusbarModeCase cases[] = {
         {"simulated", "SIMULATED"},
         {"online-readonly", "ONLINE-READONLY"},
         {"design", "DESIGN"},

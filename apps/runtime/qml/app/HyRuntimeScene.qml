@@ -47,9 +47,6 @@ Item {
                                                   widgetMeta: function() { return null },
                                                   componentMetadata: function() { return ({}) }
                                               })
-    readonly property var bindingEngineRef: (typeof bindingEngine !== "undefined" && bindingEngine)
-                                            ? bindingEngine
-                                            : null
     readonly property var actionExecutorRef: (typeof actionExecutor !== "undefined" && actionExecutor)
                                              ? actionExecutor
                                              : null
@@ -274,21 +271,20 @@ Item {
     // #1177 阶段②诚实合规：用 canonical getTagInfo 填充每控件的 新鲜度/质量，
     // 使 无样本/陈旧 不被误读为实时 Good（修复此前 tagQuality 恒为默认 0=Good 的缺口）。
     function applyTagState(target) {
-        if (!target || !target.tagName) {
-            return
-        }
-        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function") {
-            return
-        }
-        const info = tagSignalSourceRef.getTagInfo(target.tagName)
+        if (!target) return
+        const info = target.tagName && tagSignalSourceRef
+            && typeof tagSignalSourceRef.getTagInfo === "function"
+            ? tagSignalSourceRef.getTagInfo(target.tagName) : null
         if (!info || Object.keys(info).length === 0) {
-            if ("tagFreshness" in target) {
-                target.tagFreshness = "never-observed"
-            }
+            if ("tagFreshness" in target) target.tagFreshness = "never-observed"
+            if ("tagQuality" in target) target.tagQuality = 2
+            if ("tagConnectivity" in target) target.tagConnectivity = "unknown"
             return
         }
         if ("tagFreshness" in target) {
-            target.tagFreshness = info.freshness || "never-observed"
+            const freshness = String(info.freshness || "").toLowerCase()
+            target.tagFreshness = freshness === "fresh" || freshness === "stale"
+                ? freshness : "never-observed"
         }
         if ("tagQuality" in target) {
             const sq = (info.sampleQuality || "").toString().toLowerCase()
@@ -301,7 +297,10 @@ Item {
         // 连接轴独立传递（TagConnectivity 字符串），不得与质量/新鲜度互相代替。
         // 图元据此区分「离线」「重连后尚未取得新样本」。
         if ("tagConnectivity" in target) {
-            target.tagConnectivity = (info.connectivity || "unknown").toString().toLowerCase()
+            const connectivity = String(info.connectivity || "").toLowerCase()
+            target.tagConnectivity = connectivity === "error" ? "disconnected"
+                : ["connected", "disconnected", "connecting"].indexOf(connectivity) >= 0
+                    ? connectivity : "unknown"
         }
     }
 
@@ -315,27 +314,40 @@ Item {
             applyTagState(target)
             return
         }
-        if (!("tagFreshness" in target) && !("tagQuality" in target)) return
+        if ("bindingEvaluationFailed" in target) {
+            // Evaluation failure is not a Bad sample; preserve the source axes.
+            target.bindingEvaluationFailed = tags.some(function (tag) {
+                return (bindingTargetsByTag[tag] || []).some(function (entry) {
+                    return entry.target === target && entry.evaluationFailed
+                })
+            })
+        }
+        if (!("tagFreshness" in target) && !("tagQuality" in target)
+                && !("tagConnectivity" in target)) return
         let neverObserved = false
         let stale = false
         let anyBad = false
         let uncertain = false
         let anyOffline = false
-        let anyConnected = false
+        let allConnected = true
+        let anyConnecting = false
+        let anyUnknown = false
         for (const tagName of tags) {
             const info = tagSignalSourceRef
                 && typeof tagSignalSourceRef.getTagInfo === "function"
                 ? tagSignalSourceRef.getTagInfo(tagName) : null
-            const freshness = info && info.freshness ? String(info.freshness) : "never-observed"
-            if (freshness === "never-observed") neverObserved = true
-            else if (freshness !== "fresh") stale = true
+            const freshness = info && info.freshness ? String(info.freshness).toLowerCase() : ""
+            if (freshness === "stale") stale = true
+            else if (freshness !== "fresh") neverObserved = true
             const quality = info && info.sampleQuality
                 ? String(info.sampleQuality).toLowerCase() : ""
             if (quality === "bad") anyBad = true
             else if (quality !== "good") uncertain = true
             const conn = info && info.connectivity ? String(info.connectivity).toLowerCase() : "unknown"
             if (conn === "disconnected" || conn === "error") anyOffline = true
-            else if (conn === "connected" || conn === "connecting") anyConnected = true
+            if (conn !== "connected") allConnected = false
+            if (conn === "connecting") anyConnecting = true
+            else if (conn !== "connected" && conn !== "disconnected" && conn !== "error") anyUnknown = true
         }
         if ("tagFreshness" in target)
             target.tagFreshness = neverObserved ? "never-observed" : stale ? "stale" : "fresh"
@@ -344,7 +356,29 @@ Item {
         // 连接轴独立投影；「重连后尚未取得新样本」= stale + connected，靠双轴区分而非伪造 Good。
         if ("tagConnectivity" in target) {
             target.tagConnectivity = anyOffline ? "disconnected"
-                : anyConnected ? "connected" : "unknown"
+                : allConnected ? "connected" : anyUnknown ? "unknown" : anyConnecting ? "connecting" : "unknown"
+        }
+    }
+
+    // State notifications do not evaluate or write a new value, nor advance
+    // per-binding evidence. Refresh each affected widget once, retaining the
+    // explicit-binding precedence over the legacy tagName projection.
+    function refreshStateForTag(name) {
+        const targets = bindingTargetsByTag[name] || []
+        const refreshed = []
+        for (const entry of targets) {
+            const target = entry && entry.target
+            if (!target || refreshed.indexOf(target) >= 0) continue
+            refreshed.push(target)
+            refreshBoundTagState(target)
+        }
+        for (const widget of runtimeWidgets) {
+            if (widget && widget.tagName === name
+                    && (boundQualityTagsByWidget[widget.objectName] || []).length === 0
+                    && refreshed.indexOf(widget) < 0) {
+                refreshed.push(widget)
+                refreshBoundTagState(widget)
+            }
         }
     }
 
@@ -354,6 +388,9 @@ Item {
             return
         }
 
+        // Explicit project bindings own the value and its state. The old
+        // tagName/tagValue pair is only a compatibility path for unbound widgets.
+        if ((boundQualityTagsByWidget[target.objectName] || []).length > 0) return
         if (tagServiceRef.hasTag(target.tagName)) {
             target.tagValue = tagServiceRef.getTagValue(target.tagName)
         }
@@ -370,9 +407,11 @@ Item {
             return tagSignalSourceRef.readTagValue(
                         bindingSpec.tag,
                         bindingSpec.sourcePath || "value",
-                        bindingSpec.fallback)
+                        null)
         }
 
+        // Without a path-aware authority, only the actual value may be read.
+        if (bindingSpec.sourcePath && bindingSpec.sourcePath !== "value") return undefined
         return tagServiceRef.getTagValue(bindingSpec.tag)
     }
 
@@ -536,50 +575,62 @@ Item {
         return parseExpression() && current().kind === "end"
     }
 
+    // True means the source value reached the target, not a presentation fallback.
     function applyBindingValue(target, propertyName, bindingSpec, rawValue) {
-        if (!target || !(propertyName in target)) {
-            return
-        }
-
-        let value = rawValue
-        if (bindingSpec && bindingSpec.transformExpression) {
-            const expr = String(bindingSpec.transformExpression)
-            if (isApprovedTransformExpression(expr)) {
-                try {
-                    value = (new Function("value", "return (" + expr + ");"))(rawValue)
-                } catch (e) {
-                    console.warn("transformExpression failed", expr, e)
-                }
-            } else {
-                console.warn("transformExpression rejected: outside the approved expression subset", expr)
-            }
-        }
-        if ((value === undefined || value === null) && bindingSpec && bindingSpec.fallback !== undefined) {
-            value = bindingSpec.fallback
-        }
-
+        if (!target || !(propertyName in target)) return false
+        const valueType = bindingSpec ? bindingSpec.valueType : undefined
         try {
-            target[propertyName] = BindingSpecBuilder.convertBindingValue(value, bindingSpec ? bindingSpec.valueType : undefined)
-            if (bindingSpec && bindingSpec.fromStructuredModel) {
-                console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
+            if (rawValue === undefined || rawValue === null) throw new Error("binding source unavailable")
+            let value = rawValue
+            if (bindingSpec && bindingSpec.transformExpression) {
+                const expr = String(bindingSpec.transformExpression)
+                if (!isApprovedTransformExpression(expr))
+                    throw new Error("transform outside approved subset")
+                value = (new Function("value", "return (" + expr + ");"))(rawValue)
             }
+            value = BindingSpecBuilder.convertBindingValue(value, valueType)
+            if (value === undefined || value === null)
+                throw new Error("binding result cannot be converted")
+            target[propertyName] = value
+            if (bindingSpec && bindingSpec.fromStructuredModel)
+                console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
             return true
         } catch (error) {
-            console.warn("Failed to apply binding", propertyName, error)
+            console.warn("Failed to evaluate binding", propertyName, error)
+            // Failure-aware components keep their last observation and display
+            // the explicit evaluation diagnostic. Legacy targets may use their
+            // configured presentation fallback, but it is never a live proof.
+            if (!("bindingEvaluationFailed" in target) && bindingSpec && bindingSpec.fallback !== undefined) {
+                try {
+                    const fallback = BindingSpecBuilder.convertBindingValue(bindingSpec.fallback, valueType)
+                    if (fallback !== undefined && fallback !== null)
+                        target[propertyName] = fallback
+                } catch (fallbackError) {
+                    console.warn("Failed to apply binding fallback", propertyName, fallbackError)
+                }
+            }
             return false
         }
     }
 
-    function noteLiveBindingApplied(tagName) {
-        if (!tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
-            return
-        const info = tagSignalSourceRef.getTagInfo(tagName)
+    function evaluateBoundTarget(entry) {
+        if (!entry || !entry.target) return false
+        entry.appliedLiveSequence = 0
+        const value = resolveRuntimeBindingValue(entry.bindingSpec)
+        const applied = applyBindingValue(entry.target, entry.propertyName, entry.bindingSpec, value)
+        entry.evaluationFailed = !applied
+        if (!applied || !tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
+            return applied
+        const info = tagSignalSourceRef.getTagInfo(entry.bindingSpec.tag)
         if (!info || info.source !== "mqtt" || info.observation !== "observed"
             || info.freshness !== "fresh")
-            return
+            return applied
         const sequence = Number(info.sequence)
-        if (Number.isFinite(sequence) && sequence > 0)
-            lastAppliedLiveSequenceByTag[tagName] = sequence
+        if (Number.isFinite(sequence) && sequence > 0) {
+            entry.appliedLiveSequence = sequence
+            lastAppliedLiveSequenceByTag[entry.bindingSpec.tag] = sequence
+        }
+        return applied
     }
 
     // Invoked only by the opt-in native live-screenshot evidence gate.
@@ -594,7 +645,8 @@ Item {
         const targets = bindingTargetsByTag[tagName] || []
         for (let i = 0; i < targets.length; ++i) {
             const b = targets[i]
-            if (!b || !b.target || runtimeWidgets.indexOf(b.target) < 0
+            if (!b || b.evaluationFailed || b.appliedLiveSequence !== sequence
+                || !b.target || runtimeWidgets.indexOf(b.target) < 0
                 || !(b.propertyName in b.target) || !b.target.visible)
                 continue
             const actual = Number(b.target[b.propertyName])
@@ -633,39 +685,26 @@ Item {
                 bindingTargetsByTag[bindingSpec.tag] = []
             }
 
-            bindingTargetsByTag[bindingSpec.tag].push({
+            const entry = {
                 target: target,
                 propertyName: propertyName,
-                bindingSpec: bindingSpec
-            })
-            if ((("tagFreshness" in target) || ("tagQuality" in target))
-                    && target.objectName) {
+                bindingSpec: bindingSpec,
+                evaluationFailed: true,
+                appliedLiveSequence: 0
+            }
+            bindingTargetsByTag[bindingSpec.tag].push(entry)
+            if (target.objectName) {
                 const sources = boundQualityTagsByWidget[target.objectName] || []
                 if (sources.indexOf(bindingSpec.tag) < 0) sources.push(bindingSpec.tag)
                 boundQualityTagsByWidget[target.objectName] = sources
             }
 
-            // ── 注册到 C++ BindingEngine（带 transform 的绑定由场景侧 JS 求值，跳过 C++ 引擎以免重复/竞态）──
-            if (sceneRoot.bindingEngineRef && !bindingSpec.transformExpression) {
-                const cppBinding = ({
-                    "id": bindingSpec.modelId || (target.objectName + "." + propertyName),
-                    "tagName": bindingSpec.tag,
-                    "sourceRef": bindingSpec.tag,
-                    "sourcePath": bindingSpec.sourcePath,
-                    "property": propertyName,
-                    "fallback": bindingSpec.fallback,
-                    "valueType": bindingSpec.valueType || ""
-                })
-                sceneRoot.bindingEngineRef.registerBinding(cppBinding, target)
-            }
-
-            const runtimeValue = resolveRuntimeBindingValue(bindingSpec)
-            if (runtimeValue !== undefined) {
-                if (applyBindingValue(target, propertyName, bindingSpec, runtimeValue))
-                    noteLiveBindingApplied(bindingSpec.tag)
-            } else if (bindingSpec.fallback !== undefined) {
-                applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
-            }
+            // Scene-owned bindings have one writer for both identity and
+            // transformed values. FlowRuntime/BindingEngine remains available
+            // to its other clients but must not register these same properties:
+            // its independent refresh could overwrite a converted value or an
+            // unavailable presentation before/after this scene's evaluation.
+            evaluateBoundTarget(entry)
         }
         refreshBoundTagState(target)
     }
@@ -1012,30 +1051,30 @@ Item {
 
         function onTagValueChanged(name, newValue) {
             const boundTargets = sceneRoot.bindingTargetsByTag[name] || []
-            let appliedToVisual = false
             for (let i = 0; i < boundTargets.length; ++i) {
                 const bindingTarget = boundTargets[i]
                 if (bindingTarget && bindingTarget.target) {
-                    const resolvedValue = sceneRoot.resolveRuntimeBindingValue(bindingTarget.bindingSpec)
-                    if (sceneRoot.applyBindingValue(
-                            bindingTarget.target,
-                            bindingTarget.propertyName,
-                            bindingTarget.bindingSpec,
-                            resolvedValue !== undefined ? resolvedValue : newValue))
-                        appliedToVisual = true
+                    sceneRoot.evaluateBoundTarget(bindingTarget)
                     sceneRoot.refreshBoundTagState(bindingTarget.target)
                 }
             }
-            if (appliedToVisual)
-                sceneRoot.noteLiveBindingApplied(name)
 
             for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
                 const widget = sceneRoot.runtimeWidgets[i]
-                if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name) {
+                if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name
+                        && (sceneRoot.boundQualityTagsByWidget[widget.objectName] || []).length === 0) {
                     widget.tagValue = newValue
-                    sceneRoot.applyTagState(widget)
+                    sceneRoot.refreshBoundTagState(widget)
                 }
             }
+        }
+
+        function onTagRuntimeStateChanged(name) {
+            sceneRoot.refreshStateForTag(name)
+        }
+
+        function onTagRemoved(name) {
+            sceneRoot.refreshStateForTag(name)
         }
 
         // #1177 阶段②诚实合规：连接态变更时重跑每控件状态刷新，使断连(stale)/恢复

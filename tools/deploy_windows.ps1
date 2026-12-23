@@ -170,4 +170,4 @@ $manifest = foreach ($f in $files) {
     [System.Text.UTF8Encoding]::new($false))
 Write-Host "==> Staged $($files.Count) files at $outFull"
 Write-Host "==> SHA256 manifest: $manifestPath"
-Write-Host "==> CANDIDATE ONLY: clean-machine Windows startup, P23, Runtime and user trial NOT VERIFIED"
+Write-Host "==> CANDIDATE ONLY: clean-machine Windows startup, publish, Runtime and user trial NOT VERIFIED"

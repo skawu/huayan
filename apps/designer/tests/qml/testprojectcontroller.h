@@ -51,6 +51,43 @@ public:
         return QStringLiteral("test-store://") + projectId + QStringLiteral(".hy");
     }
 
+    // 与真实 ProjectDocumentController 同契约：新建/打开后必须能建立编辑会话，
+    // 否则 Shell 会正确提前返回而不切换页面（PageMatrix 旧替身缺此 API 造成假失败）。
+    Q_INVOKABLE bool beginEditing(const QVariantMap& document) {
+        m_editingDocument = document;
+        if (!m_editingDocument.contains(QStringLiteral("project")))
+            m_editingDocument.insert(QStringLiteral("project"), QVariantMap());
+        m_editingSession = true;
+        ++m_beginEditingCalls;
+        return true;
+    }
+    Q_INVOKABLE bool hasEditingSession() const { return m_editingSession; }
+    Q_INVOKABLE int beginEditingCalls() const { return m_beginEditingCalls; }
+    Q_INVOKABLE int addTagCalls() const { return m_addTagCalls; }
+    Q_INVOKABLE int editingRevision() const { return 1; }
+    Q_INVOKABLE QVariantMap editingDocument() const {
+        QVariantMap doc = m_editingDocument;
+        QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+        project.insert(QStringLiteral("tags"), m_editingTags);
+        doc.insert(QStringLiteral("project"), project);
+        return doc;
+    }
+
+    Q_INVOKABLE QVariantMap addEditingTagDraft(const QString& name, const QString& dataType,
+                                               const QString& unit, const QString& description,
+                                               int expectedRevision) {
+        QVariantMap tag;
+        ++m_addTagCalls;
+        if (!m_editingSession) return tag;
+        tag.insert(QStringLiteral("id"), QStringLiteral("tag-") + name);
+        tag.insert(QStringLiteral("name"), name);
+        tag.insert(QStringLiteral("dataType"), dataType);
+        tag.insert(QStringLiteral("unit"), unit);
+        tag.insert(QStringLiteral("description"), description);
+        m_editingTags.append(tag);
+        return tag;
+    }
+
     // 内存化保存/载入：原样保存 QML 传入的 document，载入时回放，验证画布往返契约。
     Q_INVOKABLE bool saveProject(const QString& filePath, const QVariantMap& document) {
         m_store[filePath] = document;
@@ -175,4 +212,9 @@ public:
 private:
     QHash<QString, QVariantMap> m_store;
     QVariantMap m_currentProject;
+    QVariantMap m_editingDocument;
+    QVariantList m_editingTags;
+    bool m_editingSession = false;
+    int m_beginEditingCalls = 0;
+    int m_addTagCalls = 0;
 };

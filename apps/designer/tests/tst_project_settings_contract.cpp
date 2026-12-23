@@ -1,4 +1,4 @@
-// #1177 (cloud review 7009338326): P06 engineering-settings data-contract negatives.
+// #1177 (cloud review 7009338326): projectSettings engineering-settings data-contract negatives.
 // Drives the real ProjectDocumentController editing authority (no UI, no second
 // Authority) to prove:
 //   * a non-string / out-of-enum / empty target never enters the canonical fact;
@@ -80,7 +80,7 @@ QVariantMap baseDocument()
 }
 
 // theme 投影补丁。explicitFlag=false 模拟旧 QML 无条件携带（用户没改 Theme）；
-// true 表示用户在 P06 明确切换过主题（QML 现在会同时提交 themeEdited 标记）。
+// true 表示用户在 projectSettings 明确切换过主题（QML 现在会同时提交 themeEdited 标记）。
 QVariantMap themeOnlyPatch(const QVariant& theme, bool explicitFlag = false)
 {
     QVariantMap p;
@@ -114,7 +114,7 @@ bool editingHasTarget(ProjectDocumentController& c)
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
-    std::cout << "== #1177 P06 project settings data contract ==\n";
+    std::cout << "== #1177 projectSettings project settings data contract ==\n";
 
     const auto path = tempHy("contract");
 
@@ -165,7 +165,7 @@ int main(int argc, char** argv)
         QVariantMap theme;
         theme["designerThemeIndex"] = 2;
         p["theme"] = theme;  // 只提交改动的字段，不含 designerTarget
-        p["themeEdited"] = true;  // 用户在 P06 明确改过 Theme
+        p["themeEdited"] = true;  // 用户在 projectSettings 明确改过 Theme
         QVariantMap d;
         d["project"] = p;
         check(c.applyUiProjectionPatch(d, c.editingRevision()), "legal patch applied");

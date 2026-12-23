@@ -3,6 +3,7 @@
 #include "ReleaseBaselineFreeze.h"
 #include "runtime_native/FormalRuntimeProjection.h"
 #include "runtime_native/RuntimePackageAdmission.h"
+#include "runtime_native/PackageDirectoryCommit.h"
 
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
@@ -11,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -44,7 +46,7 @@ bool writeFile(const std::filesystem::path& p, const std::string& content)
     std::ofstream out(p, std::ios::binary | std::ios::trunc);
     if (!out) return false;
     out.write(content.data(), static_cast<std::streamsize>(content.size()));
-    out.flush();
+    out.close();
     return out.good();
 }
 
@@ -256,39 +258,55 @@ FormalPackageResult FormalRuntimePackageProducer::produceFromSource(
     man.Accept(manW);
     const std::string manifestJson(manBuf.GetString(), manBuf.GetSize());
 
-    // ---- atomic whole-package commit: staging dir -> single visible rename ----
+    // ---- atomic whole-package commit: owned staging -> no-replace rename ----
     std::error_code ec;
-    if (std::filesystem::exists(outputDir, ec))
+    if (outputDir.filename().empty() || outputDir.filename() == "." || outputDir.filename() == "..")
+        return failure("PACKAGE_COMMIT_FAILED", "invalid package output directory");
+    const auto existing = std::filesystem::symlink_status(outputDir, ec);
+    if (ec && ec != std::errc::no_such_file_or_directory)
+        return failure("PACKAGE_COMMIT_FAILED", "cannot inspect output path: " + ec.message());
+    if (existing.type() != std::filesystem::file_type::not_found)
         return failure("PACKAGE_OUTPUT_EXISTS",
-                       "output path already exists; refusing to overwrite: " + outputDir.string());
+                       "output path already exists; refusing to overwrite: " + utf8Path(outputDir));
 
     std::filesystem::path parent = outputDir.parent_path();
     if (parent.empty()) parent = ".";
-    const std::filesystem::path staging =
-        parent / (outputDir.filename().string() + ".staging-" + uniqueSuffix());
-
-    std::filesystem::create_directories(staging / "resources", ec);
-    if (ec) {
-        std::filesystem::remove_all(staging, ec);
-        return failure("PACKAGE_COMMIT_FAILED", "cannot create staging dir: " + staging.string());
-    }
+    std::filesystem::create_directories(parent, ec);
+    if (ec)
+        return failure("PACKAGE_COMMIT_FAILED", "cannot create output parent: " + ec.message());
+    auto staging = parent / outputDir.filename();
+    staging += ".staging-" + uniqueSuffix();
+    OwnedPackageStage stage(staging, ec);
+    if (ec)
+        return failure("PACKAGE_COMMIT_FAILED", "cannot acquire staging directory: " + ec.message());
+    if (!std::filesystem::create_directory(staging / "resources", ec) || ec)
+        return failure("PACKAGE_COMMIT_FAILED", "cannot create staging resources");
     const bool written =
         writeFile(staging / "runtime-snapshot.json", snapshotJson)
         && writeFile(staging / "resources" / "tag-catalog.json", tagCatalogJson)
         && writeFile(staging / "resources" / "release-baseline.json", baselineJson)
         && writeFile(staging / "resources" / "project.json", source)
         && writeFile(staging / "manifest.json", manifestJson);
-    if (!written) {
-        std::filesystem::remove_all(staging, ec);
+    if (!written)
         return failure("PACKAGE_COMMIT_FAILED", "cannot write package files to staging");
+
+    // Verify the exact bytes produced, not target-specific installed dependencies.
+    try {
+        if (readFile(staging / "manifest.json") != manifestJson)
+            return failure("PACKAGE_COMMIT_FAILED", "staged manifest mismatch");
+        for (const auto& entry : facts.entries) {
+            if (RuntimePackageAdmission::sha256FileHex(staging / entry.path) != entry.sha256)
+                return failure("PACKAGE_COMMIT_FAILED", "staged package digest mismatch: " + entry.path);
+        }
+    } catch (const std::exception& e) {
+        return failure("PACKAGE_COMMIT_FAILED", "staged package verification failed: " + std::string(e.what()));
     }
 
-    std::filesystem::rename(staging, outputDir, ec);
-    if (ec) {
-        std::filesystem::remove_all(staging, ec);
+    ec = renameDirectoryNoReplace(staging, outputDir);
+    if (ec)
         return failure("PACKAGE_COMMIT_FAILED",
-                       "cannot atomically publish package directory: " + outputDir.string());
-    }
+                       "cannot publish package without replacement: " + ec.message());
+    stage.release();
 
     FormalPackageResult result;
     result.ok = true;

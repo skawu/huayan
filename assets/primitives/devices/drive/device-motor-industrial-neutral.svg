@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="160" viewBox="0 0 260 160">
+  <title>Huayan neutral industrial electric motor</title>
+  <defs>
+    <linearGradient id="steel" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#f7fafc"/><stop offset=".45" stop-color="#b9c7d4"/><stop offset=".55" stop-color="#8fa3b5"/><stop offset="1" stop-color="#dce5ec"/></linearGradient>
+    <linearGradient id="housing" x1="0%" y1="0%" x2="0%" y2="100%"><stop stop-color="#9ab0c2"/><stop offset=".48" stop-color="#58778f"/><stop offset="1" stop-color="#405c72"/></linearGradient>
+  </defs>
+  <g id="motor-base" stroke="#40566b" stroke-width="2" stroke-linejoin="round">
+    <rect x="23" y="134" width="205" height="10" rx="2" fill="#899bab"/>
+    <path d="M61 108h30l-4 18h15v8H48v-8h12ZM151 108h31l7 18h12v8h-55v-8h12Z" fill="url(#steel)"/>
+    <path d="M57 128h14m11 0h11m62 0h11m12 0h14" stroke="#60788a" stroke-width="1.5"/>
+  </g>
+  <g id="motor-shaft" stroke="#40566b" stroke-width="2" stroke-linejoin="round">
+    <rect x="201" y="67" width="49" height="20" rx="2" fill="url(#steel)"/>
+    <path d="M231 67v-5h15v5" fill="#a9bac7"/>
+    <path d="M245 68v18" stroke="#8fa3b5"/>
+  </g>
+  <g id="motor-housing" stroke="#40566b" stroke-width="2" stroke-linejoin="round">
+    <rect x="38" y="39" width="164" height="77" rx="13" fill="url(#housing)"/>
+    <path d="M37 45H29Q15 51 15 65v25q0 17 14 21h8Z" fill="url(#steel)"/>
+    <path d="M24 60h10m-10 9h10m-10 9h10m-10 9h10m-10 9h10" stroke="#60788a" stroke-width="2"/>
+    <rect x="37" y="38" width="14" height="79" rx="3" fill="url(#steel)"/>
+    <rect x="185" y="38" width="17" height="79" rx="3" fill="url(#steel)"/>
+    <path d="M63 49v55m13-55v55m13-55v55m13-55v55m13-55v55m13-55v55m13-55v55m13-55v55m13-55v55" stroke="#b6c7d3" stroke-width="3" stroke-linecap="round"/>
+    <path d="M57 45h121M57 109h121" stroke="#40566b" stroke-width="2"/>
+    <rect x="201" y="47" width="15" height="60" rx="4" fill="url(#steel)"/>
+    <rect x="215" y="62" width="8" height="30" rx="2" fill="#8fa3b5"/>
+    <rect x="102" y="70" width="34" height="14" rx="2" fill="#dce5ec"/>
+    <path d="M107 75h24m-24 4h18" stroke="#6b8193" stroke-width="1.5"/>
+  </g>
+  <g id="terminal-box" stroke="#40566b" stroke-width="2" stroke-linejoin="round">
+    <rect x="86" y="16" width="65" height="26" rx="4" fill="url(#housing)"/>
+    <rect x="82" y="14" width="73" height="6" rx="2" fill="url(#steel)"/>
+    <rect x="151" y="24" width="12" height="12" rx="2" fill="url(#steel)"/>
+    <circle cx="94" cy="25" r="2" fill="#dce5ec"/><circle cx="143" cy="25" r="2" fill="#dce5ec"/>
+  </g>
+</svg>

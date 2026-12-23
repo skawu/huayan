@@ -1,0 +1,6 @@
+module Huayan.Designer.BindingAction
+HyBindingHeaderBar 1.0 HyBindingHeaderBar.qml
+HyBindingRulesRow 1.0 HyBindingRulesRow.qml
+HyActionChainCard 1.0 HyActionChainCard.qml
+HyEventListPanel 1.0 HyEventListPanel.qml
+HyActionConfigForm 1.0 HyActionConfigForm.qml

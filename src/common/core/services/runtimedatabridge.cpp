@@ -26,10 +26,12 @@ RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
     connect(m_tagService, &ITagService::tagQualityChanged,
             this, [this](const QString &name, TagQuality, const QString &) {
                 syncSingleTag(name);
+                emit tagRuntimeStateChanged(name);
             });
     connect(m_tagService, &ITagService::tagRuntimeStateChanged,
             this, [this](const QString &name) {
                 syncSingleTag(name);
+                emit tagRuntimeStateChanged(name);
             });
 
     qInfo() << "RuntimeDataBridge initialized with" << m_tagCache.size() << "tag(s)";

@@ -109,7 +109,7 @@ ApplicationWindow {
 
             HyDesignerOverviewPage {}
             DesignerComponents.HyDeviceModelPrototype {}
-            DesignerComponents.HyPointImportPrototype {}
+            DesignerComponents.HyPointManagerPage {}
             Item {}
             RuntimeApp.HyRuntimeOverviewPrototype {}
         }
