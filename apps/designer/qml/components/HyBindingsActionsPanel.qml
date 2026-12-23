@@ -110,7 +110,7 @@ Rectangle {
         }
         const connections = ctrl.editingMeasurementConnections() || []
         const objects = ctrl.editingObjectInstances() || []
-        const types = ctrl.editingObjectTypes() || []
+        const types = typeof ctrl.editingEffectiveObjectTypes === "function" ? ctrl.editingEffectiveObjectTypes() : (ctrl.editingObjectTypes() || [])
         const apps = ctrl.editingApplicationInstances() || []
         const choices = []
         for (let i = 0; i < connections.length; ++i) {

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-04/schema#",
   "title": "Huayan ObjectTypeDefinition engineering definitions sub-contract",
-  "description": "Validates the objectTypes subkey of canonical content.definitions. Other definitions (including componentTypes) are independently owned and MUST survive edits. Draft object-type slice only; not a publish-ready whole industrial-object model.",
+  "description": "Validates the objectTypes draft definitions subkey, with atomic/composite roles and one exact specialization reference. Graph identity, inheritance and owning-cycle checks belong to the domain resolver. Other definitions retain independent ownership.",
   "type": "object",
   "properties": {
     "objectTypes": {
@@ -80,13 +80,24 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "minimum": {"type": "number"},
-            "maximum": {"type": "number"},
+            "minimum": {
+              "type": "number"
+            },
+            "maximum": {
+              "type": "number"
+            },
             "allowedValues": {
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,
-              "items": {"type": ["string", "number", "integer", "boolean"]}
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean"
+                ]
+              }
             }
           }
         }
@@ -119,7 +130,8 @@
         "kind": {
           "type": "string",
           "enum": [
-            "atomic"
+            "atomic",
+            "composite"
           ]
         },
         "status": {
@@ -133,6 +145,67 @@
           "items": {
             "$ref": "#/definitions/member"
           }
+        },
+        "baseTypeRef": {
+          "$ref": "#/definitions/typeRef"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/partRole"
+          }
+        }
+      }
+    },
+    "typeRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/canonicalId"
+        },
+        "version": {
+          "$ref": "#/definitions/version"
+        }
+      }
+    },
+    "partRole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "typeRef",
+        "min",
+        "max"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/canonicalId"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "typeRef": {
+          "$ref": "#/definitions/typeRef"
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "max": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 4294967295
         }
       }
     }

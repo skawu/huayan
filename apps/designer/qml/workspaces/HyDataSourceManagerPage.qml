@@ -605,7 +605,7 @@ Rectangle {
                     shellRoot: root.hostShell
                     canEdit: root.canEdit
                     industrialObjects: projectDocumentController ? projectDocumentController.editingObjectInstances() : []
-                    industrialObjectTypes: projectDocumentController ? projectDocumentController.editingObjectTypes() : []
+                    industrialObjectTypes: projectDocumentController ? projectDocumentController.editingEffectiveObjectTypes() : []
                     applications: projectDocumentController ? projectDocumentController.editingApplicationInstances() : []
                     measurementConnections: projectDocumentController ? projectDocumentController.editingMeasurementConnections() : []
                     selectedObjectId: root.hostShell ? root.hostShell.selectedIndustrialObjectId || "" : ""

@@ -889,8 +889,8 @@ ApplicationWindow {
         // 成员定义在对象类型上，实例只持有 typeRef（id+version）；按 typeRef
         // 解析类型再取 members，避免按对象名猜成员（§14.5.2）。
         const tr = found.typeRef || {}
-        const types = projectDocumentController.editingObjectTypes
-            ? projectDocumentController.editingObjectTypes() : []
+        const types = projectDocumentController.editingEffectiveObjectTypes
+            ? projectDocumentController.editingEffectiveObjectTypes() : []
         let resolvedType = null
         for (let i = 0; i < types.length; ++i) {
             const t = types[i]

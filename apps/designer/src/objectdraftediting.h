@@ -1,6 +1,6 @@
 #pragma once
 
-#include <huayan/domain/engineering/IndustrialObjectModel.h>
+#include <huayan/domain/engineering/IndustrialObjectInstanceGraph.h>
 
 #include <QByteArray>
 #include <QJsonArray>
@@ -101,13 +101,37 @@ inline std::optional<domain::engineering::ObjectScalar> readScalar(
     return std::nullopt;
 }
 
+inline std::optional<domain::engineering::ObjectTypeRef> parseTypeRef(const QJsonValue &value)
+{
+    using namespace domain::engineering;
+    if (!value.isObject()) return std::nullopt;
+    const auto ref = value.toObject();
+    if (ref.size() != 2 || !ref.value(QStringLiteral("id")).isString() ||
+        !ref.value(QStringLiteral("version")).isString()) return std::nullopt;
+    ObjectTypeRef parsed{{ref.value(QStringLiteral("id")).toString().toStdString()},
+                         ref.value(QStringLiteral("version")).toString().toStdString()};
+    if (!isCanonicalId(parsed.id.value) || !isExactObjectVersion(parsed.version)) return std::nullopt;
+    return parsed;
+}
+
+inline std::optional<std::uint32_t> parsePartCount(const QJsonValue &value)
+{
+    if (!value.isDouble()) return std::nullopt;
+    const double n = value.toDouble();
+    if (!std::isfinite(n) || n < 0 || n != std::floor(n) ||
+        n > static_cast<double>(std::numeric_limits<std::uint32_t>::max())) return std::nullopt;
+    return static_cast<std::uint32_t>(n);
+}
+
 inline bool parseObjectType(const QJsonObject &json,
                             domain::engineering::ObjectTypeDefinition *out)
 {
     using namespace domain::engineering;
     if (!out || !json.value(QStringLiteral("members")).isArray()) return false;
-    if (json.value(QStringLiteral("status")).toString() != QStringLiteral("draft") ||
-        json.value(QStringLiteral("kind")).toString() != QStringLiteral("atomic")) return false;
+    if (json.value(QStringLiteral("status")).toString() != QStringLiteral("draft")) return false;
+    const QString kind = json.value(QStringLiteral("kind")).toString(QStringLiteral("atomic"));
+    if (kind != QStringLiteral("atomic") && kind != QStringLiteral("composite")) return false;
+    if (json.contains(QStringLiteral("kind")) && !json.value(QStringLiteral("kind")).isString()) return false;
     if (json.contains(QStringLiteral("description")) &&
         !json.value(QStringLiteral("description")).isString()) return false;
     ObjectTypeDefinition type;
@@ -175,6 +199,34 @@ inline bool parseObjectType(const QJsonObject &json,
         }
         type.members.push_back(std::move(member));
     }
+    type.kind = kind == QStringLiteral("composite") ? ObjectTypeKind::Composite : ObjectTypeKind::Atomic;
+    if (json.contains(QStringLiteral("baseTypeRef"))) {
+        const auto base = parseTypeRef(json.value(QStringLiteral("baseTypeRef")));
+        if (!base) return false;
+        type.baseTypeRef = *base;
+    }
+    if (json.contains(QStringLiteral("parts"))) {
+        const auto raw = json.value(QStringLiteral("parts"));
+        if (!raw.isArray()) return false;
+        for (const auto &v : raw.toArray()) {
+            if (!v.isObject()) return false;
+            const auto role = v.toObject();
+            if (role.size() != 5 || !role.value(QStringLiteral("id")).isString() ||
+                !role.value(QStringLiteral("name")).isString() ||
+                !role.contains(QStringLiteral("max"))) return false;
+            const auto ref = parseTypeRef(role.value(QStringLiteral("typeRef")));
+            const auto min = parsePartCount(role.value(QStringLiteral("min")));
+            const auto max = role.value(QStringLiteral("max"));
+            if (!ref || !min || (!max.isNull() && !parsePartCount(max))) return false;
+            ObjectPartDeclaration part;
+            part.id.value = role.value(QStringLiteral("id")).toString().toStdString();
+            part.name = role.value(QStringLiteral("name")).toString().toStdString();
+            part.typeRef = *ref;
+            part.minimum = *min;
+            part.maximum = max.isNull() ? std::nullopt : parsePartCount(max);
+            type.parts.push_back(std::move(part));
+        }
+    }
     if (!validateObjectType(type).empty()) return false;
     *out = std::move(type);
     return true;
@@ -189,7 +241,9 @@ inline bool normalizeObjectType(const QJsonObject &request, QJsonObject *out, QS
     QJsonObject normalized;
     if ((request.contains(QStringLiteral("id")) && !request.value(QStringLiteral("id")).isString()) ||
         (request.contains(QStringLiteral("version")) && !request.value(QStringLiteral("version")).isString()) ||
-        (request.contains(QStringLiteral("kind")) && request.value(QStringLiteral("kind")).toString() != QStringLiteral("atomic")) ||
+        (request.contains(QStringLiteral("kind")) &&
+            request.value(QStringLiteral("kind")).toString() != QStringLiteral("atomic") &&
+            request.value(QStringLiteral("kind")).toString() != QStringLiteral("composite")) ||
         (request.contains(QStringLiteral("status")) && request.value(QStringLiteral("status")).toString() != QStringLiteral("draft"))) {
         if (error) *error = QStringLiteral("OBJECT_TYPE_IDENTITY_INVALID");
         return false;
@@ -200,7 +254,10 @@ inline bool normalizeObjectType(const QJsonObject &request, QJsonObject *out, QS
     normalized.insert(QStringLiteral("name"), request.value(QStringLiteral("name")));
     normalized.insert(QStringLiteral("version"),
                       request.value(QStringLiteral("version")).toString(QStringLiteral("1.0.0")));
-    normalized.insert(QStringLiteral("kind"), QStringLiteral("atomic"));
+    normalized.insert(QStringLiteral("kind"),
+        request.value(QStringLiteral("kind")).toString(QStringLiteral("atomic")));
+    if (request.contains(QStringLiteral("baseTypeRef")))
+        normalized.insert(QStringLiteral("baseTypeRef"), request.value(QStringLiteral("baseTypeRef")));
     normalized.insert(QStringLiteral("status"), QStringLiteral("draft"));
     if (request.contains(QStringLiteral("description")))
         normalized.insert(QStringLiteral("description"), request.value(QStringLiteral("description")));
@@ -250,6 +307,30 @@ inline bool normalizeObjectType(const QJsonObject &request, QJsonObject *out, QS
         members.append(member);
     }
     normalized.insert(QStringLiteral("members"), members);
+    if (request.contains(QStringLiteral("parts"))) {
+        const auto rawParts = request.value(QStringLiteral("parts"));
+        if (!rawParts.isArray()) {
+            if (error) *error = QStringLiteral("OBJECT_PART_ROLES_INVALID");
+            return false;
+        }
+        QJsonArray roles;
+        for (const auto &value : rawParts.toArray()) {
+            if (!value.isObject()) {
+                if (error) *error = QStringLiteral("OBJECT_PART_ROLE_INVALID");
+                return false;
+            }
+            auto role = value.toObject();
+            if (role.contains(QStringLiteral("id")) && !role.value(QStringLiteral("id")).isString()) {
+                if (error) *error = QStringLiteral("OBJECT_PART_ROLE_IDENTITY_INVALID");
+                return false;
+            }
+            if (role.value(QStringLiteral("id")).toString().isEmpty())
+                role.insert(QStringLiteral("id"),
+                    QString::fromStdString(domain::engineering::generateCanonicalId().value));
+            roles.append(role);
+        }
+        normalized.insert(QStringLiteral("parts"), roles);
+    }
     domain::engineering::ObjectTypeDefinition parsed;
     if (!parseObjectType(normalized, &parsed)) {
         if (error) *error = QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID");
@@ -257,6 +338,31 @@ inline bool normalizeObjectType(const QJsonObject &request, QJsonObject *out, QS
     }
 
     *out = normalized;
+    return true;
+}
+
+inline bool validateObjectTypeGraph(const QJsonArray &types,
+    domain::engineering::ObjectTypeGraphResolution *effective, QString *error)
+{
+    std::vector<domain::engineering::ObjectTypeDefinition> definitions;
+    definitions.reserve(static_cast<size_t>(types.size()));
+    for (const auto &value : types) {
+        domain::engineering::ObjectTypeDefinition type;
+        if (!value.isObject() || !parseObjectType(value.toObject(), &type)) {
+            if (error) *error = QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID");
+            return false;
+        }
+        definitions.push_back(std::move(type));
+    }
+    auto result = domain::engineering::resolveObjectTypeGraph(definitions);
+    if (!result.issues.empty()) {
+        const auto &issue = result.issues.front();
+        if (error) *error = QString::fromStdString(issue.code + " ["
+            + issue.type.first + "@" + issue.type.second +
+            (issue.elementId.empty() ? "" : " / " + issue.elementId) + "]");
+        return false;
+    }
+    if (effective) *effective = std::move(result);
     return true;
 }
 
@@ -271,10 +377,12 @@ inline bool containsExactTypeRef(const QJsonValue &value, const QString &typeId,
             if (containsExactTypeRef(child, typeId, version)) return true;
     } else if (value.isObject()) {
         const auto object = value.toObject();
-        const auto reference = object.value(QStringLiteral("typeRef")).toObject();
-        if (reference.value(QStringLiteral("id")).toString() == typeId &&
-            reference.value(QStringLiteral("version")).toString() == version)
-            return true;
+        for (const auto &key : {QStringLiteral("typeRef"), QStringLiteral("baseTypeRef")}) {
+            const auto reference = object.value(key).toObject();
+            if (reference.value(QStringLiteral("id")).toString() == typeId &&
+                reference.value(QStringLiteral("version")).toString() == version)
+                return true;
+        }
         for (auto it = object.constBegin(); it != object.constEnd(); ++it)
             if (containsExactTypeRef(it.value(), typeId, version)) return true;
     }
@@ -288,6 +396,153 @@ inline QJsonValue scalarToJson(const domain::engineering::ObjectScalar &value)
         return QJsonValue(static_cast<qint64>(*n));
     if (const auto *b = std::get_if<bool>(&value)) return QJsonValue(*b);
     return QJsonValue(QString::fromStdString(std::get<std::string>(value)));
+}
+
+// Presentation-only effective projection returned by preview. The normalized
+// authored definition stays separate and is the only object persisted.
+inline std::optional<domain::engineering::ObjectTypeDefinition> effectiveObjectType(
+    const QJsonArray &types, const QString &id, const QString &version)
+{
+    domain::engineering::ObjectTypeGraphResolution graph;
+    if (!validateObjectTypeGraph(types,&graph,nullptr)) return std::nullopt;
+    const auto it=graph.effective.find({id.toStdString(),version.toStdString()});
+    if (it==graph.effective.end()) return std::nullopt;
+    return it->second;
+}
+
+inline bool parseObjectOverrides(const QJsonObject &values,
+    const domain::engineering::ObjectTypeDefinition &type,
+    std::map<std::string,domain::engineering::ObjectScalar> *out, QString *error)
+{
+    if (!out) return false;
+    for (auto it=values.constBegin();it!=values.constEnd();++it) {
+        const auto member=std::find_if(type.members.begin(),type.members.end(),
+            [&](const auto &m){return m.id.value==it.key().toStdString();});
+        if (member==type.members.end()) {
+            if (error) *error=QStringLiteral("OBJECT_INSTANCE_UNKNOWN_MEMBER");
+            return false;
+        }
+        const auto scalar=readScalar(it.value(),member->valueType);
+        if (!scalar) {
+            if (error) *error=QStringLiteral("OBJECT_INSTANCE_PARAMETER_TYPE_INVALID");
+            return false;
+        }
+        out->emplace(member->id.value,*scalar);
+    }
+    return true;
+}
+
+inline bool validateObjectInstances(const QJsonArray &items,
+    const domain::engineering::ObjectTypeGraphResolution &graph,QString *error)
+{
+    using namespace domain::engineering;
+    std::vector<IndustrialObjectInstance> instances;
+    instances.reserve(static_cast<size_t>(items.size()));
+    for (const auto &v:items) {
+        if (!v.isObject()) {if(error)*error=QStringLiteral("OBJECT_INSTANCE_CONTRACT_INVALID");return false;}
+        const auto raw=v.toObject();
+        const auto ref=parseTypeRef(raw.value(QStringLiteral("typeRef")));
+        if (!ref || raw.value(QStringLiteral("status")).toString()!=QStringLiteral("draft") ||
+            !raw.value(QStringLiteral("parameterValues")).isObject()) {
+            if(error)*error=QStringLiteral("OBJECT_INSTANCE_CONTRACT_INVALID");return false;
+        }
+        const auto type=graph.effective.find(objectTypeKey(*ref));
+        if (type==graph.effective.end()) {if(error)*error=QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND");return false;}
+        IndustrialObjectInstance object;
+        object.id.value=raw.value(QStringLiteral("id")).toString().toStdString();
+        object.name=raw.value(QStringLiteral("name")).toString().toStdString();
+        object.typeRef=*ref;
+        if (!parseObjectOverrides(raw.value(QStringLiteral("parameterValues")).toObject(),type->second,
+                                  &object.parameterValues,error)) return false;
+        if (raw.contains(QStringLiteral("owner"))) {
+            const auto owner=raw.value(QStringLiteral("owner")).toObject();
+            if (owner.size()!=2 || !owner.value(QStringLiteral("parentId")).isString() ||
+                !owner.value(QStringLiteral("partRoleId")).isString()) {
+                if(error)*error=QStringLiteral("OBJECT_OWNER_CONTRACT_INVALID"); return false;
+            }
+            object.owner=ObjectPartOwner{{owner.value(QStringLiteral("parentId")).toString().toStdString()},
+                {owner.value(QStringLiteral("partRoleId")).toString().toStdString()}};
+        }
+        instances.push_back(std::move(object));
+    }
+    const auto result=validateObjectInstanceGraph(graph,instances);
+    if (!result.issues.empty()) {
+        const auto &i=result.issues.front();
+        if(error)*error=QString::fromStdString(i.code+" ["+i.instanceId+" / "+i.elementId+"]");
+        return false;
+    }
+    return true;
+}
+
+inline QJsonObject serializeObjectInstance(const domain::engineering::IndustrialObjectInstance &instance)
+{
+    QJsonObject values;
+    for (const auto &[id,value]:instance.parameterValues)
+        values.insert(QString::fromStdString(id),scalarToJson(value));
+    QJsonObject item{{QStringLiteral("id"),QString::fromStdString(instance.id.value)},
+        {QStringLiteral("name"),QString::fromStdString(instance.name)},{QStringLiteral("status"),QStringLiteral("draft")},
+        {QStringLiteral("typeRef"),QJsonObject{
+            {QStringLiteral("id"),QString::fromStdString(instance.typeRef.id.value)},
+            {QStringLiteral("version"),QString::fromStdString(instance.typeRef.version)}}},
+        {QStringLiteral("parameterValues"),values}};
+    if (instance.owner) item.insert(QStringLiteral("owner"),QJsonObject{
+        {QStringLiteral("parentId"),QString::fromStdString(instance.owner->parentId.value)},
+        {QStringLiteral("partRoleId"),QString::fromStdString(instance.owner->partRoleId.value)}});
+    return item;
+}
+
+inline QJsonObject objectTypeEffectiveProjection(const domain::engineering::ObjectTypeDefinition &type)
+{
+    using namespace domain::engineering;
+    QJsonArray members;
+    for (const auto &m : type.members) {
+        const auto category = m.category == ObjectMemberCategory::Parameter ? QStringLiteral("parameter") :
+            m.category == ObjectMemberCategory::Configuration ? QStringLiteral("configuration") : QStringLiteral("measurement");
+        QString valueType;
+        switch (m.valueType) {
+        case ObjectValueType::Number: valueType = QStringLiteral("number"); break;
+        case ObjectValueType::Integer: valueType = QStringLiteral("integer"); break;
+        case ObjectValueType::Boolean: valueType = QStringLiteral("boolean"); break;
+        case ObjectValueType::String: valueType = QStringLiteral("string"); break;
+        }
+        QJsonObject obj{{QStringLiteral("id"), QString::fromStdString(m.id.value)},
+            {QStringLiteral("name"),QString::fromStdString(m.name)},
+            {QStringLiteral("category"),category},{QStringLiteral("valueType"),valueType},
+            {QStringLiteral("unit"),QString::fromStdString(m.unit)},
+            {QStringLiteral("configurable"),m.configurable},{QStringLiteral("required"),m.required}};
+        if (m.defaultValue) obj.insert(QStringLiteral("defaultValue"),scalarToJson(*m.defaultValue));
+        QJsonObject constraints;
+        if (m.constraints.minimum) constraints.insert(QStringLiteral("minimum"),scalarToJson(*m.constraints.minimum));
+        if (m.constraints.maximum) constraints.insert(QStringLiteral("maximum"),scalarToJson(*m.constraints.maximum));
+        if (!m.constraints.allowedValues.empty()) {
+            QJsonArray values;
+            for (const auto &v : m.constraints.allowedValues) values.append(scalarToJson(v));
+            constraints.insert(QStringLiteral("allowedValues"),values);
+        }
+        if (!constraints.isEmpty()) obj.insert(QStringLiteral("constraints"),constraints);
+        members.append(obj);
+    }
+    QJsonArray parts;
+    for (const auto &p : type.parts) {
+        parts.append(QJsonObject{
+            {QStringLiteral("id"), QString::fromStdString(p.id.value)},
+            {QStringLiteral("name"), QString::fromStdString(p.name)},
+            {QStringLiteral("typeRef"), QJsonObject{
+                {QStringLiteral("id"), QString::fromStdString(p.typeRef.id.value)},
+                {QStringLiteral("version"), QString::fromStdString(p.typeRef.version)}}},
+            {QStringLiteral("min"),static_cast<qint64>(p.minimum)},
+            {QStringLiteral("max"),p.maximum ? QJsonValue(static_cast<qint64>(*p.maximum)) : QJsonValue(QJsonValue::Null)}});
+    }
+    return QJsonObject{{QStringLiteral("members"),members},{QStringLiteral("parts"),parts}};
+}
+
+inline bool structuralObjectTypeChange(const QJsonObject &before,const QJsonObject &after)
+{
+    return before.value(QStringLiteral("members")) != after.value(QStringLiteral("members")) ||
+        before.value(QStringLiteral("parts")).toArray() != after.value(QStringLiteral("parts")).toArray() ||
+        before.value(QStringLiteral("baseTypeRef")) != after.value(QStringLiteral("baseTypeRef")) ||
+        before.value(QStringLiteral("kind")).toString(QStringLiteral("atomic")) !=
+            after.value(QStringLiteral("kind")).toString(QStringLiteral("atomic"));
 }
 
 }  // namespace huayan::designer::objectdraft

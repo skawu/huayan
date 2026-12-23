@@ -101,6 +101,7 @@ Rectangle {
         root.selectedIndustrialTypeVersion = t ? t.version : ""
         root.selectedIndustrialTypeIndex = index
         root.newParameterInputs = ({})
+        root.newPartCounts = ({})
     }
     // 刷新后按 id 回选 index；未匹配则清除失效身份与 index，明确"无选择"而非误选。
     function resyncIndicesFromIds() {
@@ -396,12 +397,17 @@ Rectangle {
     property int selectedIndustrialTypeIndex: 0
     property var parameterInputs: ({})
     property var newParameterInputs: ({})
+    property var newPartCounts: ({})
     // Creation and update drafts must not leak values into another instance.
     onSelectedIndustrialTypeIdChanged: {
         root.newParameterInputs = ({})
+        root.newPartCounts = ({})
         root.syncInspector()
     }
-    onSelectedIndustrialTypeVersionChanged: root.newParameterInputs = ({})
+    onSelectedIndustrialTypeVersionChanged: {
+        root.newParameterInputs = ({})
+        root.newPartCounts = ({})
+    }
     property string parameterProjectId: ""
     Connections {
         target: root.shellRoot
@@ -412,6 +418,7 @@ Rectangle {
             root.parameterProjectId = pid
             root.parameterInputs = ({})
             root.newParameterInputs = ({})
+            root.newPartCounts = ({})
             root.newObjectName = ""
             root.newApplicationName = ""
             root.selectedRoleId = ""
@@ -496,12 +503,34 @@ Rectangle {
     }
     function reloadIndustrialObjects() {
         root.industrialObjectTypes = projectDocumentController
-            ? projectDocumentController.editingObjectTypes() : []
+            ? projectDocumentController.editingEffectiveObjectTypes() : []
         root.industrialObjects = projectDocumentController
             ? projectDocumentController.editingObjectInstances() : []
         root.resyncIndicesFromIds()
         // 不自动替用户选择：首次进入无选择，用户显式选中才赋稳定身份。
         // resyncIndicesFromIds 已对失效身份清空，不再把 index 回退成"另一台泵"。
+    }
+    function selectedPartRoles() {
+        const t=root.currentIndustrialType()
+        return t ? (t.parts || []) : []
+    }
+    function setNewPartCount(id,value) {
+        const next=Object.assign({},root.newPartCounts)
+        next[id]=value
+        root.newPartCounts=next
+    }
+    function selectedPartCounts() {
+        const counts={}
+        for (const role of root.selectedPartRoles()) {
+            if (root.newPartCounts[role.id] === undefined) continue
+            const raw=String(root.newPartCounts[role.id]).trim()
+            const n=Number(raw)
+            if (!/^\d+$/.test(raw) || !Number.isSafeInteger(n) || n<role.min ||
+                n>4294967295 || (role.max!==null && n>role.max))
+                return {error:"部件「"+role.name+"」数量不符合声明基数。"}
+            counts[role.id]=n
+        }
+        return {values:counts}
     }
     function createIndustrialObject() {
         const type = root.currentIndustrialType()
@@ -513,17 +542,22 @@ Rectangle {
         const parsed = root.typedOverrides(root.configurableMembers(), root.newParameterInputs)
         if (parsed.error) { root.industrialObjectStatus = parsed.error; return }
         const overrides = parsed.values
-        const instance = projectDocumentController.instantiateEditingObjectDraft(
-            type.id, type.version, root.newObjectName.trim(), overrides,
+        const parts = root.selectedPartCounts()
+        if (parts.error) { root.industrialObjectStatus=parts.error; return }
+        const instance = projectDocumentController.instantiateEditingObjectTreeDraft(
+            type.id, type.version, root.newObjectName.trim(), overrides,parts.values,
             projectDocumentController.editingRevision)
         if (!instance || !instance.id) {
             root.industrialObjectStatus = "实例创建失败：" + projectDocumentController.lastError
             return
         }
         root.shellRoot.projectDirty = true
-        root.industrialObjectStatus = "已创建对象实例草稿（保存工程后持久化）；现场点位与画面尚未关联。"
+        root.industrialObjectStatus = "已创建对象实例草稿" + (instance.createdInstanceCount > 1
+            ? "及 " + (instance.createdInstanceCount-1) + " 个独立部件" : "")
+            + "；保存工程后持久化，未关联现场点位与画面。"
         root.newObjectName = ""
         root.newParameterInputs = ({})
+        root.newPartCounts = ({})
         root.reloadIndustrialObjects()
         root.selectedObjectId = instance.id
         root.resyncIndicesFromIds()
@@ -1278,6 +1312,26 @@ Rectangle {
                 }
                 Repeater {
                     visible: root.creationExpanded
+                    model: root.selectedPartRoles()
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        Label {
+                            Layout.preferredWidth: 220
+                            text: "部件 " + modelData.name + " · " + modelData.min + "–" + (modelData.max === null ? "不限" : modelData.max)
+                            color: root.inkColor; wrapMode: Text.WordWrap
+                        }
+                        TextField {
+                            objectName: "createPartCount-" + String(modelData.id)
+                            Layout.fillWidth: true
+                            text: root.newPartCounts[modelData.id] === undefined ? String(modelData.min) : String(root.newPartCounts[modelData.id])
+                            onTextEdited: root.setNewPartCount(modelData.id,text)
+                        }
+                        Text { text:"各自独立实例"; color:root.mutedColor; font.pixelSize:11 }
+                    }
+                }
+                Repeater {
+                    visible: root.creationExpanded
                     model: root.configurableMembers()
                     delegate: RowLayout {
                         required property var modelData
@@ -1333,7 +1387,7 @@ Rectangle {
                     Layout.fillWidth: true
                     visible: !root.creationExpanded && root.industrialObjects.length > 0
                     text: root.industrialObjects.map(function (o) {
-                        return o.name + " · 类型版本 " + (o.typeRef ? o.typeRef.version : "?")
+                        return (o.owner ? "部件 · " : "") + o.name + " · 类型版本 " + (o.typeRef ? o.typeRef.version : "?")
                             + " · 草稿"
                     }).join("    |    ")
                     color: root.inkColor; font.pixelSize: 11; wrapMode: Text.WordWrap
@@ -1345,7 +1399,7 @@ Rectangle {
                     ComboBox {
                         Layout.preferredWidth: 170
                         model: root.industrialObjects.map(function (o) {
-                            return o.name + " · v" + (o.typeRef ? o.typeRef.version : "?")
+                            return (o.owner ? "部件 · " : "") + o.name + " · v" + (o.typeRef ? o.typeRef.version : "?")
                         })
                         currentIndex: root.selectedObjectIndex
                         onActivated: function (index) { root.selectObjectAtIndex(index) }

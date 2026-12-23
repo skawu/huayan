@@ -111,6 +111,7 @@ public:
     // authority as screens and bindings, not through a second QML model.
     // Only draft ObjectTypeDefinition / ObjectInstance are supported here.
     Q_INVOKABLE QVariantList editingObjectTypes() const;
+    Q_INVOKABLE QVariantList editingEffectiveObjectTypes() const;
     Q_INVOKABLE QVariantList editingObjectInstances() const;
     // Application definitions and engineering instances are distinct domain facts.
     // All three commands use the same expected-revision editing authority.
@@ -183,6 +184,10 @@ public:
                                                           const QString &name,
                                                           const QVariantMap &parameterOverrides,
                                                           int expectedRevision);
+    Q_INVOKABLE QVariantMap instantiateEditingObjectTreeDraft(const QString &typeId,
+        const QString &typeVersion, const QString &name,
+        const QVariantMap &parameterOverrides, const QVariantMap &partCounts, int expectedRevision);
+
     // S3 同型复用：一次受控提交生成独立新实例、角色分配、点/成员连接与画面表现引用。
     // 只继承 typeRef/memberId，不复制采集路径、观测值或质量；任一拒绝条件命中时不改权威。
     Q_INVOKABLE QVariantMap reuseObjectInstanceDraft(const QString &sourceObjectId,
