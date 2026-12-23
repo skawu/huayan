@@ -56,6 +56,16 @@ int main()
 
     ProjectRepository repo(tmpRoot);
 
+    // POSIX can open a directory with ifstream but reading it throws.
+    // An invalid save target must be diagnosed without crashing or changing it.
+    const auto directoryTarget = tmpRoot / "directory.hy";
+    std::filesystem::create_directory(directoryTarget);
+    const auto directoryRead = ProjectRepository::readDocumentFromPathDiagnosed(directoryTarget);
+    CONTRACT(directoryRead.status == ProjectRepository::ProjectDocumentReadStatus::FileUnavailable,
+             "directory target is rejected through the diagnosed canonical reader");
+    CONTRACT(std::filesystem::is_directory(directoryTarget),
+             "directory target remains unchanged");
+
     // ── 真实落盘 + SchemaRegistry 校验（完整 rapidjson 校验路径）──
     ProjectDocument doc;
     doc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";  // 合法 lowercase RFC 9562 UUIDv4

@@ -1564,14 +1564,29 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
 {
     ProjectDocumentReadResult result;
 
+    // An existing directory (or special file) may be openable by ifstream
+    // on POSIX, but attempting to read it can throw or block. Reject it
+    // before parsing and contain a read failure even if the path changes.
+    std::error_code pathError;
+    if (!std::filesystem::is_regular_file(target, pathError)) {
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project path is not a readable regular file";
+        return result;
+    }
     std::ifstream in(target, std::ios::binary);
     if (!in) {
         result.status = ProjectDocumentReadStatus::FileUnavailable;
         result.detail = "project file cannot be opened for reading";
         return result;
     }
-    std::string json((std::istreambuf_iterator<char>(in)),
-                     std::istreambuf_iterator<char>());
+    std::string json;
+    try {
+        json.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    } catch (const std::ios_base::failure&) {
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project file could not be read completely";
+        return result;
+    }
     if (json.empty()) {
         result.status = ProjectDocumentReadStatus::FileUnavailable;
         result.detail = "project file is empty";
