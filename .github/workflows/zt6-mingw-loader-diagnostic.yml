@@ -1,0 +1,118 @@
+name: Huayan Qt MinGW DLL isolation representative diagnostic
+on:
+  push:
+    branches: [fix/zt6-mingw-loader-diagnostic]
+permissions:
+  contents: read
+env:
+  HUAYAN_QT_VERSION: '6.12.1'
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+jobs:
+  build-windows-mingw:
+    name: Build & test (Windows / MinGW64 / Qt / ${{ matrix.scope }})
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [designer]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt (MinGW)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          tools: "tools_mingw1510,qt.tools.win64_mingw1510"
+          add-tools-to-path: false
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Install dependencies (Qt Scope 使用 Qt Kit 自带 MinGW，不抢装 Chocolatey MinGW)
+        shell: bash
+        run: choco install -y ccache ninja
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-mingw-${{ matrix.scope }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-mingw-${{ matrix.scope }}-
+
+      - name: Install matching OpenSSL 3 development dependency
+        uses: ./.github/actions/setup-mingw-openssl
+
+      - name: Verify Qt Kit MinGW toolchain (Qt Scope 必须用 Qt 6.12.1 MinGW Kit 匹配编译器)
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${IQTA_TOOLS:?Qt action did not expose installed tools directory}"
+          TOOLS_ROOT="$(cygpath -u "$IQTA_TOOLS")"
+          test -d "$TOOLS_ROOT"
+          mapfile -t MINGW_CANDIDATES < <(find "$TOOLS_ROOT" -type f -path '*/bin/g++.exe' -print | sort -u)
+          if [[ ${#MINGW_CANDIDATES[@]} -ne 1 ]]; then
+            echo "[FAIL] expected exactly one Qt MinGW toolchain under $TOOLS_ROOT; found ${#MINGW_CANDIDATES[@]}" >&2
+            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}" >&2
+            exit 1
+          fi
+          MINGW_BIN="$(dirname "${MINGW_CANDIDATES[0]}")"
+          for compiler in gcc.exe g++.exe; do
+            test -x "$MINGW_BIN/$compiler"
+            test "$("$MINGW_BIN/$compiler" -dumpfullversion)" = "15.1.0"
+            test "$("$MINGW_BIN/$compiler" -dumpmachine)" = "x86_64-w64-mingw32"
+          done
+          echo "$(cygpath -w "$MINGW_BIN")" >> "$GITHUB_PATH"
+          "$MINGW_BIN/g++.exe" --version
+
+      - name: Configure and build only affected representatives
+        shell: cmd
+        run: |
+          cmake --preset win-mingw-debug-designer
+          if errorlevel 1 exit /b 1
+          cmake --build --preset win-mingw-debug-designer --target HuayanDesignerPageMatrix test_runtime_mqtt_vertical test_member_naming_convention test_actionexecutor
+      - name: Inspect exact runtime imports and compare loader paths
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = (Resolve-Path 'build/win-mingw-debug-designer/bin').Path
+          $crypto = (Resolve-Path 'build/win-mingw-debug-designer/designer-test-openssl').Path
+          $qt = Split-Path (Get-Command qmake.exe).Source
+          $mingw = Split-Path (Get-Command g++.exe).Source
+          $ssl = Join-Path $env:OPENSSL_ROOT_DIR 'bin'
+          $oldPath = $env:PATH
+          if ((Get-FileHash (Join-Path $crypto 'libcrypto-3-x64.dll')).Hash -ne (Get-FileHash (Join-Path $ssl 'libcrypto-3-x64.dll')).Hash) { throw 'crypto mismatch' }
+          $staged = @(Get-ChildItem $crypto -File)
+          if ($staged.Count -ne 1 -or $staged[0].Name -ne 'libcrypto-3-x64.dll') { throw 'unexpected staged DLL' }
+          foreach ($p in @($mingw,$ssl,$qt)) {
+            Get-ChildItem $p -Filter 'libstdc++-6.dll' | ForEach-Object { Get-FileHash $_.FullName }
+          }
+          $exe = Join-Path $bin 'HuayanDesignerPageMatrix.exe'
+          & (Join-Path $mingw 'objdump.exe') -p $exe | Select-String 'DLL Name:|GLIBCXX|__cxa' | Select-Object -First 50
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:QML_IMPORT_PATH = Join-Path (Split-Path $qt) 'qml'
+          $env:QML2_IMPORT_PATH = $env:QML_IMPORT_PATH
+          $env:PATH = "$ssl;$qt;$oldPath"
+          $bad = Start-Process -FilePath $exe -WorkingDirectory 'apps/designer/tests/qml' -Wait -PassThru -NoNewWindow
+          Write-Host "Original PATH exit code: $($bad.ExitCode)"
+          $env:PATH = $oldPath
+          ctest --preset win-mingw-debug-designer -R '^Designer.Shell.PageMatrix$' --output-on-failure -V
+          $page = $LASTEXITCODE
+          Write-Host "Fixed CTest exit code: $page"
+          $env:PATH = "$qt;$oldPath"
+          $failed = $page -ne 0
+          foreach ($name in @('test_runtime_mqtt_vertical','test_member_naming_convention','test_actionexecutor')) {
+            $report = Join-Path $env:RUNNER_TEMP "$name.txt"
+            $t = Start-Process -FilePath (Join-Path $bin "$name.exe") -ArgumentList @('-o',"$report,txt") -WorkingDirectory $bin -Wait -PassThru -NoNewWindow
+            if (Test-Path $report) { Get-Content $report }
+            Write-Host "$name exit $($t.ExitCode)"
+            if ($t.ExitCode -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
