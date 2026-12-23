@@ -61,4 +61,10 @@ struct PhysicalCommitResult {
 [[nodiscard]] PhysicalCommitResult commitFileAtomically(
     const std::filesystem::path& target, const std::string& content);
 
+/// 仅创建新目标：复用相同 stage、屏障与三态契约，但提交点原子拒绝任何
+/// 已有目标（文件、目录、符号链接等）。并发同目标至多一个成功。
+/// 不使用 exists-then-replace，也不在文件系统不支持此语义时降级。
+[[nodiscard]] PhysicalCommitResult commitNewFileAtomically(
+    const std::filesystem::path& target, const std::string& content);
+
 }  // namespace huayan::infrastructure::storage

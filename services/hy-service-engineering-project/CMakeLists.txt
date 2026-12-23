@@ -35,6 +35,14 @@ if(HUAYAN_BUILD_TESTS)
         tests/unit/test_PhysicalFileCommit.cpp
         LINK hy_infrastructure hy_foundation Threads::Threads hy_infrastructure_storage
         TIMEOUT 60)
+    huayan_hy_service_test(test_engineering_project_backup_restore
+        tests/unit/test_ProjectBackupRestore.cpp
+        SOURCES src/ProjectRepository.cpp
+        LINK hy_application hy_domain hy_infrastructure hy_foundation
+             hy_infrastructure_storage Threads::Threads
+        DEFINITIONS
+            FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0"
+        TIMEOUT 60)
     huayan_hy_service_test(test_engineering_project_atomic_commit
         tests/unit/test_ProjectRepositoryAtomicCommit.cpp
         SOURCES src/ProjectRepository.cpp

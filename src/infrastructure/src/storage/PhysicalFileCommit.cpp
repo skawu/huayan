@@ -134,6 +134,35 @@ bool atomicReplace(const std::filesystem::path& stage, const std::filesystem::pa
 #endif
 }
 
+/// Create-only publication: do not replace any existing directory entry.
+/// POSIX link creates the final name atomically (or fails with EEXIST).
+/// The stage is already complete and durable; after link succeeds its name
+/// can be unlinked without touching the newly published file.
+bool atomicPublishNew(const std::filesystem::path& stage,
+                      const std::filesystem::path& target,
+                      std::string& detail)
+{
+#if defined(_WIN32)
+    if (MoveFileExW(stage.wstring().c_str(), target.wstring().c_str(),
+                    MOVEFILE_WRITE_THROUGH)) {
+        return true;
+    }
+    detail = "MoveFileExW (create-only) failed: " + std::to_string(GetLastError());
+    return false;
+#else
+    if (::link(stage.c_str(), target.c_str()) != 0) {
+        detail = errnoText("link (create-only)");
+        return false;
+    }
+    // Publication has occurred. Failure to retire the extra stage name
+    // cannot be reported as a pre-commit failure.
+    if (::unlink(stage.c_str()) != 0) {
+        detail = errnoText("unlink published stage");
+    }
+    return true;
+#endif
+}
+
 void bestEffortRemove(const std::filesystem::path& path)
 {
     std::error_code ec;
@@ -147,8 +176,9 @@ unsigned setPhysicalCommitFaultMask(unsigned mask) noexcept
     return g_faultMask.exchange(mask, std::memory_order_relaxed);
 }
 
-PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
-                                          const std::string& content)
+static PhysicalCommitResult commitFileAtomicallyImpl(
+    const std::filesystem::path& target, const std::string& content,
+    bool createOnly)
 {
     PhysicalCommitResult result;
 
@@ -230,11 +260,22 @@ PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
         result.detail = "fault-injected: atomic replace failure";
         return result;
     }
-    if (!atomicReplace(stage, target, replaceDetail)) {
+    const bool published = createOnly
+        ? atomicPublishNew(stage, target, replaceDetail)
+        : atomicReplace(stage, target, replaceDetail);
+    if (!published) {
         // 已知 pre-commit 失败：target 字节不变（未 delete-then-rename）。
         bestEffortRemove(stage);
         result.status = PhysicalCommitStatus::PreCommitFailure;
-        result.detail = "atomic replace failed: " + replaceDetail;
+        result.detail = (createOnly ? "atomic create-only publication failed: "
+                                    : "atomic replace failed: ") + replaceDetail;
+        return result;
+    }
+    if (createOnly && !replaceDetail.empty()) {
+        // POSIX publication succeeded but the extra stage link could
+        // not be retired. Never attempt a destructive retry on target.
+        result.status = PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
+        result.detail = replaceDetail;
         return result;
     }
 
@@ -260,6 +301,18 @@ PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
     result.status = PhysicalCommitStatus::Committed;
     result.detail.clear();
     return result;
+}
+
+PhysicalCommitResult commitFileAtomically(const std::filesystem::path& target,
+                                          const std::string& content)
+{
+    return commitFileAtomicallyImpl(target, content, false);
+}
+
+PhysicalCommitResult commitNewFileAtomically(const std::filesystem::path& target,
+                                             const std::string& content)
+{
+    return commitFileAtomicallyImpl(target, content, true);
 }
 
 }  // namespace huayan::infrastructure::storage
