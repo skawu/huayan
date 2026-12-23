@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJSValue>
+#include <limits>
 
 namespace {
 QQuickItem* namedItem(QQuickItem* parent, const QString& name)
@@ -139,6 +140,68 @@ int main(int argc, char** argv)
         "reopened rule retains identity");
     eng::check(ctrl.trialEditingAlarmCondition(id, "10", ctrl.editingRevision()).value("state").toString() == "false",
         "reopened rule has edited condition semantics");
+    // The installed project fixture has a real Int64 tag overflow_status;
+    // exercise the actual Designer input, not an invented conversion helper.
+    QMetaObject::invokeMethod(window, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("alarmRules"))));
+    QTest::qWait(250);
+    eng::check(click(window,"alarmConditionNew") && choose(window,"alarmConditionTag",2)
+        && choose(window,"alarmConditionOperator",2) && typeText(window,"alarmConditionThreshold","0")
+        && click(window,"alarmConditionSave"), "real controls configure existing Int64 overflow_status >= 0");
+    const auto intRules = ctrl.editingDocument().value("project").toMap().value("alarmRules").toList();
+    if (intRules.isEmpty()) return 1;
+    const auto intRule = intRules.last().toMap();
+    const QString intId = intRule.value("id").toString();
+    eng::check(!intId.isEmpty() && intId != id && intRule.value("tagName") == "overflow_status",
+        "actual Int64 rule binds the existing canonical point");
+    const auto intDoc = ctrl.editingDocument();
+    const int intRevision = ctrl.editingRevision();
+    const auto priorBytes = bytes(project);
+    auto uiSample = [&](const char* text, const QString& expected, const char* message) {
+        eng::check(typeText(window,"alarmConditionSample",QString::fromLatin1(text))
+            && click(window,"alarmConditionTrial") && resultText(window).startsWith(expected), message);
+    };
+    uiSample("9223372036854775807", QStringLiteral("条件满足"), "real UI accepts signed Int64 maximum");
+    uiSample("-9223372036854775808", QStringLiteral("条件不满足"), "real UI accepts signed Int64 minimum");
+    uiSample("9223372036854775808", QStringLiteral("未知"), "real UI upper overflow is unknown");
+    uiSample("-9223372036854775809", QStringLiteral("未知"), "real UI lower overflow is unknown");
+    uiSample("1e30", QStringLiteral("未知"), "real UI huge exponent is unknown");
+    uiSample("1.5", QStringLiteral("未知"), "real UI fractional Int64 sample is unknown");
+    for (const QString& invalid : {QStringLiteral("+"), QStringLiteral("-"), QStringLiteral("1.0"),
+            QStringLiteral("1e3"), QStringLiteral("0x10"), QStringLiteral("1,000"), QStringLiteral("bad")}) {
+        const auto result = ctrl.trialEditingAlarmCondition(intId, invalid, intRevision);
+        eng::check(result.value("state") == "unknown" && result.value("reason").toString().contains("Int64")
+            && !result.contains("sample"), "illegal Int64 literal gives explainable unknown, not a numeric result");
+    }
+    auto checkInteger = [&](const QString& literal, qint64 exact, const char* expected) {
+        const auto result = ctrl.trialEditingAlarmCondition(intId, literal, intRevision);
+        eng::check(result.value("state") == QString::fromLatin1(expected)
+            && result.value("sampleText") == literal
+            && result.value("sample").toDouble() == QVariant::fromValue(exact).toDouble(),
+            "exact Int64 parse retains original evidence and matches Runtime typed conversion");
+    };
+    checkInteger(QStringLiteral("9223372036854775806"), std::numeric_limits<qint64>::max()-1, "true");
+    checkInteger(QStringLiteral("-9223372036854775807"), std::numeric_limits<qint64>::min()+1, "false");
+    checkInteger(QStringLiteral("+00017"), 17, "true");
+    checkInteger(QStringLiteral("-1"), -1, "false");
+    eng::check(ctrl.editingDocument() == intDoc && ctrl.editingRevision() == intRevision
+        && bytes(project) == priorBytes, "Int64 UI and invalid samples never mutate project or saved bytes");
+
+    // >2^53 is allowed when it is a valid Int64. Runtime's existing typed
+    // QVariant -> double comparison may round non-exactly representable input;
+    // compare *the same conversion*, not an invented integer comparator.
+    eng::check(ctrl.saveEditingAlarmCondition(intId, "overflow_status", ">", "9007199254740992", intRevision)
+        .value("id").toString() == intId, "update real Int64 rule comparison boundary");
+    const auto r2 = ctrl.editingRevision();
+    for (const qint64 exact : {qint64(9007199254740991LL), qint64(9007199254740992LL),
+            qint64(9007199254740993LL), qint64(9007199254740994LL)}) {
+        const QString text = QString::number(exact);
+        const auto result = ctrl.trialEditingAlarmCondition(intId, text, r2);
+        const double runtimeValue = QVariant::fromValue(exact).toDouble();
+        const QString runtimeState = runtimeValue > 9007199254740992.0 ? "true" : "false";
+        eng::check(result.value("state") == runtimeState && result.value("sampleText") == text
+            && result.value("sample").toDouble() == runtimeValue,
+            "above/below 2^53 valid Int64 agrees with existing Runtime double comparison");
+    }
     std::printf(eng::g_failures == 0 ? "ALARM-CONDITION-OFFLINE PASS\n" : "ALARM-CONDITION-OFFLINE FAIL (%d)\n", eng::g_failures);
     return eng::g_failures == 0 ? 0 : 1;
 }

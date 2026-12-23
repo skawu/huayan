@@ -5616,6 +5616,23 @@ bool alarmNumberFromText(const QString& text, double& number)
     number = locale.toDouble(text.trimmed(), &ok);
     return ok && std::isfinite(number);
 }
+
+bool alarmInt64SampleFromText(const QString& text, qint64& number)
+{
+    // Runtime's canonical int point is Int64. Do not round a double first:
+    // huge, fractional, or non-decimal input must not become a valid sample.
+    const QString literal = text.trimmed();
+    if (literal.isEmpty()) return false;
+    const qsizetype first = (literal.front() == QLatin1Char('+')
+        || literal.front() == QLatin1Char('-')) ? 1 : 0;
+    if (literal.size() == first) return false;
+    for (qsizetype i = first; i < literal.size(); ++i) {
+        if (literal[i] < QLatin1Char('0') || literal[i] > QLatin1Char('9')) return false;
+    }
+    bool ok = false;
+    number = literal.toLongLong(&ok, 10);
+    return ok;
+}
 }
 
 QVariantMap ProjectDocumentController::saveEditingAlarmCondition(
@@ -5721,9 +5738,18 @@ QVariantMap ProjectDocumentController::trialEditingAlarmCondition(
         return unknown(QStringLiteral("规则配置缺失、类型不匹配或条件不受支持"));
     if (sampleText.trimmed().isEmpty()) return unknown(QStringLiteral("缺少人工输入的离线样本"));
     double sample = 0.0;
-    if (!alarmNumberFromText(sampleText, sample)
-        || (type == QLatin1String("int") && std::trunc(sample) != sample))
+    if (type == QLatin1String("int")) {
+        qint64 exact = 0;
+        if (!alarmInt64SampleFromText(sampleText, exact))
+            return unknown(QStringLiteral("样本必须为 Int64 范围内的十进制整数"));
+        // AlarmService converts the typed QVariant value to double for its
+        // existing six comparisons. Validate Int64 first, then mirror that
+        // conversion (including representable >2^53 values). Keep sampleText
+        // exact for evidence; no changes to Runtime comparator or file schema.
+        sample = QVariant::fromValue(exact).toDouble();
+    } else if (!alarmNumberFromText(sampleText, sample)) {
         return unknown(QStringLiteral("样本类型错误，无法按点位数据类型比较"));
+    }
     const auto met = evaluateBasicAlarmCondition(*condition, sample, thresholdValue.toDouble());
     if (!met) return unknown(QStringLiteral("条件不受支持"));
     result.insert(QStringLiteral("sample"), sample);
