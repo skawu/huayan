@@ -1,0 +1,72 @@
+name: Qt 6.12 MinGW exit compatibility probe
+on:
+  push:
+    branches: [fix/qt612-mingw-exit-probe]
+permissions:
+  contents: read
+jobs:
+  exit-contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup exact Qt 6.12.1 MinGW Kit
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b'
+          host: windows
+          target: desktop
+          arch: win64_mingw
+          tools: "tools_mingw1510,qt.tools.win64_mingw1510"
+          add-tools-to-path: false
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+      - name: Reproduce old exit link and validate exact replacement
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${IQTA_TOOLS:?missing Qt tools}"
+          mapfile -t compilers < <(find "$(cygpath -u "$IQTA_TOOLS")" -type f -path '*/bin/g++.exe' -print | sort -u)
+          test "${#compilers[@]}" = 1
+          compiler="${compilers[0]}"
+          test "$("$compiler" -dumpfullversion)" = 15.1.0
+          test "$("$compiler" -dumpmachine)" = x86_64-w64-mingw32
+          export PATH="$(dirname "$compiler"):$PATH"
+          workspace="$PWD"
+          tmp=$(mktemp -d)
+          cd "$tmp"
+          cat > old.cpp <<'CPP'
+          #include <cstdlib>
+          int main(int argc, char**){std::_Exit(argc>1?1:0);}
+          CPP
+          if "$compiler" -g old.cpp -o old.exe >old.log 2>&1; then
+            echo "Baseline standalone link succeeds; actual previous Qt link failure remains recorded separately."
+          else
+            cat old.log
+            grep -E 'undefined reference.*(__imp__Exit|__imp_quick_exit)' old.log
+            echo "Baseline link failure reproduced."
+          fi
+          cat > probe.cpp <<'CPP'
+          #include "hytestprocessexit.h"
+          #include <cstdlib>
+          #include <cstdio>
+          int main(int argc, char**){
+            std::atexit([]{std::puts("UNEXPECTED_ATEXIT");});
+            std::fputs("stdout record",stdout);
+            std::fputs("stderr record",stderr);
+            hyExitTestProcess(argc>1?1:0);
+          }
+          CPP
+          "$compiler" -g -std=c++17 -Wall -Wextra -Werror -I"$workspace/apps/designer/tests/qml" probe.cpp -o probe.exe
+          ./probe.exe >stdout.log 2>stderr.log
+          test "$(cat stdout.log)" = 'stdout record'
+          test "$(cat stderr.log)" = 'stderr record'
+          set +e
+          ./probe.exe fail >stdout.log 2>stderr.log
+          rc=$?
+          set -e
+          test "$rc" = 1
+          test "$(cat stdout.log)" = 'stdout record'
+          test "$(cat stderr.log)" = 'stderr record'
+          echo "PASS: exact 15.1.0 compiler links; exit 0 and 1 preserved, both streams flushed, atexit not called."
