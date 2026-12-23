@@ -37,19 +37,8 @@ Rectangle {
     // objectBindings / selectedObjectId / selectedObjectBindableProperties，
     // 并调用 bindTagToSelectedObject / unbindTagFromSelectedObject 持久化绑定。
     property var hostShell: null
-    // 原型自给：壳内无宿主选中项时，默认使用参考泵样例节点，使绑定/动作编辑与
-    // 列表可演示（宿主 HyDesignerWindow 会显式设置 selectedItem 覆盖此默认）。
-    property var selectedItem: ({
-        nodeData: {
-            bindings: {
-                "颜色": { tag: "Belt101.runState", sourcePath: "Belt101.runState / faultState", fallbackValue: "" },
-                "状态文本": { tag: "Belt101.displayName", sourcePath: "Belt101.displayName", fallbackValue: "" }
-            },
-            actions: {
-                "故障": { type: "writeTag", tag: "Belt101.alarmAck", value: "true" }
-            }
-        }
-    })
+    // 无真实选择时不展示样板节点，也不允许写入动作或绑定。
+    property var selectedItem: null
     property var bindingPropertyOptions: hostShell ? (hostShell.selectedObjectBindableProperties || []) : []
     property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : false
     property string bindingProperty: ""
@@ -70,9 +59,15 @@ Rectangle {
     property string bindingFallbackTypeMode: "auto"
     // 回填编辑器时为 true，避免程序化写入伪装成「用户编辑」。
     property bool _loadingEditor: false
-    property var actionTriggerOptions: ["故障", "启动", "停止", "急停"]
+    property var actionContext: ({})
+    property var actionTriggerOptions: actionContext.triggers || []
+    property var actionPageChoices: actionContext.pages || []
+    property string actionStatus: ""
+    readonly property bool actionCanCommit: root.actionTriggerOptions.indexOf(root.actionTrigger) >= 0
+        && root.actionPageChoices.some(function(p) { return p.id === root.actionValue })
+        && root.actionContext.projectId !== undefined
     property string actionTrigger: ""
-    property string actionType: "setProperty"
+    property string actionType: "switchPage"
     property string actionTarget: ""
     property string actionProperty: ""
     property string actionValue: ""
@@ -828,262 +823,140 @@ Rectangle {
             color: root.panelColor
             border.width: tokens.borderThin
             border.color: root.borderColor
-            implicitHeight: actionSectionHeight
+            implicitHeight: pageActionContent.implicitHeight + 2 * tokens.spaceMd
 
             ColumnLayout {
+                id: pageActionContent
                 anchors.fill: parent
                 anchors.margins: tokens.spaceMd
                 spacing: tokens.spaceXs
 
-                RowLayout {
+                Text {
                     Layout.fillWidth: true
-
-                    Text {
-                        text: "动作配置"
-                        color: root.inkColor
-                        font.pixelSize: tokens.fontSm
-                        font.bold: true
-                        font.family: root.headingFontFamily
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Button {
-                        text: "清空"
-                        enabled: root.hasSelectedObject && root.actionTrigger.length > 0
-                        onClicked: {
-                            root.clearActionEditorRequested()
-                            root.actionTrigger = ""
-                            root.actionType = "setProperty"
-                            root.actionTarget = ""
-                            root.actionProperty = ""
-                            root.actionValue = ""
-                        }
-                    }
+                    text: "页面跳转动作"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontSm
+                    font.bold: true
+                    font.family: root.headingFontFamily
                 }
-
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: !root.actionContext.objectId ? "请先选中真实工程中的图元。"
+                        : root.actionTriggerOptions.length === 0 ? "所选图元没有已声明的页面跳转触发器。"
+                        : "选择当前工程的目标页面；其他控制动作仅查看，不在此编辑。"
+                    color: root.mutedInkColor
+                    font.pixelSize: tokens.fontXs
+                }
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
                     columnSpacing: tokens.spaceSm
                     rowSpacing: tokens.spaceXs
-
-                    Label {
-                        text: "触发器"
-                        color: root.mutedInkColor
-                        font.pixelSize: tokens.fontXs
-                        font.family: root.bodyFontFamily
-                    }
-
+                    Label { text: "触发器"; color: root.mutedInkColor }
                     ComboBox {
                         id: actionTriggerCombo
+                        objectName: "pageActionTrigger"
                         Layout.fillWidth: true
-                        enabled: root.hasSelectedObject && root.actionTriggerOptions.length > 0
+                        enabled: root.actionTriggerOptions.length > 0
                         model: root.actionTriggerOptions
-                        currentIndex: Math.max(0, root.actionTriggerOptions.indexOf(root.actionTrigger))
-                        onActivated: {
-                            root.actionTrigger = currentText
-                            root.actionTriggerChangedByUser(currentText)
-                        }
-                        background: Rectangle {
-                            radius: tokens.radiusSm
-                            color: root.panelAltColor
-                            border.width: tokens.borderThin
-                            border.color: root.borderColor
-                        }
+                        currentIndex: root.actionTriggerOptions.indexOf(root.actionTrigger)
+                        displayText: currentIndex < 0 ? "请选择触发器" : currentText
+                        onActivated: root.selectActionTrigger(currentText)
                     }
-
-                    Label {
-                        text: "动作类型"
-                        color: root.mutedInkColor
-                        font.pixelSize: tokens.fontXs
-                        font.family: root.bodyFontFamily
-                    }
-
+                    Label { text: "目标页面"; color: root.mutedInkColor }
                     ComboBox {
-                        id: actionTypeCombo
+                        id: actionPageCombo
+                        objectName: "pageActionTarget"
                         Layout.fillWidth: true
-                        enabled: root.hasSelectedObject
-                        model: ["writeTag", "setProperty", "switchPage"]
-                        currentIndex: actionTypeIndex(root.actionType)
+                        textRole: "label"
+                        valueRole: "id"
+                        enabled: root.actionTriggerOptions.indexOf(root.actionTrigger) >= 0
+                        model: root.actionPageChoices
+                        currentIndex: root.actionPageChoices.findIndex(function(p) { return p.id === root.actionValue })
+                        displayText: currentIndex < 0 ? "请选择目标页面" : currentText
                         onActivated: {
-                            root.actionType = currentText
-                            root.actionTypeChangedByUser(currentText)
-                        }
-                        background: Rectangle {
-                            radius: tokens.radiusSm
-                            color: root.panelAltColor
-                            border.width: tokens.borderThin
-                            border.color: root.borderColor
+                            root.actionValue = String(currentValue)
+                            root.actionValueChangedByUser(root.actionValue)
                         }
                     }
-
-                    Label {
-                        text: root.actionType === "writeTag" ? "目标标签" : (root.actionType === "switchPage" ? "页面ID" : "目标组件")
-                        color: root.mutedInkColor
-                        font.pixelSize: tokens.fontXs
-                        font.family: root.bodyFontFamily
-                    }
-
-                    TextField {
-                        id: actionTargetField
-                        Layout.fillWidth: true
-                        enabled: root.hasSelectedObject
-                        visible: root.actionType !== "switchPage" || root.actionType === ""
-                        placeholderText: root.actionType === "writeTag" ? "标签名" : "组件ID"
-                        text: root.actionTarget
-                        color: root.inkColor
-                        font.family: root.bodyFontFamily
-                        font.pixelSize: tokens.fontXs
-                        onTextChanged: {
-                            root.actionTarget = text
-                            root.actionTargetChangedByUser(text)
-                        }
-                        background: Rectangle {
-                            radius: tokens.radiusSm
-                            color: root.panelAltColor
-                            border.width: tokens.borderThin
-                            border.color: root.borderColor
-                        }
-                    }
-
-                    Label {
-                        text: "属性名"
-                        color: root.mutedInkColor
-                        font.pixelSize: tokens.fontXs
-                        font.family: root.bodyFontFamily
-                        visible: root.actionType === "setProperty"
-                    }
-
-                    TextField {
-                        id: actionPropertyField
-                        Layout.fillWidth: true
-                        enabled: root.hasSelectedObject
-                        visible: root.actionType === "setProperty"
-                        placeholderText: "visible, text, value..."
-                        text: root.actionProperty
-                        color: root.inkColor
-                        font.family: root.bodyFontFamily
-                        font.pixelSize: tokens.fontXs
-                        onTextChanged: {
-                            root.actionProperty = text
-                            root.actionPropertyChangedByUser(text)
-                        }
-                        background: Rectangle {
-                            radius: tokens.radiusSm
-                            color: root.panelAltColor
-                            border.width: tokens.borderThin
-                            border.color: root.borderColor
-                        }
-                    }
-
-                    Label {
-                        text: root.actionType === "switchPage" ? "页面ID" : (root.actionType === "writeTag" ? "写入值" : "动作值")
-                        color: root.mutedInkColor
-                        font.pixelSize: tokens.fontXs
-                        font.family: root.bodyFontFamily
-                    }
-
-                    TextField {
-                        id: actionValueField
-                        Layout.fillWidth: true
-                        enabled: root.hasSelectedObject
-                        placeholderText: root.actionType === "switchPage" ? "page_1" : "0, true, hello..."
-                        text: root.actionValue
-                        color: root.inkColor
-                        font.family: root.bodyFontFamily
-                        font.pixelSize: tokens.fontXs
-                        onTextChanged: {
-                            root.actionValue = text
-                            root.actionValueChangedByUser(text)
-                        }
-                        background: Rectangle {
-                            radius: tokens.radiusSm
-                            color: root.panelAltColor
-                            border.width: tokens.borderThin
-                            border.color: root.borderColor
-                        }
-                    }
-
                 }
-
                 Button {
                     Layout.fillWidth: true
-                    enabled: root.hasSelectedObject && root.actionTrigger.length > 0 && root.actionType.length > 0
-                    text: root.actionTrigger.length > 0 ? "更新动作" : "添加动作"
+                    objectName: "pageActionApply"
+                    enabled: root.actionCanCommit
+                    text: "应用页面跳转"
                     onClicked: root.commitAction()
                 }
-
                 Label {
                     Layout.fillWidth: true
-                    text: "现有动作："
+                    wrapMode: Text.WordWrap
+                    visible: root.actionStatus.length > 0
+                    text: root.actionStatus
                     color: root.mutedInkColor
                     font.pixelSize: tokens.fontXs
-                    font.family: root.bodyFontFamily
-                    visible: root.actionList.length > 0
                 }
-
-                ListView {
-                    id: actionList
+                Label {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(root.actionList.length * 36, 108)
+                    visible: root.actionList.length > 0
+                    text: "当前图元的已配置动作"
+                    color: root.mutedInkColor
+                    font.pixelSize: tokens.fontXs
+                }
+                ListView {
+                    id: actionListView
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(root.actionList.length * 50, 150)
                     model: root.actionList
                     spacing: 4
                     clip: true
-                    visible: root.actionEntries().length > 0
-
+                    visible: root.actionList.length > 0
                     delegate: Rectangle {
+                        id: actionRow
                         required property var modelData
-                        width: actionList.width
-                        implicitHeight: 32
+                        width: actionListView.width
+                        implicitHeight: 46
                         radius: tokens.radiusSm
-                        color: root.actionTrigger === modelData.trigger ? root.panelAltColor : "transparent"
-                        border.width: 1
-                        border.color: root.actionTrigger === modelData.trigger ? root.accentColor : root.borderColor
-
+                        color: root.actionTrigger === actionRow.modelData.trigger ? root.panelAltColor : "transparent"
+                        border.width: tokens.borderThin
+                        border.color: root.borderColor
                         RowLayout {
                             anchors.fill: parent
                             anchors.margins: tokens.spaceXs
-                            spacing: tokens.spaceXs
-
-                            MouseArea {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                onClicked: {
-                                    root.actionTriggerChangedByUser(modelData.trigger)
-                                    root.actionTypeChangedByUser(modelData.type)
-                                    root.actionTargetChangedByUser(modelData.target || "")
-                                    root.actionPropertyChangedByUser(modelData.property || "")
-                                    root.actionValueChangedByUser(modelData.value || "")
-                                }
-                            }
-
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 1
-
                                 Text {
-                                    text: modelData.trigger + " → " + modelData.type
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: actionRow.modelData.trigger + " → " + actionRow.modelData.type
+                                        + (actionRow.modelData.editable ? "" : " · 只读")
                                     color: root.inkColor
                                     font.pixelSize: tokens.fontXs
-                                    font.family: root.bodyFontFamily
                                 }
-
                                 Text {
-                                    text: (modelData.target ? modelData.target : "") + (modelData.value ? " = " + modelData.value : "")
-                                    color: root.accentColor
-                                    font.pixelSize: tokens.fontXs - 1
-                                    font.family: root.monoFontFamily
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                    text: actionRow.modelData.pageId
+                                        ? root.actionPageLabel(actionRow.modelData.pageId)
+                                        : "无页面目标"
+                                    color: root.mutedInkColor
+                                    font.pixelSize: tokens.fontXs
                                 }
                             }
-
                             ToolButton {
-                                text: "×"
-                                onClicked: root.removeAction(modelData.trigger)
+                                text: "编辑"
+                                visible: !!actionRow.modelData.editable
+                                onClicked: root.selectActionTrigger(actionRow.modelData.trigger)
+                            }
+                            ToolButton {
+                                text: "移除"
+                                visible: !!actionRow.modelData.editable
+                                onClicked: root.removeAction(actionRow.modelData.trigger)
                             }
                         }
                     }
                 }
+
             }
         }
 
@@ -1093,12 +966,6 @@ Rectangle {
 
     // 表单区按真实内容尺度设定，不再用过大固定高度制造空白灰块（可滚动容器仍承载完整内容）。
     property int bindingSectionHeight: 520
-    property int actionSectionHeight: 300
-
-    function actionTypeIndex(value) {
-        const options = ["writeTag", "setProperty", "switchPage"]
-        return Math.max(0, options.indexOf(value))
-    }
 
     function bindingEntries() {
         return hostShell && typeof hostShell.bindingRowsForItem === "function"
@@ -1249,41 +1116,43 @@ Rectangle {
         return guard(s)
     }
 
-    function actionEntries() {
-        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.actions) {
-            return []
-        }
-
-        const entries = []
-        const actionMap = root.selectedItem.nodeData.actions
-        for (let triggerName in actionMap) {
-            let actionSpec = actionMap[triggerName]
-            if (Array.isArray(actionSpec)) {
-                actionSpec = actionSpec.length > 0 ? actionSpec[0] : null
-            }
-            if (!actionSpec) {
-                continue
-            }
-
-            entries.push({
-                trigger: triggerName,
-                type: actionSpec.type ? String(actionSpec.type) : "",
-                target: actionSpec.targetId ? String(actionSpec.targetId) : (actionSpec.tag ? String(actionSpec.tag) : ""),
-                property: actionSpec.property ? String(actionSpec.property) : "",
-                value: actionSpec.value !== undefined ? String(actionSpec.value) : (actionSpec.pageId ? String(actionSpec.pageId) : "")
-            })
-        }
-        return entries
+    function currentActionContext() {
+        if (!root.hostShell || !root.hostShell.projectReady || !projectDocumentController
+                || typeof projectDocumentController.editingPageActionContext !== "function") return ({})
+        const current = root.hostShell.currentProject || {}
+        return projectDocumentController.editingPageActionContext(String(current.projectId || ""),
+            String(root.hostShell.selectedObjectId || "")) || ({})
     }
-
-    // 原型自给：壳内无宿主时，提交/删除直接写入本地 selectedItem.nodeData 并刷新
-    // 本地列表；同时仍发射宿主通知信号（宿主存在时由宿主接管持久化）。
+    function refreshActionContext() {
+        const next = root.currentActionContext()
+        if (next.projectId !== root.actionContext.projectId || next.objectId !== root.actionContext.objectId
+                || next.revision !== root.actionContext.revision) {
+            root.actionTrigger = ""
+            root.actionValue = ""
+            root.actionStatus = ""
+        }
+        root.actionContext = next
+        root.actionList = next.entries || []
+    }
+    function actionPageLabel(id) {
+        const row = root.actionPageChoices.find(function(p) { return p.id === id })
+        return row ? row.label : "目标不存在 · " + id
+    }
+    function selectActionTrigger(trigger) {
+        root.actionTrigger = trigger
+        const row = root.actionList.find(function(a) {
+            return a.trigger === trigger && a.editable
+        })
+        root.actionValue = row ? String(row.pageId || "") : ""
+        root.actionStatus = row && !row.valid ? "原目标不存在，请重新选择。" : ""
+    }
+    function actionEntries() { return root.actionList }
     property var bindingList: []
     property var actionList: []
 
     function refreshLists() {
         root.bindingList = root.bindingEntries()
-        root.actionList = root.actionEntries()
+        root.refreshActionContext()
     }
 
     function ensureInitialProperty() {
@@ -1312,8 +1181,15 @@ Rectangle {
     Connections {
         target: root.hostShell
         function onSelectedObjectIdChanged() { root.resetMemberSelection(); root.ensureInitialProperty(); root.ensureInitialTag(); root.refreshLists() }
-        function onCurrentProjectChanged() { root.resetMemberSelection(); root.reloadMemberChoices() }
+        function onCurrentProjectChanged() { root.resetMemberSelection(); root.reloadMemberChoices(); root.refreshActionContext() }
+        function onProjectReadyChanged() { root.refreshActionContext() }
         function onObjectBindingsChanged() { root.refreshLists() }
+    }
+
+    Connections {
+        target: projectDocumentController
+        ignoreUnknownSignals: true
+        function onEditingDocumentChanged() { root.refreshActionContext() }
     }
 
     // #3073 R2：bindings 真实提交路径。「更新绑定」按钮 onClicked 直接调用本函数。
@@ -1364,26 +1240,34 @@ Rectangle {
         root.refreshLists()
         root.removeBindingRequested(propertyName)
     }
+    function applyPageAction(trigger, target, remove) {
+        const context = root.actionContext
+        const live = root.currentActionContext()
+        if (!context.projectId || context.projectId !== live.projectId
+                || context.objectId !== live.objectId || context.revision !== live.revision) {
+            root.refreshActionContext()
+            root.actionStatus = "工程或选中图元已变化，请重新选择。"
+            return false
+        }
+        if (!projectDocumentController.editPageNavigationAction(context.projectId, context.objectId,
+                trigger, target, remove, context.revision)) {
+            root.actionStatus = projectDocumentController.lastError || "页面跳转编辑失败"
+            return false
+        }
+        root.hostShell.projectDirty = true
+        root.refreshActionContext()
+        root.actionStatus = remove ? "已移除页面跳转，保存工程后生效。" : "已配置页面跳转，保存工程后生效。"
+        return true
+    }
     function commitAction() {
-        const target = root.selectedItem
-        if (!target || !target.nodeData) return
-        if (!target.nodeData.actions) target.nodeData.actions = {}
-        const trigger = root.actionTrigger
-        if (!trigger) return
-        const spec = { type: root.actionType }
-        if (root.actionType === "writeTag") { spec.tag = root.actionTarget; spec.value = root.actionValue }
-        else if (root.actionType === "setProperty") { spec.property = root.actionProperty; spec.value = root.actionValue }
-        else if (root.actionType === "switchPage") { spec.pageId = root.actionValue }
-        target.nodeData.actions[trigger] = spec
-        root.refreshLists()
-        root.applyActionRequested()
+        if (!root.actionCanCommit || root.actionType !== "switchPage") {
+            root.actionStatus = "请选择有效触发器和目标页面。"
+            return false
+        }
+        return root.applyPageAction(root.actionTrigger, root.actionValue, false)
     }
     function removeAction(triggerName) {
-        const target = root.selectedItem
-        if (!target || !target.nodeData || !target.nodeData.actions) return
-        delete target.nodeData.actions[triggerName]
-        root.refreshLists()
-        root.removeActionRequested(triggerName)
+        return root.applyPageAction(triggerName, "", true)
     }
 
     Dialog {

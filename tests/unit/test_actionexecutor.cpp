@@ -31,9 +31,11 @@ class RuntimeSceneRoot : public QObject
 public:
     QString selectedPageId() const { return m_selectedPageId; }
 
-    Q_INVOKABLE void selectPage(const QString &pageId)
+    Q_INVOKABLE bool selectPage(const QString &pageId)
     {
+        if (pageId != QStringLiteral("detail-page")) return false;
         m_selectedPageId = pageId;
+        return true;
     }
 
 private:
@@ -128,6 +130,14 @@ private slots:
         QCOMPARE(sceneRoot.selectedPageId(), QStringLiteral("detail-page"));
         QCOMPARE(executedSpy.count(), 1);
         QCOMPARE(failedSpy.count(), 0);
+        params.insert(QStringLiteral("pageId"), QStringLiteral("unknown-page"));
+        action.insert(QStringLiteral("id"), QStringLiteral("switch-unknown"));
+        action.insert(QStringLiteral("params"), params);
+        executor.registerActions({action}, &source);
+        executor.executeAction(QStringLiteral("switch-unknown"));
+        QCOMPARE(sceneRoot.selectedPageId(), QStringLiteral("detail-page"));
+        QCOMPARE(executedSpy.count(), 1);
+        QCOMPARE(failedSpy.count(), 1);
     }
 
     void testFailureDoesNotEmitExecuted()

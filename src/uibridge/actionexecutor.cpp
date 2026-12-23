@@ -5,6 +5,7 @@
 #include <QDebug>
 #include <QGuiApplication>
 #include <QMetaObject>
+#include <QMetaMethod>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QUuid>
@@ -85,13 +86,12 @@ bool isUnsafeActionInputState(const QString &state)
 
 QObject *findSceneRootNear(QObject *source)
 {
+    // Navigation belongs to the registered source's own scene. Searching
+    // other windows (or an ancestor's unrelated children) can jump projects.
     for (QObject *current = source; current; current = current->parent()) {
-        if (current->objectName() == QStringLiteral("sceneRoot")) {
+        if (current->objectName() == QStringLiteral("runtimeScene")
+            || current->objectName() == QStringLiteral("sceneRoot"))
             return current;
-        }
-        if (QObject *sceneRoot = current->findChild<QObject *>(QStringLiteral("sceneRoot"))) {
-            return sceneRoot;
-        }
     }
     return nullptr;
 }
@@ -424,61 +424,41 @@ bool ActionExecutor::doSwitchPage(const QString &actionId,
         return false;
     }
 
-    auto invokeSelectPage = [&](QObject *sceneRoot) -> bool {
-        if (!sceneRoot) {
-            return false;
-        }
-        const bool invoked = QMetaObject::invokeMethod(sceneRoot,
-                                                       "selectPage",
-                                                       Qt::DirectConnection,
-                                                       Q_ARG(QString, targetPageId));
-        if (invoked) {
-            qInfo().noquote()
-                << "[EventFlow] switchPage"
-                << "actionId =" << actionId
-                << "pageId =" << targetPageId
-                << "result = success";
-        }
-        return invoked;
-    };
-
-    auto it = m_actions.find(actionId);
-    if (it != m_actions.end() && invokeSelectPage(findSceneRootNear(it.value().source))) {
-        return true;
+    const auto it = m_actions.constFind(actionId);
+    QObject *scene = it == m_actions.cend() ? nullptr : findSceneRootNear(it.value().source);
+    if (!scene) {
+        emit actionFailed(actionId, QStringLiteral("switchPage: source scene not found"));
+        return false;
     }
 
-    const auto windows = QGuiApplication::allWindows();
-    for (QWindow *window : windows) {
-        QQuickWindow *quickWindow = qobject_cast<QQuickWindow *>(window);
-        if (!quickWindow || !quickWindow->contentItem()) {
-            continue;
-        }
-
-        QObject *sceneRoot = quickWindow->contentItem()->findChild<QObject *>(QStringLiteral("sceneRoot"));
-        if (!sceneRoot && quickWindow->contentItem()->objectName() == QStringLiteral("sceneRoot")) {
-            sceneRoot = quickWindow->contentItem();
-        }
-        if (invokeSelectPage(sceneRoot)) {
-            return true;
-        }
+    // QML functions use QVariant arguments/return values. A native test or
+    // embedding scene may instead expose bool selectPage(QString). Neither
+    // successful invocation nor a void return proves a page was selected.
+    const auto *meta = scene->metaObject();
+    bool selected = false;
+    const int qmlMethod = meta->indexOfMethod("selectPage(QVariant)");
+    const int typedMethod = meta->indexOfMethod("selectPage(QString)");
+    if (qmlMethod >= 0 && meta->method(qmlMethod).returnMetaType().id() == QMetaType::QVariant) {
+        QVariant result;
+        selected = QMetaObject::invokeMethod(scene, "selectPage", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QVariant(targetPageId)))
+            && result.metaType().id() == QMetaType::Bool && result.toBool();
+    } else if (typedMethod >= 0 && meta->method(typedMethod).returnMetaType().id() == QMetaType::Bool) {
+        bool result = false;
+        selected = QMetaObject::invokeMethod(scene, "selectPage", Qt::DirectConnection,
+            Q_RETURN_ARG(bool, result), Q_ARG(QString, targetPageId)) && result;
     }
-
-    for (QWindow *window : windows) {
-        QQuickWindow *quickWindow = qobject_cast<QQuickWindow *>(window);
-        if (!quickWindow) {
-            continue;
-        }
-
-        const auto children = quickWindow->findChildren<QObject *>();
-        for (QObject *child : children) {
-            if (child->objectName() == QStringLiteral("sceneRoot") && invokeSelectPage(child)) {
-                return true;
-            }
-        }
+    if (!selected) {
+        emit actionFailed(actionId, QStringLiteral("switchPage: source scene rejected page"));
+        return false;
     }
+    qInfo().noquote()
+        << "[EventFlow] switchPage"
+        << "actionId =" << actionId
+        << "pageId =" << targetPageId
+        << "result = success";
+    return true;
 
-    emit actionFailed(actionId, QStringLiteral("switchPage: sceneRoot not found"));
-    return false;
 }
 
 // ── 执行：toggleVisible ─────────────────────────────────────

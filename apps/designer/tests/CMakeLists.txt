@@ -233,6 +233,17 @@ huayan_designer_add_unit_test(MatrixEvidence tst_matrix_evidence.cpp TIMEOUT 60)
 # #1222 Round-3 production-flow 证据
 huayan_designer_add_unit_test(ProductionFlow tst_production_flow.cpp TIMEOUT 60)
 
+# Story 47 AC02: actual page action edit/save/reopen and fail-closed references
+huayan_designer_add_unit_test(PageNavigationAction tst_page_navigation_action.cpp TIMEOUT 60)
+target_sources(HuayanDesignerPageNavigationAction PRIVATE ${HUAYAN_DESIGNER_QRC_RESOURCES})
+target_link_libraries(HuayanDesignerPageNavigationAction PRIVATE Qt6::Test HuayanUiBridge)
+set_tests_properties(Designer.Persistence.PageNavigationAction PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml")
+if(WIN32)
+    set_property(TEST Designer.Persistence.PageNavigationAction APPEND PROPERTY
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+
 # #1177 ENG-P0：Designer 加载「参考泵」canonical 样例保真回归
 huayan_designer_add_unit_test(PumpSample tst_pump_sample_fidelity.cpp TIMEOUT 60)
 target_compile_definitions(HuayanDesignerPumpSample PRIVATE

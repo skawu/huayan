@@ -535,7 +535,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("操作入口"),
         QStringLiteral("操作入口"),
         QStringLiteral("V1 Common"),
-        QStringLiteral("runtime/qml/components/common/HyActionEntry.qml"),
+        QStringLiteral("apps/runtime/qml/components/common/HyActionEntry.qml"),
         QVariantMap{
             {QStringLiteral("label"), QStringLiteral("执行确认")},
             {QStringLiteral("hint"), QStringLiteral("点击触发动作")},

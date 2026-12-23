@@ -136,14 +136,16 @@ Item {
             return null
         }
 
+        let found = null
         for (let i = 0; i < activeProjectModel.pages.length; ++i) {
             const page = activeProjectModel.pages[i]
             if (page.id === pageId) {
-                return page
+                if (found) return null // an ambiguous stable identity is not a valid target
+                found = page
             }
         }
 
-        return null
+        return found
     }
 
     function selectPage(pageId) {

@@ -1,0 +1,264 @@
+// ZenTao task 10 / story 47 AC02: production Controller -> canonical save -> reopen.
+#include "projectdocumentcontroller.h"
+#include "hypageactionedit.h"
+#include "core/widgets/widgetfactory.h"
+#include "uibridge/actionexecutor.h"
+
+#include <QGuiApplication>
+#include <QQuickWindow>
+#include <QSGRendererInterface>
+#include <QQmlApplicationEngine>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QTest>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <cstdio>
+
+namespace {
+int failures = 0;
+void check(bool pass, const char *message)
+{
+    std::printf("[%s] %s\n", pass ? "PASS" : "FAIL", message);
+    if (!pass) ++failures;
+}
+
+QVariantMap widget(QString id)
+{
+    return {{"id", id}, {"type", QStringLiteral("IndustrialActionEntry")},
+            {"x", 20}, {"y", 20}, {"width", 120}, {"height", 70}};
+}
+
+QVariantMap page(QString id, QVariantList items)
+{
+    return {{"id", id}, {"title", QStringLiteral("同名页面")}, {"width", 1920},
+            {"height", 1080}, {"items", items}};
+}
+
+QVariantMap context(const ProjectDocumentController &controller,
+                    const QString &projectId, const QString &objectId)
+{
+    return controller.editingPageActionContext(projectId, objectId);
+}
+
+QVariantMap currentWidget(const ProjectDocumentController &controller, int p, int i)
+{
+    return controller.editingDocument().value("project").toMap().value("pages")
+        .toList()[p].toMap().value("items").toList()[i].toMap();
+}
+
+QString targetOf(const QVariantMap &ctx)
+{
+    for (const auto &entry : ctx.value("entries").toList()) {
+        const auto row = entry.toMap();
+        if (row.value("trigger").toString() == "actionTriggered")
+            return row.value("pageId").toString();
+    }
+    return {};
+}
+} // namespace
+
+int main(int argc, char **argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    QGuiApplication app(argc, argv);
+    QTemporaryDir temp;
+    const auto path = temp.filePath("navigation.hy");
+    const QVariantMap unrelated{{"id", "prior"}, {"type", "writeTag"},
+        {"trigger", "other"}, {"enabled", false}, {"parameters", QVariantMap{{"tag", "preserved"}}}};
+    auto left = widget("left");
+    left["actionModels"] = QVariantList{unrelated};
+    left["retained"] = QStringLiteral("opaque");
+    auto right = widget("right");
+    right["actions"] = QVariantMap{{"other", QVariantMap{{"type", "setProperty"}, {"property", "visible"}}}};
+    ProjectDocumentController controller;
+    const auto created = controller.createProject("真实页面跳转", "AC02", "designer");
+    const QString projectId = created.value("projectId").toString();
+    check(!projectId.isEmpty(), "project identity available");
+    QVariantMap seed{{"project", QVariantMap{
+        {"projectId", projectId}, {"name", QStringLiteral("真实页面跳转")}, {"status", "Draft"},
+        {"entryPageId", "page-a"}, {"pages", QVariantList{
+            page("page-a", {left, right}), page("page-b", {}), page("page-c", {})}}}}};
+    check(controller.beginEditing(seed), "real Controller editing session");
+    const auto initial = context(controller, projectId, "left");
+    check(initial.value("triggers").toStringList().contains("actionTriggered"), "existing component metadata supplies real navigation signal");
+    check(initial.value("pages").toList().size() == 3
+        && initial.value("pages").toList()[0].toMap().value("label")
+           != initial.value("pages").toList()[1].toMap().value("label"),
+          "duplicate labels expose stable distinct IDs");
+    const int rev = controller.editingRevision();
+    const auto stale = controller.editingDocument();
+    check(!controller.editPageNavigationAction("wrong-project", "left", "actionTriggered", "page-b", false, rev),
+        "foreign project identity rejected");
+    check(!controller.editPageNavigationAction(projectId, "missing", "actionTriggered", "page-b", false, rev),
+        "missing source object rejected");
+    check(!controller.editPageNavigationAction(projectId, "left", "actionTriggered", "missing", false, rev),
+        "missing target rejected");
+    check(!controller.editPageNavigationAction(projectId, "left", "invented", "page-b", false, rev),
+        "undeclared trigger rejected");
+    check(controller.editingDocument() == stale && controller.editingRevision() == rev,
+        "negative operations make no partial writes");
+    check(controller.editPageNavigationAction(projectId, "left", "actionTriggered", "page-b", false, rev),
+        "structured navigation written through real Controller");
+    check(!controller.editPageNavigationAction(projectId, "left", "actionTriggered", "page-c", false, rev),
+        "stale revision rejected");
+    check(targetOf(context(controller, projectId, "left")) == "page-b", "source-specific action readback");
+    check(targetOf(context(controller, projectId, "right")).isEmpty(), "other object unchanged");
+    check(currentWidget(controller, 0, 0).value("actionModels").toList().first() == unrelated,
+        "unrelated control model remains byte-equivalent variant");
+    check(controller.editPageNavigationAction(projectId, "right", "actionTriggered", "page-c", false,
+        controller.editingRevision()), "legacy-only editor does not introduce shadowing models");
+    check(currentWidget(controller, 0, 1).value("actionModels").toList().isEmpty()
+        && currentWidget(controller, 0, 1).value("actions").toMap().contains("other"),
+        "legacy other trigger remains effective and unchanged");
+    check(controller.renameEditingPage("page-b", "新页面名称", controller.editingRevision()), "target rename");
+    check(targetOf(context(controller, projectId, "left")) == "page-b", "stable target survives rename");
+    check(controller.saveEditingProject(path), "canonical saved through production path");
+    ProjectDocumentController reopened;
+    check(reopened.beginEditing(reopened.loadProject(path)), "independent Controller reopens actual file");
+    check(targetOf(context(reopened, projectId, "left")) == "page-b", "structured jump survives reopen");
+    check(targetOf(context(reopened, projectId, "right")) == "page-c", "independent legacy jump survives reopen");
+    check(reopened.removeEditingPage("page-b", reopened.editingRevision()), "target page removed");
+    const auto rows = context(reopened, projectId, "left").value("entries").toList();
+    bool foundInvalid = false;
+    for (const auto &row : rows)
+        if (row.toMap().value("trigger").toString() == "actionTriggered")
+            foundInvalid = !row.toMap().value("valid").toBool();
+    check(foundInvalid, "existing vanished target is disclosed, not selected as valid");
+    check(reopened.editPageNavigationAction(projectId, "left", "actionTriggered", "page-c", false,
+            reopened.editingRevision()), "dangling navigation can be repaired");
+    check(reopened.editPageNavigationAction(projectId, "left", "actionTriggered", "", true,
+            reopened.editingRevision()), "explicit removal of navigation only");
+    check(targetOf(context(reopened, projectId, "left")).isEmpty()
+            && currentWidget(reopened, 0, 0).value("actionModels").toList().size() == 1,
+            "deletion preserves unrelated action");
+    check(reopened.saveEditingProject(path), "repair/removal persist");
+    ProjectDocumentController last;
+    check(last.beginEditing(last.loadProject(path)), "removal candidate reopens");
+    check(targetOf(context(last, projectId, "left")).isEmpty()
+            && targetOf(context(last, projectId, "right")) == "page-c", "removed action does not resurrect or affect other object");
+
+    // Drive the real Shell bindings/actions route and its actual controls.
+    {
+        ProjectDocumentController guiController;
+        QQmlApplicationEngine engine;
+        engine.addImportPath("qrc:/");
+        engine.rootContext()->setContextProperty("projectDocumentController", &guiController);
+        engine.load(QUrl("qrc:/apps/designer/qml/app/HyDesignerApp.qml"));
+        QObject *shell = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().first();
+        check(shell && shell->objectName() == "HyDesignerShell", "production Shell loaded");
+        if (shell) {
+            QMetaObject::invokeMethod(shell, "openProjectAt", Q_ARG(QVariant, QVariant(path)));
+            QTest::qWait(100);
+            QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant("bindings")));
+            QTest::qWait(250);
+            shell->setProperty("selectedObjectId", QStringLiteral("left"));
+            QTest::qWait(100);
+            QObject *loader = shell->findChild<QObject *>("pageHost");
+            QObject *panel = loader ? loader->property("item").value<QObject *>() : nullptr;
+            QObject *trigger = panel ? panel->findChild<QObject *>("pageActionTrigger") : nullptr;
+            QObject *target = panel ? panel->findChild<QObject *>("pageActionTarget") : nullptr;
+            QObject *apply = panel ? panel->findChild<QObject *>("pageActionApply") : nullptr;
+            check(trigger && target && apply, "actual page action controls loaded in production panel");
+            if (trigger && target && apply) {
+                check(!apply->property("enabled").toBool(), "empty editor cannot submit");
+                trigger->setProperty("currentIndex", 0);
+                QMetaObject::invokeMethod(trigger, "activated", Q_ARG(int, 0));
+                const auto choices = panel->property("actionPageChoices").toList();
+                int targetIndex = -1;
+                for (int i = 0; i < choices.size(); ++i)
+                    if (choices[i].toMap().value("id").toString() == "page-c") targetIndex = i;
+                check(targetIndex >= 0, "actual panel offers real target ID");
+                if (targetIndex >= 0) {
+                    target->setProperty("currentIndex", targetIndex);
+                    QMetaObject::invokeMethod(target, "activated", Q_ARG(int, targetIndex));
+                    check(apply->property("enabled").toBool(), "verified target enables submit");
+                    QMetaObject::invokeMethod(apply, "clicked");
+                    check(targetOf(context(guiController, projectId, "left")) == "page-c",
+                        "real GUI panel button edits authoritative selected object");
+                    check(shell->property("projectDirty").toBool(), "actual user action marks project unsaved");
+                    QVariant saved;
+                    QMetaObject::invokeMethod(shell, "commitProject", Q_RETURN_ARG(QVariant, saved),
+                                             Q_ARG(QVariant, QVariant(path)));
+                    check(saved.toBool(), "production Shell save action");
+                }
+            }
+        }
+    }
+    ProjectDocumentController guiReopened;
+    check(guiReopened.beginEditing(guiReopened.loadProject(path)), "GUI document opens independently");
+    check(targetOf(context(guiReopened, projectId, "left")) == "page-c",
+        "GUI-authored navigation survives Shell exit and new Controller");
+
+    // Load the existing Runtime scene and the real action-entry component.
+    // Production ActionExecutor (no field I/O) drives existing Runtime dispatch.
+    {
+        WidgetFactory catalog;
+        ActionExecutor executor;
+        QSignalSpy executed(&executor, &ActionExecutor::actionExecuted);
+        QSignalSpy failed(&executor, &ActionExecutor::actionFailed);
+        QQmlEngine engine;
+        engine.addImportPath("qrc:/");
+        engine.rootContext()->setContextProperty("widgetFactory", &catalog);
+        engine.rootContext()->setContextProperty("actionExecutor", &executor);
+        QQmlComponent component(&engine, QUrl("qrc:/apps/runtime/qml/app/HyRuntimeScene.qml"));
+        QObject *scene = component.create();
+        check(scene != nullptr, "existing Runtime scene loaded");
+        if (scene) {
+            check(scene->setProperty("projectDocument", guiReopened.editingDocument()),
+                  "Runtime scene receives saved canonical presentation projection");
+            QTest::qWait(50);
+            QMetaObject::invokeMethod(scene, "updateCurrentPage");
+            QTest::qWait(100);
+            std::printf("Runtime page facts: %s / %s / %d\n",
+                scene->property("hasProjectPages").toBool() ? "has pages" : "no pages",
+                qPrintable(scene->property("currentPageId").toString()),
+                scene->property("widgetCount").toInt());
+            check(scene->property("currentPageId").toString() == "page-a", "Runtime displays source page");
+            QObject *entry = scene->findChild<QObject *>("left");
+            check(entry && entry->metaObject()->indexOfSignal("actionTriggered()") >= 0,
+                  "actual Runtime entry has executable navigation trigger");
+            if (entry) {
+                executor.registerActions({QVariantMap{{"id", "test-missing"},
+                    {"type", "switchPage"}, {"pageId", "not-a-page"}}}, entry);
+                executor.executeAction("test-missing");
+                check(failed.count() == 1 && executed.isEmpty()
+                    && scene->property("currentPageId").toString() == "page-a",
+                    "Runtime unknown target rejects without false executed signal");
+                QObject foreign;
+                executor.registerActions({QVariantMap{{"id", "test-foreign"}, {"type", "switchPage"},
+                    {"pageId", "page-c"}}}, &foreign);
+                executor.executeAction("test-foreign");
+                check(failed.count() == 2 && executed.isEmpty()
+                    && scene->property("currentPageId").toString() == "page-a",
+                    "foreign Runtime source cannot target this scene");
+                QMetaObject::invokeMethod(entry, "actionTriggered");
+                QTest::qWait(100);
+                check(scene->property("currentPageId").toString() == "page-c"
+                    && executed.count() == 1 && failed.count() == 2,
+                    "production Runtime dispatch really switches to saved stable target");
+            }
+            delete scene;
+        }
+    }
+    // Target/editor guards on exact production mutation helper.
+    using namespace huayan::designer::pageaction;
+    QVariantMap unsafe{{"actionModels", QVariantList{
+        QVariantMap{{"id", "control"}, {"trigger", "actionTriggered"}, {"type", "writeTag"}}}}};
+    const auto beforeUnsafe = unsafe;
+    QString error;
+    check(!edit(unsafe, "actionTriggered", "page-c", false, error) && unsafe == beforeUnsafe,
+          "cannot overwrite control action with navigation");
+    QVariantMap fallback{{"actionModels", QVariantList{
+        QVariantMap{{"id", "navigation"}, {"trigger", "actionTriggered"}, {"type", "switchPage"},
+                     {"parameters", QVariantMap{{"pageId", "page-c"}}}}}},
+        {"actions", QVariantMap{{"hidden", QVariantMap{{"type", "writeTag"}}}}}};
+    const auto beforeFallback = fallback;
+    check(!edit(fallback, "actionTriggered", "", true, error) && fallback == beforeFallback,
+        "cannot reactivate legacy control action by removing last structured model");
+    check(selectItem({page("a", {widget("same")}), page("b", {widget("same")})}, "same").page == -1,
+        "ambiguous source rejected");
+    check(!uniquePage({page("a", {}), page("a", {})}, "a"), "ambiguous target rejected");
+    return failures ? 1 : 0;
+}
