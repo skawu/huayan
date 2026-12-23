@@ -138,6 +138,7 @@ huayan_designer_add_qml_test(FirstSaveProcess first_save_process_main.cpp)
 
 # ── 2j) #1177 S2：P20 生产页面成员引用同源模拟证据 ──
 huayan_designer_add_qml_test(P20MemberSimulation p20_member_simulation_main.cpp)
+huayan_designer_add_qml_test(AlarmConditionOffline alarm_condition_offline_main.cpp)
 
 # ── 2j) #1177 S3：真实 GUI 点击复用 + 保存退出重开 ──
 huayan_designer_add_qml_test(ModelReuseGui model_reuse_gui_main.cpp)
