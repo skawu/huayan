@@ -5045,8 +5045,8 @@ QVariantMap ProjectDocumentController::editingPageActionContext(const QString &p
     QVariantList entries;
     const auto models = item.value("actionModels").toList();
     const auto legacy = item.value("actions").toMap();
-    auto append = [&](const QString &trigger, const QVariantMap &spec, bool unique) {
-        const QString target = pageId(spec);
+    auto append = [&](const QString &trigger, const QVariantMap &spec, bool unique, bool structured) {
+        const QString target = pageId(spec, structured);
         const bool navigation = isNavigation(spec);
         entries.append(QVariantMap{{"trigger", trigger}, {"type", actionType(spec)},
             {"pageId", target}, {"editable", navigation && enabled(spec) && unique && triggers.contains(trigger)},
@@ -5059,12 +5059,12 @@ QVariantMap ProjectDocumentController::editingPageActionContext(const QString &p
             int count = 0;
             for (const auto &other : models)
                 if (other.toMap().value("trigger").toString() == trigger) ++count;
-            append(trigger, spec, count == 1);
+            append(trigger, spec, count == 1, true);
         }
     } else {
         for (auto it = legacy.cbegin(); it != legacy.cend(); ++it) {
             QVariantMap spec;
-            if (legacySpec(it.value(), spec)) append(it.key(), spec, true);
+            if (legacySpec(it.value(), spec)) append(it.key(), spec, true, false);
             else entries.append(QVariantMap{{"trigger", it.key()}, {"type", QStringLiteral("组合动作")},
                                             {"editable", false}, {"valid", false}});
         }

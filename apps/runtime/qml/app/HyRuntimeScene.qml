@@ -774,7 +774,12 @@ Item {
             return []
         }
 
-        if (Array.isArray(actionValue)) {
+        // QML may expose a QVariantList as a sequence proxy rather than a
+        // JavaScript Array. Do not merge that proxy as one action spec: the
+        // component's metadata default could otherwise replace its actual type.
+        if (Array.isArray(actionValue)
+                || (typeof actionValue === "object" && Number.isInteger(actionValue.length)
+                    && actionValue.length >= 0 && !actionValue.type && !actionValue.actionType)) {
             return actionValue
         }
 
@@ -988,16 +993,20 @@ Item {
             const preparedActions = []
             for (let actionIndex = 0; actionIndex < actionList.length; ++actionIndex) {
                 const actionSpec = actionList[actionIndex]
-                if (!actionSpec || typeof actionSpec !== "object") {
+                if (!actionSpec || typeof actionSpec !== "object"
+                        || Array.isArray(actionSpec) || Number.isInteger(actionSpec.length)) {
                     continue
                 }
 
-                const metadataSpec = metadataActionSpec(componentMeta, signalName)
-                if (metadataSpec) {
-                    preparedActions.push(Object.assign({}, metadataSpec, actionSpec))
-                } else {
-                    preparedActions.push(actionSpec)
+                // Never infer a control action from malformed/implicit input.
+                // The explicit historical actionType alias also takes priority
+                // over the component's metadata default, just as type does.
+                const explicitType = normalizeActionType(actionSpec.type || actionSpec.actionType || "")
+                if (["switchPage", "writeTag", "setProperty", "toggleVisible", "emitEvent"].indexOf(explicitType) < 0) {
+                    continue
                 }
+                const metadataSpec = metadataActionSpec(componentMeta, signalName)
+                preparedActions.push(Object.assign({}, metadataSpec || {}, actionSpec, {type: explicitType}))
             }
 
             if (preparedActions.length === 0) {

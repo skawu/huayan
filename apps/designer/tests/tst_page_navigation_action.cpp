@@ -242,6 +242,127 @@ int main(int argc, char **argv)
             delete scene;
         }
     }
+    // Legacy nested params and parameters use Runtime's actual precedence,
+    // not just the visually updated top-level pageId. Test a real file, a new
+    // Controller and dispatcher click for every historical target spelling.
+    {
+        const QString legacyPath = temp.filePath("legacy-navigation.hy");
+        const QVariantMap keptAction{{"type", "setProperty"}, {"property", "visible"}, {"value", true}};
+        struct Case { QString id; QVariantMap spec; bool list; };
+        const QList<Case> cases{
+            {"nested-params", {{"type", "switchPage"}, {"pageId", "page-c"},
+                {"params", QVariantMap{{"pageId", "page-b"}, {"title", "keep-param"}}},
+                {"parameters", QVariantMap{{"pageId", "page-a"}, {"marker", "inactive"}}}}, false},
+            {"nested-parameters", {{"type", "navigate"}, {"pageId", "page-c"},
+                {"params", QVariantMap{}},
+                {"parameters", QVariantMap{{"pageId", "page-b"}, {"title", "keep-parameter"}}}}, true},
+            {"alias-page", {{"type", "switchPage"}, {"params", QVariantMap{{"page", "page-b"}}}}, false},
+            {"alias-target", {{"type", "switchPage"}, {"targetPageId", "page-b"}}, false},
+            {"alias-name", {{"type", "switchPage"}, {"pageName", "page-b"}}, false}
+        };
+        QString legacyId;
+        {
+            ProjectDocumentController legacyWriter;
+            legacyId = legacyWriter.createProject("Legacy", "AC02", "designer").value("projectId").toString();
+            QVariantList widgets;
+            for (const auto &c : cases) {
+                auto w = widget(c.id);
+                w["actions"] = QVariantMap{{"actionTriggered", c.list ? QVariant(QVariantList{c.spec}) : QVariant(c.spec)},
+                                           {"other", keptAction}};
+                widgets.append(w);
+            }
+            auto malformed = widget("legacy-malformed");
+            malformed["actions"] = QVariantMap{{"actionTriggered", QVariantList{
+                QVariantMap{}, QVariantMap{{"pageId", "page-c"}}, QVariantMap{{"type", "unknownAction"}},
+                QVariantList{QVariantMap{{"type", "switchPage"}, {"pageId", "page-c"}}},
+                QStringLiteral("not-an-action")}}};
+            widgets.append(malformed);
+            check(legacyWriter.beginEditing(QVariantMap{{"project", QVariantMap{
+                {"projectId", legacyId}, {"name", "Legacy"}, {"status", "Draft"}, {"entryPageId", "page-a"},
+                {"pages", QVariantList{page("page-a", widgets), page("page-b", {}), page("page-c", {})}}}}}),
+                "legacy test document admitted through real Controller");
+            for (const auto &c : cases) {
+                check(targetOf(context(legacyWriter, legacyId, c.id)) == "page-b",
+                    qPrintable(c.id + ": context reads actual old Runtime target"));
+                check(legacyWriter.editPageNavigationAction(legacyId, c.id, "actionTriggered", "page-c", false,
+                    legacyWriter.editingRevision()), qPrintable(c.id + ": edit target through real Controller"));
+            }
+            check(legacyWriter.saveEditingProject(legacyPath), "nested/alias legacy edits saved");
+        }
+        ProjectDocumentController legacyReader;
+        check(legacyReader.beginEditing(legacyReader.loadProject(legacyPath)), "nested/alias legacy document independently reopens");
+        for (int i = 0; i < cases.size(); ++i) {
+            const auto &c = cases[i];
+            const auto w = currentWidget(legacyReader, 0, i);
+            const auto actions = w.value("actions").toMap();
+            const auto raw = actions.value("actionTriggered");
+            const auto spec = c.list ? raw.toList().value(0).toMap() : raw.toMap();
+            check(targetOf(context(legacyReader, legacyId, c.id)) == "page-c",
+                qPrintable(c.id + ": persisted new target readback"));
+            check(w.value("actionModels").toList().isEmpty() && actions.value("other") == keptAction
+                && (raw.metaType().id() == (c.list ? QMetaType::QVariantList : QMetaType::QVariantMap)),
+                qPrintable(c.id + ": other action and map/list shape preserved"));
+            if (c.id == "nested-params")
+                check(spec.value("params").toMap().value("title") == "keep-param"
+                    && spec.value("parameters").toMap() == c.spec.value("parameters").toMap(),
+                    "params precedence preserves non-target and inactive parameters");
+            if (c.id == "nested-parameters")
+                check(spec.value("parameters").toMap().value("title") == "keep-parameter",
+                    "parameters non-target field preserved");
+        }
+        WidgetFactory catalog;
+        ActionExecutor executor;
+        QSignalSpy executed(&executor, &ActionExecutor::actionExecuted);
+        QSignalSpy failed(&executor, &ActionExecutor::actionFailed);
+        QSignalSpy executing(&executor, &ActionExecutor::actionExecuting);
+        QQmlEngine engine;
+        engine.addImportPath("qrc:/");
+        engine.rootContext()->setContextProperty("widgetFactory", &catalog);
+        engine.rootContext()->setContextProperty("actionExecutor", &executor);
+        QQmlComponent component(&engine, QUrl("qrc:/apps/runtime/qml/app/HyRuntimeScene.qml"));
+        QObject *scene = component.create();
+        check(scene != nullptr, "legacy Runtime scene loaded");
+        if (scene) {
+            check(scene->setProperty("projectDocument", legacyReader.editingDocument()),
+                "Legacy Runtime receives actual reopened file projection");
+            QTest::qWait(50);
+            QMetaObject::invokeMethod(scene, "updateCurrentPage");
+            QTest::qWait(100);
+            for (const auto &c : cases) {
+                QVariant selected;
+                QMetaObject::invokeMethod(scene, "selectPage", Q_RETURN_ARG(QVariant, selected),
+                    Q_ARG(QVariant, QVariant("page-a")));
+                QTest::qWait(50);
+                QObject *entry = scene->findChild<QObject *>(c.id);
+                const int before = executed.count();
+                const int beforeFailed = failed.count();
+                check(entry && QMetaObject::invokeMethod(entry, "actionTriggered"),
+                    qPrintable(c.id + ": real Runtime action signal invoked"));
+                QTest::qWait(50);
+                check(scene->property("currentPageId").toString() == "page-c"
+                    && executed.count() == before + 1 && failed.count() == beforeFailed,
+                    qPrintable(c.id + ": Runtime selects NEW page-c after reopening legacy project"));
+            }
+            check(failed.isEmpty(), "no legacy shape reports execution failure");
+            bool onlyNavigation = executing.count() == cases.size();
+            for (const auto &event : executing)
+                onlyNavigation = onlyNavigation && event.value(1).toString() == "switchPage";
+            check(onlyNavigation, "all five actual legacy execution records are switchPage only");
+            QVariant selected;
+            QMetaObject::invokeMethod(scene, "selectPage", Q_RETURN_ARG(QVariant, selected),
+                Q_ARG(QVariant, QVariant("page-a")));
+            QTest::qWait(50);
+            QObject *bad = scene->findChild<QObject *>("legacy-malformed");
+            const int beforeBad = executing.count();
+            check(bad && QMetaObject::invokeMethod(bad, "actionTriggered"),
+                "actual malformed legacy component clicked");
+            QTest::qWait(50);
+            check(scene->property("currentPageId").toString() == "page-a"
+                && executing.count() == beforeBad && failed.isEmpty(),
+                "malformed list elements cannot register or dispatch metadata default writeTag");
+            delete scene;
+        }
+    }
     // Target/editor guards on exact production mutation helper.
     using namespace huayan::designer::pageaction;
     QVariantMap unsafe{{"actionModels", QVariantList{

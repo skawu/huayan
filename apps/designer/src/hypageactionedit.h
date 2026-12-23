@@ -26,10 +26,53 @@ inline bool enabled(const QVariantMap &a)
     return a.value("enabled", true).toBool();
 }
 
-inline QString pageId(const QVariantMap &a)
+// Match the production ActionExecutor's normalizedParams target precedence:
+// nonempty params, otherwise parameters, then missing keys from the spec.
+// The execution target is the first nonempty pageId/page/targetPageId/pageName.
+inline QString effectivePageId(const QVariantMap &spec)
 {
-    const auto params = a.value("parameters").toMap();
-    return params.value("pageId", a.value("pageId", a.value("targetRef"))).toString();
+    auto params = spec.value("params").toMap();
+    if (params.isEmpty()) params = spec.value("parameters").toMap();
+    for (const auto *key : {"pageId", "page", "targetPageId", "pageName"}) {
+        const QString id = params.value(key, spec.value(key)).toString();
+        if (!id.isEmpty()) return id;
+    }
+    return {};
+}
+
+inline QString pageId(const QVariantMap &a, bool structured)
+{
+    if (!structured) return effectivePageId(a);
+    // Runtime flattens canonical actionModels.parameters before registration,
+    // and resolves the structured targetRef alias before invoking ActionExecutor.
+    auto spec = a.value("parameters").toMap();
+    const QString ref = a.value("targetRef").toString().isEmpty()
+        ? spec.value("targetRef").toString() : a.value("targetRef").toString();
+    if (!ref.isEmpty() && spec.value("tag").toString().isEmpty()
+        && spec.value("pageId").toString().isEmpty()
+        && spec.value("property").toString().isEmpty())
+        spec["pageId"] = ref;
+    return effectivePageId(spec);
+}
+
+inline void replacePageTarget(QVariantMap &spec, const QString &target)
+{
+    // Write the canonical key in exactly the container Runtime will use.
+    // Keep all other fields and the inactive parameter map intact. A top-level
+    // canonical key preserves the existing simple legacy/QML dispatch path.
+    const QString container = !spec.value("params").toMap().isEmpty()
+        ? QStringLiteral("params") : QStringLiteral("parameters");
+    auto params = spec.value(container).toMap();
+    auto setTarget = [&](QVariantMap &map) {
+        map["pageId"] = target;
+        for (const auto *alias : {"page", "targetPageId", "pageName", "targetRef"})
+            map.remove(alias);
+    };
+    if (!params.isEmpty()) {
+        setTarget(params);
+        spec[container] = params;
+    }
+    setTarget(spec);
 }
 
 inline bool legacySpec(const QVariant &raw, QVariantMap &spec)
@@ -148,8 +191,7 @@ inline bool edit(QVariantMap &item, const QString &trigger, const QString &targe
             }
             next["type"] = QStringLiteral("switchPage");
             QVariantMap params = next.value("parameters").toMap();
-            params["pageId"] = target;
-            params.remove("pageName");
+            replacePageTarget(params, target);
             next["parameters"] = params;
             next.remove("targetRef");
             next.remove("pageId");
@@ -164,9 +206,7 @@ inline bool edit(QVariantMap &item, const QString &trigger, const QString &targe
         } else {
             QVariantMap next = previousLegacy;
             next["type"] = QStringLiteral("switchPage");
-            next["pageId"] = target;
-            next.remove("targetRef");
-            next.remove("pageName");
+            replacePageTarget(next, target);
             const QVariant raw = legacy.value(trigger);
             if (raw.metaType().id() == QMetaType::QVariantList)
                 legacy[trigger] = QVariantList{next};
