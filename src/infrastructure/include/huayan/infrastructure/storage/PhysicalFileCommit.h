@@ -63,7 +63,10 @@ struct PhysicalCommitResult {
 
 /// 仅创建新目标：复用相同 stage、屏障与三态契约，但提交点原子拒绝任何
 /// 已有目标（文件、目录、符号链接等）。并发同目标至多一个成功。
-/// 不使用 exists-then-replace，也不在文件系统不支持此语义时降级。
+/// 新副本仅创建者读写：POSIX 0600 并要求目标父目录由创建者拥有、非组/其他
+/// 用户可写；Windows 显式受保护的创建者 DACL。先证明实际权限，再写入；
+/// 持有唯一 fd/HANDLE 完成写入/屏障/发布，不按路径重开。不能证明安全时拒绝，
+/// 不使用 exists-then-replace，不回退继承宽权限，不改变普通保存。
 [[nodiscard]] PhysicalCommitResult commitNewFileAtomically(
     const std::filesystem::path& target, const std::string& content);
 

@@ -197,6 +197,8 @@ public:
     /// reader 验证后，把同一份原始字节提交至全新 target。保留身份、修订、
     /// 扩展及未知字段；不改动源工程、不写入活动会话、不等同另存为。
     /// 目标存在（含符号链接）或源损坏时 fail closed，不覆盖或重编码。
+    /// 新独立副本以仅创建者读写为默认，不继承源或父目录的宽权限；
+    /// 目标文件系统无法保证该策略时拒绝，源文件自身权限不变。
     [[nodiscard]] static ProjectDocumentCopyResult copySavedDocumentToNewPath(
         const std::filesystem::path& source, const std::filesystem::path& target);
 
