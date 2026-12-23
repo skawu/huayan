@@ -2637,192 +2637,137 @@ bool ProjectDocumentController::applyObjectTypeHistory(bool redo, int expectedRe
     return true;
 }
 
+namespace {
+// Construct exactly the definitions slot that a commit would install. Preview
+// uses this same read-only transaction preparation; operation is explicit, not
+// inferred from an existing identity (a duplicate create must not preview as edit).
+struct PreparedObjectTypeEdit {
+    QJsonObject definitions;
+    QJsonObject normalized;
+    QJsonObject effectiveDefinition;
+    bool changed{false};
+};
+
+bool prepareObjectTypeEdit(const QVariantMap &document, const QVariantMap &definition,
+                           bool update, const QString &typeId, const QString &typeVersion,
+                           PreparedObjectTypeEdit &prepared, QString &error)
+{
+    namespace draft = huayan::designer::objectdraft;
+    const auto reject = [&error](const char *message) {
+        error = QString::fromLatin1(message);
+        return false;
+    };
+    QJsonObject objects;
+    if (!draft::sessionSlot(document, QStringLiteral("definitions"), &prepared.definitions))
+        return reject(update ? "INVALID_CANONICAL_OBJECT_MODEL" : "INVALID_CANONICAL_DEFINITIONS");
+    if (!draft::sessionSlot(document, QStringLiteral("objects"), &objects))
+        return reject("INVALID_CANONICAL_OBJECT_MODEL");
+    const auto previous = prepared.definitions.value(QStringLiteral("objectTypes"));
+    if (update && !previous.isArray()) return reject("INVALID_CANONICAL_OBJECT_MODEL");
+    if (!previous.isUndefined() && !previous.isArray()) return reject("OBJECT_TYPES_ARRAY_INVALID");
+    const auto request = QJsonObject::fromVariantMap(definition);
+    if (update && (request.value(QStringLiteral("id")).toString() != typeId ||
+                   request.value(QStringLiteral("version")).toString() != typeVersion))
+        return reject("OBJECT_TYPE_IDENTITY_IMMUTABLE");
+    if (!draft::normalizeObjectType(request, &prepared.normalized, &error)) return false;
+
+    auto types = previous.toArray();
+    qsizetype index = -1;
+    QJsonObject old;
+    for (qsizetype i = 0; i < types.size(); ++i) {
+        if (!types.at(i).isObject()) return reject("OBJECT_TYPES_EXISTING_INVALID");
+        const auto item = types.at(i).toObject();
+        if (item.value(QStringLiteral("id")) != prepared.normalized.value(QStringLiteral("id")) ||
+            item.value(QStringLiteral("version")) != prepared.normalized.value(QStringLiteral("version"))) continue;
+        if (!update) return reject("OBJECT_TYPE_VERSION_EXISTS");
+        huayan::domain::engineering::ObjectTypeDefinition parsed;
+        if (index >= 0 || !draft::parseObjectType(item, &parsed))
+            return reject("OBJECT_TYPE_CONTRACT_INVALID");
+        index = i;
+        old = item;
+    }
+    if (update) {
+        if (index < 0) return reject("OBJECT_TYPE_VERSION_NOT_FOUND");
+        if (draft::structuralObjectTypeChange(old, prepared.normalized) &&
+            (draft::containsExactTypeRef(prepared.definitions, typeId, typeVersion) ||
+             draft::containsExactTypeRef(objects, typeId, typeVersion)))
+            return reject("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION");
+        prepared.changed = old != prepared.normalized;
+        if (prepared.changed) types.replace(index, prepared.normalized);
+    } else {
+        types.append(prepared.normalized);
+        prepared.changed = true;
+    }
+    // The whole candidate graph must be valid for either preview or commit.
+    // Preserve the #6 effective inherited members/parts as display-only facts.
+    huayan::domain::engineering::ObjectTypeGraphResolution graph;
+    if (!draft::validateObjectTypeGraph(types, &graph, &error)) return false;
+    const auto key = std::make_pair(prepared.normalized.value(QStringLiteral("id")).toString().toStdString(),
+        prepared.normalized.value(QStringLiteral("version")).toString().toStdString());
+    const auto resolved = graph.effective.find(key);
+    if (resolved == graph.effective.end()) return reject("OBJECT_TYPE_CONTRACT_INVALID");
+    prepared.effectiveDefinition = draft::objectTypeEffectiveProjection(resolved->second);
+    if (prepared.changed) prepared.definitions.insert(QStringLiteral("objectTypes"), types);
+    return true;
+}
+} // namespace
+
 QVariantMap ProjectDocumentController::previewEditingObjectTypeDraft(
     const QVariantMap &definition, int expectedRevision)
 {
-    namespace draft = huayan::designer::objectdraft;
-    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
-        setLastError(QStringLiteral("OBJECT_TYPE_STALE_EDITING_REVISION"));
-        return {};
-    }
-    QJsonObject normalized, slot, objects;
-    QString error;
-    if (!draft::normalizeObjectType(QJsonObject::fromVariantMap(definition), &normalized, &error)) {
-        setLastError(error);
-        return {};
-    }
-    if (!draft::sessionSlot(m_editingDocument,QStringLiteral("definitions"),&slot) ||
-        !draft::sessionSlot(m_editingDocument,QStringLiteral("objects"),&objects)) {
-        setLastError(QStringLiteral("INVALID_CANONICAL_OBJECT_MODEL")); return {};
-    }
-    const auto previous = slot.value(QStringLiteral("objectTypes"));
-    if (!previous.isUndefined() && !previous.isArray()) {
-        setLastError(QStringLiteral("OBJECT_TYPES_ARRAY_INVALID")); return {};
-    }
-    auto types = previous.toArray();
-    const auto id = normalized.value(QStringLiteral("id")).toString();
-    const auto version = normalized.value(QStringLiteral("version")).toString();
-    qsizetype index = -1;
-    for (qsizetype i=0;i<types.size();++i) {
-        if (!types.at(i).isObject()) { setLastError(QStringLiteral("OBJECT_TYPES_EXISTING_INVALID")); return {}; }
-        const auto item = types.at(i).toObject();
-        if (item.value(QStringLiteral("id")).toString() != id ||
-            item.value(QStringLiteral("version")).toString() != version) continue;
-        if (index >= 0) { setLastError(QStringLiteral("OBJECT_TYPE_VERSION_EXISTS")); return {}; }
-        index=i;
-        if (draft::structuralObjectTypeChange(item,normalized) &&
-            (draft::containsExactTypeRef(slot,id,version) || draft::containsExactTypeRef(objects,id,version))) {
-            setLastError(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION")); return {};
-        }
-    }
-    if (index>=0) types.replace(index,normalized);
-    else types.append(normalized);
-    huayan::domain::engineering::ObjectTypeGraphResolution graph;
-    if (!draft::validateObjectTypeGraph(types,&graph,&error)) {
-        setLastError(error); return {};
-    }
-    const auto key = std::make_pair(id.toStdString(),version.toStdString());
-    auto output = normalized.toVariantMap();
-    // Keep authored fields and effective structure separate. The commit
-    // normalizer ignores this display-only projection and revalidates.
-    output.insert(QStringLiteral("effectiveDefinition"),
-                  draft::objectTypeEffectiveProjection(graph.effective.at(key)).toVariantMap());
-    setLastError(QString());
-    return output;
+    return applyEditingObjectTypeDraft(false, {}, {}, definition, expectedRevision, true);
+}
+
+QVariantMap ProjectDocumentController::previewUpdatingObjectTypeDraft(
+    const QString &typeId, const QString &typeVersion,
+    const QVariantMap &definition, int expectedRevision)
+{
+    return applyEditingObjectTypeDraft(true, typeId, typeVersion, definition, expectedRevision, true);
 }
 
 QVariantMap ProjectDocumentController::createEditingObjectTypeDraft(
     const QVariantMap &definition, int expectedRevision)
 {
-    namespace draft = huayan::designer::objectdraft;
-    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
-        setLastError(QStringLiteral("OBJECT_TYPE_STALE_EDITING_REVISION"));
-        return {};
-    }
-    QJsonObject slot;
-    if (!draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &slot)) {
-        setLastError(QStringLiteral("INVALID_CANONICAL_DEFINITIONS"));
-        return {};
-    }
-    const QJsonValue previous = slot.value(QStringLiteral("objectTypes"));
-    if (!previous.isUndefined() && !previous.isArray()) {
-        setLastError(QStringLiteral("OBJECT_TYPES_ARRAY_INVALID"));
-        return {};
-    }
-
-    QJsonObject normalized;
-    QString error;
-    if (!draft::normalizeObjectType(QJsonObject::fromVariantMap(definition), &normalized, &error)) {
-        setLastError(error);
-        return {};
-    }
-
-    QJsonArray types = previous.toArray();
-    for (const QJsonValue &v : types) {
-        if (!v.isObject()) {
-            setLastError(QStringLiteral("OBJECT_TYPES_EXISTING_INVALID"));
-            return {};
-        }
-        const auto other = v.toObject();
-        if (other.value(QStringLiteral("id")) == normalized.value(QStringLiteral("id")) &&
-            other.value(QStringLiteral("version")) == normalized.value(QStringLiteral("version"))) {
-            setLastError(QStringLiteral("OBJECT_TYPE_VERSION_EXISTS"));
-            return {};
-        }
-    }
-    types.append(normalized);
-    if (!draft::validateObjectTypeGraph(types,nullptr,&error)) {
-        setLastError(error);
-        return {};
-    }
-    slot.insert(QStringLiteral("objectTypes"), types);
-    const QVariantMap before = m_editingDocument;
-    draft::setSessionSlot(&m_editingDocument, QStringLiteral("definitions"), slot);
-    recordObjectTypeHistory(before);
-    m_objectTypesDirty = true;
-    ++m_editingRevision;
-    emit editingRevisionChanged();
-    emit editingDocumentChanged();
-    setLastError(QString());
-    return normalized.toVariantMap();
+    return applyEditingObjectTypeDraft(false, {}, {}, definition, expectedRevision, false);
 }
 
 QVariantMap ProjectDocumentController::updateEditingObjectTypeDraft(
     const QString &typeId, const QString &typeVersion,
     const QVariantMap &definition, int expectedRevision)
 {
-    namespace draft = huayan::designer::objectdraft;
+    return applyEditingObjectTypeDraft(true, typeId, typeVersion, definition, expectedRevision, false);
+}
+
+QVariantMap ProjectDocumentController::applyEditingObjectTypeDraft(
+    bool update, const QString &typeId, const QString &typeVersion,
+    const QVariantMap &definition, int expectedRevision, bool preview)
+{
     if (!hasEditingSession() || expectedRevision != m_editingRevision) {
         setLastError(QStringLiteral("OBJECT_TYPE_STALE_EDITING_REVISION"));
         return {};
     }
-    QJsonObject definitions, objects;
-    if (!draft::sessionSlot(m_editingDocument, QStringLiteral("definitions"), &definitions) ||
-        !draft::sessionSlot(m_editingDocument, QStringLiteral("objects"), &objects) ||
-        !definitions.value(QStringLiteral("objectTypes")).isArray()) {
-        setLastError(QStringLiteral("INVALID_CANONICAL_OBJECT_MODEL"));
-        return {};
-    }
-    auto types = definitions.value(QStringLiteral("objectTypes")).toArray();
-    qsizetype index = -1;
-    QJsonObject previous;
-    for (qsizetype i = 0; i < types.size(); ++i) {
-        if (!types.at(i).isObject()) {
-            setLastError(QStringLiteral("OBJECT_TYPES_EXISTING_INVALID"));
-            return {};
-        }
-        const auto item = types.at(i).toObject();
-        if (item.value(QStringLiteral("id")).toString() != typeId ||
-            item.value(QStringLiteral("version")).toString() != typeVersion) continue;
-        huayan::domain::engineering::ObjectTypeDefinition parsed;
-        if (index >= 0 || !draft::parseObjectType(item, &parsed)) {
-            setLastError(QStringLiteral("OBJECT_TYPE_CONTRACT_INVALID"));
-            return {};
-        }
-        index = i;
-        previous = item;
-    }
-    if (index < 0) {
-        setLastError(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND"));
-        return {};
-    }
-    const auto request = QJsonObject::fromVariantMap(definition);
-    if (request.value(QStringLiteral("id")).toString() != typeId ||
-        request.value(QStringLiteral("version")).toString() != typeVersion) {
-        setLastError(QStringLiteral("OBJECT_TYPE_IDENTITY_IMMUTABLE"));
-        return {};
-    }
-    QJsonObject normalized;
+    PreparedObjectTypeEdit prepared;
     QString error;
-    if (!draft::normalizeObjectType(request, &normalized, &error)) {
+    if (!prepareObjectTypeEdit(m_editingDocument, definition, update, typeId, typeVersion,
+                               prepared, error)) {
         setLastError(error);
         return {};
     }
-    if (draft::structuralObjectTypeChange(previous,normalized) &&
-        (draft::containsExactTypeRef(definitions, typeId, typeVersion) ||
-         draft::containsExactTypeRef(objects, typeId, typeVersion))) {
-        setLastError(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION"));
-        return {};
+    if (!preview && prepared.changed) {
+        const QVariantMap before = m_editingDocument;
+        huayan::designer::objectdraft::setSessionSlot(&m_editingDocument,
+            QStringLiteral("definitions"), prepared.definitions);
+        recordObjectTypeHistory(before);
+        m_objectTypesDirty = true;
+        ++m_editingRevision;
+        emit editingRevisionChanged();
+        emit editingDocumentChanged();
     }
-    if (previous == normalized) {
-        setLastError(QString());
-        return normalized.toVariantMap();
-    }
-    types.replace(index, normalized);
-    if (!draft::validateObjectTypeGraph(types,nullptr,&error)) {
-        setLastError(error);
-        return {};
-    }
-    definitions.insert(QStringLiteral("objectTypes"), types);
-    const QVariantMap before = m_editingDocument;
-    draft::setSessionSlot(&m_editingDocument, QStringLiteral("definitions"), definitions);
-    recordObjectTypeHistory(before);
-    m_objectTypesDirty = true;
-    ++m_editingRevision;
-    emit editingRevisionChanged();
-    emit editingDocumentChanged();
     setLastError(QString());
-    return normalized.toVariantMap();
+    auto output = prepared.normalized.toVariantMap();
+    if (preview) output.insert(QStringLiteral("effectiveDefinition"),
+                              prepared.effectiveDefinition.toVariantMap());
+    return output;
 }
 
 QVariantMap ProjectDocumentController::instantiateEditingObjectDraft(
