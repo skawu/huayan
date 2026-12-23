@@ -49,7 +49,7 @@
         "desktop-core",
         "full-platform"
       ],
-      "note": "MQTT 客户端；desktop-core/full-platform 经 HUAYAN_BUILD_MQTT 启用。"
+      "note": "MQTT 客户端；desktop-core/full-platform 经 HUAYAN_BUILD_MQTT 启用。MinGW 构建保留 v1.3.16 锁定源码，仅在构建目录应用上游 cfa4620c72c8d93ded04be602d367d886512dfc9 的 MQTTAsync_init 本地 rc 类型兼容修复；原/派生源码 SHA-256 由 PahoMqtt.cmake 校验。"
     },
     {
       "name": "open62541",
