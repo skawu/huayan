@@ -7,6 +7,7 @@
   "required": ["id", "name", "version", "kind", "requiredKits", "pages"],
   "properties": {
     "id": { "type": "string", "minLength": 1 },
+    "key": { "type": "string", "minLength": 1, "description": "Optional explicit Designer template selector key; omitted keys are derived from the stable asset id." },
     "name": { "type": "string", "minLength": 1 },
     "version": { "type": "string", "minLength": 1 },
     "kind": {
