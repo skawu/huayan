@@ -1655,6 +1655,33 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
             requireUniqueCanonicalFields(d["revision"], "revision");
             requireCanonicalCoreFields(d["metadata"], d["revision"]);
         }
+        // Published presentation remains an opaque, extensible domain. Its
+        // known page/item collections, when present, must nevertheless keep
+        // their structural types. Otherwise a malformed array is projected
+        // as an empty canvas and a later save can silently discard contents.
+        if (d.HasMember("content") && d["content"].IsObject()) {
+            const auto& content = d["content"];
+            if (content.HasMember("presentation") && content["presentation"].IsObject()) {
+                const auto& presentation = content["presentation"];
+                if (presentation.HasMember("pages")) {
+                    const auto& pages = presentation["pages"];
+                    if (!pages.IsArray())
+                        throw std::runtime_error("canonical presentation.pages must be an array");
+                    for (const auto& page : pages.GetArray()) {
+                        if (!page.IsObject())
+                            throw std::runtime_error("canonical presentation page must be an object");
+                        if (page.HasMember("items")) {
+                            const auto& items = page["items"];
+                            if (!items.IsArray())
+                                throw std::runtime_error("canonical presentation page.items must be an array");
+                            for (const auto& item : items.GetArray())
+                                if (!item.IsObject())
+                                    throw std::runtime_error("canonical presentation item must be an object");
+                        }
+                    }
+                }
+            }
+        }
         doc = deserializeProject(json);
     } catch (const std::exception& exc) {
         result.status = ProjectDocumentReadStatus::InvalidOrCorrupt;

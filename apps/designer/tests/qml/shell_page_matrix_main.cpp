@@ -8,6 +8,12 @@
 //   5. 跨工作区上下文保持（离开再返回恢复该工作区最近页面）。
 // 退出码 0 = 全部通过；非 0 = 有失败项（详情输出到 stdout）。
 #include <QCoreApplication>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QUuid>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QObject>
@@ -24,7 +30,7 @@
 #include <QVector>
 #include <cstdio>
 
-#include "testprojectcontroller.h"
+#include "projectdocumentcontroller.h"
 
 namespace {
 
@@ -191,14 +197,85 @@ int main(int argc, char* argv[])
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen")); // 无头 CI/本地验证：offscreen 插件随 Qt 部署
     // 平台插件直接复用 Qt SDK 目录（HUAYAN_QT_OFFSCREEN_PLUGIN_DIR 由 CMake 注入），不手工复制。
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QTemporaryDir temp;
+    if (!temp.isValid()) return 1;
+    const QByteArray profile = temp.path().toUtf8();
+    qputenv("HUAYAN_HOME_DIR", profile);
+    qputenv("HOME", profile);
+    qputenv("USERPROFILE", profile);
+    qputenv("APPDATA", profile + "/config");
+    qputenv("LOCALAPPDATA", profile + "/data");
+    qputenv("XDG_CONFIG_HOME", profile + "/config");
+    qputenv("XDG_DATA_HOME", profile + "/data");
+    qputenv("XDG_CACHE_HOME", profile + "/cache");
     QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("HuayanTest"));
+    QCoreApplication::setOrganizationDomain(QStringLiteral("huayan.test"));
+    QCoreApplication::setApplicationName(QStringLiteral("PageMatrix"));
 
+    // Use a real canonical file for the recent-project path and a separate
+    // working copy for the editing checks; no writes to the shipped sample.
+    QFile source(QStringLiteral(PAGE_MATRIX_SAMPLE_PATH));
+    if (!source.open(QIODevice::ReadOnly)) return 1;
+    const auto sample = QJsonDocument::fromJson(source.readAll()).object();
+    const auto sampleContent = sample.value(QStringLiteral("content")).toObject();
+    const auto samplePresentation = sampleContent.value(QStringLiteral("presentation")).toObject();
+    const auto originalPages = samplePresentation.value(QStringLiteral("pages")).toArray();
+    if (originalPages.size() != 1) return 1;
+    const auto originalPage = originalPages.first().toObject();
+    const auto originalItems = originalPage.value(QStringLiteral("items")).toArray();
+    if (originalItems.size() != 6) return 1;
+    auto writeDoc = [&](const QString& file, const QJsonObject& object) {
+        QFile f(file);
+        const QByteArray bytes = QJsonDocument(object).toJson();
+        return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+    };
+    const QString samplePath = temp.filePath(QStringLiteral("sample.hy"));
+    if (!writeDoc(samplePath, sample)) return 1;
+
+    // 0/1/malformed array fixtures retain the canonical envelope and unique
+    // project identity. The production reader, not a QML double, admits them.
+    auto fixture = [&](const QString& file, const QJsonValue& items, bool badPages,
+                       QString* identity) {
+        QJsonObject obj = sample;
+        QJsonObject md = obj.value(QStringLiteral("metadata")).toObject();
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        md.insert(QStringLiteral("id"), id);
+        obj.insert(QStringLiteral("metadata"), md);
+        QJsonObject rev = obj.value(QStringLiteral("revision")).toObject();
+        rev.insert(QStringLiteral("revisionId"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+        obj.insert(QStringLiteral("revision"), rev);
+        QJsonObject page = originalPage;
+        page.insert(QStringLiteral("items"), items);
+        QJsonObject presentation = samplePresentation;
+        presentation.insert(QStringLiteral("pages"), badPages ? QJsonValue(QStringLiteral("not-an-array"))
+                                                             : QJsonValue(QJsonArray{page}));
+        QJsonObject content = sampleContent;
+        content.insert(QStringLiteral("presentation"), presentation);
+        obj.insert(QStringLiteral("content"), content);
+        if (identity) *identity = id;
+        return writeDoc(file, obj);
+    };
+    const QString emptyPath = temp.filePath(QStringLiteral("empty.hy"));
+    const QString singlePath = temp.filePath(QStringLiteral("single.hy"));
+    const QString badItemsPath = temp.filePath(QStringLiteral("baditems.hy"));
+    const QString badPagesPath = temp.filePath(QStringLiteral("badpages.hy"));
+    QString singleId;
+    QJsonObject singleItem = originalItems.first().toObject();
+    singleItem.insert(QStringLiteral("id"), QStringLiteral("widget-pressure"));
+    singleItem.insert(QStringLiteral("x"), 96);
+    singleItem.insert(QStringLiteral("y"), 90);
+    singleItem.insert(QStringLiteral("width"), 240);
+    singleItem.insert(QStringLiteral("height"), 120);
+    if (!fixture(emptyPath, QJsonArray{}, false, nullptr)
+        || !fixture(singlePath, QJsonArray{singleItem}, false, &singleId)
+        || !fixture(badItemsPath, QJsonValue(QStringLiteral("not-an-array")), false, nullptr)
+        || !fixture(badPagesPath, QJsonArray{}, true, nullptr)) return 1;
+
+    ProjectDocumentController controller;
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral("qrc:/"));
-    // 注入测试用工程控制器替身，使 Shell 的 U1 接线（接入 projectDocumentController）
-    // 在走查环境中可被真实消费与验证。
-    TestProjectController testProjectController;
-    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &testProjectController);
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
     engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
     if (engine.rootObjects().isEmpty()) {
         std::printf("FAIL: shell root did not load\n");
@@ -285,21 +362,32 @@ int main(int argc, char* argv[])
         window->setProperty("__entryStatusRect", QVariant::fromValue(entryStatus));
     }
 
-    // 首页三模式切换只能改变内容，不能改变内容区尺寸和位置。
+    // 首页仍使用同一水平框架；内容区按有效记录和模式收敛，空态不撑满工作区。
     {
         QObject* welcome = pageHost ? pageHost->property("item").value<QObject*>() : nullptr;
         QObject* panel = welcome ? welcome->findChild<QObject*>(QStringLiteral("homeContentPanel")) : nullptr;
         if (panel == nullptr) {
             check(false, "home content panel exists");
         } else {
-            const qreal base = panel->property("height").toReal();
+            const qreal baseX = panel->property("x").toReal();
+            const qreal baseY = panel->property("y").toReal();
+            const qreal baseWidth = panel->property("width").toReal();
+            const int recentCount = welcome->property("recentProjects").toList().size();
+            const int templateCount = welcome->property("templateLabels").toList().size();
+            const int openHeight = recentCount > 0 ? qBound(200, 120 + recentCount * 56, 420) : 132;
+            const int formHeight = qBound(220, 200 + templateCount * 28, 420);
             const QStringList modes { QStringLiteral("open"), QStringLiteral("template"),
                                       QStringLiteral("blank"), QStringLiteral("open") };
             for (const QString& mode : modes) {
                 welcome->setProperty("entryMode", mode);
                 QTest::qWait(30);
-                check(qAbs(panel->property("height").toReal() - base) < 0.5,
-                      QStringLiteral("home content panel stays fixed in mode %1").arg(mode));
+                const int expectedHeight = mode == QStringLiteral("open") ? openHeight : formHeight;
+                check(qAbs(panel->property("height").toReal() - expectedHeight) < 0.5
+                      && qAbs(panel->property("x").toReal() - baseX) < 0.5
+                      && qAbs(panel->property("y").toReal() - baseY) < 0.5
+                      && qAbs(panel->property("width").toReal() - baseWidth) < 0.5,
+                      QStringLiteral("home content panel stable frame and compact mode %1: height=%2 expected=%3")
+                          .arg(mode).arg(panel->property("height").toReal()).arg(expectedHeight));
             }
         }
     }
@@ -383,7 +471,7 @@ int main(int argc, char* argv[])
 
     invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
     QTest::qWait(60);
-    emitSignal1s(currentPageItem(window), "openRecentRequested", QStringLiteral("examples/pump-room/"));
+    emitSignal1s(currentPageItem(window), "openRecentRequested", samplePath);
     QTest::qWait(60);
     // 产品契约：打开工程首先进入 projectOverview 工程概览，主画面由概览入口按 entryPageId 进入。
     expectPage(QStringLiteral("welcome"), "openRecentRequested", currentPageItem(window), QStringLiteral("projectOverview"));
@@ -396,7 +484,7 @@ int main(int argc, char* argv[])
         const QVariantMap beforeBindings = window->property("objectBindings").toMap();
         const QString beforeSelId = window->property("selectedObjectId").toString();
         const bool beforeDirty = window->property("projectDirty").toBool();
-        const bool ok = invokeBool(window, "openProjectAt", QVariant(QStringLiteral("corrupt-does-not-exist.hy")));
+        const bool ok = invokeBool(window, "openProjectAt", QVariant(temp.filePath(QStringLiteral("corrupt-does-not-exist.hy"))));
         QTest::qWait(60);
         const QString afterId = window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
         const bool afterReady = window->property("projectReady").toBool();
@@ -431,17 +519,32 @@ int main(int argc, char* argv[])
         // #3073 R3 正式契约：切换瞬间清空上一工程跨页状态；画布载入成功后又按每个真实
         // widget 恢复编辑投影（mapItems 为每个 w.id 建立键）。因此终态不是「objectBindings 为空」，
         // 而是「旧工程零残留 + 投影只属于新工程」——比 isEmpty() 更强的断言。
-        const QString legacyKey = QStringLiteral("legacy-old-project-object");
-        const QString legacyTag = QStringLiteral("legacy.old.tag");
+        const QString legacyKey = QStringLiteral("metric-pressure");
+        const QString legacyTag = QStringLiteral("pressure");
         const QString beforeId = window->property("currentProject").toMap()
             .value(QStringLiteral("projectId")).toString();
-        QVariantMap seeded = window->property("objectBindings").toMap();
-        QVariantMap legacyBinding;
-        legacyBinding[QStringLiteral("targetProperty")] = QStringLiteral("value");
-        legacyBinding[QStringLiteral("sourceRef")] = legacyTag;
-        seeded[legacyKey] = QVariantList() << legacyBinding;
-        window->setProperty("objectBindings", seeded);
-        window->setProperty("selectedObjectId", legacyKey);
+        invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
+        QTest::qWait(80);
+        QObject* oldCanvas = currentPageItem(window);
+        const auto rows = oldCanvas ? oldCanvas->property("canvasWidgets").toList() : QVariantList{};
+        int oldIndex = -1;
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i].toMap().value(QStringLiteral("id")).toString() == legacyKey) oldIndex = i;
+        if (oldCanvas && oldIndex >= 0) {
+            oldCanvas->setProperty("selectedWidgetIndex", oldIndex);
+            invokeVoid0(oldCanvas, "applyWidgetSelection");
+        }
+        check(oldIndex >= 0 && window->property("selectedObjectId").toString() == legacyKey,
+              "prior engineering object is actually selected");
+        QVariant bindingResult;
+        const bool bound = QMetaObject::invokeMethod(window, "bindTagToSelectedObject", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, bindingResult), Q_ARG(QVariant, QVariant(legacyTag)),
+            Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+            Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant())) && bindingResult.toBool();
+        check(bound, "prior project's actual tag binding exists before switching");
+        QVariant saveResult;
+        check(QMetaObject::invokeMethod(window, "saveActivePage", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, saveResult)) && saveResult.toBool(), "save prior working copy");
 
         invokeVoid1sv(window, "createAndOpenNewProject", QStringLiteral("P0A-测试工程"));
         QTest::qWait(60);
@@ -571,7 +674,28 @@ int main(int argc, char* argv[])
         check(false, "template center page is available");
     }
 
-    // library 组件库双击 → 画面编辑器 canvas，并真实放置组件到画布本地模型
+    // Editing checks use the real shipped six-item canonical sample, not
+    // a fake nonempty "blank" project. Verify baseline before any insertion.
+    check(invokeBool(window, "openProjectAt", QVariant(samplePath)), "open canonical working sample");
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas")));
+    QTest::qWait(250);
+    {
+        QObject* page = currentPageItem(window);
+        const auto model = page ? page->property("canvasWidgets").toList() : QVariantList{};
+        QVariantMap pressure;
+        for (const QVariant& row : model)
+            if (row.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) pressure = row.toMap();
+        const auto props = pressure.value(QStringLiteral("componentProperties")).toMap();
+        check(model.size() == 6 && pressure.value(QStringLiteral("x")).toInt() == 173
+              && pressure.value(QStringLiteral("y")).toInt() == 162
+              && pressure.value(QStringLiteral("w")).toInt() == 432
+              && pressure.value(QStringLiteral("h")).toInt() == 216
+              && props.value(QStringLiteral("title")).toString() == QStringLiteral("出口压力")
+              && pressure.value(QStringLiteral("bindingModels")).toList().size() == 1,
+              "canonical sample has six real widgets, exact geometry, properties and binding");
+    }
+
+    // library 组件库双击 → 画面编辑器 canvas，并真实放置组件到权威工程画面
     invokeBool(window, "activatePage", QVariant(QStringLiteral("library")));
     QTest::qWait(60);
     emitSignal3ssv(currentPageItem(window), "doubleClicked",
@@ -605,15 +729,20 @@ int main(int argc, char* argv[])
         tagDef.insert(QStringLiteral("unit"), QStringLiteral("h"));
         tagDef.insert(QStringLiteral("description"), QStringLiteral("PageMatrix 绑定探针点位"));
         const bool tagAdded = invokeBool(window, "addProjectTag", QVariant::fromValue(tagDef));
-        // 替身没有 QML property 投影，显式把同一真实点位事实同步到 Shell 的权威投影。
-        QVariantList projectedTags = window->property("projectTags").toList();
-        QVariantMap projectedTag;
-        projectedTag.insert(QStringLiteral("id"), QStringLiteral("tag-Belt101.runHours"));
-        projectedTag.insert(QStringLiteral("name"), QStringLiteral("Belt101.runHours"));
-        projectedTag.insert(QStringLiteral("dataType"), QStringLiteral("double"));
-        projectedTags.append(projectedTag);
-        window->setProperty("projectTags", projectedTags);
+
         check(tagAdded, QStringLiteral("bindings probe: real project tag created"));
+    }
+    {
+        QObject* canvas = currentPageItem(window);
+        const QVariantList rows = canvas ? canvas->property("canvasWidgets").toList() : QVariantList{};
+        int index = -1;
+        for (int i = 0; i < rows.size(); ++i)
+            if (rows[i].toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) index = i;
+        check(index >= 0 && canvas, "real metric-pressure selected for binding");
+        if (canvas && index >= 0) {
+            canvas->setProperty("selectedWidgetIndex", index);
+            invokeVoid0(canvas, "applyWidgetSelection");
+        }
     }
     invokeBool(window, "activatePage", QVariant(QStringLiteral("bindings")));
     QTest::qWait(60);
@@ -622,16 +751,36 @@ int main(int argc, char* argv[])
         const bool hasItem = bindingsPage != nullptr;
         const int before = hasItem ? bindingsPage->property("bindingList").value<QVariantList>().size() : -1;
         if (hasItem) {
-            bindingsPage->setProperty("bindingProperty", QVariant(QStringLiteral("运行时长")));
+            bindingsPage->setProperty("bindingProperty", QVariant(QStringLiteral("value")));
             bindingsPage->setProperty("bindingTag", QVariant(QStringLiteral("Belt101.runHours")));
-            bindingsPage->setProperty("bindingSourcePath", QVariant(QStringLiteral("Belt101.runHours")));
+            bindingsPage->setProperty("bindingSourcePath", QVariant(QStringLiteral("value")));
             bindingsPage->setProperty("bindingFallback", QVariant(QStringLiteral("0")));
         }
         emitSignal0(bindingsPage, "commitBinding");
         QTest::qWait(60);
         const int after = hasItem ? bindingsPage->property("bindingList").value<QVariantList>().size() : -1;
-        check(hasItem && after == before + 1,
-              QStringLiteral("bindings.commitBinding self-sufficient: before=%1 after=%2").arg(before).arg(after));
+        QVariant savedBinding;
+        const bool bindingSaved = QMetaObject::invokeMethod(window, "saveActivePage", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, savedBinding)) && savedBinding.toBool();
+        QFile savedFile(samplePath);
+        const bool readable = savedFile.open(QIODevice::ReadOnly);
+        const auto disk = readable ? QJsonDocument::fromJson(savedFile.readAll()).object() : QJsonObject{};
+        const auto pages = disk.value(QStringLiteral("content")).toObject()
+            .value(QStringLiteral("presentation")).toObject().value(QStringLiteral("pages")).toArray();
+        QVariantList actual;
+        for (const auto& page : pages)
+            for (const auto& item : page.toObject().value(QStringLiteral("items")).toArray())
+                if (item.toObject().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure"))
+                    actual = item.toObject().value(QStringLiteral("bindingModels")).toArray().toVariantList();
+        check(bindingSaved && readable, "binding edit saved to real canonical file");
+        bool matches = false;
+        for (const auto& b : actual) {
+            const auto m = b.toMap();
+            if (m.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
+                && m.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("Belt101.runHours")) matches = true;
+        }
+        check(hasItem && matches && after == before,
+              QStringLiteral("bindings.commitBinding replaces exact existing value in authority: before=%1 after=%2 match=%3").arg(before).arg(after).arg(matches));
     }
 
     // ── 8. canvas 画布交互自给验证（Insert 写回本地 widget 模型）────────────────
@@ -648,33 +797,9 @@ int main(int argc, char* argv[])
         const QVariantList pm = hasItem ? p11->property("pageModel").value<QVariantList>() : QVariantList();
         const int cpi = hasItem ? p11->property("currentPageIndex").toInt() : -1;
         const QString loadedPageId = (pm.size() > 0) ? pm.at(0).toMap().value(QStringLiteral("templateName")).toString() : QString();
-        const int loadedN = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
-        // #1177 P0-B：验证真实 canonical item 形状被正确映射（尺寸 width/height→画布 w/h，
-        // 属性 properties→componentProperties，绑定 bindingModels 保留），而非按 w/h/componentProperties 臆造结构。
-        QVariantMap pressureWidget;
-        if (hasItem) {
-            const QVariantList widgets = p11->property("canvasWidgets").value<QVariantList>();
-            for (const QVariant& w : widgets) {
-                const QVariantMap m = w.toMap();
-                if (m.value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) { pressureWidget = m; break; }
-            }
-        }
-        const bool geomOk = !pressureWidget.isEmpty()
-            && pressureWidget.value(QStringLiteral("x")).toInt() == 96
-            && pressureWidget.value(QStringLiteral("y")).toInt() == 90
-            && pressureWidget.value(QStringLiteral("w")).toInt() == 240
-            && pressureWidget.value(QStringLiteral("h")).toInt() == 120;
-        const QVariantMap cp = pressureWidget.value(QStringLiteral("componentProperties")).toMap();
-        const bool propOk = cp.value(QStringLiteral("title")).toString() == QStringLiteral("出口压力");
-        const QVariantList bms = pressureWidget.value(QStringLiteral("bindingModels")).toList();
-        const bool bindOk = bms.size() == 1;
         check(hasItem && loadedPageId == QStringLiteral("page-pump-station") && cpi == 0
-              && loadedN == 6 && geomOk && propOk && bindOk,
-              QStringLiteral("canvas loads REAL engineering page id + 6 canonical widgets (geometry/props/bindings): "
-                             "pageId=%1 cpi=%2 widgets=%3 geom=%4 prop=%5 bind=%6")
-                  .arg(loadedPageId).arg(cpi).arg(loadedN)
-                  .arg(geomOk ? "Y" : "N").arg(propOk ? "Y" : "N").arg(bindOk ? "Y" : "N"));
-
+              && p11->property("canvasWidgets").toList().size() == 7,
+              "canvas reentry retains the original six items and the new library item");
         const int before = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         if (hasItem)
             QMetaObject::invokeMethod(p11, "addCanvasWidget",
@@ -683,7 +808,7 @@ int main(int argc, char* argv[])
                 Q_ARG(QVariant, QVariant(200)),
                 Q_ARG(QVariant, QVariant(160)),
                 Q_ARG(QVariant, QVariant(QStringLiteral(""))),
-                Q_ARG(QVariant, QVariantMap()));
+                Q_ARG(QVariant, QVariant(QVariantMap{{QStringLiteral("type"), QStringLiteral("Button")}})));
         QTest::qWait(60);
         const int after = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
         const bool sel = hasItem && p11->property("selectedItem").value<QVariantMap>().contains(QStringLiteral("nodeLabel"));
@@ -732,9 +857,9 @@ int main(int argc, char* argv[])
         const bool created = QMetaObject::invokeMethod(
             shell, "insertSharedWidget", Qt::DirectConnection,
             Q_RETURN_ARG(QVariant, oidVar),
-            Q_ARG(QVariant, QVariant(QStringLiteral("Button"))),
-            Q_ARG(QVariant, QVariant(QStringLiteral("共享按钮"))),
-            Q_ARG(QVariant, QVariantMap()));
+            Q_ARG(QVariant, QVariant(QStringLiteral("IndustrialMetricCard"))),
+            Q_ARG(QVariant, QVariant(QStringLiteral("共享指标"))),
+            Q_ARG(QVariant, QVariant(QVariantMap())));
         const QString oid = oidVar.toString();
         check(created && !oid.isEmpty(),
               QStringLiteral("U2 insertSharedWidget returns stable objectId: oid=%1").arg(oid));
@@ -763,21 +888,14 @@ int main(int argc, char* argv[])
           tagDef.insert(QStringLiteral("unit"), QStringLiteral("A"));
           tagDef.insert(QStringLiteral("description"), QStringLiteral("PageMatrix U2 探针点位"));
           const bool u2TagAdded = invokeBool(shell, "addProjectTag", QVariant::fromValue(tagDef));
-          QVariantList u2ProjectedTags = shell->property("projectTags").toList();
-          QVariantMap u2ProjectedTag;
-          u2ProjectedTag.insert(QStringLiteral("id"), QStringLiteral("tag-pump.current"));
-          u2ProjectedTag.insert(QStringLiteral("name"), QStringLiteral("pump.current"));
-          u2ProjectedTag.insert(QStringLiteral("dataType"), QStringLiteral("double"));
-          u2ProjectedTags.append(u2ProjectedTag);
-          shell->setProperty("projectTags", u2ProjectedTags);
           check(u2TagAdded, QStringLiteral("U2 probe: real project tag created"));
         }
         // 绑定形状为 {sourceRef, targetProperty}（与 live 组件消费一致）；targetProperty 取泵的
         // 运行态属性之一，sourcePath/fallback 留空。
         QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Qt::DirectConnection,
                                   Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
-                                  Q_ARG(QVariant, QVariant(QStringLiteral("pressure"))),
-                                  Q_ARG(QVariant, QVariant(QStringLiteral(""))),
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
+                                  Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
                                   Q_ARG(QVariant, QVariant(QStringLiteral(""))));
         const QVariantMap binds = shell->property("objectBindings").value<QVariantMap>();
         const QVariantList bindings = binds.value(oid).value<QVariantList>();
@@ -852,9 +970,10 @@ int main(int argc, char* argv[])
         QObject* shell = window;
         // #1177 P0-B Task1：本段专注数组安全，与「未保存修改确认流」无关；先清除脏标记
         // （代表用户在切换前已放弃/保存），避免打开被 保存/放弃/取消 确认流延迟。
-        shell->setProperty("projectDirty", false);
+        check(invokeVoid0(shell, "saveActivePage"), "save actual working project before array fixture switch");
+        check(!shell->property("projectDirty").toBool(), "working project saved before fixture switch");
         // 0 个对象：合法空画面（page-pump-station 存在，但 items 为空）→ 画布为空、非失败。
-        const bool emptyOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("empty.hy")));
+        const bool emptyOk = invokeBool(shell, "openProjectAt", QVariant(emptyPath));
         QTest::qWait(250);
         invokeBool(shell, "activatePage", QVariant(QStringLiteral("canvas"))); // 打开落概览；显式进主画面验证画布
         QTest::qWait(250);
@@ -871,7 +990,7 @@ int main(int argc, char* argv[])
         }
 
         // 1 个对象：单 widget 的 canonical 几何/属性映射正确。
-        const bool singleOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("single.hy")));
+        const bool singleOk = invokeBool(shell, "openProjectAt", QVariant(singlePath));
         QTest::qWait(250);
         invokeBool(shell, "activatePage", QVariant(QStringLiteral("canvas"))); // 打开落概览；显式进主画面验证画布
         QTest::qWait(250);
@@ -898,7 +1017,7 @@ int main(int argc, char* argv[])
 
         // 负向：items 字段类型错误（非数组）→ 失败关闭：B 不被接受，完整回滚到上一工程 A（single.hy），
         // 画布仍显示 A、不静默转空画布，且报告打开失败（lastOpenError 非空）。
-        const bool badItemsOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("baditems.hy")));
+        const bool badItemsOk = invokeBool(shell, "openProjectAt", QVariant(badItemsPath));
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
@@ -908,13 +1027,13 @@ int main(int argc, char* argv[])
             const bool reported = !shell->property("lastOpenError").toString().isEmpty();
             // #1177 P0-B #3/#4/#6：类型错误必须 fail-close——B 不被接受，工程会话与画布完整回滚到 A，
             // 不静默转空画布；失败由 lastOpenError 报告（而非谎称成功）。
-            check(curId == QStringLiteral("single.hy") && n == 1 && reported,
+            check(!badItemsOk && curId == singleId && n == 1 && reported,
                   QStringLiteral("P0-B items type-error FAILS CLOSED (rollback to prev project A, not silent): badItemsOk=%1 curId=%2 widgets=%3 reported=%4")
                       .arg(badItemsOk).arg(curId).arg(n).arg(reported));
         }
 
         // 负向：pages 字段类型错误（非数组）→ 失败关闭：B 不被接受，完整回滚到上一工程 A（single.hy）。
-        const bool badPagesOk = invokeBool(shell, "openProjectAt", QVariant(QStringLiteral("badpages.hy")));
+        const bool badPagesOk = invokeBool(shell, "openProjectAt", QVariant(badPagesPath));
         QTest::qWait(250);
         {
             QObject* p11 = currentPageItem(window);
@@ -922,7 +1041,7 @@ int main(int argc, char* argv[])
             const int n = hasItem ? p11->property("canvasWidgets").value<QVariantList>().size() : -1;
             const QString curId = shell->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
             const bool reported = !shell->property("lastOpenError").toString().isEmpty();
-            check(curId == QStringLiteral("single.hy") && n == 1 && reported,
+            check(!badPagesOk && curId == singleId && n == 1 && reported,
                   QStringLiteral("P0-B pages type-error FAILS CLOSED (rollback to prev project A, not silent): badPagesOk=%1 curId=%2 widgets=%3 reported=%4")
                       .arg(badPagesOk).arg(curId).arg(n).arg(reported));
         }
@@ -930,7 +1049,7 @@ int main(int argc, char* argv[])
         QTest::qWait(120);
     }
 
-    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (27/27 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary, publish-boundary, array-safety)\n"
+    std::printf(g_failures == 0 ? "PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved, nav-signals wired, panel-self-suff, canvas-interactive, library-to-canvas, layout-persist, project-session, shared-object-identity, simulation-boundary, publish-boundary, array-safety)\n"
                                 : "PAGE-MATRIX FAIL (%d failures)\n",
                 g_failures);
     return g_failures == 0 ? 0 : 1;
