@@ -27,7 +27,7 @@
 |---|---|
 | [V0.1.0.0](https://github.com/skawu/huayan/releases/tag/v0.1.0.0) | 历史源码发行：Runtime 最小可信闭环，仅 mock 数据，未上传软件安装资产；可取得该版本源码，不适用于生产部署。 |
 | [v0.3.0.0](https://github.com/skawu/huayan/tree/v0.3.0.0) | 历史 Git 标签，未建立对应 GitHub Release，不是正式安装版。 |
-| [D1 DEV 历史预发布](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | Windows x64 Debug / Qt 6.8.3 试用快照，仅供隔离开发环境；非当前源码候选、非正式签名或现场验收，不连接生产设备。 |
+| [D1 DEV 代表性历史预发布记录（1460622e）](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | Windows x64 Debug / Qt 6.8.3 历史试用快照；仅作历史事实记录，并非最新或完整的候选列表，也不是当前源码候选、正式签名或现场验收产品。不建议下载或实际部署任何旧候选资产；历史评测签名套件不属于用户获取入口，禁止用于生产。 |
 | 当前源码研发 | 构建标识 V0.8.2.1 并非发行版本号；main/develop 使用 Qt 6.8.3 源码配置。Qt 6.12.1 为迁移目标并已有独立开发候选，尚未取得正式发行资格。使用下方源码构建入口。 |
 
 - [全部标签](https://github.com/skawu/huayan/tags) · [版本说明与交付准入](docs/zh-CN/11-版本发布/README.md) · [历史研发变更](CHANGELOG.md)。
