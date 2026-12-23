@@ -1,10 +1,10 @@
 ﻿file,source_zone,row_count,sha256
 ledger-ai-governance-01.csv,ai-governance,96,7cf678b0d4ea67de1a603f4c6012469a41591d7612fbc2b9922fa697e21a9c17
-ledger-code-adjacent-01.csv,code-adjacent,250,410c73f22be292a3c349c41b5f6e2e37a3dd6acf3411839cc3795c328ae348ba
-ledger-code-adjacent-02.csv,code-adjacent,540,a07f35b7df52d876fa1d64bb15ad6aba3a3b1321924eeea06584c9a5420fbd11
+ledger-code-adjacent-01.csv,code-adjacent,250,b0bd6d00953703427aed4b508fe710ef48d9f21abf64cc5dac0e40ce551e8e8b
+ledger-code-adjacent-02.csv,code-adjacent,540,a2e0810cab7e01c481bd44481fec127c2cba798ccc2ce0d20f4288472a9d3164
 ledger-controlled-translation-01.csv,controlled-translation,3,3d85413e03364a08d7ee35c69009d507707593a2a3bd8d0f6f8d003831878ad3
 ledger-docs-unclassified-01.csv,docs-unclassified,100,f886fb844bc121d502dbe744f2dd48a3419a1ff978267f482b90a41b6b66ebf2
 ledger-huayan-migration-input-01.csv,huayan-migration-input,101,c3060420344bb8031912c53475d7e1997db5436a96c007faeacf6a74ebffd141
 ledger-legacy-docs-01.csv,legacy-docs,250,82059ff406efd6059717bf09fea51ddef06069c78c449dd8bb16c228418337ff
 ledger-legacy-docs-02.csv,legacy-docs,107,d49cc4a97e48fed10b76d79256c53292b8d43574e1d8da3a48f6c6f1948674f7
-ledger-target-zh-CN-01.csv,target-zh-CN,274,1d722230ec9ffce395cee2dbff20e022e751e73959cbaa4e1aa44e9ee3e55c3a
+ledger-target-zh-CN-01.csv,target-zh-CN,274,0f9def747884091509763c4aa5e4a391f1b3fd5c1b95742e8d995f86d63b9ca2
