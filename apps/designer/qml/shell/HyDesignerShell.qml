@@ -144,6 +144,28 @@ ApplicationWindow {
             }
         })
     })()
+    // Preview consumes the same all-page, read-only binding projection as
+    // validation; unlike lastCanvasWidgets this is independent of visited tabs.
+    readonly property var previewProjectProjection: {
+        const rev = root.currentEditingRevision()
+        const bindingRev = root.bindingEditRevision
+        return root.buildValidationDocument() || ({})
+    }
+    readonly property int previewBindingCount: {
+        const project = root.previewProjectProjection.project || {}
+        let count = 0
+        for (const page of root.asNativeArray(project.pages)) {
+            for (const item of root.asNativeArray(page.items)) {
+                count += root.asNativeArray(item.bindingModels).filter(function (b) {
+                    return b && b.enabled !== false && b.sourceRef && b.targetProperty
+                }).length
+            }
+        }
+        count += root.asNativeArray(root.memberPresentationRefs).filter(function (ref) {
+            return ref && ref.pointId && ref.connectionId && ref.status !== "disabled"
+        }).length
+        return count
+    }
     // 唯一工作台 ViewModel：所有区域的状态、命令、视图规则和预览资格都从这里读取。
     // 真实事实仍由 Shell/Controller 持有；这里只做纯派生，不创建第二份工程事实。
     readonly property var workbench: Workbench.derive({
@@ -162,6 +184,7 @@ ApplicationWindow {
         tagCount: root.overviewTagCount,
         objectBindings: root.objectBindings || {},
         memberPresentationRefs: root.memberPresentationRefs || [],
+        previewBindingCount: root.previewBindingCount,
         activePageId: root.activePageId,
         workspaceCount: root.workspaceCount,
         problemsVisible: root.problemsVisible,
@@ -4647,11 +4670,13 @@ ApplicationWindow {
                     anchors.fill: parent
                     workbench: root.workbench
                     simulationPreviewEnabled: root.simulationPreviewEnabled
-                    objectBindings: root.objectBindings
                     memberPresentationRefs: root.memberPresentationRefs
                     simulateValue: root.simulateValue
                     currentProject: root.currentProject
-                    canvasWidgets: root.lastCanvasWidgets
+                    projectProjection: root.previewProjectProjection
+                    projectFilePath: root.currentProjectFilePath
+                    editingRevision: root.currentEditingRevision()
+                    validationFactKey: root.currentValidationFactKey()
                 }
             }
 
