@@ -138,6 +138,7 @@ if(MINGW)
     endif()
     # Reconfigure when either the locked original or generated unit changes.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/depends/dependencies.lock.json"
         "${_paho_source}" "${_paho_compat_source}")
 
     set(_paho_patched_targets 0)
