@@ -9,6 +9,7 @@ Item {
     id: root
     property bool offlinePreview: false
     property string title: "储罐"
+    property string medium: ""
     property bool hasAlarm: false
     property var level: null          // 液位百分比 0~100
     property var temperature: null    // ℃
@@ -101,7 +102,9 @@ Item {
                     font.pixelSize: 12
                 }
                 Text {
-                    text: root.hasCapacity ? ("容积 " + root.capacity + " m³") : "容积未设置"
+                    text: (root.medium.length > 0 ? root.medium + " · " : "") + (root.hasCapacity ? ("容积 " + root.capacity + " m³") : "容积未设置")
+                    width: parent.width
+                    elide: Text.ElideRight
                     color: HyTokens.textSecondary
                     font.pixelSize: 10
                 }

@@ -19,6 +19,8 @@
 #include <QQuickItem>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQmlComponent>
+#include <memory>
 #include <QQmlProperty>
 #include <QObject>
 #include <QVariant>
@@ -359,6 +361,40 @@ int main(int argc, char** argv)
         window->setWidth(1920); window->setHeight(1080); window->show(); window->requestActivate();
         QTest::qWait(200);
 
+        // The actual published catalog must retain the template selector and
+        // required kits; each designerEntryUri must instantiate a real QQuickItem.
+        const QVariantMap catalog = controller.assetCatalog();
+        const QVariantList templates = catalog.value(QStringLiteral("templates")).toList();
+        const QVariantList components = catalog.value(QStringLiteral("components")).toList();
+        check(templates.size() == 4 && components.size() == 9,
+              QStringLiteral("[C++-AUTHORITY] all installed templates/components are projected to Designer"));
+        bool overviewFound = false;
+        bool processFound = false;
+        for (const auto& value : templates) {
+            const auto t = value.toMap();
+            if (t.value(QStringLiteral("id")).toString() == QStringLiteral("template.industrial.overview-p0")) {
+                // This template intentionally requires no kits.
+                overviewFound = t.value(QStringLiteral("key")).toString() == QStringLiteral("overview-p0")
+                    && t.contains(QStringLiteral("requiredKits"))
+                    && t.value(QStringLiteral("requiredKits")).toList().isEmpty();
+            }
+            if (t.value(QStringLiteral("id")).toString() == QStringLiteral("template.industrial.process-p0")) {
+                const QVariantList kits = t.value(QStringLiteral("requiredKits")).toList();
+                processFound = t.value(QStringLiteral("key")).toString() == QStringLiteral("process-p0")
+                    && kits.size() == 1 && kits.first().toString() == QStringLiteral("kit.conveyor.monitoring");
+            }
+        }
+        check(overviewFound && processFound, QStringLiteral("[C++-AUTHORITY] selector preserves explicit key and exact optional kit dependencies"));
+        for (const auto& value : components) {
+            const auto c = value.toMap();
+            const QUrl uri(c.value(QStringLiteral("designerEntryUri")).toString());
+            QQmlComponent preview(&engine, uri);
+            std::unique_ptr<QObject> item(preview.isReady() ? preview.create(engine.rootContext()) : nullptr);
+            check(qobject_cast<QQuickItem*>(item.get()) != nullptr,
+                  QStringLiteral("[REAL-QML] installed asset preview loads %1: %2")
+                      .arg(c.value(QStringLiteral("id")).toString(), preview.errorString()));
+        }
+
         // [FILE-BOUNDARY-STUB] 仅文件选择替身：加载真实 canonical 工程。
         check(QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(userCopy))),
               QStringLiteral("[FILE-BOUNDARY-STUB] openProjectAt(real .hy)"));
@@ -372,6 +408,14 @@ int main(int argc, char** argv)
         check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectOverview")))),
               QStringLiteral("[REAL-COMMAND] navigate to projectOverview"));
         QTest::qWait(200);
+        QObject* overview = findCanvas(root);
+        check(overview && overview->property("projectReady").toBool()
+              && overview->property("projectName").toString() == cur.value(QStringLiteral("name")).toString()
+              && overview->property("projectFilePath").toString() == userCopy
+              && overview->property("pageCount").toInt() > 0
+              && overview->property("tagCount").toInt() == root->property("overviewTagCount").toInt()
+              && !overview->property("entryPageId").toString().isEmpty(),
+              QStringLiteral("[REAL-QML / AUTHORITY] projectOverview renders current real project identity, pages, points and entry"));
         // Target 设置实际位于 projectSettings（工程设置页），由 projectSettingsPageComponent 提供。
         check(QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("projectSettings")))),
               QStringLiteral("[REAL-COMMAND] navigate to projectSettings project settings"));

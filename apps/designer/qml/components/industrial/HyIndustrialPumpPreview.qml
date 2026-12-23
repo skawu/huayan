@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "../../../../common/qml/theme" as SharedTokens
 
 // 设计时预览构件：渲染设计态水泵状态。这里只展示**设计态示例值**，
 // 实时值由运行态 HyIndustrialPumpRuntime.qml 经 tagManager 绑定，不冒充实时工况。
@@ -10,9 +9,9 @@ import "../../../../common/qml/theme" as SharedTokens
 Item {
     id: root
     property bool offlinePreview: false
-    property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "水泵"
+    property string unitName: ""
     property bool isRunning: false
     property bool hasAlarm: false
     // Same operational-state vocabulary as the authoritative HyPump component:
@@ -22,6 +21,8 @@ Item {
     property int currentState: 0
     property var dischargePressure: null
     property var flowRate: null
+    property var rpm: null
+    property var valveOpening: null
     // 数据新鲜度/连接状态：与权威 HyPump 同一词汇（never-observed/fresh/stale；unknown/connected/...）。
     // 设计期草稿图元没有任何测量值时视为未接入：不得由 isRunning=false/currentState=0 推出「停止」。
     property string tagFreshness: ""
@@ -94,7 +95,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Text {
-                        text: root.title
+                        text: root.title + (root.unitName ? " · " + root.unitName : "")
                         color: HyTokens.textPrimary
                         font.pixelSize: root.compact ? 11 : 13
                         font.bold: true

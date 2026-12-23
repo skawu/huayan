@@ -261,7 +261,10 @@ endforeach()
 # publish real 的范围：真实页面、真实工程副本导出、真实 verify-only 签名 bundle
 # 验签/目录包链路与缺 bundle 的受控拒绝。它不等于正式签发、现场授权、GA
 # 或生产发布验收；这些仍由独立 RuntimePackage/发布证据判定。
-set(_approved_real welcome modelBrowser modelDefinition modelInstances canvas library bindings validation publish)
+# ZT-Story-9 / #1177 的工程闭环批准范围已包含真实驾驶舱。候选实现由
+# RealUIJourney 核验当前工程 ID/名称/路径、页面、点位与主画面入口的实际投影。
+# 本次清单差异随正常 PR 显式审查；real 表示真实实现，不代表 Windows 产品验收。
+set(_approved_real welcome projectOverview modelBrowser modelDefinition modelInstances canvas library bindings validation publish)
 set(_reg_real "")
 foreach(_id IN LISTS _reg_ids)
     if("${_REG_MAT_${_id}}" STREQUAL "real")

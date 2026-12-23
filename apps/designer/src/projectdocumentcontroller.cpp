@@ -7277,7 +7277,13 @@ QVariantMap ProjectDocumentController::assetCatalog()
         auto toTemplate = [](const huayan::application::assets::DesignerTemplateCatalogItem &t) {
             QVariantMap m;
             m["id"]          = fromStd(t.id);
+            m["key"]         = fromStd(t.key);
             m["name"]        = fromStd(t.name);
+            m["version"]     = fromStd(t.version);
+            m["contentSha256"] = fromStd(t.contentSha256);
+            QVariantList requiredKits;
+            for (const auto& id : t.requiredKits) requiredKits.append(fromStd(id));
+            m["requiredKits"] = requiredKits;
             m["industry"]    = fromStd(t.industry);
             m["scenario"]    = fromStd(t.scenario);
             m["description"] = fromStd(t.description);

@@ -5263,8 +5263,10 @@ ApplicationWindow {
                                 Repeater {
                                     model: root.inspectorBindings()
                                     delegate: Text {
+                                        id: inspectorBindingRow
+                                        required property var modelData
                                         Layout.fillWidth: true
-                                        text: modelData.tp.length ? (modelData.tp + " ← " + modelData.ref) : "（无）"
+                                        text: inspectorBindingRow.modelData.tp.length ? (inspectorBindingRow.modelData.tp + " ← " + inspectorBindingRow.modelData.ref) : "（无）"
                                         color: HyTokens.textPrimary
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: HyTokens.fontSizeCaption

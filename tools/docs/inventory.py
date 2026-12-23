@@ -7,7 +7,9 @@ import argparse
 import csv
 import hashlib
 import io
+import os
 import re
+import subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -188,10 +190,23 @@ def iter_documents(root: Path):
     excluded_parts = {".git", "build", "node_modules", ".cache", "__pycache__"}
     docs_root = root / "docs"
     control_root = root / CONTROL_ROOT
-    for path in sorted(root.rglob("*")):
+    # Gitlinks represent separate versioned repositories. Their READMEs and
+    # build files must not change the Huayan ledger when a developer
+    # initializes or updates a locked third-party submodule.
+    gitlinks: set[Path] = set()
+    if (root / ".git").exists():
+        entries = subprocess.check_output(["git", "-C", str(root), "ls-files", "--stage", "-z"])
+        for entry in entries.split(b"\0"):
+            if entry.startswith(b"160000 "):
+                gitlinks.add(root / os.fsdecode(entry.split(b"\t", 1)[1]))
+    paths: list[Path] = []
+    for directory, subdirs, files in os.walk(root):
+        parent = Path(directory)
+        subdirs[:] = [name for name in subdirs if name not in excluded_parts
+                      and parent / name not in gitlinks and parent / name != control_root]
+        paths.extend(parent / name for name in files)
+    for path in sorted(paths):
         if not path.is_file() or any(part in excluded_parts for part in path.parts):
-            continue
-        if control_root == path or control_root in path.parents:
             continue
         suffix = path.suffix.lower()
         under_docs = docs_root in path.parents
