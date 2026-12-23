@@ -1,5 +1,8 @@
 # Changelog
 
+> **版本状态提示 / Release status:** 本文件保留历史研发、构建标识及治理变更记录；条目标题不表示该版本已创建正式 GitHub Release 或已提供可安装制品。
+> Historical development and build identifiers below are not a list of published product releases. Consult [GitHub Releases](https://github.com/skawu/huayan/releases), the [tags](https://github.com/skawu/huayan/tags), and the [release status and delivery criteria](docs/zh-CN/11-版本发布/README.md). Existing historical records are retained unchanged.
+
 ## v0.8.2.1 (2026-06-09) — AI 制度基础架构整合
 
 ### AI Project OS 制度完善

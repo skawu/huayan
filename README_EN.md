@@ -8,7 +8,7 @@ Structured engineering models as the single core of truth across design, runtime
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](#quick-start)
-[![Qt](https://img.shields.io/badge/Qt-6.8.3-41CD52.svg)](#quick-start)
+[![Qt source](https://img.shields.io/badge/Qt%20source-6.8.3-41CD52.svg)](#quick-start)
 [![CMake](https://img.shields.io/badge/CMake-%E2%89%A5%203.22-064F8C.svg)](#quick-start)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-4C8CBF.svg)](#quick-start)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/PULL_REQUEST_TEMPLATE.md)
@@ -18,6 +18,20 @@ Structured engineering models as the single core of truth across design, runtime
 </div>
 
 ---
+
+## Versions and availability
+
+**Huayan is in product development. No verified formal product installation package is currently available.** The following status was checked on 2026-12-23; consult [GitHub Releases](https://github.com/skawu/huayan/releases) and the corresponding version notes for live status.
+
+| Version/channel | Actual status and access |
+|---|---|
+| [V0.1.0.0](https://github.com/skawu/huayan/releases/tag/v0.1.0.0) | Historical source release of the minimum credible Runtime loop, mock data only. Source archives are available, but no software installer assets were uploaded; not for production deployment. |
+| [v0.3.0.0](https://github.com/skawu/huayan/tree/v0.3.0.0) | Historical Git tag without a corresponding GitHub Release; not a formal installer release. |
+| [Historical D1 DEV pre-release](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | Windows x64 Debug / Qt 6.8.3 trial snapshot for isolated development only. It is neither the current source candidate, a production-signed release, nor a field-accepted product. Do not connect it to production equipment. |
+| Current source development | V0.8.2.1 is a development build identifier, not a released product version. The main/develop source configuration uses Qt 6.8.3. Qt 6.12.1 is the migration target with an independent development candidate, not yet qualified for formal release. Use the source-build instructions below. |
+
+- [All tags](https://github.com/skawu/huayan/tags) · [Release status and delivery criteria (Chinese canonical index)](docs/zh-CN/11-版本发布/README.md) · [Historical development changes](CHANGELOG.md).
+- Formal installation, upgrade, rollback, compatibility and support coverage must be provided and verified for the particular release. The capability descriptions below express product design and source-development scope, not a list of features shipped in the historical versions.
 
 ## What Huayan is
 
@@ -60,7 +74,7 @@ Dependencies point inward, and Qt appears only in `apps/` or explicitly named ad
 | Item | Requirement |
 |---|---|
 | Compiler | Windows: Visual Studio 2022 or the Qt-bundled MinGW; Linux: host GCC |
-| Qt | **6.8.3** (required for Designer/Runtime; backend and gateways need no Qt) |
+| Qt | **6.8.3** in the main/develop source configuration (required for Designer/Runtime; backend and gateways need no Qt). Build the independent Qt 6.12.1 migration candidate against its exact source and toolchain requirements; it is not a formal support claim. |
 | CMake | ≥ 3.22; Ninja is taken from the Qt SDK when present |
 | Dependencies | Prepared through submodules and offline artifacts; **no network download by default** |
 
@@ -95,7 +109,7 @@ For backend or gateway work a narrow scope shortens the loop: `./build.cmd dev -
 | `services/` | `hy-*` service entrypoints and lifecycle assembly |
 | `src/` | Reusable platform code: domain, application, runtime, gateways, storage, and more |
 | `schemas/` | Machine-readable contracts shared across modules and processes |
-| `dependence/` | Controlled third-party sources and offline artifacts |
+| `depends/` | Controlled third-party sources and offline artifacts |
 | `deploy/` | Deployment and delivery assets (compose, k8s, k3s, charts, package) |
 | `docs/` | Controlled documentation (`zh-CN` is canonical; en-US, de-DE, ru-RU entries exist) |
 | `examples/` | Minimal sample, capability demos, and industry scenarios |
@@ -118,7 +132,7 @@ For backend or gateway work a narrow scope shortens the loop: `./build.cmd dev -
 
 ## Project status and sources of truth
 
-- The project is under active development; release content follows the [CHANGELOG](CHANGELOG.md) and release notes.
+- The project is under active development. Actual release status is established by [GitHub Releases](https://github.com/skawu/huayan/releases), the corresponding tag and artifact evidence. The [CHANGELOG](CHANGELOG.md) preserves historical development records; it does not establish release status on its own.
 - Only documents with `lifecycle_code: effective` and `source_role: canonical` are authoritative.
 - Field-level facts come from `schemas/`, code, CMake, and tests; dynamic work and validation evidence belong in GitHub Issues and Pull Requests.
 

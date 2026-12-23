@@ -8,7 +8,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)](#快速开始)
-[![Qt](https://img.shields.io/badge/Qt-6.8.3-41CD52.svg)](#快速开始)
+[![Qt source](https://img.shields.io/badge/Qt%20source-6.8.3-41CD52.svg)](#快速开始)
 [![CMake](https://img.shields.io/badge/CMake-%E2%89%A5%203.22-064F8C.svg)](#快速开始)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-4C8CBF.svg)](#快速开始)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](.github/PULL_REQUEST_TEMPLATE.md)
@@ -18,6 +18,20 @@
 </div>
 
 ---
+
+## 版本与获取
+
+**Huayan 仍处于产品研发阶段。目前没有经正式产品发行验证的可下载安装包。** 以下为 2026-12-23 核对结果；实时状况以 [GitHub Releases](https://github.com/skawu/huayan/releases) 和对应版本说明为准。
+
+| 版本/渠道 | 实际状态与获取方式 |
+|---|---|
+| [V0.1.0.0](https://github.com/skawu/huayan/releases/tag/v0.1.0.0) | 历史源码发行：Runtime 最小可信闭环，仅 mock 数据，未上传软件安装资产；可取得该版本源码，不适用于生产部署。 |
+| [v0.3.0.0](https://github.com/skawu/huayan/tree/v0.3.0.0) | 历史 Git 标签，未建立对应 GitHub Release，不是正式安装版。 |
+| [D1 DEV 历史预发布](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | Windows x64 Debug / Qt 6.8.3 试用快照，仅供隔离开发环境；非当前源码候选、非正式签名或现场验收，不连接生产设备。 |
+| 当前源码研发 | 构建标识 V0.8.2.1 并非发行版本号；main/develop 使用 Qt 6.8.3 源码配置。Qt 6.12.1 为迁移目标并已有独立开发候选，尚未取得正式发行资格。使用下方源码构建入口。 |
+
+- [全部标签](https://github.com/skawu/huayan/tags) · [版本说明与交付准入](docs/zh-CN/11-版本发布/README.md) · [历史研发变更](CHANGELOG.md)。
+- 正式安装、升级、回退、兼容性与支持范围须随具体 Release 提供并验证。下面的能力说明反映产品设计及源码研发范围，并非上述历史版本的已交付能力清单。
 
 ## Huayan 是什么
 
@@ -60,7 +74,7 @@ flowchart LR
 | 项目 | 要求 |
 |---|---|
 | 编译器 | Windows：Visual Studio 2022 或 Qt 配套 MinGW；Linux：宿主机 GCC |
-| Qt | **6.8.3**（Designer/Runtime 必需；后台与网关不需要 Qt） |
+| Qt | main/develop 的源码配置为 **6.8.3**；Designer/Runtime 必需，后台与网关不需要 Qt。Qt 6.12.1 迁移候选按其独立精确源码及工具链要求构建，不等同正式支持。 |
 | CMake | ≥ 3.22；Ninja 优先复用 Qt SDK 自带 |
 | 依赖 | 通过 submodule 与离线制品受控准备，**默认不联网下载** |
 
@@ -95,7 +109,7 @@ Designer/Runtime 的实际产物目录取决于所选平台、配置与构建 pr
 | `services/` | `hy-*` 服务进程入口与生命周期装配 |
 | `src/` | 可复用平台源码：domain、application、runtime、gateways、storage 等 |
 | `schemas/` | 跨模块、跨进程共享的机器可读契约 |
-| `dependence/` | 受控第三方源码与离线制品 |
+| `depends/` | 受控第三方源码与离线制品 |
 | `deploy/` | 部署与交付资产（compose、k8s、k3s、charts、package） |
 | `docs/` | 受控文档体系（`zh-CN` 为 canonical，另有 en-US、de-DE、ru-RU 入口） |
 | `examples/` | 最小样例、能力演示与行业场景样例 |
@@ -118,7 +132,7 @@ Designer/Runtime 的实际产物目录取决于所选平台、配置与构建 pr
 
 ## 项目状态与事实源
 
-- 项目处于活跃开发中；发布内容以 [CHANGELOG](CHANGELOG.md) 与 Release 说明为准。
+- 项目处于活跃开发中；实际发行状态以 [GitHub Releases](https://github.com/skawu/huayan/releases)、对应标签与制品证据为准。[CHANGELOG](CHANGELOG.md) 保留历史研发记录，不单独证明发行。
 - 只有 `lifecycle_code: effective` 且 `source_role: canonical` 的文档具有正式效力。
 - 字段级事实以 `schemas/`、代码、CMake 与测试为准；动态任务与验证证据进入 GitHub Issue / PR。
 
