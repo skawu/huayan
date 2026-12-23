@@ -147,8 +147,15 @@ function(huayan_designer_add_qml_test _suffix _main_src)
         set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
         if(OPENSSL_ROOT_DIR AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+            # Expose only the exact runtime DLL, not the whole OpenSSL toolchain
+            # bin directory: MSYS2 UCRT64 also ships competing MinGW C++ runtime
+            # DLLs which must not shadow the compiler runtime selected by Qt.
+            set(_crypto_dir "${CMAKE_BINARY_DIR}/designer-test-openssl")
+            file(MAKE_DIRECTORY "${_crypto_dir}")
+            configure_file("${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                           "${_crypto_dir}/libcrypto-3-x64.dll" COPYONLY)
             set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
-                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OPENSSL_ROOT_DIR}/bin")
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_crypto_dir}")
         endif()
     endif()
 endfunction()
