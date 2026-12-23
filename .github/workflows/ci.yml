@@ -46,20 +46,33 @@ jobs:
         run: |
           set -euo pipefail
 
+          # NUL records preserve Chinese paths, spaces and other legal Git names.
+          # Capture Git's exit status (process substitution can hide failure).
+          changed_paths=$(mktemp)
+          trap 'rm -f "$changed_paths"' EXIT
+          base=""
+          head=""
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
-            mapfile -t files < <(git diff --name-only "$base" "$head")
           elif [[ "${{ github.event_name }}" == "push" ]]; then
             before="${{ github.event.before }}"
             if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
-              mapfile -t files < <(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+              if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                base=HEAD~1
+                head=HEAD
+              fi
             else
-              mapfile -t files < <(git diff --name-only "$before" "${{ github.sha }}")
+              base="$before"
+              head="${{ github.sha }}"
             fi
-          else
-            mapfile -t files < <(git ls-files)
           fi
+          if [[ -n "$base" && -n "$head" ]]; then
+            git diff --name-only --no-renames -z "$base" "$head" > "$changed_paths"
+          else
+            git ls-files -z > "$changed_paths"
+          fi
+          mapfile -d '' -t files < "$changed_paths"
 
           printf 'Changed files:\n'
           printf '  %s\n' "${files[@]:-<none>}"
@@ -70,6 +83,18 @@ jobs:
 
           for file in "${files[@]}"; do
             [[ -z "$file" ]] && continue
+
+            # An exact, content-identical restoration of the POSIX entry point's
+            # executable bit is covered by the unconditional Light repository check.
+            # A content change, removal, mode regression or unknown diff stays build-required.
+            if [[ "$file" == scripts/huayan-build.sh && -n "$base" && -n "$head" ]]; then
+              if entry_change=$(git diff --raw --no-abbrev --no-renames "$base" "$head" -- "$file"); then
+                read -r old_mode new_mode old_blob new_blob status entry_path <<< "$entry_change"
+                if [[ "$old_mode" == :100644 && "$new_mode" == 100755 && "$old_blob" == "$new_blob" && "$status" == M && "$entry_path" == "$file" ]]; then
+                  continue
+                fi
+              fi
+            fi
 
             if [[ "$file" == release/* || "$file" == deploy/* ]]; then
               docs_only="false"
