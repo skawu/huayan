@@ -69,8 +69,9 @@ set_tests_properties(Designer.DesignSystem.Evidence PROPERTIES
 huayan_designer_add_qml_test(RouteContract tst_shell_contract.cpp)
 
 # ── 2b) #1177/#2991：23 页全路由机械走查（IA 归属 + 死链 + 上下文保持） ──
-huayan_designer_add_qml_test(PageMatrix shell_page_matrix_main.cpp
-    "${_ds_test_src}/testprojectcontroller.h")
+huayan_designer_add_qml_test(PageMatrix shell_page_matrix_main.cpp)
+target_compile_definitions(HuayanDesignerPageMatrix PRIVATE
+    PAGE_MATRIX_SAMPLE_PATH="${HUAYAN_REPO_ROOT}/examples/projects/pump-station-monitoring-canonical.hy")
 
 # ── 2c) 应用壳 1920x1080 截图证据（带输出路径与 Head 溯源） ──
 add_executable(HuayanDesignerShellEvidence

@@ -326,7 +326,12 @@ int main(int argc, char* argv[])
         const bool dirtyBefore = window->property("projectDirty").toBool();
         const int nBefore = eng::canvasWidgets(window).size();
         // 直接调用 _doOpen（绕过确认），模拟 Controller 读取失败。
-        const bool opened = eng::invokeBool(window, "_doOpen", QVariant(corruptPath));
+        QVariant openResult;
+        const bool invoked = QMetaObject::invokeMethod(window, "_doOpen", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, openResult), Q_ARG(QVariant, QVariant(corruptPath)),
+            Q_ARG(QVariant, QVariant(false)));
+        eng::check(invoked, "F-path1 actual open transaction was invoked");
+        const bool opened = openResult.toBool();
         QTest::qWait(60);
         const QVariantMap m = window->property("currentProject").toMap();
         const QString curId = m.value(QStringLiteral("projectId")).toString();
@@ -474,7 +479,12 @@ int main(int argc, char* argv[])
         const QString r1 = controller.urlToLocalFile(QStringLiteral("file:///C:/a/b.hy"));
         const QString r2 = controller.urlToLocalFile(QStringLiteral("file:///Users/me/b.hy"));
         const QString r3 = controller.urlToLocalFile(QStringLiteral("C:/a/b.hy"));
-        eng::check(r1 == QStringLiteral("C:/a/b.hy") && r2 == QStringLiteral("/Users/me/b.hy") && r3 == QStringLiteral("C:/a/b.hy"),
+#ifdef Q_OS_WIN
+        const QString driveFile = QStringLiteral("C:/a/b.hy");
+#else
+        const QString driveFile = QStringLiteral("/C:/a/b.hy");
+#endif
+        eng::check(r1 == driveFile && r2 == QStringLiteral("/Users/me/b.hy") && r3 == QStringLiteral("C:/a/b.hy"),
             QStringLiteral("P1 urlToLocalFile: r1=%1 r2=%2 r3=%3").arg(r1).arg(r2).arg(r3).toLocal8Bit().constData());
     }
 

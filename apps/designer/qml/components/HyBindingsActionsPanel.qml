@@ -769,12 +769,14 @@ Rectangle {
                     visible: root.bindingEntries().length > 0
 
                     delegate: Rectangle {
+                        id: bindingRow
+                        required property var modelData
                         width: bindingList.width
                         implicitHeight: 32
                         radius: tokens.radiusSm
-                        color: root.bindingProperty === modelData.propertyName ? root.panelAltColor : "transparent"
+                        color: root.bindingProperty === bindingRow.modelData.propertyName ? root.panelAltColor : "transparent"
                         border.width: 1
-                        border.color: root.bindingProperty === modelData.propertyName ? root.accentColor : root.borderColor
+                        border.color: root.bindingProperty === bindingRow.modelData.propertyName ? root.accentColor : root.borderColor
 
                         RowLayout {
                             anchors.fill: parent
@@ -785,9 +787,9 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 onClicked: root.loadBindingIntoEditor(
-                                    modelData.propertyName, modelData.tag,
-                                    modelData.sourcePath || "", modelData.fallbackRaw,
-                                    modelData.valueType || "")
+                                    bindingRow.modelData.propertyName, bindingRow.modelData.tag,
+                                    bindingRow.modelData.sourcePath || "", bindingRow.modelData.fallbackRaw,
+                                    bindingRow.modelData.valueType || "")
                             }
 
                             ColumnLayout {
@@ -795,14 +797,14 @@ Rectangle {
                                 spacing: 1
 
                                 Text {
-                                    text: modelData.propertyName + (modelData.legacyBindingModel ? " · 工程既有" : "")
+                                    text: bindingRow.modelData.propertyName + (bindingRow.modelData.legacyBindingModel ? " · 工程既有" : "")
                                     color: root.inkColor
                                     font.pixelSize: tokens.fontXs
                                     font.family: root.bodyFontFamily
                                 }
 
                                 Text {
-                                    text: modelData.tag + (modelData.sourcePath ? " → " + modelData.sourcePath : "")
+                                    text: bindingRow.modelData.tag + (bindingRow.modelData.sourcePath ? " → " + bindingRow.modelData.sourcePath : "")
                                     color: root.accentColor
                                     font.pixelSize: tokens.fontXs - 1
                                     font.family: root.monoFontFamily
@@ -810,9 +812,9 @@ Rectangle {
                             }
 
                             ToolButton {
-                                visible: !modelData.legacyBindingModel
+                                visible: !bindingRow.modelData.legacyBindingModel
                                 text: "×"
-                                onClicked: root.removeBinding(modelData.propertyName)
+                                onClicked: root.removeBinding(bindingRow.modelData.propertyName)
                             }
                         }
                     }

@@ -146,8 +146,9 @@ file(CONFIGURE OUTPUT "${HUAYAN_TRUST_ANCHOR_DIR}/release-trust-anchors.json" CO
 # every shipped file regardless of extension: a private key renamed to
 # "id_rsa" or embedded in a ".bin" sidecar must not bypass the gate. Archives
 # also fail closed because a compressed PEM cannot be inspected reliably here.
-# Other known binary payloads are skipped (they cannot carry a PEM text
-# marker); oversized non-binary assets are rejected rather than ignored.
+# Other explicitly classified binary payloads retain the existing exemption;
+# every remaining file (including extensionless executables) is inspected in
+# bounded overlapping byte windows, so size alone never hides a PEM marker.
 set(_huayan_install_scan [=[
 file(GLOB_RECURSE _huayan_delivery_files LIST_DIRECTORIES FALSE "${CMAKE_INSTALL_PREFIX}/*")
 foreach(_p IN LISTS _huayan_delivery_files)
@@ -156,19 +157,56 @@ foreach(_p IN LISTS _huayan_delivery_files)
   if(_ext MATCHES "^(\\.key|\\.p12|\\.pfx|\\.jks|\\.keystore|\\.zip|\\.7z|\\.gz)$")
     message(FATAL_ERROR "Refusing to package private-key or opaque container: ${_p}")
   endif()
-  # Binary payloads cannot contain a textual PEM marker; skip by content class,
-  # never by "unknown extension" (that was the bypass).
+  # Retain the existing compiled/runtime binary and image classifications;
+  # unknown extensions are not exempt (that was the bypass).
   if(_ext MATCHES "^(\\.dll|\\.exe|\\.pdb|\\.lib|\\.obj|\\.o|\\.a|\\.so|\\.dylib|\\.png|\\.jpg|\\.jpeg|\\.gif|\\.bmp|\\.ico|\\.ttf|\\.otf|\\.woff|\\.woff2|\\.qmlc|\\.wasm)$")
     continue()
   endif()
+  # A versioned ELF shared object (lib*.so.N[.N...]) has the same content
+  # class as the existing .so exemption. QtNetwork contains PEM format
+  # marker strings as code constants; those are not private key material.
+  # Require an ELF header with ET_DYN, not a filename alone.
+  get_filename_component(_name "${_p}" NAME)
+  if(_name MATCHES "^lib[^/]+\\.so\\.[0-9]+(\\.[0-9]+)*$")
+    file(READ "${_p}" _elf_header LIMIT 18 HEX)
+    string(LENGTH "${_elf_header}" _elf_len)
+    if(_elf_len EQUAL 36 AND _elf_header MATCHES "^7f454c460[12]0[12]01")
+      string(SUBSTRING "${_elf_header}" 10 2 _elf_endian)
+      string(SUBSTRING "${_elf_header}" 32 4 _elf_type)
+      if((_elf_endian STREQUAL "01" AND _elf_type STREQUAL "0300") OR
+         (_elf_endian STREQUAL "02" AND _elf_type STREQUAL "0003"))
+        continue()
+      endif()
+    endif()
+  endif()
+  # Binary-safe scan: inspect every byte outside the existing explicit binary
+  # exemptions. 64-byte overlap is longer than all accepted PEM BEGIN markers
+  # (max 37 bytes). Bounded memory even for extensionless ELF executables.
   file(SIZE "${_p}" _sz)
-  if(_sz GREATER 2000000)
-    message(FATAL_ERROR "Security scan cannot safely inspect oversized asset: ${_p}")
-  endif()
-  file(READ "${_p}" _c)
-  if(_c MATCHES "-----BEGIN (EC |RSA |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
-    message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
-  endif()
+  set(_offset 0)
+  set(_block 1048576)
+  set(_overlap 64)
+  while(_offset LESS _sz)
+    math(EXPR _remaining "${_sz} - ${_offset}")
+    math(EXPR _length "${_block} + ${_overlap}")
+    if(_remaining LESS _length)
+      set(_length "${_remaining}")
+    endif()
+    file(READ "${_p}" _hex OFFSET ${_offset} LIMIT ${_length} HEX)
+    string(LENGTH "${_hex}" _hex_len)
+    math(EXPR _want "${_length} * 2")
+    if(NOT _hex_len EQUAL _want)
+      message(FATAL_ERROR "Security scan could not inspect complete asset: ${_p}")
+    endif()
+    foreach(_kind IN ITEMS "" "EC " "RSA " "DSA " "OPENSSH " "ENCRYPTED ")
+      string(HEX "-----BEGIN ${_kind}PRIVATE KEY-----" _marker)
+      string(FIND "${_hex}" "${_marker}" _found)
+      if(NOT _found EQUAL -1)
+        message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
+      endif()
+    endforeach()
+    math(EXPR _offset "${_offset} + ${_block}")
+  endwhile()
 endforeach()
 ]=])
 

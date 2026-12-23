@@ -41,6 +41,23 @@ class InventoryTests(unittest.TestCase):
             found = {path.relative_to(root).as_posix() for path in iter_documents(root)}
             self.assertTrue(set(assets).issubset(found))
 
+    def test_initialized_gitlink_is_not_a_huayan_document(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            vendor = root / "depends" / "vendor" / "README.md"
+            vendor.parent.mkdir(parents=True)
+            vendor.write_text("# Third-party\n", encoding="utf-8")
+            own = root / "depends" / "README.md"
+            own.write_text("# Huayan dependency policy\n", encoding="utf-8")
+            # A gitlink entry is a separate repository identity, not a
+            # recursively tracked tree in the host project.
+            subprocess.run(["git", "-C", str(root), "update-index", "--add",
+                            "--cacheinfo", "160000,1111111111111111111111111111111111111111,depends/vendor"],
+                           check=True)
+            found = {path.relative_to(root).as_posix() for path in iter_documents(root)}
+            self.assertEqual(found, {"depends/README.md"})
+
     def test_control_data_does_not_inventory_itself(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

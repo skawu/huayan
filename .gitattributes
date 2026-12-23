@@ -5,6 +5,8 @@
 # with a valid `#!/bin/sh` shebang as the first line.
 build.cmd text eol=native
 
-# Installed industrial asset definitions are verified by raw byte SHA-256.
-# Keep their committed LF bytes identical in Windows and Linux checkouts.
-assets/primitives/industrial-assets/**/*.json text eol=lf
+# Built-in package catalog authenticates raw resource bytes. Preserve the exact
+# committed bytes (including existing CRLF) on every OS and in git archives.
+assets/primitives/industrial-assets/components/*.json -text
+assets/primitives/industrial-assets/kits/*.json -text
+assets/primitives/industrial-assets/templates/*.json -text

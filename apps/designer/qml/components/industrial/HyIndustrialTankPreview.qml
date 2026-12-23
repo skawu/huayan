@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计时预览构件：渲染设计态储罐液位。此处只展示**设计态示例值**，
 // 实时值由运行态 HyIndustrialTankRuntime.qml 经 tagManager 绑定，不冒充实时工况。
@@ -10,6 +9,7 @@ Item {
     id: root
     property bool offlinePreview: false
     property string title: "储罐"
+    property string medium: ""
     property bool hasAlarm: false
     property var level: null          // 液位百分比 0~100
     property var temperature: null    // ℃
@@ -102,7 +102,9 @@ Item {
                     font.pixelSize: 12
                 }
                 Text {
-                    text: root.hasCapacity ? ("容积 " + root.capacity + " m³") : "容积未设置"
+                    text: (root.medium.length > 0 ? root.medium + " · " : "") + (root.hasCapacity ? ("容积 " + root.capacity + " m³") : "容积未设置")
+                    width: parent.width
+                    elide: Text.ElideRight
                     color: HyTokens.textSecondary
                     font.pixelSize: 10
                 }

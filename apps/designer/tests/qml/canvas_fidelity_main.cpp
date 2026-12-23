@@ -39,7 +39,9 @@ QString fidelityFixture(const QString& id)
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
         "  \"metadata\": { \"id\": \"%1\", \"name\": \"session-fidelity\" },\n"
-        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
+        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null,\n"
+        "    \"committedAt\": \"2026-12-22T00:00:00Z\", \"committedBy\": \"canvas-fidelity-test\",\n"
+        "    \"changeSummary\": \"Canvas fidelity fixture\" },\n"
         "  \"content\": {\n"
         "    \"presentation\": {\n"
         "      \"entryPageId\": \"page-1\",\n"
@@ -83,7 +85,8 @@ int main(int argc, char* argv[])
     const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     {
         QFile f(path);
-        if (!f.open(QIODevice::WriteOnly) || f.write(fidelityFixture(id).toUtf8()) != fidelityFixture(id).toUtf8().size()) {
+        const QByteArray fixture = fidelityFixture(id).toUtf8();
+        if (!f.open(QIODevice::WriteOnly) || f.write(fixture) != fixture.size()) {
             std::printf("FAIL: fixture creation\n"); return 1;
         }
         f.close();
@@ -115,6 +118,9 @@ int main(int argc, char* argv[])
         eng::check(curId == id && uuidRe.match(curId).hasMatch() && n == 3,
             QStringLiteral("load via canvas: projectId=%1 isUUID=%2 widgets=%3").arg(curId).arg(uuidRe.match(curId).hasMatch()).arg(n).toLocal8Bit().constData());
         eng::check(pm.size() == 2, QStringLiteral("multi-page: pageModel size=%1").arg(pm.size()).toLocal8Bit().constData());
+        // Never index an empty model after failed admission. Report the real
+        // failure and let CTest fail rather than aborting on QList::at().
+        if (curId != id || n != 3 || pm.size() != 2) return 1;
     }
 
     // ── 编辑一个对象几何（画布内部模型用 w/h 键：w 240 → 320），保留其余对象 ──

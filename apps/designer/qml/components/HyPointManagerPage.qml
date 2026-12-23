@@ -362,8 +362,10 @@ Rectangle {
                 Repeater {
                     model: root.danglingList
                     delegate: Text {
+                        id: danglingRow
+                        required property var modelData
                         Layout.fillWidth: true
-                        text: "⚠ 对象 " + modelData.objectId + " 的 " + (modelData.propertyName || "?") + " 绑定到已不存在的点位 " + modelData.sourceRef + "：请在绑定编辑器中重新绑定或删除。"
+                        text: "⚠ 对象 " + danglingRow.modelData.objectId + " 的 " + (danglingRow.modelData.propertyName || "?") + " 绑定到已不存在的点位 " + danglingRow.modelData.sourceRef + "：请在绑定编辑器中重新绑定或删除。"
                         color: HyTokens.stateBad
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 10
@@ -381,11 +383,13 @@ Rectangle {
                 Repeater {
                     model: root.tagUsageRows
                     delegate: RowLayout {
+                        id: usageRow
+                        required property var modelData
                         Layout.fillWidth: true
                         spacing: 6
-                        Text { Layout.fillWidth: true; text: modelData.tag; color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                        Text { text: String(modelData.count); color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
-                        Text { text: modelData.status; color: modelData.status === "悬空" ? HyTokens.stateCritical : (modelData.status === "已绑定" ? HyTokens.stateGood : HyTokens.textSecondary); font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeCaption }
+                        Text { Layout.fillWidth: true; text: usageRow.modelData.tag; color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                        Text { text: String(usageRow.modelData.count); color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                        Text { text: usageRow.modelData.status; color: usageRow.modelData.status === "悬空" ? HyTokens.stateCritical : (usageRow.modelData.status === "已绑定" ? HyTokens.stateGood : HyTokens.textSecondary); font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeCaption }
                     }
                 }
             }

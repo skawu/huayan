@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计态预览：只展示**设计态示例值**，实时值由运行态经 tagManager 绑定。
 // 结构与 HyIndustrialPumpPreview 一致（Column + Text），避免 Layout 在资产 Loader
@@ -9,12 +8,12 @@ import "qrc:/apps/common/qml/theme" as SharedTokens
 Item {
     id: root
     property bool offlinePreview: false
-    property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "标签数值"
     property string label: ""
     property var value: null
     property string unit: ""
+    property bool emphasis: false
     property string status: "normal"
 
     readonly property bool compact: root.height > 0 && root.height < 120
@@ -70,7 +69,7 @@ Item {
             Text {
                 text: root.shownValue + (root.unit ? " " + root.unit : "")
                 color: HyTokens.brandPrimary
-                font.pixelSize: root.compact ? 18 : 20
+                font.pixelSize: (root.compact ? 18 : 20) + (root.emphasis ? 2 : 0)
                 font.bold: true
             }
 

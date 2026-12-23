@@ -33,6 +33,7 @@ Rectangle {
             model: root.navModel
 
             delegate: NavItem {
+                id: navigationItem
                 required property var modelData
                 required property int index
 
@@ -44,8 +45,8 @@ Rectangle {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.currentIndex = index
-                    onEntered: if (index !== root.currentIndex) parent.itemHovered = true
-                    onExited: parent.itemHovered = false
+                    onEntered: if (index !== root.currentIndex) navigationItem.itemHovered = true
+                    onExited: navigationItem.itemHovered = false
                 }
             }
         }

@@ -1564,14 +1564,29 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
 {
     ProjectDocumentReadResult result;
 
+    // An existing directory (or special file) may be openable by ifstream
+    // on POSIX, but attempting to read it can throw or block. Reject it
+    // before parsing and contain a read failure even if the path changes.
+    std::error_code pathError;
+    if (!std::filesystem::is_regular_file(target, pathError)) {
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project path is not a readable regular file";
+        return result;
+    }
     std::ifstream in(target, std::ios::binary);
     if (!in) {
         result.status = ProjectDocumentReadStatus::FileUnavailable;
         result.detail = "project file cannot be opened for reading";
         return result;
     }
-    std::string json((std::istreambuf_iterator<char>(in)),
-                     std::istreambuf_iterator<char>());
+    std::string json;
+    try {
+        json.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    } catch (const std::ios_base::failure&) {
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project file could not be read completely";
+        return result;
+    }
     if (json.empty()) {
         result.status = ProjectDocumentReadStatus::FileUnavailable;
         result.detail = "project file is empty";
@@ -1639,6 +1654,33 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
             requireUniqueCanonicalFields(d["metadata"], "metadata");
             requireUniqueCanonicalFields(d["revision"], "revision");
             requireCanonicalCoreFields(d["metadata"], d["revision"]);
+        }
+        // Published presentation remains an opaque, extensible domain. Its
+        // known page/item collections, when present, must nevertheless keep
+        // their structural types. Otherwise a malformed array is projected
+        // as an empty canvas and a later save can silently discard contents.
+        if (d.HasMember("content") && d["content"].IsObject()) {
+            const auto& content = d["content"];
+            if (content.HasMember("presentation") && content["presentation"].IsObject()) {
+                const auto& presentation = content["presentation"];
+                if (presentation.HasMember("pages")) {
+                    const auto& pages = presentation["pages"];
+                    if (!pages.IsArray())
+                        throw std::runtime_error("canonical presentation.pages must be an array");
+                    for (const auto& page : pages.GetArray()) {
+                        if (!page.IsObject())
+                            throw std::runtime_error("canonical presentation page must be an object");
+                        if (page.HasMember("items")) {
+                            const auto& items = page["items"];
+                            if (!items.IsArray())
+                                throw std::runtime_error("canonical presentation page.items must be an array");
+                            for (const auto& item : items.GetArray())
+                                if (!item.IsObject())
+                                    throw std::runtime_error("canonical presentation item must be an object");
+                        }
+                    }
+                }
+            }
         }
         doc = deserializeProject(json);
     } catch (const std::exception& exc) {

@@ -220,13 +220,14 @@ Rectangle {
                         }
 
                         TabButton {
+                            id: basicInfoTab
                             text: "基本信息"
                             font.pixelSize: 13
                             font.family: HyTokens.fontFamily
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                text: basicInfoTab.text
+                                font: basicInfoTab.font
+                                color: basicInfoTab.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -236,18 +237,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                    color: basicInfoTab.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: ioParametersTab
                             text: "IO参数"
                             font.pixelSize: 13
                             font.family: HyTokens.fontFamily
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                text: ioParametersTab.text
+                                font: ioParametersTab.font
+                                color: ioParametersTab.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -257,18 +259,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                    color: ioParametersTab.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: registersTab
                             text: "寄存器"
                             font.pixelSize: 13
                             font.family: HyTokens.fontFamily
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                text: registersTab.text
+                                font: registersTab.font
+                                color: registersTab.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -278,18 +281,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                    color: registersTab.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: controlCommandsTab
                             text: "控制命令"
                             font.pixelSize: 13
                             font.family: HyTokens.fontFamily
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                text: controlCommandsTab.text
+                                font: controlCommandsTab.font
+                                color: controlCommandsTab.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -299,18 +303,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                    color: controlCommandsTab.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: variableMappingTab
                             text: "变量映射"
                             font.pixelSize: 13
                             font.family: HyTokens.fontFamily
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                text: variableMappingTab.text
+                                font: variableMappingTab.font
+                                color: variableMappingTab.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -320,18 +325,19 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                    color: variableMappingTab.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
                         TabButton {
+                            id: alarmRulesTab
                             text: "告警规则"
                             font.pixelSize: 13
                             font.family: HyTokens.fontFamily
                             contentItem: Text {
-                                text: parent.text
-                                font: parent.font
-                                color: parent.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
+                                text: alarmRulesTab.text
+                                font: alarmRulesTab.font
+                                color: alarmRulesTab.checked ? HyTokens.brandPrimary : HyTokens.textSecondary
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
@@ -341,7 +347,7 @@ Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
                                     height: 2
-                                    color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                    color: alarmRulesTab.checked ? HyTokens.brandPrimary : "transparent"
                                 }
                             }
                         }
@@ -466,59 +472,61 @@ Rectangle {
                                 }
                                 ButtonGroup { id: enableGroup }
                                 RadioButton {
+                                    id: deviceEnabledRadio
                                     text: "启用"
                                     checked: true
                                     ButtonGroup.group: enableGroup
                                     font.pixelSize: 12
                                     font.family: HyTokens.fontFamily
                                     contentItem: Text {
-                                        text: parent.text
-                                        font: parent.font
-                                        color: parent.checked ? HyTokens.textPrimary : HyTokens.textSecondary
+                                        text: deviceEnabledRadio.text
+                                        font: deviceEnabledRadio.font
+                                        color: deviceEnabledRadio.checked ? HyTokens.textPrimary : HyTokens.textSecondary
                                         verticalAlignment: Text.AlignVCenter
-                                        leftPadding: parent.indicator.width + parent.spacing
+                                        leftPadding: deviceEnabledRadio.indicator.width + deviceEnabledRadio.spacing
                                     }
                                     indicator: Rectangle {
                                         implicitWidth: 16; implicitHeight: 16
-                                        x: parent.leftPadding
+                                        x: deviceEnabledRadio.leftPadding
                                         y: parent.height / 2 - height / 2
                                         radius: 8
                                         border.width: 1.5
-                                        border.color: parent.checked ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
+                                        border.color: deviceEnabledRadio.checked ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                                         color: "transparent"
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 8; height: 8
                                             radius: 4
-                                            color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                            color: deviceEnabledRadio.checked ? HyTokens.brandPrimary : "transparent"
                                         }
                                     }
                                 }
                                 RadioButton {
+                                    id: deviceDisabledRadio
                                     text: "禁用"
                                     ButtonGroup.group: enableGroup
                                     font.pixelSize: 12
                                     font.family: HyTokens.fontFamily
                                     contentItem: Text {
-                                        text: parent.text
-                                        font: parent.font
-                                        color: parent.checked ? HyTokens.textPrimary : HyTokens.textSecondary
+                                        text: deviceDisabledRadio.text
+                                        font: deviceDisabledRadio.font
+                                        color: deviceDisabledRadio.checked ? HyTokens.textPrimary : HyTokens.textSecondary
                                         verticalAlignment: Text.AlignVCenter
-                                        leftPadding: parent.indicator.width + parent.spacing
+                                        leftPadding: deviceDisabledRadio.indicator.width + deviceDisabledRadio.spacing
                                     }
                                     indicator: Rectangle {
                                         implicitWidth: 16; implicitHeight: 16
-                                        x: parent.leftPadding
+                                        x: deviceDisabledRadio.leftPadding
                                         y: parent.height / 2 - height / 2
                                         radius: 8
                                         border.width: 1.5
-                                        border.color: parent.checked ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
+                                        border.color: deviceDisabledRadio.checked ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                                         color: "transparent"
                                         Rectangle {
                                             anchors.centerIn: parent
                                             width: 8; height: 8
                                             radius: 4
-                                            color: parent.parent.checked ? HyTokens.brandPrimary : "transparent"
+                                            color: deviceDisabledRadio.checked ? HyTokens.brandPrimary : "transparent"
                                         }
                                     }
                                 }
@@ -681,6 +689,7 @@ Rectangle {
     }
 
     component FormRow: RowLayout {
+        id: formRow
         property string label: ""
         property string value: ""
         Layout.fillWidth: true
@@ -704,7 +713,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: parent.left
                 anchors.leftMargin: 8
-                text: parent.parent.value
+                text: formRow.value
                 color: HyTokens.textPrimary
                 font.pixelSize: 12
                 font.family: HyTokens.fontCodeFamily

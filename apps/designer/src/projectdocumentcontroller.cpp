@@ -7,7 +7,6 @@
 #include "objectdraftediting.h"
 #include "applicationdraftediting.h"
 #include "runtimepackageexporter.h"
-#include "designerassetpackagecatalog.h"
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
 #include "runtime_native/RuntimePackageAdmission.h"
@@ -33,6 +32,7 @@
 #include <rapidjson/writer.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <huayan/application/assets/DesignerAssetCatalog.h>
+#include "hydesignerassetpackagecatalog.h"
 #include <huayan/application/assets/ComponentInstanceMaterializer.h>
 
 #include <QJsonArray>
@@ -161,7 +161,7 @@ huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAsset
 {
     huayan::application::assets::DesignerAssetCatalogSnapshot merged;
     for (const auto& dir : packageDirs) {
-        if (auto pkg = huayan::designer::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
+        if (auto pkg = huayan::designer::assets::makeDesignerAssetCatalogSnapshotFromPackage(dir)) {
             for (const auto& c : pkg->components) {
                 merged.components.push_back(c);
             }
@@ -7277,7 +7277,13 @@ QVariantMap ProjectDocumentController::assetCatalog()
         auto toTemplate = [](const huayan::application::assets::DesignerTemplateCatalogItem &t) {
             QVariantMap m;
             m["id"]          = fromStd(t.id);
+            m["key"]         = fromStd(t.key);
             m["name"]        = fromStd(t.name);
+            m["version"]     = fromStd(t.version);
+            m["contentSha256"] = fromStd(t.contentSha256);
+            QVariantList requiredKits;
+            for (const auto& id : t.requiredKits) requiredKits.append(fromStd(id));
+            m["requiredKits"] = requiredKits;
             m["industry"]    = fromStd(t.industry);
             m["scenario"]    = fromStd(t.scenario);
             m["description"] = fromStd(t.description);

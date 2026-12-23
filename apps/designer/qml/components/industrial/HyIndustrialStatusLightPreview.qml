@@ -1,13 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计态预览：只展示**设计态示例状态**，实时状态由运行态经 tagManager 绑定。
 Item {
     id: root
     property bool offlinePreview: false
-    property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "状态灯"
     property string label: ""

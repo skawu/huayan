@@ -20,6 +20,7 @@
 #include <QFile>
 #include <QDir>
 #include <QTemporaryDir>
+#include <QStandardPaths>
 #include <QUuid>
 #include <cstdio>
 
@@ -48,10 +49,8 @@ int main(int argc, char* argv[])
 {
     // C. 隔离新建工程测试：先捕获真实环境仓库位置（事后核对无污染），再用 QTemporaryDir 约束
     // 本测试使用的工程仓库与文件位置，禁止写入开发人员正式 AppData 工程库。
-    const QByteArray origUser = qgetenv("USERPROFILE");
-    const QByteArray origAppData = qgetenv("APPDATA");
     const QString realEngRepo = QDir::homePath() + QStringLiteral("/.huayan/engineering-projects");
-    const QString realDesignerDir = QString::fromLocal8Bit(origAppData) + QStringLiteral("/huayan/designer");
+    const QString realDesignerDir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/huayan/designer");
     auto listDir = [](const QString& d) {
         QDir dir(d);
         QStringList e = dir.entryList(QDir::Dirs | QDir::Files | QDir::NoDotAndDotDot);
@@ -61,20 +60,26 @@ int main(int argc, char* argv[])
     const QStringList beforeEng = listDir(realEngRepo);
     const QStringList beforeDes = listDir(realDesignerDir);
 
-    // 重定向工程仓库/可写位置到临时目录：engineeringProjectsDir 用 HomeLocation(USERPROFILE)，
-    // projectFilePath 用 AppDataLocation(APPDATA)，二者均指向临时根，确保零真实仓库写入。
+    // Windows AppData and Linux XDG data/config/cache must all resolve to
+    // the test-only temporary tree before QGuiApplication is constructed.
     QTemporaryDir tmp;
     const QByteArray tmpRoot = tmp.path().toLocal8Bit();
     qputenv("APPDATA", tmpRoot);
     qputenv("LOCALAPPDATA", tmpRoot);
     qputenv("USERPROFILE", tmpRoot);
     qputenv("HUAYAN_HOME_DIR", tmpRoot);
+    qputenv("HOME", tmpRoot);
+    qputenv("XDG_DATA_HOME", tmpRoot + "/data");
+    qputenv("XDG_CONFIG_HOME", tmpRoot + "/config");
+    qputenv("XDG_CACHE_HOME", tmpRoot + "/cache");
 
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("HuayanTest"));
+    QCoreApplication::setOrganizationDomain(QStringLiteral("huayan.test"));
 
     ProjectDocumentController controller;
     QObject::connect(&app, &QGuiApplication::aboutToQuit, &controller, &QObject::deleteLater);
@@ -110,7 +115,7 @@ int main(int argc, char* argv[])
         // 新建后 canonical 文件尚不存在（首次保存契约）。
         newPath = controller.projectFilePath(newId);
         const bool existsBeforeSave = QFile::exists(newPath);
-        const bool underTemp = newPath.startsWith(tmp.path());
+        const bool underTemp = QDir::cleanPath(newPath).startsWith(QDir::cleanPath(tmp.path()) + QStringLiteral("/"));
         eng::check(!newId.isEmpty() && ready && !existsBeforeSave && underTemp,
             QStringLiteral("create: id=%1 ready=%2 fileExistsBeforeSave=%3 underTemp=%4")
                 .arg(newId).arg(ready).arg(existsBeforeSave).arg(underTemp).toLocal8Bit().constData());

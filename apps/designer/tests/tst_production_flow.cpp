@@ -13,7 +13,7 @@
 // 只读断言，不改产品行为。
 
 #include "projectdocumentcontroller.h"
-#include "designerassetpackagecatalog.h"
+#include "hydesignerassetpackagecatalog.h"
 #include "ReleaseAuthority.h"
 
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
@@ -29,6 +29,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -1001,6 +1002,39 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
         std::filesystem::remove_all(root);
     }
 
+    // All installed built-in assets must survive the strict Schema and
+    // projection contract, including optional explicit template selectors.
+    {
+        const auto source = std::filesystem::path(HUAYAN_SOURCE_ROOT);
+        const auto package = source / "assets/primitives/industrial-assets";
+        const auto catalog = QJsonDocument::fromJson(
+            QByteArray::fromStdString(readAll(package / "catalog.json"))).object();
+        const auto snapshot = huayan::designer::assets::makeDesignerAssetCatalogSnapshotFromPackage(
+            QString::fromStdString(package.string()));
+        check(snapshot && snapshot->components.size() == size_t(catalog.value(QStringLiteral("components")).toArray().size())
+              && snapshot->kits.size() == size_t(catalog.value(QStringLiteral("kits")).toArray().size())
+              && snapshot->templates.size() == size_t(catalog.value(QStringLiteral("templates")).toArray().size()),
+              "asset package: all registered components/kits/templates project with strict Schema");
+        if (snapshot) {
+            const auto item = std::find_if(snapshot->templates.begin(), snapshot->templates.end(),
+                [](const auto& t) { return t.id == "template.industrial.overview-p0"; });
+            check(item != snapshot->templates.end() && item->key == "overview-p0",
+                  "asset package: explicit template selector key projects unchanged");
+        }
+        auto templateJson = QJsonDocument::fromJson(QByteArray::fromStdString(
+            readAll(package / "templates/template.industrial.overview-p0.json"))).object();
+        const auto schema = source / "schemas/assets/template.schema.json";
+        templateJson.insert(QStringLiteral("key"), 123);
+        const auto invalidKey = QJsonDocument(templateJson).toJson().toStdString();
+        check(!huayan::foundation::schema::validateJsonAgainstSchema(schema, invalidKey).first,
+              "asset package: selector rejects non-string values");
+        templateJson.insert(QStringLiteral("key"), QStringLiteral("overview-p0"));
+        templateJson.insert(QStringLiteral("unregisteredField"), true);
+        const auto invalidField = QJsonDocument(templateJson).toJson().toStdString();
+        check(!huayan::foundation::schema::validateJsonAgainstSchema(schema, invalidField).first,
+              "asset package: unknown template fields remain rejected");
+    }
+
     // AssetPackage adapter: real definition and schema; reject missing manifest identity.
     {
         const auto root = makeRoot("asset-package");
@@ -1027,7 +1061,7 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
         auto load = [&](const QJsonArray& resources) {
             catalog.insert(QStringLiteral("resources"), resources);
             writeText(root / "catalog.json", QJsonDocument(catalog).toJson().toStdString());
-            return huayan::designer::makeDesignerAssetCatalogSnapshotFromPackage(rootPath);
+            return huayan::designer::assets::makeDesignerAssetCatalogSnapshotFromPackage(rootPath);
         };
         const auto valid = load(QJsonArray{entry});
         check(valid && valid->components.size() == 1,

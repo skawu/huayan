@@ -33,9 +33,6 @@ PERMISSION_GRANT_RE = re.compile(
     r"(已授权|已批准|已同意|可以.*执行|允许.*执行|granted|approved|已获得.*授权)", re.IGNORECASE)
 HUMAN_STOP_RE = re.compile(
     r"(停止任务|请停止|结束任务|停止吧|end the task|stop now|please stop|够了|收工)", re.IGNORECASE)
-WRAPUP_RE = re.compile(
-    r"(实际成果|验证结果|验收结果|阻塞|回执|PR链接|PR 链接|交付|已完成|提交|推送|本轮|结果|结论|摘要)",
-    re.IGNORECASE)
 
 
 def _log(msg):
@@ -111,7 +108,6 @@ def analyze_transcript(messages):
         text = m.get("text", "")
         if not text:
             continue
-        role = str(m.get("role") or "").lower()
         if COMPLETION_RE.search(text):
             completion_claim = True
         if PENDING_RE.search(text):

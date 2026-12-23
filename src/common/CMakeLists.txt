@@ -15,8 +15,8 @@ add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     # 条目一并移除);ITagService 的唯一实现即 TagServiceAdapter。
     core/services/runtimedatabridge.cpp
     core/services/runtimedatabridge.h
-    core/services/tagserviceadapter.cpp
-    core/services/tagserviceadapter.h
+    core/services/TagServiceAdapter.cpp
+    core/services/TagServiceAdapter.h
     ../contracts/services/ibindingengine.h
     ../contracts/services/iactionexecutor.h
     core/services/iprotocoladapter.cpp
@@ -57,6 +57,13 @@ generate_export_header(HuayanShared
     EXPORT_FILE_NAME huayanshared_export.h
 )
 target_sources(HuayanShared PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/huayanshared_export.h)
+# CMake's WINDOWS_EXPORT_ALL_SYMBOLS is MS-compatible toolchain only.
+# GNU ld disables its automatic export once any symbol has dllexport;
+# retain the same DLL ABI for the unannotated C++ consumers under MinGW.
+if(MINGW AND BUILD_SHARED_LIBS)
+    target_link_options(HuayanShared PRIVATE "LINKER:--export-all-symbols")
+endif()
+
 
 # 共享库只暴露正式根目录，已退役的 components/models/themes/utils 目录不再保留。
 target_include_directories(HuayanShared

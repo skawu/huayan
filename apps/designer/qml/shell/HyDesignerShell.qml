@@ -2777,6 +2777,11 @@ ApplicationWindow {
                 const curId = (root.currentProject || {}).projectId || ""
                 const sameProject = editing && editing.project
                     && String(editing.project.projectId || "") === String(curId)
+                // beginEditing emits synchronously before _doOpen publishes the
+                // new shell identity/path. Do not reload the previous project
+                // during that transition: loadProject mutates the component
+                // catalog. _doOpen refreshes explicitly after publishing both.
+                if (editing && editing.project && !sameProject) return
                 const doc = sameProject ? editing
                     : projectDocumentController.loadProject(root.currentProjectFilePath)
                 if (doc && doc.project) {
@@ -5263,8 +5268,10 @@ ApplicationWindow {
                                 Repeater {
                                     model: root.inspectorBindings()
                                     delegate: Text {
+                                        id: inspectorBindingRow
+                                        required property var modelData
                                         Layout.fillWidth: true
-                                        text: modelData.tp.length ? (modelData.tp + " ← " + modelData.ref) : "（无）"
+                                        text: inspectorBindingRow.modelData.tp.length ? (inspectorBindingRow.modelData.tp + " ← " + inspectorBindingRow.modelData.ref) : "（无）"
                                         color: HyTokens.textPrimary
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: HyTokens.fontSizeCaption

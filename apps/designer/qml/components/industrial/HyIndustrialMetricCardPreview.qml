@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计时预览构件：渲染设计态标题 / 数值 / 单位 / 状态。
 // 实时值由运行态 HyIndustrialMetricCardRuntime.qml 经 tagManager 绑定；
@@ -9,7 +8,6 @@ import "qrc:/apps/common/qml/theme" as SharedTokens
 Item {
     id: root
     property bool offlinePreview: false
-    property var tokens: SharedTokens.HySharedDesignTokens
     property string assetId: ""
     property string title: "指标卡"
     property string unit: ""

@@ -62,6 +62,11 @@ int main(int argc, char* argv[])
     qputenv("APPDATA", tmpRoot);
     qputenv("LOCALAPPDATA", tmpRoot);
     qputenv("USERPROFILE", tmpRoot);
+    qputenv("HUAYAN_HOME_DIR", tmpRoot);
+    qputenv("HOME", tmpRoot);
+    qputenv("XDG_DATA_HOME", tmpRoot + "/data");
+    qputenv("XDG_CONFIG_HOME", tmpRoot + "/config");
+    qputenv("XDG_CACHE_HOME", tmpRoot + "/cache");
 
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);

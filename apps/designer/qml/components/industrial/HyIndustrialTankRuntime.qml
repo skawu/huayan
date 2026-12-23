@@ -10,6 +10,7 @@ import Huayan.DesignSystem 1.0
 Item {
     id: root
     property string title: "储罐"
+    property string medium: ""
     property bool hasAlarm: false
     property var level: 0
     property var temperature: 0

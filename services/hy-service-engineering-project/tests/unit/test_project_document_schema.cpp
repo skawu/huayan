@@ -56,6 +56,16 @@ int main()
 
     ProjectRepository repo(tmpRoot);
 
+    // POSIX can open a directory with ifstream but reading it throws.
+    // An invalid save target must be diagnosed without crashing or changing it.
+    const auto directoryTarget = tmpRoot / "directory.hy";
+    std::filesystem::create_directory(directoryTarget);
+    const auto directoryRead = ProjectRepository::readDocumentFromPathDiagnosed(directoryTarget);
+    CONTRACT(directoryRead.status == ProjectRepository::ProjectDocumentReadStatus::FileUnavailable,
+             "directory target is rejected through the diagnosed canonical reader");
+    CONTRACT(std::filesystem::is_directory(directoryTarget),
+             "directory target remains unchanged");
+
     // ── 真实落盘 + SchemaRegistry 校验（完整 rapidjson 校验路径）──
     ProjectDocument doc;
     doc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";  // 合法 lowercase RFC 9562 UUIDv4
@@ -393,6 +403,43 @@ int main()
             try { (void) ProjectRepository::deserializeProject(out); }
             catch (const std::exception&) { acceptsValid = false; }
             CONTRACT(acceptsValid, "valid canonical baseline remains readable");
+            auto replacePresentation = [](rapidjson::Document& d, const char* json) {
+                rapidjson::Document fragment;
+                fragment.Parse(json);
+                rapidjson::Value presentation;
+                presentation.CopyFrom(fragment, d.GetAllocator());
+                auto& content = d["content"];
+                if (content.HasMember("presentation")) content["presentation"].Swap(presentation);
+                else content.AddMember("presentation", presentation, d.GetAllocator());
+            };
+            expectRefused("presentation.pages rejects malformed scalar", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":"not-an-array"})");
+            });
+            expectRefused("presentation.pages rejects non-object element", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":[17]})");
+            });
+            expectRefused("presentation page.items rejects malformed scalar", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":[{"id":"page-1","items":"not-an-array"}]})");
+            });
+            expectRefused("presentation page.items rejects non-object element", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":[{"id":"page-1","items":[17]}]})");
+            });
+            // Legitimate empty and extensible presentations remain accepted.
+            for (const char* shape : {R"({})", R"({"pages":[],"customExtension":{"value":1}})",
+                                     R"({"pages":[{"id":"page-1","items":[],"customExtension":2}]})"}) {
+                rapidjson::Document valid;
+                valid.Parse(out.c_str());
+                replacePresentation(valid, shape);
+                const auto validPath = tmpRoot / "presentation-valid.hy";
+                {
+                    std::ofstream file(validPath, std::ios::binary | std::ios::trunc);
+                    const auto bytes = canonicalJson(valid);
+                    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+                }
+                CONTRACT(ProjectRepository::readDocumentFromPath(validPath).has_value(),
+                         "well-shaped empty or extensible presentation is readable");
+                std::filesystem::remove(validPath);
+            }
             expectRefused("metadata.id required", [](rapidjson::Document& d) {
                 d["metadata"].RemoveMember("id");
             });

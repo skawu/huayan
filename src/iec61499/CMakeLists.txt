@@ -70,6 +70,13 @@ generate_export_header(huayan_iec61499_model
     EXPORT_FILE_NAME huayan_iec61499_model_export.h
 )
 target_sources(huayan_iec61499_model PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/huayan_iec61499_model_export.h)
+# CMake's WINDOWS_EXPORT_ALL_SYMBOLS is MS-compatible toolchain only.
+# GNU ld disables its automatic export once any symbol has dllexport;
+# retain the same DLL ABI for the unannotated C++ consumers under MinGW.
+if(MINGW AND BUILD_SHARED_LIBS)
+    target_link_options(huayan_iec61499_model PRIVATE "LINKER:--export-all-symbols")
+endif()
+
 
 target_include_directories(huayan_iec61499_model
     PUBLIC

@@ -141,9 +141,9 @@ QByteArray encodePublish(const QString& topic, const QByteArray& payload)
 class MiniMqttBroker
 {
 public:
-    explicit MiniMqttBroker(QObject* context) : m_context(context)
+    MiniMqttBroker()
     {
-        QObject::connect(&m_server, &QTcpServer::newConnection, m_context,
+        QObject::connect(&m_server, &QTcpServer::newConnection, &m_server,
                          [this] { onNewConnection(); });
     }
 
@@ -161,9 +161,13 @@ public:
         m_server.close();
         const auto snapshot = m_clients;
         for (Client* client : snapshot) {
-            client->socket->abort();
+            if (!m_clients.contains(client)) {
+                continue;
+            }
+            auto* socket = client->socket;
+            removeClient(client);
+            socket->abort();
         }
-        m_clients.clear();
     }
 
     /// Drop every live client connection (simulates broker-side/network loss).
@@ -171,7 +175,9 @@ public:
     {
         const auto snapshot = m_clients;
         for (Client* client : snapshot) {
-            client->socket->abort();
+            if (m_clients.contains(client)) {
+                client->socket->abort();
+            }
         }
     }
 
@@ -195,11 +201,11 @@ private:
             auto* client = new Client;
             client->socket = socket;
             m_clients.append(client);
-            QObject::connect(socket, &QTcpSocket::readyRead, m_context, [this, client] {
+            QObject::connect(socket, &QTcpSocket::readyRead, &m_server, [this, client] {
                 client->buffer += client->socket->readAll();
                 drain(client);
             });
-            QObject::connect(socket, &QTcpSocket::disconnected, m_context,
+            QObject::connect(socket, &QTcpSocket::disconnected, &m_server,
                              [this, client] { removeClient(client); });
         }
     }
@@ -207,13 +213,17 @@ private:
     void removeClient(Client* client)
     {
         m_clients.removeAll(client);
+        // A socket may emit disconnected synchronously from disconnectFromHost
+        // or abort. No callback may retain a freed Client.
+        QObject::disconnect(client->socket, nullptr, &m_server, nullptr);
         client->socket->deleteLater();
         delete client;
     }
 
     void drain(Client* client)
     {
-        for (;;) {
+        // handle() may synchronously disconnect and delete this Client.
+        while (m_clients.contains(client)) {
             if (client->buffer.size() < 2) {
                 return;
             }
@@ -312,7 +322,7 @@ private:
             }
             const QString topic = QString::fromUtf8(body.mid(2, topicLength));
             route(topic, body.mid(offset));
-            if (qos == 1) {
+            if (qos == 1 && m_clients.contains(client)) {
                 QByteArray ack;
                 ack.append(static_cast<char>(0x40));
                 ack.append(static_cast<char>(0x02));
@@ -330,8 +340,9 @@ private:
     void route(const QString& topic, const QByteArray& payload)
     {
         const QByteArray frame = encodePublish(topic, payload);
-        for (Client* client : m_clients) {
-            if (!client->subscribed) {
+        const auto snapshot = m_clients;
+        for (Client* client : snapshot) {
+            if (!m_clients.contains(client) || !client->subscribed) {
                 continue;
             }
             for (const QString& filter : client->filters) {
@@ -343,7 +354,6 @@ private:
         }
     }
 
-    QObject* m_context = nullptr;
     QTcpServer m_server;
     QList<Client*> m_clients;
 };
@@ -605,7 +615,7 @@ private:
     Rig* makeRig(const huayan::runtime::package::AdmittedPackageInfo& info, quint16 port)
     {
         auto* rig = new Rig;
-        rig->broker = new MiniMqttBroker(this);
+        rig->broker = new MiniMqttBroker();
         Q_ASSERT(rig->broker->start());
         rig->store = new huayan::tagstore::InMemoryTagStore();
         rig->tags = new TagServiceAdapter(*rig->store, *rig->store, nullptr);
@@ -663,7 +673,7 @@ private:
             error = QStringLiteral("package produce failed");
             return false;
         }
-        MiniMqttBroker broker(this);
+        MiniMqttBroker broker;
         if (!broker.start()) {
             error = QStringLiteral("in-process broker failed to start");
             return false;
@@ -737,7 +747,7 @@ private:
                                     double value, QString& error)
     {
 #ifdef HUAYAN_RUNTIME_EXE
-        MiniMqttBroker broker(this);
+        MiniMqttBroker broker;
         if (!broker.start()) {
             error = QStringLiteral("in-process broker failed to start");
             return false;
@@ -803,6 +813,28 @@ private slots:
         QVERIFY2(m_tmp.isValid(), "test needs a temporary workspace");
         huayan::service::engineeringpackage::ReleaseAuthority::loadSigningKey(
             kTestReleaseSigningKeyPem);
+    }
+
+    // The MQTT broker is a test fixture, but its disconnect path must not
+    // dereference destroyed clients or carry callbacks into a later session.
+    void brokerDisconnectDoesNotReuseClient()
+    {
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        QTcpSocket first;
+        first.connectToHost(QHostAddress::LocalHost, broker.port());
+        QTRY_COMPARE(first.state(), QAbstractSocket::ConnectedState);
+        // DISCONNECT followed by an unread PINGREQ in the same receive buffer.
+        QCOMPARE(first.write(QByteArray::fromHex("e000c000")), qint64(4));
+        QTRY_COMPARE(first.state(), QAbstractSocket::UnconnectedState);
+        QTcpSocket next;
+        next.connectToHost(QHostAddress::LocalHost, broker.port());
+        QTRY_COMPARE(next.state(), QAbstractSocket::ConnectedState);
+        QCOMPARE(next.write(QByteArray::fromHex("c000")), qint64(2));
+        QTRY_VERIFY(next.bytesAvailable() >= 2);
+        QCOMPARE(next.read(2), QByteArray::fromHex("d000"));
+        broker.stop();
+        QTRY_COMPARE(next.state(), QAbstractSocket::UnconnectedState);
     }
 
     /// Native admission accepts the ONE producer's output and exposes the package

@@ -29,6 +29,10 @@ find_package(Threads REQUIRED)
 # src/runtime, so sibling directories (apps/runtime, services, tests) evaluated
 # `if(OpenSSL_FOUND ...)` as false and never shipped libcrypto-3-x64.dll — the
 # delivered Runtime/Designer executables could not start on a clean machine.
+if(NOT DEFINED OPENSSL_ROOT_DIR AND DEFINED ENV{OPENSSL_ROOT_DIR}
+   AND NOT "$ENV{OPENSSL_ROOT_DIR}" STREQUAL "")
+    set(OPENSSL_ROOT_DIR "$ENV{OPENSSL_ROOT_DIR}" CACHE PATH "Explicit OpenSSL toolchain root")
+endif()
 if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
     # Local DevTools OpenSSL for this Draft; CI should provide OpenSSL or set
     # OPENSSL_ROOT_DIR explicitly.
@@ -36,6 +40,17 @@ if(NOT DEFINED OPENSSL_ROOT_DIR AND EXISTS "C:/Qt/Tools/OpenSSLv3/Win_x64")
         "OpenSSL root (local DevTools)" FORCE)
 endif()
 find_package(OpenSSL REQUIRED)
+# FindOpenSSL may resolve a Windows installation from its registry/default
+# search paths without populating OPENSSL_ROOT_DIR. Recover the same discovered
+# installation for the existing runtime DLL staging/install rules, never a
+# second unrelated OpenSSL installation.
+if(WIN32 AND NOT OPENSSL_ROOT_DIR AND OPENSSL_INCLUDE_DIR)
+    get_filename_component(_hy_openssl_candidate "${OPENSSL_INCLUDE_DIR}" DIRECTORY)
+    if(EXISTS "${_hy_openssl_candidate}/bin/libcrypto-3-x64.dll")
+        set(OPENSSL_ROOT_DIR "${_hy_openssl_candidate}")
+    endif()
+    unset(_hy_openssl_candidate)
+endif()
 
 # B1 (P0-G): provision the release-authority trust anchors and enforce the
 # DEV/PRODUCTION separation (no default DEV trust root in a shipping build,
