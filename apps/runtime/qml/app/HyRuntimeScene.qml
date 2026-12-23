@@ -799,7 +799,8 @@ Item {
         const actionMap = ({})
         for (let i = 0; i < actionModels.length; ++i) {
             const actionModel = actionModels[i]
-            if (!actionModel || !actionModel.trigger || actionModel.enabled === false) {
+            if (!actionModel || !actionModel.trigger
+                    || (actionModel.enabled !== undefined && actionModel.enabled !== true)) {
                 continue
             }
 
@@ -994,7 +995,8 @@ Item {
             for (let actionIndex = 0; actionIndex < actionList.length; ++actionIndex) {
                 const actionSpec = actionList[actionIndex]
                 if (!actionSpec || typeof actionSpec !== "object"
-                        || Array.isArray(actionSpec) || Number.isInteger(actionSpec.length)) {
+                        || Array.isArray(actionSpec) || Number.isInteger(actionSpec.length)
+                        || (actionSpec.enabled !== undefined && actionSpec.enabled !== true)) {
                     continue
                 }
 
@@ -1024,20 +1026,25 @@ Item {
                 executorActions.push(preparedAction)
             }
 
-            if (actionExecutorRef) {
-                actionExecutorRef.registerActions(executorActions, target)
+            const executor = actionExecutorRef
+            // Scoped registration returns only accepted ephemeral handles.
+            // Never execute a persistent ID from an unaccepted registration.
+            if (executor) {
+                if (typeof executor.registerScopedActions !== "function"
+                        || typeof executor.executeScopedAction !== "function")
+                    continue
+                const handles = executor.registerScopedActions(executorActions, target)
+                if (!handles || handles.length === 0) continue
+                signalRef.connect(function(signalValue) {
+                    for (let i = 0; i < handles.length; ++i)
+                        executor.executeScopedAction(handles[i], target, signalValue)
+                })
+            } else {
+                signalRef.connect(function(signalValue) {
+                    for (let i = 0; i < executorActions.length; ++i)
+                        executeAction(executorActions[i], signalValue, target)
+                })
             }
-
-            signalRef.connect(function(signalValue) {
-                for (let i = 0; i < executorActions.length; ++i) {
-                    const actionSpec = executorActions[i]
-                    if (actionExecutorRef) {
-                        actionExecutorRef.executeAction(actionSpec.id, signalValue)
-                    } else {
-                        executeAction(actionSpec, signalValue, target)
-                    }
-                }
-            })
         }
     }
 

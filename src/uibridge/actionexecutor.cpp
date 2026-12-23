@@ -115,14 +115,29 @@ void ActionExecutor::setDataBridge(RuntimeDataBridge *dataBridge)
 
 void ActionExecutor::registerActions(const QVariantList &actions, QObject *source)
 {
+    (void) registerImpl(actions, source, false);
+}
+
+QStringList ActionExecutor::registerScopedActions(const QVariantList &actions, QObject *source)
+{
+    return registerImpl(actions, source, true);
+}
+
+QStringList ActionExecutor::registerImpl(const QVariantList &actions, QObject *source, bool scoped)
+{
+    QStringList handles;
     if (!source) {
         qWarning().noquote() << "[EventFlow] registerActions failed: source is null";
-        return;
+        return handles;
     }
 
-    int successCount = 0;
     for (const QVariant &value : actions) {
         const QVariantMap rawAction = value.toMap();
+        const QVariant enabled = rawAction.value(QStringLiteral("enabled"));
+        if (rawAction.contains(QStringLiteral("enabled"))
+            && (enabled.metaType().id() != QMetaType::Bool || !enabled.toBool()))
+            continue;
+
         QString actionId = firstString(rawAction, {"id", "actionId", "__modelId"});
         if (actionId.isEmpty()) {
             actionId = QStringLiteral("runtime-action-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
@@ -130,16 +145,20 @@ void ActionExecutor::registerActions(const QVariantList &actions, QObject *sourc
 
         const QString type = firstString(rawAction, {"type", "actionType"});
         if (type.isEmpty()) {
-            qWarning().noquote()
-                << "[EventFlow] registerActions skipped: action type is empty"
-                << "id =" << actionId;
+            qWarning().noquote() << "[EventFlow] registerActions skipped: action type is empty"
+                                 << "id =" << actionId;
             continue;
         }
 
-        if (m_actions.contains(actionId)) {
-            qWarning().noquote()
-                << "[EventFlow] registerActions skipped: duplicate action"
-                << "id =" << actionId;
+        QString handle = actionId;
+        if (scoped) {
+            do {
+                handle = QStringLiteral("runtime-registration-%1").arg(
+                    QUuid::createUuid().toString(QUuid::WithoutBraces));
+            } while (m_actions.contains(handle));
+        } else if (m_actions.contains(handle)) {
+            qWarning().noquote() << "[EventFlow] registerActions skipped: duplicate action"
+                                 << "id =" << actionId;
             continue;
         }
 
@@ -148,25 +167,21 @@ void ActionExecutor::registerActions(const QVariantList &actions, QObject *sourc
         normalizedAction.insert(QStringLiteral("type"), type);
         normalizedAction.insert(QStringLiteral("params"), normalizedParams(rawAction));
 
-        m_actions.insert(actionId, {normalizedAction, source});
-        m_sourceIndex[source].insert(actionId);
-        ++successCount;
+        m_actions.insert(handle, {normalizedAction, QPointer<QObject>(source), scoped});
+        m_sourceIndex[source].insert(handle);
+        handles.append(handle);
 
-        qInfo().noquote()
-            << "[EventFlow] actionRegistered"
-            << "id =" << actionId
-            << "type =" << type
-            << "source =" << source;
+        qInfo().noquote() << "[EventFlow] actionRegistered"
+                          << "id =" << actionId << "registration =" << handle
+                          << "type =" << type << "source =" << source;
     }
 
-    if (successCount > 0) {
+    if (!handles.isEmpty()) {
         connect(source, &QObject::destroyed, this, &ActionExecutor::unregisterActions, Qt::UniqueConnection);
     }
-
-    qInfo().noquote()
-        << "[EventFlow] registerActions"
-        << "registered =" << successCount
-        << "requested =" << actions.size();
+    qInfo().noquote() << "[EventFlow] registerActions"
+                      << "registered =" << handles.size() << "requested =" << actions.size();
+    return handles;
 }
 
 void ActionExecutor::unregisterActions(QObject *source)
@@ -195,9 +210,9 @@ void ActionExecutor::unregisterActions(QObject *source)
 void ActionExecutor::unregisterAction(const QString &actionId)
 {
     auto it = m_actions.find(actionId);
-    if (it == m_actions.end()) {
+    if (it == m_actions.end() || it.value().scoped) {
         qWarning().noquote()
-            << "[EventFlow] unregisterAction skipped: action not found"
+            << "[EventFlow] unregisterAction skipped: unscoped action not found"
             << "id =" << actionId;
         return;
     }
@@ -216,65 +231,73 @@ void ActionExecutor::unregisterAction(const QString &actionId)
 
 void ActionExecutor::executeAction(const QString &actionId, const QVariant &signalValue)
 {
+    const auto it = m_actions.constFind(actionId);
+    if (it == m_actions.cend() || it.value().scoped) {
+        emit actionFailed(actionId, QStringLiteral("unscoped action not found"));
+        return;
+    }
+    executeRegistered(actionId, signalValue);
+}
+
+void ActionExecutor::executeScopedAction(const QString &handle, QObject *source, const QVariant &signalValue)
+{
+    const auto it = m_actions.constFind(handle);
+    if (!source || it == m_actions.cend() || !it.value().scoped || it.value().source != source) {
+        const auto id = it == m_actions.cend() ? handle : it.value().action.value("id").toString();
+        emit actionFailed(id, QStringLiteral("action registration does not belong to source"));
+        return;
+    }
+    executeRegistered(handle, signalValue);
+}
+
+void ActionExecutor::executeRegistered(const QString &handle, const QVariant &signalValue)
+{
+    const auto it = m_actions.constFind(handle);
+    if (it == m_actions.cend() || !it.value().source) {
+        emit actionFailed(handle, QStringLiteral("action source unavailable"));
+        return;
+    }
+    // Copy before callbacks: navigation may synchronously unload its source
+    // and erase the registration. Audit always refers to the model ID.
+    const QVariantMap action = it.value().action;
+    const QPointer<QObject> source = it.value().source;
+    const QString actionId = action.value(QStringLiteral("id")).toString();
     if (m_suspended) {
-        qWarning().noquote()
-            << "[EventFlow] actionSkipped"
-            << "id =" << actionId
-            << "reason = suspended";
         emit actionFailed(actionId, QStringLiteral("executor suspended"));
         return;
     }
-
-    auto it = m_actions.find(actionId);
-    if (it == m_actions.end()) {
-        qWarning().noquote()
-            << "[EventFlow] actionFailed"
-            << "id =" << actionId
-            << "reason = action not found";
-        emit actionFailed(actionId, QStringLiteral("action not found"));
-        return;
-    }
-
-    const ActionEntry &entry = it.value();
-    const QVariantMap &action = entry.action;
     const QString type = action.value(QStringLiteral("type")).toString();
     const QVariantMap params = action.value(QStringLiteral("params")).toMap();
 
-    qInfo().noquote()
-        << "[EventFlow] actionExecuting"
-        << "id =" << actionId
-        << "type =" << type
-        << "signalValue =" << signalValue;
+    qInfo().noquote() << "[EventFlow] actionExecuting" << "id =" << actionId
+                      << "registration =" << handle << "type =" << type
+                      << "signalValue =" << signalValue;
     emit actionExecuting(actionId, type);
+    if (!source || !m_actions.contains(handle)
+        || m_actions.value(handle).source != source || m_suspended) {
+        emit actionFailed(actionId, QStringLiteral("action registration invalidated before execution"));
+        return;
+    }
 
     bool ok = false;
     if (type == QStringLiteral("writeTag") || type == QStringLiteral("setValue")) {
         ok = doWriteTag(actionId, params, signalValue);
     } else if (type == QStringLiteral("setProperty")) {
-        ok = doSetProperty(actionId, params, signalValue);
+        ok = doSetProperty(actionId, source, params, signalValue);
     } else if (type == QStringLiteral("switchPage") || type == QStringLiteral("navigate")) {
-        ok = doSwitchPage(actionId, params, signalValue);
+        ok = doSwitchPage(actionId, source, params, signalValue);
     } else if (type == QStringLiteral("toggleVisible")) {
         ok = doToggleVisible(actionId, params, signalValue);
     } else {
-        const QString error = QStringLiteral("unknown action type: %1").arg(type);
-        qWarning().noquote()
-            << "[EventFlow] actionFailed"
-            << "id =" << actionId
-            << "reason =" << error;
-        emit actionFailed(actionId, error);
+        emit actionFailed(actionId, QStringLiteral("unknown action type: %1").arg(type));
         return;
     }
 
-    if (!ok) {
-        return;
+    if (ok) {
+        qInfo().noquote() << "[EventFlow] actionExecuted" << "id =" << actionId
+                          << "registration =" << handle << "type =" << type;
+        emit actionExecuted(actionId, type);
     }
-
-    qInfo().noquote()
-        << "[EventFlow] actionExecuted"
-        << "id =" << actionId
-        << "type =" << type;
-    emit actionExecuted(actionId, type);
 }
 
 void ActionExecutor::suspendAll()
@@ -363,7 +386,7 @@ bool ActionExecutor::doWriteTag(const QString &actionId,
     return ok;
 }
 
-bool ActionExecutor::doSetProperty(const QString &actionId,
+bool ActionExecutor::doSetProperty(const QString &actionId, QObject *source,
                                    const QVariantMap &params,
                                    const QVariant &signalValue)
 {
@@ -381,9 +404,7 @@ bool ActionExecutor::doSetProperty(const QString &actionId,
         targetObject = findTargetByName(targetName);
     }
 
-    auto it = m_actions.find(actionId);
-    if (!targetObject && it != m_actions.end()) {
-        QObject *source = it.value().source;
+    if (!targetObject && source) {
         targetObject = targetName.isEmpty() ? source : findChildByObjectName(source, targetName);
         if (!targetObject) {
             targetObject = source;
@@ -409,7 +430,7 @@ bool ActionExecutor::doSetProperty(const QString &actionId,
     return ok;
 }
 
-bool ActionExecutor::doSwitchPage(const QString &actionId,
+bool ActionExecutor::doSwitchPage(const QString &actionId, QObject *source,
                                   const QVariantMap &params,
                                   const QVariant &signalValue)
 {
@@ -424,8 +445,7 @@ bool ActionExecutor::doSwitchPage(const QString &actionId,
         return false;
     }
 
-    const auto it = m_actions.constFind(actionId);
-    QObject *scene = it == m_actions.cend() ? nullptr : findSceneRootNear(it.value().source);
+    QObject *scene = findSceneRootNear(source);
     if (!scene) {
         emit actionFailed(actionId, QStringLiteral("switchPage: source scene not found"));
         return false;

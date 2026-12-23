@@ -242,6 +242,134 @@ int main(int argc, char **argv)
             delete scene;
         }
     }
+    // Two production Runtime scenes loading the exact same saved stable
+    // model ID must register independently. No source-less lookup can ever
+    // dispatch another scene's action; unloading purges only its own handles.
+    {
+        auto doc = guiReopened.editingDocument();
+        auto project = doc.value("project").toMap();
+        auto pages = project.value("pages").toList();
+        auto firstPage = pages.first().toMap();
+        auto items = firstPage.value("items").toList();
+        QString stableId;
+        for (const auto &model : items.first().toMap().value("actionModels").toList())
+            if (model.toMap().value("trigger") == "actionTriggered")
+                stableId = model.toMap().value("id").toString();
+        check(!stableId.isEmpty(), "two scenes share a real persisted stable action ID");
+        auto disabledLegacy = widget("disabled-legacy");
+        disabledLegacy["actions"] = QVariantMap{{"actionTriggered", QVariantMap{
+            {"id", "legacy-disabled"}, {"type", "switchPage"}, {"pageId", "page-c"}, {"enabled", false}}}};
+        auto malformedEnabled = widget("malformed-enabled");
+        malformedEnabled["actions"] = QVariantMap{{"actionTriggered", QVariantMap{
+            {"id", "legacy-malformed-enabled"}, {"type", "switchPage"}, {"pageId", "page-c"}, {"enabled", "false"}}}};
+        auto disabledStructured = widget("disabled-structured");
+        disabledStructured["actionModels"] = QVariantList{QVariantMap{
+            {"id", "structured-disabled"}, {"trigger", "actionTriggered"}, {"type", "switchPage"},
+            {"parameters", QVariantMap{{"pageId", "page-c"}}}, {"enabled", false}}};
+        items << disabledLegacy << malformedEnabled << disabledStructured;
+        firstPage["items"] = items;
+        pages[0] = firstPage;
+        project["pages"] = pages;
+        doc["project"] = project;
+
+        WidgetFactory catalog;
+        ActionExecutor executor;
+        QSignalSpy executing(&executor, &ActionExecutor::actionExecuting);
+        QSignalSpy executed(&executor, &ActionExecutor::actionExecuted);
+        QSignalSpy failed(&executor, &ActionExecutor::actionFailed);
+        QQmlEngine engine;
+        engine.addImportPath("qrc:/");
+        engine.rootContext()->setContextProperty("widgetFactory", &catalog);
+        engine.rootContext()->setContextProperty("actionExecutor", &executor);
+        QQmlComponent component(&engine, QUrl("qrc:/apps/runtime/qml/app/HyRuntimeScene.qml"));
+        QObject *a = component.create();
+        QObject *b = component.create();
+        check(a && b, "two actual Runtime scenes with shared production executor");
+        if (a && b) {
+            a->setProperty("projectDocument", doc);
+            b->setProperty("projectDocument", doc);
+            QTest::qWait(50);
+            QMetaObject::invokeMethod(a, "updateCurrentPage");
+            QMetaObject::invokeMethod(b, "updateCurrentPage");
+            QTest::qWait(100);
+            auto current = [](QObject *scene) { return scene->property("currentPageId").toString(); };
+            auto select = [](QObject *scene, const QString &id) {
+                QVariant selected;
+                return QMetaObject::invokeMethod(scene, "selectPage", Q_RETURN_ARG(QVariant, selected),
+                    Q_ARG(QVariant, QVariant(id))) && selected.toBool();
+            };
+            check(current(a) == "page-a" && current(b) == "page-a", "both source pages independently loaded");
+
+            for (const auto *id : {"disabled-legacy", "malformed-enabled", "disabled-structured"}) {
+                auto *disabled = b->findChild<QObject *>(id);
+                check(disabled && QMetaObject::invokeMethod(disabled, "actionTriggered"),
+                    qPrintable(QString::fromLatin1(id) + ": actual disabled widget signal"));
+            }
+            check(current(a) == "page-a" && current(b) == "page-a" && executing.isEmpty() && failed.isEmpty(),
+                "disabled and malformed enabled settings register no action");
+
+            QObject *sourceA = a->findChild<QObject *>("left");
+            QObject *sourceB = b->findChild<QObject *>("left");
+            check(sourceA && sourceB, "both same-ID real widgets loaded");
+            check(sourceB && QMetaObject::invokeMethod(sourceB, "actionTriggered"),
+                "scene B real action click");
+            QTest::qWait(100);
+            check(current(b) == "page-c" && current(a) == "page-a" && executed.count() == 1
+                && executed.last().value(0) == stableId,
+                "scene B first click navigates only B; stable model ID remains in audit");
+            check(sourceA && QMetaObject::invokeMethod(sourceA, "actionTriggered"),
+                "scene A real action click after B unload");
+            QTest::qWait(100);
+            check(current(a) == "page-c" && current(b) == "page-c" && executed.count() == 2
+                && executed.last().value(0) == stableId && failed.isEmpty(),
+                "scene A still navigates after B retired registrations");
+
+            check(select(a, "page-a") && select(b, "page-a"), "both scenes reopen source page");
+            QTest::qWait(100);
+            sourceA = a->findChild<QObject *>("left");
+            sourceB = b->findChild<QObject *>("left");
+            // Explicit same stable ID twice on one source represents separate
+            // accepted instances, never a silently rejected/aliased action.
+            const QVariantMap duplicate1{{"id", "same-legacy-id"}, {"type", "switchPage"}, {"pageId", "page-c"}};
+            const QVariantMap duplicate2{{"id", "same-legacy-id"}, {"type", "switchPage"}, {"pageId", "page-a"}};
+            const auto handles = executor.registerScopedActions({duplicate1, duplicate2}, sourceA);
+            check(handles.size() == 2 && handles[0] != handles[1],
+                "same-source repeated old ID gets independent ephemeral registration handles");
+            if (handles.size() == 2 && sourceB && sourceA) {
+                const int before = executed.count();
+                executor.executeScopedAction(handles[0], sourceB);
+                executor.executeAction(handles[0]);
+                check(failed.count() == 2 && executed.count() == before
+                    && current(a) == "page-a" && current(b) == "page-a",
+                    "wrong-source and source-less execution cannot use scoped handle");
+                // A second accepted manual handle must not alias the first
+                // even when persisted IDs coincide.
+                executor.executeScopedAction(handles[1], sourceA);
+                QTest::qWait(100);
+                check(current(a) == "page-a" && current(b) == "page-a"
+                    && executed.count() == before + 1 && executed.last().value(0) == "same-legacy-id",
+                    "second same-ID handle runs its own target and keeps business audit ID");
+                delete a;
+                a = nullptr;
+                QTest::qWait(50);
+                executor.executeScopedAction(handles[0], sourceB);
+                check(failed.count() == 3 && current(b) == "page-a",
+                    "retired scene handle cannot navigate surviving scene");
+                check(QMetaObject::invokeMethod(sourceB, "actionTriggered"), "surviving B still has valid real registration");
+                QTest::qWait(100);
+                check(current(b) == "page-c" && executed.count() == before + 2
+                    && executed.last().value(0) == stableId,
+                    "unloading A never removes B registration for shared stable ID");
+            }
+            bool allNavigation = true;
+            for (const auto &event : executing)
+                allNavigation = allNavigation && event.value(1).toString() == "switchPage";
+            check(allNavigation, "all executed actions remain isolated navigation; no field controls");
+        }
+        delete a;
+        delete b;
+    }
+
     // Legacy nested params and parameters use Runtime's actual precedence,
     // not just the visually updated top-level pageId. Test a real file, a new
     // Controller and dispatcher click for every historical target spelling.
