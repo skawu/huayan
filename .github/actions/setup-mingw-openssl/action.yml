@@ -16,10 +16,27 @@ runs:
         release: false
         update: true
         cache: true
-        # Package installation uses setup-msys2's own initialized keyring and
-        # signed repository transaction. A separate pacman-key invocation in
-        # the job shell cannot access that protected keyring on hosted runners.
-        install: ${{ inputs.compiler == 'true' && 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ca-certificates mingw-w64-ucrt-x86_64-openssl' || 'mingw-w64-ucrt-x86_64-ca-certificates mingw-w64-ucrt-x86_64-openssl' }}
+        # Initialize the official keyring and compiler using the setup action.
+        # The rolling repository now resolves openssl to 4.x, not the Qt Kit's
+        # required 3.x ABI. Install the pinned official package separately.
+        install: ${{ inputs.compiler == 'true' && 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ca-certificates' || 'mingw-w64-ucrt-x86_64-ca-certificates' }}
+    - name: Install pinned official OpenSSL 3 package
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        archive='mingw-w64-ucrt-x86_64-openssl-3.6.5-1-any.pkg.tar.zst'
+        work="$(mktemp -d)"
+        trap 'rm -rf "$work"' EXIT
+        cd "$work"
+        curl --fail --location --silent --show-error "https://repo.msys2.org/mingw/ucrt64/$archive" -o "$archive"
+        curl --fail --location --silent --show-error "https://repo.msys2.org/mingw/ucrt64/$archive.sig" -o "$archive.sig"
+        printf '%s  %s\n' '773e021ebad83f14b5c103db467411e8ff064663e1c7e7f730e2be72f4117064' "$archive" | sha256sum -c -
+        printf '%s  %s\n' '77e1f439fbd7e0b6d8bdc372c12ec92d91f643a98393f5271b9b90692c819703' "$archive.sig" | sha256sum -c -
+        # Preserve the initialized MSYS2 keyring. Explicitly require the
+        # detached signature for this local-file transaction; no keyring reset.
+        sed -E '/^[[:space:]#]*LocalFileSigLevel[[:space:]]*=/d; /^\[options\]/a LocalFileSigLevel = Required' /etc/pacman.conf > "$work/pacman.conf"
+        grep -Fx 'LocalFileSigLevel = Required' "$work/pacman.conf"
+        pacman --config "$work/pacman.conf" -U --noconfirm "$work/$archive"
     - name: Verify installed OpenSSL development version
       shell: msys2 {0}
       run: |

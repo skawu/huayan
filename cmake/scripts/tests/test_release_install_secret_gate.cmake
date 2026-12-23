@@ -120,6 +120,16 @@ file(WRITE "${_stage}/secrets/bundle.zip" "opaque archive")
 _expect_install("archive-container-rejected" FALSE)
 file(REMOVE "${_stage}/secrets/bundle.zip")
 
+# Linux produces extensionless executables. Size is not a private key;
+# the scanner must inspect the whole file with a bounded byte window.
+string(REPEAT "A" 2200000 _safe_large)
+file(WRITE "${_stage}/secrets/HuayanRuntime" "${_safe_large}")
+_expect_install("large-extensionless-safe" TRUE)
+string(REPEAT "A" 1048566 _prefix)
+file(WRITE "${_stage}/secrets/HuayanRuntime"
+    "${_prefix}-----BEGIN ENCRYPTED PRIVATE KEY-----${_safe_large}")
+_expect_install("large-private-key-crosses-block" FALSE)
+file(REMOVE "${_stage}/secrets/HuayanRuntime")
 _expect_install("clean-again" TRUE)
 file(REMOVE_RECURSE "${_tmp}")
 message(STATUS "HUAYAN-RELEASE-INSTALL-SECRET-GATE PASS")
