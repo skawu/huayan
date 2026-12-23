@@ -53,7 +53,7 @@ bool chooseCombo(QQuickWindow* window, const QString& objectName, int index)
     QTest::qWait(100);
     return combo->property("currentIndex").toInt() == index;
 }
-bool writeTwoPageFixture(const QString& source, const QString& dest)
+bool writeTwoPageFixture(const QString& source, const QString& dest, bool duplicate = false, bool reverse = false)
 {
     QJsonObject root = QJsonDocument::fromJson(bytesAt(source)).object();
     QJsonObject content = root.value(QStringLiteral("content")).toObject();
@@ -68,6 +68,15 @@ bool writeTwoPageFixture(const QString& source, const QString& dest)
     for (int i = 0; i < firstItems.size(); ++i) {
         QJsonObject item = firstItems[i].toObject();
         const QString id = item.value(QStringLiteral("id")).toString();
+        if (duplicate && id == QStringLiteral("metric-flow")) {
+            // Both actual pages use the same widget identity and distinct
+            // real tag sources, including the persisted simple user projection.
+            item[QStringLiteral("bindings")] = QJsonArray{QJsonObject{
+                {QStringLiteral("sourceRef"), QStringLiteral("flow_rate")},
+                {QStringLiteral("targetProperty"), QStringLiteral("value")},
+                {QStringLiteral("sourcePath"), QStringLiteral("value")}}};
+            firstItems[i] = item;
+        }
         if (id != QStringLiteral("metric-pressure") && id != QStringLiteral("pump-01")) continue;
         QString target = id == QStringLiteral("metric-pressure") ? QStringLiteral("value")
                                                                   : QStringLiteral("dischargePressure");
@@ -100,23 +109,52 @@ bool writeTwoPageFixture(const QString& source, const QString& dest)
         }
     }
     if (secondItem.isEmpty()) return false;
-    secondItem[QStringLiteral("id")] = QStringLiteral("second-flow");
+    secondItem[QStringLiteral("id")] = duplicate ? QStringLiteral("metric-flow") : QStringLiteral("second-flow");
     secondItem[QStringLiteral("x")] = 32;
     secondItem[QStringLiteral("y")] = 48;
     QJsonArray models = secondItem.value(QStringLiteral("bindingModels")).toArray();
     if (models.size() != 1) return false;
     QJsonObject model = models[0].toObject();
     model[QStringLiteral("id")] = QStringLiteral("bm.flow-second");
+    if (duplicate) {
+        model[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+        secondItem[QStringLiteral("bindings")] = QJsonArray{QJsonObject{
+            {QStringLiteral("sourceRef"), QStringLiteral("pressure")},
+            {QStringLiteral("targetProperty"), QStringLiteral("value")},
+            {QStringLiteral("sourcePath"), QStringLiteral("value")}}};
+    }
     models[0] = model;
     secondItem[QStringLiteral("bindingModels")] = models;
     second[QStringLiteral("items")] = QJsonArray{secondItem};
     pages.append(second);
     presentation[QStringLiteral("pages")] = pages;
+    if (duplicate && reverse)
+        presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-preview-second");
     content[QStringLiteral("presentation")] = presentation;
     root[QStringLiteral("content")] = content;
     QFile f(dest);
     const QByteArray bytes = QJsonDocument(root).toJson();
     return f.open(QIODevice::WriteOnly) && f.write(bytes) == bytes.size();
+}
+bool clickNamed(QQuickWindow* window, const QString& name, int wait = 120)
+{
+    auto* control = visibleItemNamed(window->contentItem(), name);
+    if (!control || !control->isEnabled()) return false;
+    const QPointF p = control->mapToItem(window->contentItem(),
+        QPointF(control->width()/2, control->height()/2));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
+    QTest::qWait(wait);
+    return true;
+}
+QSet<QString> duplicateRowKeys(QObject* page)
+{
+    QSet<QString> result;
+    for (const auto& v : callRows(page)) {
+        const auto row = v.toMap();
+        if (row.value("objectId").toString() == "metric-flow")
+            result.insert(row.value("pageId").toString() + "|" + row.value("key").toString());
+    }
+    return result;
 }
 } // namespace
 
@@ -384,6 +422,136 @@ int main(int argc, char* argv[])
             "stop clears run snapshot and samples");
     }
     eng::check(bytesAt(userCopy) == originalFile, "all replay sessions preserve original file bytes");
+
+    // Positive regression: an ordinary unique widget still supports the
+    // current editor command and normal save, rather than disabling all
+    // overlay handling in order to hide the duplicate-ID case.
+    const QString uniqueEditCopy = tmp.filePath("unique-binding-edit.hy");
+    eng::check(writeTwoPageFixture(source, uniqueEditCopy)
+        && eng::invokeBool(window, "openProjectAt", QVariant(uniqueEditCopy)),
+        "unique-ID project opens for ordinary binding edit");
+    QTest::qWait(170);
+    window->setProperty("selectedObjectId", QStringLiteral("metric-flow"));
+    QVariant uniqueResult;
+    eng::check(QMetaObject::invokeMethod(window, "bindTagToSelectedObject",
+            Q_RETURN_ARG(QVariant, uniqueResult), Q_ARG(QVariant, QVariant("pressure")),
+            Q_ARG(QVariant, QVariant("value")), Q_ARG(QVariant, QVariant("value")),
+            Q_ARG(QVariant, QVariant(1.28))) && uniqueResult.toBool()
+            && window->property("projectDirty").toBool(),
+        "unique widget ordinary binding command remains writable");
+    eng::check(clickNamed(window, "topbar-save", 220)
+            && !window->property("projectDirty").toBool(),
+        "ordinary unique binding saves through real project command");
+    const auto uniquePages = controller.editingDocument().value("project").toMap().value("pages").toList();
+    bool savedUnique = false;
+    if (!uniquePages.isEmpty()) {
+        for (const auto& item : uniquePages[0].toMap().value("items").toList()) {
+            if (item.toMap().value("id").toString() != "metric-flow") continue;
+            for (const auto& b : item.toMap().value("bindingModels").toList())
+                if (b.toMap().value("targetProperty").toString() == "value"
+                        && b.toMap().value("sourceRef").toString() == "pressure")
+                    savedUnique = true;
+        }
+    }
+    eng::check(savedUnique, "unique-ID saved projection preserves requested source");
+
+    // Real regression: the reader/validator accept a page-local duplicate
+    // object identity. The historical editor prohibits ambiguous ordinary
+    // binding edits, so preserve that contract and exercise both visit orders
+    // and legitimate page revisions. No overlay may be hydrated by either page.
+    for (bool reverse : {false, true}) {
+        const QString duplicateCopy = tmp.filePath(reverse ? "duplicate-reverse.hy" : "duplicate-forward.hy");
+        eng::check(writeTwoPageFixture(source, duplicateCopy, true, reverse),
+            "canonical duplicate-ID fixture with two different real sources");
+        const QByteArray duplicateBytes = bytesAt(duplicateCopy);
+        eng::check(eng::invokeBool(window, "openProjectAt", QVariant(duplicateCopy)),
+            "actual shell opens duplicate IDs without changing writer contract");
+        QTest::qWait(200);
+        const auto document = controller.editingDocument();
+        const auto pages = document.value("project").toMap().value("pages").toList();
+        if (pages.size() != 2) return 1;
+        const QString firstId = pages[0].toMap().value("id").toString();
+        const QString secondId = pages[1].toMap().value("id").toString();
+        const QSet<QString> expected{firstId+"|tag::flow_rate", secondId+"|tag::pressure"};
+
+        QMetaObject::invokeMethod(window, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
+        QTest::qWait(350);
+        QObject* canvas = host->property("item").value<QObject*>();
+        const int startIndex = reverse ? 1 : 0;
+        eng::check(canvas && canvas->property("currentPageIndex").toInt() == startIndex,
+            "actual canvas starts from requested entry page");
+        if (!canvas) return 1;
+        QMetaObject::invokeMethod(canvas, "applyPageIndex", Q_ARG(QVariant, QVariant(1-startIndex)));
+        QTest::qWait(150);
+        eng::check(canvas->property("currentPageIndex").toInt() == 1-startIndex,
+            "visit opposite real canvas page with same ID");
+        const QVariant rawOverlay = window->property("objectBindings");
+        const QVariantMap ob = rawOverlay.metaType() == QMetaType::fromType<QJSValue>()
+            ? rawOverlay.value<QJSValue>().toVariant().toMap() : rawOverlay.toMap();
+        eng::check(!ob.contains("metric-flow"), "duplicate widget never hydrates unscoped overlay");
+
+        // An attempt to edit an ambiguous binding remains rejected, rather
+        // than choosing either page by visit order. Exercise actual command.
+        window->setProperty("selectedObjectId", "metric-flow");
+        const int beforeDuplicateEdit = controller.editingRevision();
+        bool editSucceeded = true;
+        QVariant editResult;
+        if (QMetaObject::invokeMethod(window, "bindTagToSelectedObject",
+            Q_RETURN_ARG(QVariant, editResult), Q_ARG(QVariant, QVariant("pressure")),
+            Q_ARG(QVariant, QVariant("value")), Q_ARG(QVariant, QVariant("value")),
+            Q_ARG(QVariant, QVariant(1.0)))) editSucceeded = editResult.toBool();
+        eng::check(!editSucceeded && controller.editingRevision() == beforeDuplicateEdit,
+            "ambiguous binding edit rejected without choosing a page");
+
+        // Impose actual engineering page revisions in opposite order, never
+        // change the established write contract of duplicated widget IDs.
+        const QString editedId = reverse ? firstId : secondId;
+        eng::check(controller.renameEditingPage(editedId, "实际修订画面", controller.editingRevision()),
+            "authority page revision advances after both canvas visits");
+        QTest::qWait(150);
+        const auto revised = controller.editingDocument();
+        QMetaObject::invokeMethod(window, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("preview"))));
+        QTest::qWait(250);
+        QObject* duplicatePage = host->property("item").value<QObject*>();
+        eng::check(duplicatePage && duplicateRowKeys(duplicatePage) == expected,
+            "projected rows retain page-local binding identities after visit/edit order");
+        eng::check(clickNamed(window, "topbar-validate", 400)
+                && clickNamed(window, "previewSimulationStartButton", 300)
+                && duplicatePage && duplicatePage->property("running").toBool(),
+            "actual validated snapshot starts for legitimate same-ID pages");
+        if (!duplicatePage) return 1;
+        const auto duplicateSnapshot = duplicatePage->property("runSnapshot").toMap();
+        const auto keys = duplicatePage->property("liveValues").toMap();
+        eng::check(duplicateRowKeys(duplicatePage) == expected
+                && keys.contains("tag::flow_rate") && keys.contains("tag::pressure"),
+            "frozen same-ID pages reference independent existing tag keys");
+        eng::check(chooseCombo(window, "previewPageSelector", reverse ? 0 : 1)
+                && duplicateRowKeys(duplicatePage) == expected
+                && duplicatePage->property("runSnapshot").toMap() == duplicateSnapshot,
+            "switching duplicate-ID preview page preserves the frozen source mapping");
+        eng::check(controller.editingDocument() == revised && bytesAt(duplicateCopy) == duplicateBytes,
+            "isolated visit and replay leave saved fixture bytes and editing document unchanged");
+        // Deliberately introduce an unattributable legacy overlay to verify
+        // the failure path even for older in-memory dirty sessions.
+        QVariantMap ambiguous = ob;
+        ambiguous.insert("metric-flow", QVariantList{QVariantMap{{"sourceRef","pressure"},
+            {"targetProperty","value"},{"sourcePath","value"}}});
+        window->setProperty("objectBindings", ambiguous);
+        QTest::qWait(100);
+        eng::check(!duplicatePage->property("running").toBool()
+                && duplicatePage->property("liveValues").toMap().isEmpty()
+                && !duplicatePage->property("projectionBlockReason").toString().isEmpty(),
+            "unattributable overlay clears active snapshot and fails closed");
+        eng::check(clickNamed(window, "topbar-validate", 200)
+                && !duplicatePage->property("canStart").toBool(),
+            "unattributable overlay cannot be revalidated into a false preview");
+        QVariant saveResult;
+        eng::check(QMetaObject::invokeMethod(window, "saveActivePage", Q_RETURN_ARG(QVariant, saveResult))
+                && !saveResult.toBool() && bytesAt(duplicateCopy) == duplicateBytes,
+            "unattributable overlay cannot be silently discarded by saving");
+        window->setProperty("objectBindings", ob);
+        QTest::qWait(70);
+    }
 
     std::printf(eng::g_failures == 0 ? "P20-MEMBER-SIM PASS\n" : "P20-MEMBER-SIM FAIL (%d)\n",
                 eng::g_failures);

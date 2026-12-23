@@ -19,6 +19,7 @@ Rectangle {
     property var memberPresentationRefs: []
     property var currentProject: ({})
     property var projectProjection: ({})
+    property string projectionBlockReason: ""
     property string projectFilePath: ""
     property int editingRevision: -1
     property string validationFactKey: ""
@@ -106,7 +107,7 @@ Rectangle {
     readonly property string effectiveScenario: root.running ? root.runSnapshot.scenario : root.scenario
     readonly property string effectiveViewport: root.running ? root.runSnapshot.viewportPreset : root.viewportPreset
     readonly property bool canStart: root.simulationPreviewEnabled && !root.running
-        && !!root.currentInput && root.currentInput.pages.length > 0
+        && !root.projectionBlockReason && !!root.currentInput && root.currentInput.pages.length > 0
         && root.previewModel.eligible && root.previewModel.revisionState === "validated"
 
     // Built-in isolated renderers are known presentation-only QML. Do not
@@ -154,8 +155,11 @@ Rectangle {
         root.invalidatedReason = reason || ""
     }
     onInputSignatureChanged: {
-        if (root.running) root.stopPreview("工程身份或编辑修订已变化，旧模拟结果已失效，请重新校验并启动")
+        if (root.running) root.stopPreview(root.projectionBlockReason || "工程身份或编辑修订已变化，旧模拟结果已失效，请重新校验并启动")
         root.selectedPageId = ""
+    }
+    onProjectionBlockReasonChanged: {
+        if (root.projectionBlockReason && root.running) root.stopPreview(root.projectionBlockReason)
     }
     onSimulationPreviewEnabledChanged: {
         if (!root.simulationPreviewEnabled && root.running)
@@ -415,7 +419,7 @@ Rectangle {
 
                     Text {
                         Layout.fillWidth: true
-                        text: root.invalidatedReason || (root.previewModel.reason || "")
+                        text: root.projectionBlockReason || root.invalidatedReason || (root.previewModel.reason || "")
                         visible: text.length > 0
                         color: HyTokens.stateWarning
                         font.pixelSize: 11

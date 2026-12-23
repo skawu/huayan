@@ -216,6 +216,11 @@ Rectangle {
     function syncCanvasToController() {
         if (!projectDocumentController || !projectDocumentController.hasEditingSession
                 || typeof projectDocumentController.syncEditingPageItems !== "function") return false
+        if (root.shellRoot && typeof root.shellRoot.ambiguousBindingOverlayId === "function"
+                && root.shellRoot.ambiguousBindingOverlayId()) {
+            root.showStatus("跨画面重复图元身份存在未定位的绑定编辑，拒绝提交画布")
+            return false
+        }
         const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
             ? root.currentPageIndex : 0
         const pg = root._loadedPages[curIdx] || ({})
@@ -1608,7 +1613,9 @@ Rectangle {
         const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
             ? shell.mergeBindingsForSave : null
         return widgets.map(function (w) {
-            const merged = mergeFn ? mergeFn(w, obSrc) : (w.bindingModels || [])
+            const unique = !shell || typeof shell.bindingOverlayIdentityUnique !== "function"
+                || shell.bindingOverlayIdentityUnique(w.id)
+            const merged = mergeFn && unique ? mergeFn(w, obSrc) : (w.bindingModels || [])
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
                 width: w.w, height: w.h,
@@ -1638,7 +1645,7 @@ Rectangle {
             // #1177 ENG-P0/Fix-B：始终把 bindings 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
             // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
             // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
-            const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
+            const rawOb = !unique ? (w.loadedSimpleBindings || []) : ((obSrc && obSrc[w.id]) ? obSrc[w.id] : [])
             const ob = Array.isArray(rawOb) ? rawOb : [rawOb]
             item.bindings = ob
             // #1177 P0-B Task3：回放 item 级未知扩展字段（首次保存无基线时保真）。
@@ -1792,7 +1799,10 @@ Rectangle {
         // bindings 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
         const bindingsStore = (root.shellRoot && root.shellRoot.objectBindings)
             ? root.shellRoot.objectBindings : root.objectBindings
-        const ob = (bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : []
+        const unique = !root.shellRoot || typeof root.shellRoot.bindingOverlayIdentityUnique !== "function"
+            || root.shellRoot.bindingOverlayIdentityUnique(widget.id)
+        const ob = !unique ? (widget.loadedSimpleBindings || [])
+            : ((bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : [])
         const user = ob.map(function (b) {
             return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
                      sourcePath: b.sourcePath, fallbackValue: b.fallbackValue }
@@ -2007,7 +2017,9 @@ Rectangle {
             // #1177 P0-4/ClosedLoop：载入态恢复时仅在尚无内存编辑投影（undefined）时才用载入绑定初始化；
             // 避免画布异步（重新）载完之后把用户已做的绑定编辑（objectBindings）覆盖掉。新建/打开工程时
             // shell._doOpen 已先把 objectBindings 清空为 {}，故真正的工程载入不会因此漏载。
-            if (root.objectBindings && root.objectBindings[w.id] === undefined)
+            const unique = !root.shellRoot || typeof root.shellRoot.bindingOverlayIdentityUnique !== "function"
+                || root.shellRoot.bindingOverlayIdentityUnique(w.id)
+            if (unique && root.objectBindings && root.objectBindings[w.id] === undefined)
                 root.objectBindings[w.id] = loadedBindings.valid ? loadedBindings.value : []
             // #1177 模型驱动复用：资产实例在重载时默认按当前 catalog 类型默认重新继承 bindingModels，
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
@@ -2079,6 +2091,7 @@ Rectangle {
                 // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
                 loadedBindingModels: effBindings.slice(),
                 loadedBoundTps: loadedTps,
+                loadedSimpleBindings: loadedBindings.valid ? loadedBindings.value.slice() : [],
                 // 层级/拓扑/对象投影是工程事实，必须从 canonical item 回填画布模型；
                 // 它们已在 knownItemKeys 中，不能靠 unknown 兜底，否则保存重开即丢失。
                 kitId: w.kitId || "",

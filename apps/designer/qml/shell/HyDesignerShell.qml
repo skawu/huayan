@@ -146,6 +146,8 @@ ApplicationWindow {
     })()
     // Preview consumes the same all-page, read-only binding projection as
     // validation; unlike lastCanvasWidgets this is independent of visited tabs.
+    readonly property string previewIdentityBlockReason: root.ambiguousBindingOverlayId()
+        ? "跨画面重复图元身份存在未定位的绑定编辑，隔离预览已拒绝。" : ""
     readonly property var previewProjectProjection: {
         const rev = root.currentEditingRevision()
         const bindingRev = root.bindingEditRevision
@@ -1093,9 +1095,37 @@ ApplicationWindow {
         })
         return matches.length === 1 ? matches[0] : null
     }
+    // The document permits the same widget ID on different pages. The
+    // historical editable overlay is keyed only by widget ID, so it is
+    // admissible ONLY when that identity is unique across the entire project.
+    // Duplicate widgets retain their own canonical page binding facts.
+    function bindingIdentityCounts(pages) {
+        const counts = new Map()
+        const ctrl = projectDocumentController
+        const authority = ctrl && ctrl.hasEditingSession ? (ctrl.editingDocument || {}).project : null
+        for (const pg of root.asNativeArray(pages !== undefined ? pages : (authority || {}).pages)) {
+            for (const item of root.asNativeArray(pg.items)) {
+                const id = String(item.id || "")
+                if (id) counts.set(id, (counts.get(id) || 0) + 1)
+            }
+        }
+        return counts
+    }
+    readonly property var bindingIdentityIndex: root.bindingIdentityCounts()
+    function bindingOverlayIdentityUnique(oid) {
+        return (root.bindingIdentityIndex.get(String(oid || "")) || 0) <= 1
+    }
+    function ambiguousBindingOverlayId(pages) {
+        const counts = root.bindingIdentityCounts(pages)
+        for (const [id, count] of counts) {
+            if (count > 1 && Object.prototype.hasOwnProperty.call(root.objectBindings || {}, id))
+                return id
+        }
+        return ""
+    }
     function bindingOverlayForItem(item) {
         if (!item) return []
-        const existing = (root.objectBindings || {})[item.id]
+        const existing = root.bindingOverlayIdentityUnique(item.id) ? (root.objectBindings || {})[item.id] : undefined
         return root.asNativeArray(existing === undefined ? item.bindings : existing)
     }
     function bindingRowsForItem(oid) {
@@ -1103,6 +1133,8 @@ ApplicationWindow {
     }
     function bindingRowsForInstance(item) {
         if (!item) return []
+        if (!root.bindingOverlayIdentityUnique(item.id)
+                && Object.prototype.hasOwnProperty.call(root.objectBindings || {}, item.id)) return []
         const overlay = root.bindingOverlayForItem(item)
         // On an unvisited page the saved user overlay has not yet been
         // hydrated by mapItems; still project every real binding.
@@ -1619,10 +1651,14 @@ ApplicationWindow {
         const src = editing
         const project = src.project
         const entryPageId = String(project.entryPageId || "")
+        // Reject an unscoped overlay if its identity became ambiguous after
+        // an earlier edit. Never silently apply it to either page.
+        if (root.ambiguousBindingOverlayId(project.pages)) return null
+        const counts = root.bindingIdentityCounts(project.pages)
         // Validate current engineering facts, including unsaved bindings binding intent.
         const pages = root.asNativeArray(project.pages).map(function (pg) {
             const items = root.asNativeArray(pg.items).map(function (it) {
-                return Object.assign({}, it, root.bindingFieldsForProjection(it, root.objectBindings))
+                return Object.assign({}, it, root.bindingFieldsForProjection(it, root.objectBindings, counts))
             })
             return Object.assign({}, pg, { items: items })
         })
@@ -1682,7 +1718,9 @@ ApplicationWindow {
             ? ctrl.validateDesignerDocument(document) : null
         if (!result || result.errors === undefined || result.warnings === undefined || result.infos === undefined) {
             root.resetValidationState()
-            root.validationErrors = [{ level: "error", message: "无法校验：当前工程或校验服务不可用。",
+            root.validationErrors = [{ level: "error", message: root.ambiguousBindingOverlayId()
+                ? "无法校验：跨画面重复图元身份存在未定位的绑定编辑，隔离预览已拒绝。"
+                : "无法校验：当前工程或校验服务不可用。",
                 sourceFb: "", objectId: "", targetPageId: "validation" }]
             root.showStatus("校验失败：当前工程或校验服务不可用")
             return root.validationErrors
@@ -1986,8 +2024,10 @@ ApplicationWindow {
     // One binding projection for authoritative-page save and validation.
     // Only a present overlay expresses an edit/explicit unbind; absent entries
     // preserve the canonical fields without interpreting them as user deletion.
-    function bindingFieldsForProjection(item, overlays) {
-        const overlay = (overlays || {})[item.id]
+    function bindingFieldsForProjection(item, overlays, identityCounts) {
+        const counts = identityCounts || root.bindingIdentityIndex
+        const overlay = (counts.get(String(item.id || "")) || 0) > 1
+            ? undefined : (overlays || {})[item.id]
         const fields = {}
         if (overlay === undefined) {
             if (item.bindingModels !== undefined) fields.bindingModels = item.bindingModels
@@ -2088,10 +2128,15 @@ ApplicationWindow {
             root.showStatus("保存失败：尚无已加载的页面")
             return false
         }
+        if (root.ambiguousBindingOverlayId(srcPages)) {
+            root.showStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改")
+            return false
+        }
+        const counts = root.bindingIdentityCounts(srcPages)
         const pages = srcPages.map(function (pg) {
             const items = root.asNativeArray(pg.items).map(function (it) {
                 if (!it || typeof it !== "object") return { saved: it, cached: it }
-                const fields = root.bindingFieldsForProjection(it, root.objectBindings)
+                const fields = root.bindingFieldsForProjection(it, root.objectBindings, counts)
                 const cleanIt = Object.assign({}, it)
                 delete cleanIt.loadedBoundTps
                 delete cleanIt.loadedBindingModels
@@ -2197,6 +2242,10 @@ ApplicationWindow {
         return true
     }
     function saveActivePage() {
+        if (root.ambiguousBindingOverlayId()) {
+            root.showStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改")
+            return false
+        }
         // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
         // 而非壳未声明的 projectSourcePath（画布才经 binding 持有）。回退到 projectSourcePath/canvasProjectPath。
         const savePath = (root.currentProjectFilePath && root.currentProjectFilePath.length > 0)
@@ -2211,7 +2260,9 @@ ApplicationWindow {
             const pg = root._loadedPages[ci] || {}
             const items = pg.items || []
             const merged = items.map(function (it) {
-                return Object.assign({}, it, { bindingModels: root.mergeBindingsForSave(it, root.objectBindings) })
+                return root.bindingOverlayIdentityUnique(it.id)
+                    ? Object.assign({}, it, { bindingModels: root.mergeBindingsForSave(it, root.objectBindings) })
+                    : it
             })
             const np = (root._loadedPages || []).slice()
             np[ci] = Object.assign({}, pg, { items: merged })
@@ -4674,6 +4725,7 @@ ApplicationWindow {
                     simulateValue: root.simulateValue
                     currentProject: root.currentProject
                     projectProjection: root.previewProjectProjection
+                    projectionBlockReason: root.previewIdentityBlockReason
                     projectFilePath: root.currentProjectFilePath
                     editingRevision: root.currentEditingRevision()
                     validationFactKey: root.currentValidationFactKey()
