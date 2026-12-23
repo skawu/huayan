@@ -27,7 +27,7 @@
 |---|---|
 | [V0.1.0.0](https://github.com/skawu/huayan/releases/tag/v0.1.0.0) | 历史源码发行：Runtime 最小可信闭环，仅 mock 数据，未上传软件安装资产；可取得该版本源码，不适用于生产部署。 |
 | [v0.3.0.0](https://github.com/skawu/huayan/tree/v0.3.0.0) | 历史 Git 标签，未建立对应 GitHub Release，不是正式安装版。 |
-| [D1 DEV 代表性历史预发布记录（1460622e）](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | Windows x64 Debug / Qt 6.8.3 历史试用快照；仅作历史事实记录，并非最新或完整的候选列表，也不是当前源码候选、正式签名或现场验收产品。不建议下载或实际部署任何旧候选资产；2026-12-23 已撤下五项历史评测签名套件附件，原预发布记录和其他附件保留；撤下附件不表示旧副本或信任锚风险已消除。历史评测套件不得用于现场或生产。 |
+| [D1 DEV 代表性历史预发布记录（1460622e）](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | Windows x64 Debug / Qt 6.8.3 历史试用快照；仅作历史事实记录，并非最新或完整的候选列表，也不是当前源码候选、正式签名或现场验收产品。不建议下载或实际部署任何旧候选资产；2026-12-23 已撤下五项历史评测签名套件附件，原预发布记录和其他附件保留；撤下附件不表示旧副本或信任锚风险已消除。历史评测套件以及仍信任旧评测锚的候选二进制均不得用于现场或生产。 |
 | 当前源码研发 | 构建标识 V0.8.2.1 并非发行版本号；main/develop 使用 Qt 6.8.3 源码配置。Qt 6.12.1 为迁移目标并已有独立开发候选，尚未取得正式发行资格。使用下方源码构建入口。 |
 
 - [全部标签](https://github.com/skawu/huayan/tags) · [版本说明与交付准入](docs/zh-CN/11-版本发布/README.md) · [历史研发变更](CHANGELOG.md)。
@@ -134,7 +134,7 @@ Designer/Runtime 的实际产物目录取决于所选平台、配置与构建 pr
 
 - 项目处于活跃开发中；实际发行状态以 [GitHub Releases](https://github.com/skawu/huayan/releases)、对应标签与制品证据为准。[CHANGELOG](CHANGELOG.md) 保留历史研发记录，不单独证明发行。
 - 只有 `lifecycle_code: effective` 且 `source_role: canonical` 的文档具有正式效力。
-- 字段级事实以 `schemas/`、代码、CMake 与测试为准；动态任务与验证证据进入 GitHub Issue / PR。
+- 字段级工程事实以 `schemas/`、代码、CMake 与测试为准；产品计划、需求、研发任务、进度和产品验收以禅道为权威，GitHub 保留工程技术协作及验证证据，不作为平行任务管理入口。
 
 ## 参与贡献
 
