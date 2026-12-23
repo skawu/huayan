@@ -130,6 +130,30 @@ file(WRITE "${_stage}/secrets/HuayanRuntime"
     "${_prefix}-----BEGIN ENCRYPTED PRIVATE KEY-----${_safe_large}")
 _expect_install("large-private-key-crosses-block" FALSE)
 file(REMOVE "${_stage}/secrets/HuayanRuntime")
+# The exact filename cannot turn a text key or boundary-spanning key into a
+# trusted binary. Use its actual installed directory, not an unrelated path.
+file(MAKE_DIRECTORY "${_stage}/lib")
+file(WRITE "${_stage}/lib/libQt6Network.so.6"
+    "-----BEGIN PRIVATE KEY-----\nforbidden\n-----END PRIVATE KEY-----\n")
+_expect_install("versioned-qt-network-text-key-rejected" FALSE)
+file(REMOVE "${_stage}/lib/libQt6Network.so.6")
+file(WRITE "${_stage}/lib/libQt6Network.so.6.12.1"
+    "${_prefix}-----BEGIN ENCRYPTED PRIVATE KEY-----${_safe_large}")
+_expect_install("versioned-network-boundary-key-rejected" FALSE)
+file(REMOVE "${_stage}/lib/libQt6Network.so.6.12.1")
+
+# Optional real SDK witness for the exact archive member. Normal cross-platform
+# CMake regression stays independent of Qt SDK availability.
+if(HUAYAN_QT_NETWORK_FIXTURE)
+    configure_file("${HUAYAN_QT_NETWORK_FIXTURE}" "${_stage}/lib/libQt6Network.so.6" COPYONLY)
+    configure_file("${HUAYAN_QT_NETWORK_FIXTURE}" "${_stage}/lib/libQt6Network.so.6.12.1" COPYONLY)
+    _expect_install("verified-qt-network-format-constants" TRUE)
+    file(APPEND "${_stage}/lib/libQt6Network.so.6.12.1"
+        "-----BEGIN PRIVATE KEY-----\nforbidden\n-----END PRIVATE KEY-----\n")
+    _expect_install("qt-network-marker-plus-injected-pem-rejected" FALSE)
+    file(REMOVE "${_stage}/lib/libQt6Network.so.6" "${_stage}/lib/libQt6Network.so.6.12.1")
+endif()
+
 _expect_install("clean-again" TRUE)
 file(REMOVE_RECURSE "${_tmp}")
 message(STATUS "HUAYAN-RELEASE-INSTALL-SECRET-GATE PASS")
