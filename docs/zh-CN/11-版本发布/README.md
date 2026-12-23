@@ -66,7 +66,7 @@ generated_from: null
 |---|---|
 | [V0.1.0.0 历史源码发行](https://github.com/skawu/huayan/releases/tag/v0.1.0.0) | 2026-05-27，源提交 `d3c0bf7`，Runtime 最小可信闭环，mock 数据。Release 未上传安装资产；无正式生产部署验证。 |
 | [v0.3.0.0 历史标签](https://github.com/skawu/huayan/tree/v0.3.0.0) | 源提交 `7c10afa`，仅有 Git tag，没有对应 Release。不补造历史发行、不改动已存在标签。 |
-| [D1 代表性历史开发预发布记录（1460622e）](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | 原 SHA `1460622e`，Windows MSVC Debug / Qt 6.8.3；记录曾上传试用 ZIP、README、版本说明与 SHA-256 清单。真实 MQTT live link、生产签名及可见桌面人工体验未认定通过。仅作历史事实，不是最新或完整候选列表，不代表当前候选或正式产品；不建议下载或部署旧候选资产，历史评测签名套件不属于用户获取入口，禁止用于生产。 |
+| [D1 代表性历史开发预发布记录（1460622e）](https://github.com/skawu/huayan/releases/tag/d1-candidate-1460622e) | 原 SHA `1460622e`，Windows MSVC Debug / Qt 6.8.3；记录曾上传试用 ZIP、README、版本说明与 SHA-256 清单。真实 MQTT live link、生产签名及可见桌面人工体验未认定通过。仅作历史事实，不是最新或完整候选列表，不代表当前候选或正式产品；不建议下载或部署旧候选资产，2026-12-23 已撤下五项历史评测签名套件附件（原预发布记录及其他附件保留），它们不属于用户获取入口；撤下不代表旧副本或信任锚风险已经消除，禁止将历史评测套件用于现场或生产。 |
 | 当前开发线 | 源码 CMake 构建标识 `0.8.2.1` 以及 CHANGELOG 中的历史研发标题不是发行状态；main/develop 源码配置仍为 Qt 6.8.3。Qt 6.12.1 迁移候选为独立开发基线，尚无正式发行产品包与支持矩阵。 |
 
 历史标签对应的内部构建标识可能与标签不一致，只作为历史事实保留。对需要可安装软件的用户，不以源码 ZIP、临时 Actions 制品、Debug 试用包或旧候选替代正式安装包。发行渠道和支持口径未批准时不承诺生产使用、支持期限或 SLA。

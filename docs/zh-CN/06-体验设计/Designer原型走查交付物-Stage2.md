@@ -1,4 +1,59 @@
+---
+doc_id: "HY-UX-EVID-WALK-STAGE2"
+title: "Huayan Designer 原型连续体验走查交付物（#2991 第二阶段）"
+locale: "zh-CN"
+document_type: "experience-evidence"
+source_role: "canonical"
+normative_level: "informative"
+generation_mode: "manual"
+lifecycle_code: "draft"
+lifecycle: "草稿"
+implementation_scope: "not-applicable"
+document_revision: "1.0"
+product_baseline: "历史原型（原文所列基线）"
+owner: "ux-owner"
+approver: "project-owner"
+effective_on: null
+approved_on: null
+last_reviewed: "—"
+review_due: null
+classification: "internal"
+retention_class: "product-lifecycle"
+trace_links: ["#1177"]
+---
+
 # Huayan Designer 原型连续体验走查交付物（#2991 第二阶段）
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-UX-EVID-WALK-STAGE2 | 1.0 | 草稿 | 历史原型（原文所列基线） |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 体验设计负责人 | 项目负责人 | — | — |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+第二阶段原型走查，保留原始历史资料用于追溯。
+
+## 适用范围
+
+当时的页面连续体验和验证结果。
+
+## 目标读者
+
+研发与产品评审人员。
+
+## 约束与限制
+
+不是当前正式产品验收。本次只补充文档控制信息，不重新签认原文，不赋予历史资料当前规范效力。
+
+## 相关文档与追踪
+
+关联历史研发线 #1177；具体源提交、验证与文档引用见下方原文。
+
 
 > 范围：#1177 Designer P01–P23 交互原型 的「连续体验复核」。
 > 目标：修复壳内因「宿主独占」而失效的面板/导航，使原型脱离宿主仍可演示；最终让 23/23 页可达 + 可交互 + 自给。
@@ -41,3 +96,8 @@ PAGE-MATRIX PASS (23/23 routed, attribution OK, context preserved,
 ## 5. 结论
 
 #2991 第二阶段缺口已闭环：23/23 可达 + 可交互 + 自给（含可拖放画布）。原型可作为连续体验评审的可用载体。下一步建议进入综合体验成果评审或开启新特性（由 Human 定方向）。
+
+
+## 修订记录
+
+- 1.0（2026-12-22）：仅补齐历史资料的文档外壳；原始正文、结果及证据引用保持不变。未新增批准或验收结论。

@@ -1,4 +1,59 @@
+---
+doc_id: "HY-UX-EVID-PUMP-DEMO-STAGEB"
+title: "参考泵演示录制脚本（阶段 B · 资产/套件真实渲染）"
+locale: "zh-CN"
+document_type: "experience-evidence"
+source_role: "canonical"
+normative_level: "informative"
+generation_mode: "manual"
+lifecycle_code: "draft"
+lifecycle: "草稿"
+implementation_scope: "not-applicable"
+document_revision: "1.0"
+product_baseline: "历史原型（原文所列基线）"
+owner: "ux-owner"
+approver: "project-owner"
+effective_on: null
+approved_on: null
+last_reviewed: "—"
+review_due: null
+classification: "internal"
+retention_class: "product-lifecycle"
+trace_links: ["#1177"]
+---
+
 # 参考泵演示录制脚本（阶段 B · 资产/套件真实渲染）
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-UX-EVID-PUMP-DEMO-STAGEB | 1.0 | 草稿 | 历史原型（原文所列基线） |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 体验设计负责人 | 项目负责人 | — | — |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+历史阶段 B 演示录制脚本，保留原始历史资料用于追溯。
+
+## 适用范围
+
+原文资产、套件及预览渲染路径。
+
+## 目标读者
+
+研发与产品评审人员。
+
+## 约束与限制
+
+不将原型或录屏作为正式交付证据。本次只补充文档控制信息，不重新签认原文，不赋予历史资料当前规范效力。
+
+## 相关文档与追踪
+
+关联历史研发线 #1177；具体源提交、验证与文档引用见下方原文。
+
 
 > 当前合并基线：`develop` @ `917e8549`（PR #3023 预览扩展，含 PR #3022 套件切片 + PR #3021 组件切片 + PR #3020 P20）。
 > 构建门禁：`build.cmd dev --scope desktop-core` 编译/qml-lint 全绿；`Designer.Shell.PageMatrix`/`Evidence` 等 Shell 测试在该域编译并可在本机沙箱 offscreen 运行（需确保 Qt 运行时在 PATH；已实测 `RouteContract`/`PageMatrix`/`Evidence`/`ClosedLoop`/`AuthoritySession` 全绿），CI 正常。历史备注的「0xc0000135 DLL 部署限制」系 Qt 运行时未进 PATH 所致，非构建/代码缺陷；`win-msvc-debug-designer` 域不编译这些测试 exe，故该域 CTest 显示 Not Run（构建域差异，非回归）。
@@ -20,3 +75,8 @@
 - ✅ 拖可复用行业资产/套件 → 画布真实渲染（覆盖 LongWallMind6.0 资产/构件拖拽复用对标点）。
 - ✅ 套件整组一次性落组（资产片段/方案包复用）。
 - ✅ 模拟/真实边界仍显式诚实标注。
+
+
+## 修订记录
+
+- 1.0（2026-12-22）：仅补齐历史资料的文档外壳；原始正文、结果及证据引用保持不变。未新增批准或验收结论。
