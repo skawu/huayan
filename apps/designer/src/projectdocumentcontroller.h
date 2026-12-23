@@ -163,8 +163,21 @@ public:
         const QString &pageId, const QString &widgetId,
         const QString &targetProperty, const QString &mode,
         const QString &bindingId, const QString &refId, int expectedRevision);
+    // Read-only candidate using the same validation and stable IDs as commit.
+    Q_INVOKABLE QVariantMap previewEditingObjectTypeDraft(const QVariantMap &definition,
+                                                          int expectedRevision);
+    Q_INVOKABLE QVariantMap previewUpdatingObjectTypeDraft(const QString &typeId,
+        const QString &typeVersion, const QVariantMap &definition, int expectedRevision);
     Q_INVOKABLE QVariantMap createEditingObjectTypeDraft(const QVariantMap &definition,
                                                          int expectedRevision);
+    // Change one exact draft type; structural changes to referenced definitions
+    // require a new version and an explicit migration rather than silent rewrites.
+    Q_INVOKABLE QVariantMap updateEditingObjectTypeDraft(const QString &typeId,
+        const QString &typeVersion, const QVariantMap &definition, int expectedRevision);
+    Q_INVOKABLE bool canUndoEditingObjectTypeDraft() const;
+    Q_INVOKABLE bool canRedoEditingObjectTypeDraft() const;
+    Q_INVOKABLE bool undoEditingObjectTypeDraft(int expectedRevision);
+    Q_INVOKABLE bool redoEditingObjectTypeDraft(int expectedRevision);
     Q_INVOKABLE QVariantMap instantiateEditingObjectDraft(const QString &typeId,
                                                           const QString &typeVersion,
                                                           const QString &name,
@@ -433,6 +446,20 @@ private:
     bool m_userComponentTypesDirty{false};
     void loadUserComponentTypesFromCanonical(const std::string &definitionsJson);
     // Exact subkey snapshots prevent overwriting concurrent changes in target .hy.
+    struct ObjectTypeHistoryEntry {
+        QVariant beforeDefinitions;
+        QVariant afterDefinitions;
+        bool beforeContentPresent{false};
+        bool afterContentPresent{false};
+        QByteArray beforeDigest;
+        QByteArray afterDigest;
+    };
+    QList<ObjectTypeHistoryEntry> m_objectTypeUndo;
+    QList<ObjectTypeHistoryEntry> m_objectTypeRedo;
+    void recordObjectTypeHistory(const QVariantMap &before);
+    QVariantMap applyEditingObjectTypeDraft(bool update, const QString &typeId,
+        const QString &typeVersion, const QVariantMap &definition, int expectedRevision, bool preview);
+    bool applyObjectTypeHistory(bool redo, int expectedRevision);
     bool m_objectTypesDirty{false};
     bool m_objectInstancesDirty{false};
     bool m_applicationDefinitionsDirty{false};

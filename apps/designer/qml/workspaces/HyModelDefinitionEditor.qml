@@ -32,6 +32,119 @@ Rectangle {
     property string objectTypeStatus: ""
     property var pendingMembers: []
     property var pendingRoles: []
+    property string editingObjectTypeId: ""
+    property string editingObjectTypeVersion: ""
+    property int editingObjectTypeRevision: -1
+    property var objectTypePreview: ({})
+    property int objectTypePreviewRevision: -1
+    onObjectTypeNameChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
+    onObjectParameterNameChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
+    onObjectMeasurementNameChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
+    onPendingMembersChanged: { root.objectTypePreview = ({}); root.objectTypePreviewRevision = -1 }
+
+    function resetIndustrialTypeEditor() {
+        root.editingObjectTypeId = ""
+        root.editingObjectTypeVersion = ""
+        root.editingObjectTypeRevision = -1
+        root.objectTypeName = ""
+        root.objectParameterName = ""
+        root.objectMeasurementName = ""
+        root.pendingMembers = []
+        root.objectTypePreview = ({})
+        root.objectTypePreviewRevision = -1
+    }
+    function editIndustrialType(type) {
+        root.resetIndustrialTypeEditor()
+        root.editingObjectTypeId = String(type.id || "")
+        root.editingObjectTypeVersion = String(type.version || "")
+        root.editingObjectTypeRevision = projectDocumentController ? projectDocumentController.editingRevision : -1
+        root.objectTypeName = String(type.name || "")
+        root.pendingMembers = (type.members || []).map(function(m) {
+            return Object.assign({}, m)
+        })
+        root.objectTypeStatus = "编辑 v" + root.editingObjectTypeVersion + " 草稿；已引用的结构需要新版本后迁移。"
+    }
+    function scalarText(value) {
+        return value === undefined || value === null ? "" : String(value)
+    }
+    function typedScalar(text, valueType) {
+        if (valueType === "string") return {ok:true, value:String(text)}
+        if (valueType === "boolean") {
+            const t = String(text).trim().toLowerCase()
+            if (t === "true" || t === "false") return {ok:true, value:t === "true"}
+            return {ok:false}
+        }
+        if (String(text).trim() === "") return {ok:false}
+        const n = Number(text)
+        return {ok:Number.isFinite(n) && (valueType !== "integer" || Number.isSafeInteger(n)), value:n}
+    }
+    function setMemberDefaultEnabled(index, enabled) {
+        const m = Object.assign({}, root.pendingMembers[index])
+        if (!enabled) delete m.defaultValue
+        else if (m.defaultValue === undefined)
+            m.defaultValue = m.valueType === "string" ? "" : m.valueType === "boolean" ? false : 0
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+    }
+    function setMemberDefault(index, text) {
+        const m = Object.assign({}, root.pendingMembers[index])
+        // Keep the exact field text until preview/commit; clicking a button
+        // while the field is focused must not depend on editingFinished.
+        m.defaultValue = String(text)
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+    }
+    function setMemberBound(index, key, text) {
+        const member = root.pendingMembers[index]
+        const m = Object.assign({}, member)
+        const c = Object.assign({}, m.constraints || {})
+        if (String(text).trim() === "") delete c[key]
+        else c[key] = String(text)
+        if (Object.keys(c).length) m.constraints = c
+        else delete m.constraints
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+    }
+    function setMemberValueType(index, valueType) {
+        const m = Object.assign({}, root.pendingMembers[index])
+        if (m.valueType === valueType) return
+        m.valueType = valueType
+        // Constraints and defaults are typed. Do not carry incompatible,
+        // potentially hidden restrictions into a new value type.
+        delete m.defaultValue
+        delete m.constraints
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+        root.objectTypeStatus = "成员类型已变更，请重新配置该成员的默认值及约束；尚未提交。"
+    }
+    function changeAllowedValue(index, valueIndex, text, action) {
+        if (!root.pendingMembers[index]) return
+        const m = Object.assign({}, root.pendingMembers[index])
+        const c = Object.assign({}, m.constraints || {})
+        const values = (c.allowedValues || []).slice()
+        if (action !== "add" && (valueIndex < 0 || valueIndex >= values.length)) return
+        if (action === "remove") values.splice(valueIndex, 1)
+        else {
+            const value = String(text)
+            if (action === "add") values.push(value)
+            else values[valueIndex] = value
+        }
+        if (values.length) c.allowedValues = values
+        else delete c.allowedValues
+        if (Object.keys(c).length) m.constraints = c
+        else delete m.constraints
+        const next = root.pendingMembers.slice()
+        next[index] = m
+        root.pendingMembers = next
+    }
+    function addAllowedValue(index) {
+        const type = root.pendingMembers[index].valueType
+        root.changeAllowedValue(index, -1, type === "boolean" ? "false" : type === "string" ? "" : "0", "add")
+    }
     function addMember() {
         root.pendingMembers = root.pendingMembers.concat([{name:"", category:"parameter", valueType:"number", unit:""}])
     }
@@ -136,8 +249,35 @@ Rectangle {
         reloadApplicationDefinitions()
     }
 
-    function createIndustrialType() {
-        if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
+    function normalizeMemberInput(member) {
+        const m = Object.assign({}, member)
+        if (m.defaultValue !== undefined) {
+            const parsed = root.typedScalar(m.defaultValue, m.valueType)
+            if (!parsed.ok) return null
+            m.defaultValue = parsed.value
+        }
+        if (m.constraints) {
+            const c = Object.assign({}, m.constraints)
+            for (const key of ["minimum", "maximum"]) {
+                if (c[key] === undefined) continue
+                const parsed = root.typedScalar(c[key], m.valueType)
+                if (!parsed.ok) return null
+                c[key] = parsed.value
+            }
+            if (c.allowedValues) {
+                const values = []
+                for (const value of c.allowedValues) {
+                    const parsed = root.typedScalar(value, m.valueType)
+                    if (!parsed.ok) return null
+                    values.push(parsed.value)
+                }
+                c.allowedValues = values
+            }
+            m.constraints = c
+        }
+        return m
+    }
+    function industrialTypeRequest() {
         const members = []
         if (root.objectParameterName.trim())
             members.push({ name:root.objectParameterName.trim(),category:"parameter",valueType:"number",configurable:true })
@@ -146,32 +286,90 @@ Rectangle {
         for (const member of root.pendingMembers) {
             if (!member.name.trim()) {
                 root.objectTypeStatus = "请填写每个成员的名称"
-                return
+                return null
             }
-            const m = {name:member.name.trim(),category:member.category,valueType:member.valueType,
-                       configurable:member.category !== "measurement"}
-            if (member.unit.trim()) m.unit = member.unit.trim()
+            const m = root.normalizeMemberInput(member)
+            if (!m) {
+                root.objectTypeStatus = "成员「" + member.name + "」的默认值或约束不符合所选类型。"
+                return null
+            }
+            m.name = member.name.trim()
+            if (m.category === "measurement") m.configurable = false
+            else if (m.configurable === undefined) m.configurable = true
+            if (m.unit !== undefined) m.unit = String(m.unit).trim()
             members.push(m)
         }
         if (!root.objectTypeName.trim() || !members.length
                 || members.some(function(m, i) { return members.findIndex(function(other) { return other.name === m.name }) !== i })) {
             root.objectTypeStatus = "请填写类型名称和至少一个成员，成员名称不能重复"
-            return
+            return null
         }
         const def = { name:root.objectTypeName.trim(),members:members }
-        const saved = projectDocumentController.createEditingObjectTypeDraft(
-            def, projectDocumentController.editingRevision)
+        if (root.editingObjectTypeId) {
+            def.id = root.editingObjectTypeId
+            def.version = root.editingObjectTypeVersion
+            const old = root.objectTypeDrafts[root.typeChoiceIndex(def.id, def.version)]
+            if (old && old.description !== undefined) def.description = old.description
+        }
+        return def
+    }
+    function previewIndustrialType() {
+        if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
+        const def = root.industrialTypeRequest()
+        root.objectTypePreview = ({})
+        root.objectTypePreviewRevision = -1
+        if (!def) return
+        const rev = root.editingObjectTypeId ? root.editingObjectTypeRevision : projectDocumentController.editingRevision
+        if (rev !== projectDocumentController.editingRevision) {
+            root.objectTypeStatus = "该草稿编辑期间工程已变更，请重新选择当前类型后编辑。"
+            return
+        }
+        const preview = root.editingObjectTypeId
+            ? projectDocumentController.previewUpdatingObjectTypeDraft(root.editingObjectTypeId,
+                root.editingObjectTypeVersion, def, rev)
+            : projectDocumentController.previewEditingObjectTypeDraft(def, rev)
+        if (!preview || !preview.id) {
+            root.objectTypeStatus = "定义校验未通过：" + projectDocumentController.lastError
+            return
+        }
+        // Persist only the exact validated candidate. Editing any field requires
+        // building a new preview; no unvalidated draft is written to authority.
+        root.objectTypePreview = preview
+        root.objectTypePreviewRevision = rev
+        root.objectTypeStatus = "候选定义校验通过，请核对生效成员后提交。"
+    }
+    function createIndustrialType() {
+        if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
+        if (!root.objectTypePreview.id) root.previewIndustrialType()
+        const preview = root.objectTypePreview
+        const rev = root.objectTypePreviewRevision
+        if (!preview.id || rev < 0) return
+        const update = root.editingObjectTypeId.length > 0
+        const saved = update
+            ? projectDocumentController.updateEditingObjectTypeDraft(root.editingObjectTypeId, root.editingObjectTypeVersion, preview, rev)
+            : projectDocumentController.createEditingObjectTypeDraft(preview, rev)
         if (!saved || !saved.id) {
-            root.objectTypeStatus = "创建失败：" + projectDocumentController.lastError
+            root.objectTypeStatus = "提交失败：" + projectDocumentController.lastError
             return
         }
         root.shellRoot.projectDirty = true
-        root.objectTypeStatus = "类型草稿已加入工程。保存后持久化，可在「模型实例」中创建具体对象。"
-        root.pendingMembers = []
-        root.objectTypeName = ""
-        root.objectParameterName = ""
-        root.objectMeasurementName = ""
+        root.resetIndustrialTypeEditor()
+        root.objectTypeStatus = "类型草稿已提交。保存工程后持久化，可在「模型实例」中创建具体对象。"
         root.reloadObjectTypes()
+    }
+    function applyIndustrialTypeHistory(redo) {
+        if (!projectDocumentController || !root.shellRoot || !root.shellRoot.projectReady) return
+        const rev = projectDocumentController.editingRevision
+        const ok = redo ? projectDocumentController.redoEditingObjectTypeDraft(rev)
+                        : projectDocumentController.undoEditingObjectTypeDraft(rev)
+        if (!ok) {
+            root.objectTypeStatus = "无法执行：" + projectDocumentController.lastError
+            return
+        }
+        root.shellRoot.projectDirty = true
+        root.resetIndustrialTypeEditor()
+        root.reloadObjectTypes()
+        root.objectTypeStatus = redo ? "已重做对象类型变更" : "已撤销对象类型变更"
     }
     property var draft: ({})
     property string selectedId: ""
@@ -315,10 +513,10 @@ Rectangle {
     function applyRequestedSection() {
         if (root.presentationMode) return
         if (root.requestedSection === "objectType") {
-            editorFlick.contentY = Math.max(0, objectTypeCard.mapToItem(editorCol).y - 14)
+            editorFlick.contentY = Math.max(0, objectTypeCard.mapToItem(editorCol, 0, 0).y - 14)
             objectTypeNameField.forceActiveFocus()
         } else if (root.requestedSection === "applicationDefinition") {
-            editorFlick.contentY = Math.max(0, appDefCard.mapToItem(editorCol).y - 14)
+            editorFlick.contentY = Math.max(0, appDefCard.mapToItem(editorCol, 0, 0).y - 14)
             if (root.objectTypeDrafts.length === 0) {
                 appDefinitionStatus = "请先建立至少一个工业对象类型草稿（角色必须引用对象类型 id+version）。"
             }
@@ -354,11 +552,8 @@ Rectangle {
             if (pid === root.loadedProjectId) return
             root.loadedProjectId = pid
             root.newDraft()
-            root.pendingMembers = []
+            root.resetIndustrialTypeEditor()
             root.pendingRoles = []
-            root.objectTypeName = ""
-            root.objectParameterName = ""
-            root.objectMeasurementName = ""
             root.objectTypeStatus = ""
             root.appDefinitionName = ""
             root.appRoleName = ""
@@ -551,7 +746,7 @@ Rectangle {
                                     onTextEdited: root.objectMeasurementName = text
                                 }
                                 Button {
-                                    text: "建立类型草稿"
+                                    text: root.editingObjectTypeId ? "提交编辑" : "建立类型草稿"
                                     enabled: !!root.shellRoot && root.shellRoot.projectReady
                                     onClicked: root.createIndustrialType()
                                 }
@@ -561,14 +756,30 @@ Rectangle {
                                 Label { text: "自定义成员"; color: root.inkColor; font.bold: true }
                                 Item { Layout.fillWidth: true }
                                 Button { text: "＋ 添加成员"; onClicked: root.addMember() }
+                                Button { text: "预览"; onClicked: root.previewIndustrialType() }
+                                Button {
+                                    text: "撤销"
+                                    enabled: projectDocumentController && projectDocumentController.editingRevision >= 0
+                                        && projectDocumentController.canUndoEditingObjectTypeDraft()
+                                    onClicked: root.applyIndustrialTypeHistory(false)
+                                }
+                                Button {
+                                    text: "重做"
+                                    enabled: projectDocumentController && projectDocumentController.editingRevision >= 0
+                                        && projectDocumentController.canRedoEditingObjectTypeDraft()
+                                    onClicked: root.applyIndustrialTypeHistory(true)
+                                }
+                                Button { text: "新建"; onClicked: root.resetIndustrialTypeEditor() }
                             }
                             Repeater {
                                 model: root.pendingMembers.length
-                                delegate: RowLayout {
+                                delegate: ColumnLayout {
                                     id: memberEditor
                                     required property int index
                                     readonly property var member: root.pendingMembers[index] || ({})
                                     Layout.fillWidth: true
+                                    RowLayout {
+                                        Layout.fillWidth: true
                                     TextField {
                                         Layout.fillWidth: true
                                         placeholderText: "成员名称"
@@ -587,7 +798,7 @@ Rectangle {
                                         model: [{label:"数值",key:"number"},{label:"整数",key:"integer"},{label:"布尔",key:"boolean"},{label:"文本",key:"string"}]
                                         textRole: "label"
                                         currentIndex: model.findIndex(function(v) { return v.key === memberEditor.member.valueType })
-                                        onActivated: function(i) { root.updateMember(memberEditor.index,"valueType",model[i].key) }
+                                        onActivated: function(i) { root.setMemberValueType(memberEditor.index,model[i].key) }
                                     }
                                     TextField {
                                         Layout.preferredWidth: 82
@@ -596,6 +807,65 @@ Rectangle {
                                         onTextEdited: root.updateMember(memberEditor.index,"unit",text)
                                     }
                                     ToolButton { text: "移除"; onClicked: root.removeMember(memberEditor.index) }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        CheckBox {
+                                            text: "默认值"
+                                            checked: memberEditor.member.defaultValue !== undefined
+                                            onToggled: root.setMemberDefaultEnabled(memberEditor.index, checked)
+                                        }
+                                        TextField {
+                                            Layout.fillWidth: true
+                                            enabled: memberEditor.member.defaultValue !== undefined
+                                            placeholderText: memberEditor.member.valueType === "boolean" ? "true / false" : "输入默认值"
+                                            text: root.scalarText(memberEditor.member.defaultValue)
+                                            onTextEdited: if (enabled) root.setMemberDefault(memberEditor.index, text)
+                                        }
+                                        TextField {
+                                            Layout.preferredWidth: 110
+                                            placeholderText: "最小值"
+                                            visible: memberEditor.member.valueType === "number" || memberEditor.member.valueType === "integer"
+                                            text: root.scalarText((memberEditor.member.constraints || {}).minimum)
+                                            onTextEdited: root.setMemberBound(memberEditor.index, "minimum", text)
+                                        }
+                                        TextField {
+                                            Layout.preferredWidth: 110
+                                            placeholderText: "最大值"
+                                            visible: memberEditor.member.valueType === "number" || memberEditor.member.valueType === "integer"
+                                            text: root.scalarText((memberEditor.member.constraints || {}).maximum)
+                                            onTextEdited: root.setMemberBound(memberEditor.index, "maximum", text)
+                                        }
+                                        CheckBox {
+                                            text: "必填"
+                                            checked: !!memberEditor.member.required
+                                            onToggled: root.updateMember(memberEditor.index, "required", checked)
+                                        }
+                                    }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: "允许值（空表示不限）"; color: root.mutedColor }
+                                        Item { Layout.fillWidth: true }
+                                        Button { text: "＋ 允许值"; onClicked: root.addAllowedValue(memberEditor.index) }
+                                    }
+                                    Repeater {
+                                        model: ((memberEditor.member.constraints || {}).allowedValues || []).length
+                                        delegate: RowLayout {
+                                            id: allowedEditor
+                                            required property int index
+                                            Layout.fillWidth: true
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                placeholderText: memberEditor.member.valueType === "boolean" ? "true / false" : "输入允许值"
+                                                text: root.scalarText(((memberEditor.member.constraints || {}).allowedValues || [])[allowedEditor.index])
+                                                onTextEdited: root.changeAllowedValue(memberEditor.index, allowedEditor.index, text, "edit")
+                                            }
+                                            ToolButton {
+                                                text: "移除"
+                                                onClicked: root.changeAllowedValue(memberEditor.index, allowedEditor.index, "", "remove")
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             Text {
@@ -604,13 +874,41 @@ Rectangle {
                                 visible: root.objectTypeStatus.length > 0
                                 color: root.mutedColor; wrapMode: Text.WordWrap; font.pixelSize: 11
                             }
+                            ColumnLayout {
+                                visible: !!root.objectTypePreview.id
+                                Layout.fillWidth: true
+                                Text {
+                                    text: "生效定义预览：" + String(root.objectTypePreview.name || "")
+                                    color: root.inkColor; font.bold: true
+                                }
+                                Repeater {
+                                    model: root.objectTypePreview.members || []
+                                    delegate: Text {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        text: modelData.name + " · " + modelData.valueType
+                                            + (modelData.unit ? " · " + modelData.unit : "")
+                                            + (modelData.defaultValue !== undefined ? " · 默认 " + modelData.defaultValue : "")
+                                            + (modelData.constraints && modelData.constraints.minimum !== undefined ? " · 最小 " + modelData.constraints.minimum : "")
+                                            + (modelData.constraints && modelData.constraints.maximum !== undefined ? " · 最大 " + modelData.constraints.maximum : "")
+                                            + (modelData.constraints && modelData.constraints.allowedValues ? " · 允许值 " + modelData.constraints.allowedValues.join(" / ") : "")
+                                        color: root.inkColor
+                                    }
+                                }
+                            }
                             Repeater {
                                 model: root.objectTypeDrafts
-                                delegate: Text {
+                                delegate: RowLayout {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    text: "· " + modelData.name + " · v" + modelData.version + " · 草稿（不可发布）"
-                                    color: root.inkColor; font.pixelSize: 11
+                                    Text {
+                                        Layout.fillWidth: true
+                                        wrapMode: Text.WordWrap
+                                        text: "· " + modelData.name + " · v" + modelData.version + " · 草稿（不可发布）"
+                                        color: root.inkColor; font.pixelSize: 11
+                                    }
+                                    Button { text: "编辑"; onClicked: root.editIndustrialType(modelData) }
                                 }
                             }
                         }

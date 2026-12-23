@@ -6,6 +6,8 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQuickItem>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QVariant>
@@ -53,11 +55,29 @@ int main(int argc, char* argv[])
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
+    const auto args = app.arguments();
+    if (args.size() == 5 && args[1] == QStringLiteral("--verify-object-type")) {
+        ProjectDocumentController c;
+        const auto doc = c.loadProject(args[2]);
+        check(!doc.isEmpty() && c.beginEditing(doc), "fresh process reopens saved real project");
+        const auto tank = findById(c.editingObjectTypes(), args[3]);
+        const auto member = findById(membersOf(tank), args[4]);
+        check(tank.value(QStringLiteral("name")).toString() == QStringLiteral("储罐") &&
+              !member.isEmpty() && member.value(QStringLiteral("defaultValue")).toDouble() == 2.5 &&
+              member.value(QStringLiteral("constraints")).toMap()
+                  .value(QStringLiteral("allowedValues")).toList() == QVariantList{2.5},
+              "fresh process preserves exact tank type and member identity, default and constraint");
+        return g_failures == 0 ? 0 : 1;
+    }
 
     QTemporaryDir dir;
+    if (!dir.isValid()) return 1;
+    // Use the production repository with an isolated, writable profile.
+    qputenv("HUAYAN_HOME_DIR", dir.filePath(QStringLiteral("profile")).toUtf8());
     const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
     std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
-    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, reusedId;
+    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, valveTypeId, reusedId;
+    QString tankTypeId, tankMemberId;
 
     {
         ProjectDocumentController c;
@@ -91,9 +111,84 @@ int main(int argc, char* argv[])
                 QVariantMap{{QStringLiteral("name"), QStringLiteral("备注")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("string")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("")}},
                 QVariantMap{{QStringLiteral("name"), QStringLiteral("阀位反馈")}, {QStringLiteral("category"), QStringLiteral("measurement")}, {QStringLiteral("valueType"), QStringLiteral("number")}, {QStringLiteral("configurable"), false}, {QStringLiteral("unit"), QStringLiteral("%")}}}}
         };
-        const QVariantMap valve = c.createEditingObjectTypeDraft(valveRequest, rev(c));
-        check(!idOf(valve).isEmpty() && membersOf(valve).size() == 5,
-              "valve type authored with number/integer/boolean/text plus measurement");
+        const int initialRev = rev(c);
+        const QVariantMap preview = c.previewEditingObjectTypeDraft(valveRequest, initialRev);
+        check(!idOf(preview).isEmpty() && c.editingObjectTypes().isEmpty() && rev(c) == initialRev,
+              "preview is normalized and read-only");
+        const QVariantMap valve = c.createEditingObjectTypeDraft(preview, initialRev);
+        valveTypeId = idOf(valve);
+        check(!idOf(valve).isEmpty() && idOf(valve) == idOf(preview) && membersOf(valve).size() == 5,
+              "commit preserves the precise preview identity and four typed members");
+        check(c.undoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().isEmpty(),
+              "undo of first definition restores the absent/empty model");
+        check(c.redoEditingObjectTypeDraft(rev(c)) && c.editingObjectTypes().size() == 1,
+              "redo restores the exact created definition");
+        const int beforeDuplicate = rev(c);
+        const auto beforeDuplicateTypes = c.editingObjectTypes();
+        check(c.previewEditingObjectTypeDraft(valve, beforeDuplicate).isEmpty() &&
+              c.lastError().contains(QStringLiteral("OBJECT_TYPE_VERSION_EXISTS")) &&
+              c.createEditingObjectTypeDraft(valve, beforeDuplicate).isEmpty() &&
+              c.editingObjectTypes() == beforeDuplicateTypes && rev(c) == beforeDuplicate,
+              "duplicate create preview and commit both reject exact existing identity without mutation");
+        QVariantMap valveEdit = valve;
+        auto editedMembers = membersOf(valve);
+        if (editedMembers.size() != 5) return 1;
+        auto opening = editedMembers.first().toMap();
+        opening.insert(QStringLiteral("constraints"), QVariantMap{
+            {QStringLiteral("minimum"), 0.0}, {QStringLiteral("maximum"), 100.0}});
+        opening.insert(QStringLiteral("defaultValue"), 40.0);
+        editedMembers[0] = opening;
+        auto fault = editedMembers[2].toMap();
+        fault.insert(QStringLiteral("defaultValue"), false);
+        fault.insert(QStringLiteral("constraints"), QVariantMap{
+            {QStringLiteral("allowedValues"), QVariantList{false, true}}});
+        editedMembers[2] = fault;
+        valveEdit.insert(QStringLiteral("members"), editedMembers);
+        check(c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              valveEdit, initialRev).isEmpty(), "stale revision cannot change definition");
+        const auto beforeUpdate = rev(c);
+        const auto updatePreview = c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+            valveEdit, beforeUpdate);
+        check(!updatePreview.isEmpty() && rev(c) == beforeUpdate &&
+              c.editingObjectTypes() == beforeDuplicateTypes,
+              "explicit existing-definition update preview uses commit validation without mutation");
+        auto missingEdit = valveEdit;
+        const auto missingId = QStringLiteral("deadbeef-abcd-4abc-8abc-deadbeefabcd");
+        missingEdit.insert(QStringLiteral("id"), missingId);
+        check(c.previewUpdatingObjectTypeDraft(missingId, QStringLiteral("1.0.0"), missingEdit,
+              beforeUpdate).isEmpty() && c.lastError().contains(QStringLiteral("OBJECT_TYPE_VERSION_NOT_FOUND")) &&
+              c.updateEditingObjectTypeDraft(missingId, QStringLiteral("1.0.0"), missingEdit,
+              beforeUpdate).isEmpty() && rev(c) == beforeUpdate,
+              "missing update target cannot be previewed as create");
+        const auto edited = c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              updatePreview, beforeUpdate);
+        check(idOf(edited) == idOf(valve) && !membersOf(edited).isEmpty()
+              && membersOf(edited).first().toMap().value(QStringLiteral("id"))
+              == membersOf(valve).first().toMap().value(QStringLiteral("id")),
+              "in-place unreferenced draft edit preserves type and member identity");
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"), valveEdit, initialRev).isEmpty(),
+              "earlier edit selection cannot obtain a fresh preview after another commit");
+        check(c.undoEditingObjectTypeDraft(rev(c)) &&
+              c.editingObjectTypes().first().toMap() == valve, "undo restores exact definition");
+        check(c.redoEditingObjectTypeDraft(rev(c)) &&
+              c.editingObjectTypes().first().toMap() == edited, "redo restores exact validated edit");
+        auto invalid = valveEdit;
+        auto invalidMembers = membersOf(invalid);
+        auto invalidOpening = invalidMembers.first().toMap();
+        invalidOpening.insert(QStringLiteral("defaultValue"), 101.0);
+        invalidMembers[0] = invalidOpening;
+        invalid.insert(QStringLiteral("members"), invalidMembers);
+        const int beforeInvalid = rev(c);
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"), invalid, beforeInvalid).isEmpty() &&
+              rev(c) == beforeInvalid, "invalid default outside range rejected without mutation");
+        auto invalidFault = invalidMembers[2].toMap();
+        invalidFault.insert(QStringLiteral("constraints"), QVariantMap{
+            {QStringLiteral("allowedValues"), QVariantList{false, QStringLiteral("true")}}});
+        invalidMembers[0] = opening;
+        invalidMembers[2] = invalidFault;
+        invalid.insert(QStringLiteral("members"), invalidMembers);
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"), invalid, beforeInvalid).isEmpty() &&
+              rev(c) == beforeInvalid, "wrong typed allowed value rejected without mutation");
 
         const QVariantMap levelRequest{
             {QStringLiteral("name"), QStringLiteral("液位计")},
@@ -125,6 +220,21 @@ int main(int argc, char* argv[])
         const QVariantMap a1 = c.instantiateEditingObjectDraft(idOf(valve), QStringLiteral("1.0.0"),
             QStringLiteral("调节阀 A1"), overridesA1, rev(c));
         a1Id = idOf(a1); valveOpenMemberId = vOpen;
+        auto referencedEdit = valveEdit;
+        auto referencedMembers = membersOf(referencedEdit);
+        auto referencedOpening = referencedMembers.first().toMap();
+        referencedOpening.insert(QStringLiteral("name"), QStringLiteral("不同语义"));
+        referencedMembers[0] = referencedOpening;
+        referencedEdit.insert(QStringLiteral("members"), referencedMembers);
+        const int beforeReferenced = rev(c);
+        const auto beforeReferencedTypes = c.editingObjectTypes();
+        check(c.previewUpdatingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              referencedEdit, beforeReferenced).isEmpty() &&
+              c.lastError().contains(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION")) &&
+              c.updateEditingObjectTypeDraft(idOf(valve), QStringLiteral("1.0.0"),
+              referencedEdit, beforeReferenced).isEmpty() && rev(c) == beforeReferenced &&
+              c.editingObjectTypes() == beforeReferencedTypes,
+              "referenced definition structural changes reject both preview and commit without mutation");
 
         QVariantMap overridesA2;
         overridesA2.insert(vOpen, 65.0);
@@ -292,6 +402,22 @@ int main(int argc, char* argv[])
               && reopened.editingMeasurementConnections().size() == 3,
               "reopen preserves two types, four instances (one reused), roles and three connections");
 
+        const auto persistedType = findById(reopened.editingObjectTypes(), valveTypeId);
+        const auto persistedMember = findById(membersOf(persistedType), valveOpenMemberId);
+        const auto persistedConstraints = persistedMember.value(QStringLiteral("constraints")).toMap();
+        check(persistedMember.value(QStringLiteral("defaultValue")).toDouble() == 40.0 &&
+              persistedConstraints.value(QStringLiteral("minimum")).toDouble() == 0.0 &&
+              persistedConstraints.value(QStringLiteral("maximum")).toDouble() == 100.0 &&
+              persistedConstraints.contains(QStringLiteral("minimum")),
+              "reopen preserves edited type default, constraints and member identity");
+        const auto persistedMembers = membersOf(persistedType);
+        const auto persistedFault = persistedMembers.value(2).toMap();
+        check(persistedFault.value(QStringLiteral("defaultValue")).isValid()
+              && !persistedFault.value(QStringLiteral("defaultValue")).toBool()
+              && persistedFault.value(QStringLiteral("constraints")).toMap()
+                    .value(QStringLiteral("allowedValues")).toList() == QVariantList{false, true},
+              "reopen preserves explicit false default and typed enumerated values");
+
         const QVariantMap a1Re = findById(reopened.editingObjectInstances(), a1Id);
         const QVariantMap a2Re = findById(reopened.editingObjectInstances(), a2Id);
         check(paramsOf(a1Re).value(valveOpenMemberId).toDouble() == 77.25
@@ -318,6 +444,113 @@ int main(int argc, char* argv[])
               && !reopenedJson.contains(QStringLiteral("component.industrial.pump"))
               && !reopenedJson.contains(QStringLiteral("IndustrialPump")),
               "reopen preserves formal tank/valve/readout assets and no pump in the non-pump project");
+    }
+
+    // Load the actual Designer shell and exercise the production QML edit
+    // commands against the real repository/Controller, not a mock QML store.
+    {
+        ProjectDocumentController c;
+        QQmlApplicationEngine engine;
+        engine.addImportPath(QStringLiteral("qrc:/"));
+        engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &c);
+        engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+        if (engine.rootObjects().isEmpty()) {
+            check(false, "production Designer shell loads");
+            return 1;
+        }
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        if (!window) return 1;
+        window->setWidth(1920);
+        window->setHeight(1080);
+        window->show();
+        QTest::qWait(200);
+        eng::openAndLoad(window, path);
+        check(c.editingObjectTypes().size() == 2, "QML shell opens actual non-pump project");
+        check(eng::invokeVoid1s(window, "openModelCategory", QStringLiteral("industrialObjectType")),
+              "real shell navigates to industrial object-type editor");
+        QTest::qWait(200);
+        QObject* host = window->findChild<QObject*>(QStringLiteral("pageHost"));
+        QObject* editor = host ? host->property("item").value<QObject*>() : nullptr;
+        if (!editor || !QString::fromLatin1(editor->metaObject()->className()).contains(
+                QStringLiteral("HyModelDefinitionEditor"))) {
+            check(false, "actual industrial object-type editor instantiated");
+            return 1;
+        }
+        check(window->activeFocusItem() &&
+              window->activeFocusItem()->property("placeholderText").toString() == QStringLiteral("对象类型，如：离心泵"),
+              "object type navigation focuses the actual editor input");
+        check(eng::invokeVoid1s(window, "openModelCategory", QStringLiteral("industrialAppDefinition")),
+              "real shell navigates to application definition section");
+        QTest::qWait(100);
+        check(window->activeFocusItem() &&
+              window->activeFocusItem()->property("placeholderText").toString().contains(QStringLiteral("应用")),
+              "application definition navigation focuses its real editor input");
+        check(eng::invokeVoid1s(window, "openModelCategory", QStringLiteral("industrialObjectType")),
+              "real shell returns to object type section");
+        QTest::qWait(100);
+        host = window->findChild<QObject*>(QStringLiteral("pageHost"));
+        editor = host ? host->property("item").value<QObject*>() : nullptr;
+        if (!editor) return 1;
+        const auto referencedType = findById(c.editingObjectTypes(), valveTypeId);
+        const auto beforeQmlRejected = rev(c);
+        check(eng::invokeVoidArgs(editor, "editIndustrialType", {referencedType}) &&
+              eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("不兼容编辑")}) &&
+              eng::invokeVoid0(editor, "previewIndustrialType") &&
+              editor->property("objectTypePreviewRevision").toInt() == -1 &&
+              c.lastError().contains(QStringLiteral("OBJECT_TYPE_IN_USE_CREATE_NEW_VERSION")) &&
+              rev(c) == beforeQmlRejected && findById(c.editingObjectTypes(), valveTypeId) == referencedType,
+              "real editor refuses invalid referenced-draft preview rather than displaying validated status");
+        check(eng::invokeVoid0(editor, "resetIndustrialTypeEditor"), "reset editor after rejected update");
+        check(editor->setProperty("objectTypeName", QStringLiteral("储罐"))
+              && eng::invokeVoid0(editor, "addMember")
+              && eng::invokeVoidArgs(editor, "updateMember", {0, QStringLiteral("name"), QStringLiteral("量程")})
+              && eng::invokeVoidArgs(editor, "setMemberDefault", {0, QStringLiteral("2.5")})
+              && eng::invokeVoidArgs(editor, "setMemberBound", {0, QStringLiteral("minimum"), QStringLiteral("0")})
+              && eng::invokeVoidArgs(editor, "changeAllowedValue", {0, -1, QStringLiteral("2.5"), QStringLiteral("add")}),
+              "production editor accepts entered type, default, range and allowed value");
+        const int beforePreview = rev(c);
+        check(eng::invokeVoid0(editor, "previewIndustrialType") &&
+              editor->property("objectTypePreviewRevision").toInt() == beforePreview &&
+              c.editingObjectTypes().size() == 2 && rev(c) == beforePreview,
+              "actual QML preview validates through Controller without mutation");
+        check(eng::invokeVoid0(editor, "createIndustrialType") &&
+              c.editingObjectTypes().size() == 3 && rev(c) > beforePreview,
+              "actual QML editor commits validated type to real Controller");
+        const auto saved = c.editingObjectTypes().value(2).toMap();
+        const auto savedMember = membersOf(saved).value(0).toMap();
+        tankTypeId = idOf(saved);
+        tankMemberId = idOf(savedMember);
+        check(savedMember.value(QStringLiteral("defaultValue")).toDouble() == 2.5 &&
+              savedMember.value(QStringLiteral("constraints")).toMap()
+                  .value(QStringLiteral("allowedValues")).toList() == QVariantList{2.5},
+              "QML input becomes precise typed constraint in canonical authority");
+        check(eng::invokeVoidArgs(editor, "editIndustrialType", {saved}),
+              "actual QML editor selects committed draft");
+        const int selectionRev = rev(c);
+        check(!c.createEditingObjectTypeDraft(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("隔离编辑")},
+            {QStringLiteral("members"), QVariantList{QVariantMap{
+                {QStringLiteral("name"), QStringLiteral("量程")},
+                {QStringLiteral("category"), QStringLiteral("parameter")},
+                {QStringLiteral("valueType"), QStringLiteral("number")},
+                {QStringLiteral("configurable"), true}}}}}, selectionRev).isEmpty(),
+              "intervening authority edit changes revision");
+        check(eng::invokeVoid0(editor, "previewIndustrialType") &&
+              editor->property("objectTypePreviewRevision").toInt() == -1 &&
+              c.editingObjectTypes().size() == 4,
+              "actual QML editor rejects stale selection rather than overwriting new revision");
+        check(c.saveEditingProject(path), "actual QML-authored tank type saved through project authority");
+    }
+    // The writer session and QML engine are gone. A new OS process loads only
+    // the actual project file, not an in-memory Controller projection.
+    {
+        QProcess child;
+        child.setProcessChannelMode(QProcess::ForwardedChannels);
+        child.start(QCoreApplication::applicationFilePath(), {
+            QStringLiteral("--verify-object-type"), path, tankTypeId, tankMemberId});
+        const bool completed = child.waitForStarted(5000) && child.waitForFinished(20000);
+        check(completed && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0,
+              "independent process verifies saved tank type");
     }
 
     std::printf(g_failures == 0 ? "NONPUMP-JOURNEY PASS\n" : "NONPUMP-JOURNEY FAIL (%d)\n", g_failures);
