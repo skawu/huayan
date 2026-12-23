@@ -5,6 +5,9 @@
 #include <QQuickItem>
 #include <QPointF>
 #include <QKeyEvent>
+#include <QTimer>
+#include <QElapsedTimer>
+#include "MqttRepository.h"
 
 namespace {
 
@@ -52,6 +55,194 @@ bool configure(ProjectDocumentController& c, const QString& conn,
 {
     return !c.configureEditingConnectionSource(conn, src, path, c.editingRevision()).isEmpty();
 }
+// Optional real-broker fixture, run only with two isolated loopback Mosquitto
+// processes. Uses the production Designer shell, QML command and authority.
+int realDiagnosis(int portA, int portB)
+{
+    using huayan::domain::adapter::ConnectionState;
+    using huayan::domain::adapter::MqttBroker;
+    using huayan::domain::adapter::MqttMessage;
+    using huayan::domain::adapter::MqttTopic;
+    using huayan::infrastructure::adapter::MqttRepository;
+    QTemporaryDir tmp;
+    if (!tmp.isValid() || portA <= 0 || portB <= 0 || portA == portB) return 2;
+    qputenv("HUAYAN_HOME_DIR", tmp.filePath(QStringLiteral("profile")).toUtf8());
+    const auto file = tmp.filePath(QStringLiteral("diagnosis.hy"));
+    const QString original = QStringLiteral(HUAYAN_SOURCE_ROOT)
+        + QStringLiteral("/examples/projects/dual-pump-monitoring-canonical.hy");
+    if (!QFile::copy(original, file)) return 1;
+    ProjectDocumentController c;
+    QQmlApplicationEngine engine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &c);
+    engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
+    if (engine.rootObjects().isEmpty()) return 1;
+    auto *window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+    if (!window) return 1;
+    window->setWidth(1920); window->setHeight(1080); window->show();
+    QTest::qWait(200);
+    eng::openAndLoad(window, file);
+    const auto connections = c.editingMeasurementConnections();
+    if (connections.size() != 2) return 1;
+    const QString ca = connections[0].toMap().value(QStringLiteral("id")).toString();
+    const QString cb = connections[1].toMap().value(QStringLiteral("id")).toString();
+    auto addSource = [&](int port, const QString& name) {
+        auto id = c.addEditingDataSource(c.editingRevision()).value(QStringLiteral("id")).toString();
+        if (id.isEmpty() ||
+            !c.updateEditingDataSource(id, QStringLiteral("label"), name, c.editingRevision()) ||
+            !c.updateEditingDataSource(id, QStringLiteral("config.host"), QStringLiteral("127.0.0.1"), c.editingRevision()) ||
+            !c.updateEditingDataSource(id, QStringLiteral("config.port"), port, c.editingRevision()) ||
+            !c.updateEditingDataSource(id, QStringLiteral("enabled"), true, c.editingRevision())) return QString();
+        return id;
+    };
+    const auto sa = addSource(portA, QStringLiteral("测试源 A"));
+    const auto sb = addSource(portB, QStringLiteral("测试源 B"));
+    const QString samePath = QStringLiteral("pressure");
+    eng::check(!sa.isEmpty() && !sb.isEmpty() && sa != sb &&
+        configure(c, ca, sa, samePath) && configure(c, cb, sb, samePath),
+        "same wire path is configured in two separate named sources");
+    if (eng::g_failures) return 1;
+    const auto pointId = [&](const QString& id) {
+        return findConn(c.editingMeasurementConnections(), id).value(QStringLiteral("source"))
+            .toMap().value(QStringLiteral("pointId")).toString();
+    };
+    const auto pa = pointId(ca), pb = pointId(cb);
+    eng::check(!pa.isEmpty() && !pb.isEmpty() && pa != pb, "point identities differ");
+
+    MqttRepository writer(1);
+    auto setupPublisher = [&](const char* id, int port) {
+        MqttBroker b; b.brokerId = id; b.host = "127.0.0.1"; b.port = port;
+        writer.addBroker(b);
+        MqttTopic t; t.topicId = id; t.brokerId = id; t.direction = "pub";
+        t.topic = "huayan/v1/tags/pressure";
+        if (writer.addTopic(t).topicId.empty()) return false;
+        return writer.connect(id).state == ConnectionState::connected;
+    };
+    eng::check(setupPublisher("diagnosis-writer-A",portA) &&
+        setupPublisher("diagnosis-writer-B",portB), "independent real publishers connect");
+    if (eng::g_failures) return 1;
+    std::string valueA = "11.25", valueB = "29.75";
+    QTimer feed;
+    QObject::connect(&feed,&QTimer::timeout,[&](){
+        MqttMessage a; a.topicId="diagnosis-writer-A"; a.payload=valueA;
+        MqttMessage b; b.topicId="diagnosis-writer-B"; b.payload=valueB;
+        writer.publish(a); writer.publish(b);
+    });
+    feed.start(75);
+    eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("dataSources")));
+    QTest::qWait(200);
+    auto* host = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    auto* page = host ? host->property("item").value<QObject*>() : nullptr;
+    if (!page) return 1;
+    page->setProperty("dataSection",QStringLiteral("sources"));
+    page->setProperty("selectedId",sa);
+    QTest::qWait(100);
+    eng::check(eng::invokeVoid0(page,"startSourceDiagnosis"),"real data source page starts handshake diagnosis A");
+    page->setProperty("selectedId",sb);
+    eng::check(eng::invokeVoid0(page,"startSourceDiagnosis"),"real data source page starts handshake diagnosis B");
+    QElapsedTimer sourceWait; sourceWait.start();
+    while (sourceWait.elapsed()<11000 &&
+        (c.mqttDiagnosisResults().value(QStringLiteral("source:")+sa).toMap().value(QStringLiteral("status")).toString()!=QStringLiteral("connection_verified") ||
+         c.mqttDiagnosisResults().value(QStringLiteral("source:")+sb).toMap().value(QStringLiteral("status")).toString()!=QStringLiteral("connection_verified")))
+        QTest::qWait(30);
+    const auto handshakeA=c.mqttDiagnosisResults().value(QStringLiteral("source:")+sa).toMap();
+    const auto handshakeB=c.mqttDiagnosisResults().value(QStringLiteral("source:")+sb).toMap();
+    eng::check(handshakeA.value(QStringLiteral("status")).toString()==QStringLiteral("connection_verified") &&
+        handshakeB.value(QStringLiteral("status")).toString()==QStringLiteral("connection_verified") &&
+        handshakeA.value(QStringLiteral("dataSourceId")).toString()==sa &&
+        handshakeB.value(QStringLiteral("dataSourceId")).toString()==sb &&
+        !handshakeA.contains(QStringLiteral("value")) && !handshakeB.contains(QStringLiteral("value")),
+        "source-only handshake verified for both real brokers without claiming point value");
+    page->setProperty("dataSection",QStringLiteral("connections"));
+    QTest::qWait(100);
+    auto* editor = window->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+    if (!editor) return 1;
+    QVariant rows;
+    QMetaObject::invokeMethod(editor, "connectionRows", Qt::DirectConnection, Q_RETURN_ARG(QVariant, rows));
+    auto rowA = findConn(rows.toList(),ca), rowB = findConn(rows.toList(),cb);
+    const auto result = [&](const QString& id) { return c.mqttDiagnosisResults().value(id).toMap(); };
+    const auto waitResult = [&](const QString& id, int ms = 11000) {
+        QElapsedTimer elapsed; elapsed.start();
+        do {
+            const auto status = result(id).value(QStringLiteral("status")).toString();
+            if (!status.isEmpty() && status != QStringLiteral("testing")) return true;
+            QTest::qWait(30);
+        } while (elapsed.elapsed() < ms);
+        return false;
+    };
+    const auto before = c.editingDocument();
+    const int revision = c.editingRevision();
+    eng::check(!rowA.isEmpty() && !rowB.isEmpty() &&
+        eng::invokeVoidArgs(editor,"startMqttDiagnosis",{rowA}) &&
+        eng::invokeVoidArgs(editor,"startMqttDiagnosis",{rowB}), "actual QML diagnostic commands launched");
+    eng::check(waitResult(ca) && waitResult(cb), "both asynchronous diagnostics return");
+    const auto a = result(ca), b = result(cb);
+    auto good = [&](const QVariantMap& observation, const QString& sourceId,
+                    const QString& point, double value) {
+        return observation.value(QStringLiteral("status")).toString() == QStringLiteral("observed") &&
+            observation.value(QStringLiteral("origin")).toString() == QStringLiteral("broker") &&
+            observation.value(QStringLiteral("dataSourceId")).toString() == sourceId &&
+            observation.value(QStringLiteral("pointId")).toString() == point &&
+            observation.value(QStringLiteral("tagPath")).toString() == samePath &&
+            observation.value(QStringLiteral("value")).toDouble() == value &&
+            observation.value(QStringLiteral("quality")).toString() == QStringLiteral("unverified") &&
+            observation.value(QStringLiteral("observedAt")).toLongLong() > 0;
+    };
+    eng::check(good(a,sa,pa,11.25) && good(b,sb,pb,29.75), "same-path real samples never cross source or point identity");
+    eng::check(c.editingDocument() == before && c.editingRevision() == revision,
+        "read-only diagnosis does not mutate project or revision");
+    if (eng::g_failures) return 1;
+
+    valueA = "not-a-number";
+    eng::check(c.startEditingMqttDiagnosis(ca,c.editingRevision()) && waitResult(ca),
+        "invalid-type real source returns diagnostic");
+    eng::check(result(ca).value(QStringLiteral("status")).toString() == QStringLiteral("invalid_payload")
+        && !result(ca).contains(QStringLiteral("value")), "wrong type is not a valid sample");
+    eng::check(!c.startEditingMqttDiagnosis(QStringLiteral("unknown"),c.editingRevision()),
+        "unknown connection fails before networking");
+    eng::check(configure(c,ca,sa,QStringLiteral("unpublished")) &&
+        c.startEditingMqttDiagnosis(ca,c.editingRevision()) && waitResult(ca),
+        "bounded observation on a valid but unpublished path returns");
+    eng::check(result(ca).value(QStringLiteral("status")).toString() == QStringLiteral("no_sample") &&
+        !result(ca).contains(QStringLiteral("value")), "connected broker without sample is not a valid value");
+    eng::check(configure(c,ca,sa,samePath),"restore source identity before staleness and save checks");
+
+
+    // Editing during an in-flight request invalidates both in-flight and
+    // earlier results. A later arrival cannot restore the discarded result.
+    valueA = "18.0";
+    eng::check(c.startEditingMqttDiagnosis(ca,c.editingRevision()) &&
+        c.updateEditingDataSource(sa,QStringLiteral("label"),QStringLiteral("测试源 A 已编辑"),c.editingRevision()),
+        "editing during current request changes the authority revision");
+    QTest::qWait(2500);
+    eng::check(c.mqttDiagnosisResults().isEmpty(),"old request and prior samples are discarded after edit");
+
+    eng::check(c.saveEditingProject(file),"save source/point bindings");
+    ProjectDocumentController reopened;
+    const auto reopenedDoc = reopened.loadProject(file);
+    eng::check(reopened.beginEditing(reopenedDoc) && reopened.mqttDiagnosisResults().isEmpty()
+        && findConn(reopened.editingMeasurementConnections(),ca).value(QStringLiteral("source")).toMap()
+              .value(QStringLiteral("dataSourceId")).toString()==sa
+        && findConn(reopened.editingMeasurementConnections(),cb).value(QStringLiteral("source")).toMap()
+              .value(QStringLiteral("dataSourceId")).toString()==sb,
+        "reopen retains separate references, not diagnosis values or transient samples");
+
+    std::printf("READY_FOR_BROKER_LOSS\n"); std::fflush(stdout);
+    // Test launcher stops broker A only; B must still observe its own values.
+    QTest::qWait(400);
+    valueB="44.0";
+    eng::check(c.startEditingMqttDiagnosis(ca,c.editingRevision()) &&
+        c.startEditingMqttDiagnosis(cb,c.editingRevision()) &&
+        waitResult(ca) && waitResult(cb), "diagnose both independent sources after broker A stops");
+    eng::check(result(ca).value(QStringLiteral("status")).toString() == QStringLiteral("connect_failed")
+        && !result(ca).contains(QStringLiteral("value")) &&
+        good(result(cb),sb,pb,44.0), "refused source is not success and does not poison B");
+    feed.stop();
+    std::printf("DESIGNER-MQTT-DIAGNOSIS %s (%d failures)\n",
+                eng::g_failures == 0 ? "PASS" : "FAIL", eng::g_failures);
+    return eng::g_failures ? 1 : 0;
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -61,6 +252,10 @@ int main(int argc, char* argv[])
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
+    const auto args = app.arguments();
+    if (args.size() == 5 && args[1] == QStringLiteral("--two-brokers") &&
+        args[4] == QStringLiteral("--broker-loss"))
+        return realDiagnosis(args[2].toInt(), args[3].toInt());
 
     QTemporaryDir tmp;
     ProjectDocumentController controller;

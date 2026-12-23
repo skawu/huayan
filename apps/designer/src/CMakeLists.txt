@@ -8,6 +8,8 @@ qt_add_executable(HuayanDesigner
     main.cpp
     projectdocumentcontroller.cpp
     projectdocumentcontroller.h
+    online/hymqttdiagnosis.cpp
+    online/hymqttdiagnosis.h
     hylocaldiagnosticmodel.h
     # P0-F1：正式发布复用唯一原生权威 + 正式 Producer（与 service/CLI 同源，不分叉）。
     ../../../src/runtime/runtime_native/RuntimePackageAdmission.cpp
@@ -50,6 +52,7 @@ target_compile_definitions(HuayanDesigner PRIVATE
 
 target_link_libraries(HuayanDesigner PRIVATE
     Qt6::Core
+    Qt6::Concurrent
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::QuickTemplates2
@@ -62,6 +65,7 @@ target_link_libraries(HuayanDesigner PRIVATE
     hy_tagstore
     # 物理原子提交原语已收进 hy_infrastructure_storage 真实库（见 src/infrastructure/CMakeLists.txt）。
     hy_infrastructure_storage
+    hy_mqtt_observer
     # B1 (P0-G): EC release-authority verification (verify-only, PUBLIC key embedded).
     OpenSSL::Crypto
 )

@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 // dataSources 数据源管理（#1177 第一阶段：目的建设页面）
 // 职责：配置外部数据源连接定义——Designer 不直接控制现场设备（IA 基线）。
 // 交互：真实工程数据源的新增、编辑、删除，保存后重开可恢复。
-// Designer 只编辑连接定义，不进行现场连接或管理设备凭据。
+// 显式只读诊断由 Adapter 取得一次连接结果；不持有现场会话或设备凭据。
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -102,9 +102,35 @@ Rectangle {
     // 只表达 Designer 权威已知状态；连接/质量/新鲜度属于 Adapter/Runtime，
     // 本工作区绝不显示"已连接/未连接/错误"等未验证的运行态。
     readonly property var statusMeta: ({
-        "enabled": { label: "已启用（未验证连接）", color: HyTokens.textSecondary },
+        "enabled": { label: "已启用（连接定义）", color: HyTokens.textSecondary },
         "disabled": { label: "未启用", color: HyTokens.textSecondary }
     })
+
+    function sourceDiagnosis(sourceId) {
+        const results = (typeof projectDocumentController !== "undefined" && projectDocumentController)
+            ? projectDocumentController.mqttDiagnosisResults : {}
+        return (results || {})["source:" + sourceId] || ({})
+    }
+    function sourceDiagnosisLabel(result) {
+        switch (result.status) {
+        case "testing": return "正在进行真实 MQTT 握手测试…"
+        case "connection_verified":
+            return "Broker 握手通过 · " + Qt.formatDateTime(new Date(result.observedAt * 1000), "HH:mm:ss")
+                + " · 仅本次连接验证，未证明现场点位在线"
+        case "connect_failed": return "连接测试失败：Broker 不可达、拒绝或超时"
+        case "diagnosis_timeout": return "连接诊断超时：未确认"
+        case "diagnosis_failed": return "连接诊断失败：未确认"
+        default: return "未执行真实连接测试；启用定义不代表设备在线。"
+        }
+    }
+    function startSourceDiagnosis() {
+        const s = root.selectedSource()
+        if (!s || !root.canEdit || typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        if (!projectDocumentController.startEditingMqttSourceDiagnosis(s.id, projectDocumentController.editingRevision))
+            root.feedback = projectDocumentController.lastError || "无法发起连接诊断"
+        else
+            root.feedback = "已发起一次只读 MQTT 连接诊断。"
+    }
 
     function selectedSource() {
         for (let i = 0; i < sources.length; ++i) {
@@ -303,8 +329,8 @@ Rectangle {
 
                                 Rectangle {
                                     Layout.alignment: Qt.AlignVCenter
-                                    width: 10
-                                    height: 10
+                                    Layout.preferredWidth: 10
+                                    Layout.preferredHeight: 10
                                     radius: 5
                                     color: root.statusColor(modelData.status)
                                 }
@@ -527,10 +553,18 @@ Rectangle {
                                 }
                             }
 
+                            Button {
+                                objectName: "diagnoseMqttSourceButton"
+                                text: root.sourceDiagnosis(root.selectedId).status === "testing" ? "连接诊断中" : "测试 MQTT 连接"
+                                enabled: root.canEdit && !!root.selectedSource() &&
+                                    root.selectedSource().protocol === "MQTT" && root.selectedSource().status === "enabled" &&
+                                    root.sourceDiagnosis(root.selectedId).status !== "testing"
+                                onClicked: root.startSourceDiagnosis()
+                            }
                             Text {
                                 Layout.fillWidth: true
                                 visible: true
-                                text: "未执行真实连接测试；启用定义不代表设备在线。"
+                                text: root.sourceDiagnosisLabel(root.sourceDiagnosis(root.selectedId))
                                 color: HyTokens.textSecondary
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: 11

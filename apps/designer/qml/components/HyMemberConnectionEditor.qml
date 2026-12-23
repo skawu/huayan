@@ -156,6 +156,40 @@ Item {
         return rows
     }
 
+    function mqttDiagnosis(connectionId) {
+        const results = (typeof projectDocumentController !== "undefined" && projectDocumentController)
+            ? projectDocumentController.mqttDiagnosisResults : {}
+        return (results || {})[connectionId] || ({})
+    }
+    function startMqttDiagnosis(row) {
+        if (!row || !row.id || !root.canEdit || typeof projectDocumentController === "undefined" || !projectDocumentController) return
+        if (projectDocumentController.startEditingMqttDiagnosis(row.id, projectDocumentController.editingRevision))
+            root.statusMessage = "已发起只读 MQTT 点位诊断，不写入设备或工程样本。"
+        else
+            root.statusMessage = projectDocumentController.lastError || "无法开始点位诊断"
+    }
+    function mqttDiagnosisLabel(result) {
+        switch (result.status) {
+        case "testing": return "诊断中：连接并等待真实点位消息"
+        case "connect_failed": return "诊断失败：无法建立 MQTT 连接"
+        case "subscribe_failed": return "诊断失败：Broker 拒绝订阅或订阅超时"
+        case "connection_lost": return "诊断失败：连接已中断"
+        case "no_sample": return "Broker 已应答，本次等待未收到点位样本"
+        case "invalid_payload": return "收到 Broker 样本，但与工程点位类型不匹配"
+        case "observed":
+        case "retained_sample": {
+            const at = result.observedAt ? Qt.formatDateTime(new Date(result.observedAt * 1000), "HH:mm:ss") : ""
+            return (result.status === "retained_sample" ? "Broker 保留样本：" : "Broker 本次收到：")
+                + String(result.value) + " · " + at + " · 现场质量未验证（非实时状态）"
+        }
+        case "invalid_source":
+        case "invalid_point": return "诊断失败：数据源或点位定义无效"
+        case "diagnosis_timeout": return "诊断超时：真实结果未确认"
+        case "diagnosis_failed": return "诊断失败：无法确认真实样本"
+        default: return "未诊断（不代表已连接）"
+        }
+    }
+
     // ── 配置 MQTT 来源身份 + 点位路径 ──
     property var connectionEditContext: ({})
     property string editingSourceId: ""
@@ -350,7 +384,7 @@ Item {
             delegate: Rectangle {
                 required property var modelData
                 width: ListView.view.width
-                implicitHeight: 58
+                implicitHeight: 78
                 radius: HyTokens.radiusSm
                 color: HyTokens.surfacePanelAlt
                 border.width: 1; border.color: HyTokens.borderSubtle
@@ -373,6 +407,21 @@ Item {
                             color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption
                             elide: Text.ElideRight
                         }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.mqttDiagnosisLabel(root.mqttDiagnosis(modelData.id))
+                            color: HyTokens.textSecondary
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Button {
+                        objectName: "diagnoseMqttPointButton"
+                        text: root.mqttDiagnosis(modelData.id).status === "testing" ? "诊断中" : "只读诊断"
+                        font.pixelSize: 10
+                        enabled: root.canEdit && !!modelData.dataSourceId && !!modelData.tagPath
+                            && root.mqttDiagnosis(modelData.id).status !== "testing"
+                        onClicked: root.startMqttDiagnosis(modelData)
                     }
                     Button {
                         objectName: "editConnectionButton"

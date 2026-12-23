@@ -32,6 +32,8 @@ set(HUAYAN_SERVICES_ASSET_SRC_DIR   "${HUAYAN_REPO_ROOT}/services/hy-service-eng
 set(HUAYAN_DESIGNER_CONTROLLER_SOURCES
     "${HUAYAN_DESIGNER_SRC_DIR}/projectdocumentcontroller.cpp"
     "${HUAYAN_DESIGNER_SRC_DIR}/projectdocumentcontroller.h"
+    "${HUAYAN_DESIGNER_SRC_DIR}/online/hymqttdiagnosis.cpp"
+    "${HUAYAN_DESIGNER_SRC_DIR}/online/hymqttdiagnosis.h"
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/ProjectRepository.cpp"
     "${HUAYAN_SERVICES_PROJECT_SRC_DIR}/LegacyProjectConverter.cpp"
 
@@ -77,6 +79,7 @@ set(HUAYAN_DESIGNER_INCLUDE_DIRS
 
 set(HUAYAN_DESIGNER_QT_COMPONENTS
     Qt6::Core
+    Qt6::Concurrent
     Qt6::Quick
     Qt6::Qml
     Qt6::QuickControls2
@@ -87,6 +90,7 @@ set(HUAYAN_DESIGNER_DOMAIN_LIBS
     HuayanShared
     hy_application hy_domain hy_infrastructure hy_foundation
     hy_infrastructure_storage
+    hy_mqtt_observer
 )
 
 # B1 (P0-G): publishFormalPackage 直接编入 engineering-package 产物源，测试目标需编入
