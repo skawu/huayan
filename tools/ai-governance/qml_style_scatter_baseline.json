@@ -1,9 +1,8 @@
 {
-  "baseline_total": 52,
-  "file_count": 17,
+  "baseline_total": 41,
+  "file_count": 15,
   "files": {
     "apps/common/qml/components/display/HyLabeledValue.qml": 1,
-    "apps/designer/qml/components/HyCanvasPanel.qml": 4,
     "apps/designer/qml/components/HyOverviewConveyorBlock.qml": 1,
     "apps/designer/qml/components/HyOverviewGlobalControls.qml": 2,
     "apps/designer/qml/components/HyOverviewProductionPanel.qml": 1,
@@ -11,10 +10,9 @@
     "apps/designer/qml/components/HyOverviewSiloPanel.qml": 1,
     "apps/designer/qml/components/HyOverviewStatusPanel.qml": 1,
     "apps/designer/qml/components/HyOverviewTransferNode.qml": 1,
-    "apps/designer/qml/components/HyPointImportPrototype.qml": 5,
     "apps/designer/qml/components/HyPropertiesPanel.qml": 2,
     "apps/designer/qml/components/HyRealWidgetHost.qml": 1,
-    "apps/designer/qml/shell/HyDesignerShell.qml": 5,
+    "apps/designer/qml/shell/HyDesignerShell.qml": 3,
     "apps/runtime/qml/components/HyRuntimeStatusBar.qml": 1,
     "apps/runtime/qml/components/HyTagMetadataDisplay.qml": 1,
     "apps/runtime/qml/dashboard/HyTrendPanel.qml": 1,

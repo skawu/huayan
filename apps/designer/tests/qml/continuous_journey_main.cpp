@@ -27,7 +27,7 @@
 #include <QVariantMap>
 #include <cstdio>
 #include <cstdlib>
-#include <process.h>
+#include "hytestprocessexit.h"
 
 #include "projectdocumentcontroller.h"
 
@@ -118,7 +118,8 @@ void collectBindingSources(const QVariant& value, QStringList& sources)
     if (!map.isEmpty()) {
         const QString ref = map.value(QStringLiteral("sourceRef")).toString();
         const QString target = map.value(QStringLiteral("targetProperty")).toString();
-        if (!ref.isEmpty() && !target.isEmpty()) sources.append(ref + QStringLiteral("->") + target);
+        const QString path = map.value(QStringLiteral("sourcePath")).toString();
+        if (!ref.isEmpty() && !target.isEmpty()) sources.append(ref + QStringLiteral("->") + target + QStringLiteral("@") + path);
         return;
     }
     sources.append(value.toString());
@@ -185,13 +186,15 @@ int verifyReopen(const QString& path, const QString& objectId, const QString& ap
         const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
         for (const QVariant& iv : items) {
             const QVariantMap item = iv.toMap();
-            if (item.value(QStringLiteral("id")).toString() != QStringLiteral("metric-pressure")) continue;
-            if (item.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(连续旅程)"))
+            const QString id = item.value(QStringLiteral("id")).toString();
+            if (id == QStringLiteral("metric-pressure")
+                && item.value(QStringLiteral("label")).toString() == QStringLiteral("出口压力(连续旅程)"))
                 labelRestored = true;
+            if (id != QStringLiteral("labeled-pressure")) continue;
             QStringList sources;
             collectBindingSources(item.value(QStringLiteral("bindingModels")), sources);
             collectBindingSources(item.value(QStringLiteral("bindings")), sources);
-            if (sources.contains(QStringLiteral("pressure->") + bindingTarget))
+            if (sources.contains(QStringLiteral("pressure->") + bindingTarget + QStringLiteral("@data.value")))
                 bindingRestored = true;
         }
     }
@@ -219,7 +222,7 @@ int main(int argc, char** argv)
                                    QString::fromLocal8Bit(argv[3]),
                                    QString::fromLocal8Bit(argv[4]),
                                    QString::fromLocal8Bit(argv[5]));
-        fflush(stdout); fflush(stderr); _exit(r);
+        hyExitTestProcess(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -430,12 +433,17 @@ int main(int argc, char** argv)
                 labelOk = true;
         check(labelOk, "[JOURNEY] real keyboard edit changed canvas property");
 
+        // 普通点位绑定编辑使用没有成员来源的独立图元，不能破坏已修正样例的唯一来源。
+        check(QMetaObject::invokeMethod(root, "selectWidgetById",
+                  Q_ARG(QVariant, QVariant(QStringLiteral("labeled-pressure"))))
+              && root->property("selectedObjectId").toString() == QStringLiteral("labeled-pressure"),
+              "[JOURNEY] selected independent ordinary-tag widget by stable id");
         root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));
         QTest::qWait(120);
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
         const QVariantList bindProps = panel ? panel->property("bindingPropertyOptions").toList() : QVariantList();
-        const QString bindProp = journeyBindingTarget = bindProps.contains(QStringLiteral("flow"))
-            ? QStringLiteral("flow") : (bindProps.isEmpty() ? QStringLiteral("value") : bindProps.first().toString());
+        const QString bindProp = journeyBindingTarget = QStringLiteral("value");
+        check(bindProps.contains(bindProp), "[JOURNEY] labeled-pressure exposes its real bindable value property");
         if (panel) {
             panel->setProperty("bindingProperty", bindProp);
             QMetaObject::invokeMethod(panel, "bindingPropertyChangedByUser", Q_ARG(QString, bindProp));
@@ -449,7 +457,8 @@ int main(int argc, char** argv)
         bool bindOk = false;
         for (const QVariant& b : root->property("objectBindings").toMap().value(sel).toList())
             if (b.toMap().value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure")
-                    && b.toMap().value(QStringLiteral("targetProperty")).toString() == bindProp) bindOk = true;
+                    && b.toMap().value(QStringLiteral("targetProperty")).toString() == bindProp
+                    && b.toMap().value(QStringLiteral("sourcePath")).toString() == QStringLiteral("data.value")) bindOk = true;
         check(bindOk, "[JOURNEY] binding entered shared object identity");
         // [FIXTURE] 以真实绑定投影制造悬空点位；校验器仍从当前工程事实生成错误。
         const QVariantMap cleanBindings = root->property("objectBindings").toMap();
@@ -506,5 +515,5 @@ int main(int argc, char** argv)
     failures = g_failures + (finished && child.exitStatus() == QProcess::NormalExit && child.exitCode() == 0 ? 0 : 1);
     std::printf(failures == 0 ? "CONTINUOUS-JOURNEY PASS\n" : "CONTINUOUS-JOURNEY FAIL (%d)\n", failures);
     fflush(stdout); fflush(stderr);
-    _exit(failures == 0 ? 0 : 1);
+    hyExitTestProcess(failures == 0 ? 0 : 1);
 }
