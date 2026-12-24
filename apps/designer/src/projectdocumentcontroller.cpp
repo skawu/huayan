@@ -14,6 +14,7 @@
 #include "core/metadata/componentmetadata.h"
 
 #include <filesystem>
+#include <mutex>
 #include <limits>
 
 // 标准 C++ 后台服务依赖
@@ -49,6 +50,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QThreadPool>
 #include <QSet>
 #include <QSaveFile>
 #include <QJsonArray>
@@ -1533,7 +1535,26 @@ ProjectDocumentController::ProjectDocumentController(QObject *parent)
 {
 }
 
-ProjectDocumentController::~ProjectDocumentController() = default;
+struct ProjectDocumentController::RecentProbeState {
+    std::mutex mutex;
+    int generation{0};
+    QStringList pending;
+    QVariantList completed;
+    bool running{false};
+};
+
+ProjectDocumentController::~ProjectDocumentController()
+{
+    // The worker captures only shared state. Drop queued paths on destruction;
+    // an in-flight OS file operation cannot be cancelled portably.
+    if (m_recentProbeState) {
+        std::lock_guard<std::mutex> lock(m_recentProbeState->mutex);
+        ++m_recentProbeState->generation;
+        m_recentProbeState->pending.clear();
+        m_recentProbeState->completed.clear();
+    }
+}
+
 
 // ───────────────────────────────────────────────────────────
 //  服务初始化（懒加载）
@@ -1935,6 +1956,17 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     setLastError(QString());
     setPersistenceState(PersistenceState::CanonicalOpened);
     return true;
+}
+
+QString ProjectDocumentController::recentProjectDefaultPath(const QString &projectId) const
+{
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    // A legacy history record is untrusted navigation data, not a path component.
+    if (base.isEmpty() || projectId.isEmpty() || projectId.contains(QLatin1Char('/'))
+        || projectId.contains(QLatin1Char('\\')) || projectId.contains(QLatin1Char(':'))
+        || projectId == QStringLiteral(".")
+        || projectId == QStringLiteral("..")) return {};
+    return base + QStringLiteral("/huayan/designer/") + projectId + QStringLiteral(".hy");
 }
 
 QString ProjectDocumentController::projectFilePath(const QString &projectId) const
@@ -7694,7 +7726,8 @@ bool ProjectDocumentController::fileExists(const QString &filePath) const
     return !filePath.isEmpty() && QFileInfo::exists(filePath);
 }
 
-QVariant ProjectDocumentController::recentFileAvailability(const QString &filePath) const
+// File system work has no controller/session dependency and is safe on a worker.
+static QVariant probeRecentFile(const QString &filePath)
 {
     if (filePath.isEmpty()) return {};
     std::error_code ec;
@@ -7708,6 +7741,70 @@ QVariant ProjectDocumentController::recentFileAvailability(const QString &filePa
     QFile file(filePath);
     if (!file.open(QIODevice::ReadOnly)) return {};
     return QVariant(true);
+}
+
+QVariant ProjectDocumentController::recentFileAvailability(const QString &filePath) const
+{
+    try { return probeRecentFile(filePath); }
+    catch (...) { return {}; }
+}
+
+
+void ProjectDocumentController::requestRecentFileProbes(int generation, const QStringList &paths)
+{
+    if (!m_recentProbeState) m_recentProbeState = std::make_shared<RecentProbeState>();
+    const auto state = m_recentProbeState;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        // Replacement, never accumulate unbounded queued background work.
+        state->generation = generation;
+        state->pending = paths.mid(0, 16);
+        state->completed.clear();
+        if (state->running || state->pending.isEmpty()) return;
+        state->running = true;
+    }
+    QThreadPool::globalInstance()->start([state] {
+        for (;;) {
+            QString path;
+            int currentGeneration = 0;
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                if (state->pending.isEmpty()) {
+                    state->running = false;
+                    return;
+                }
+                path = state->pending.takeFirst();
+                currentGeneration = state->generation;
+            }
+            QVariant availability;
+            try { availability = probeRecentFile(path); } catch (...) {}
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                if (currentGeneration == state->generation) {
+                    // Explicit flags retain tri-state through QVariant/QML conversion.
+                    state->completed.append(QVariantMap{
+                        {QStringLiteral("path"), path},
+                        {QStringLiteral("known"), availability.isValid()},
+                        {QStringLiteral("available"), availability.toBool()}
+                    });
+                }
+            }
+        }
+    });
+}
+
+QVariantMap ProjectDocumentController::takeRecentFileProbes()
+{
+    if (!m_recentProbeState)
+        return {{QStringLiteral("generation"), 0}, {QStringLiteral("active"), false},
+                {QStringLiteral("results"), QVariantList{}}};
+    const auto state = m_recentProbeState;
+    std::lock_guard<std::mutex> lock(state->mutex);
+    QVariantList results;
+    results.swap(state->completed);
+    return {{QStringLiteral("generation"), state->generation},
+            {QStringLiteral("active"), state->running},
+            {QStringLiteral("results"), results}};
 }
 
 QString ProjectDocumentController::readTextFile(const QString &path)

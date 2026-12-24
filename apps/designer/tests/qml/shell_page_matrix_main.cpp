@@ -419,7 +419,48 @@ int main(int argc, char* argv[])
               && visit(missingId, missingPath) && visit(wrongId, mainPath) && visit(directoryId, temp.path()),
               "recent records keep exact identity and path");
         invokeVoid0(window, "refreshRecentProjects");
-        QTest::qWait(80);
+        auto waitForHistory = [&]() {
+            for (int i = 0; i < 100 && window->property("recentProbeLoading").toBool(); ++i)
+                QTest::qWait(20);
+            return !window->property("recentProbeLoading").toBool();
+        };
+        check(waitForHistory(), "recent asynchronous probes complete for local files");
+        // Native service accepts bounded batches only, and the newest generation wins.
+        QStringList largeBatch{mainPath, missingPath, temp.path()};
+        for (int i = 3; i < 500; ++i)
+            largeBatch.append(temp.filePath(QStringLiteral("absent-%1.hy").arg(i)));
+        auto waitForNative = [&](int generation) {
+            QVariantList results;
+            for (int i = 0; i < 100; ++i) {
+                const auto reply = controller.takeRecentFileProbes();
+                check(reply.value("generation").toInt() == generation, "recent exact native generation");
+                results.append(reply.value("results").toList());
+                if (!reply.value("active").toBool()) break;
+                QTest::qWait(20);
+            }
+            return results;
+        };
+        controller.requestRecentFileProbes(7001, largeBatch);
+        const auto bounded = waitForNative(7001);
+        check(bounded.size() == 16, "recent native worker accepts at most sixteen of five hundred paths");
+        auto probeFor = [](const QVariantList& rows, const QString& path) {
+            for (const auto& value : rows) {
+                const auto row = value.toMap();
+                if (row.value("path").toString() == path) return row;
+            }
+            return QVariantMap();
+        };
+        const auto good = probeFor(bounded, mainPath), missing = probeFor(bounded, missingPath);
+        const auto uncertain = probeFor(bounded, temp.path());
+        check(good.value("known").toBool() && good.value("available").toBool()
+              && missing.value("known").toBool() && !missing.value("available").toBool()
+              && !uncertain.isEmpty() && !uncertain.value("known").toBool(),
+              "recent native readable/absent/uncertain tri-state");
+        controller.requestRecentFileProbes(7002, largeBatch);
+        controller.requestRecentFileProbes(7003, QStringList{copyPath});
+        const auto replacement = waitForNative(7003);
+        check(replacement.size() == 1 && replacement.first().toMap().value("path").toString() == copyPath,
+              "recent old-generation pending/results cannot contaminate replacement");
         auto history = [&]() { return window->property("realRecentProjects").toList(); };
         auto keyFor = [&](const QString& id, const QString& path) {
             for (const QVariant& v : history()) {
@@ -451,7 +492,7 @@ int main(int argc, char* argv[])
         check(QMetaObject::invokeMethod(welcome, "recentFavoriteRequested", Qt::DirectConnection,
                                        Q_ARG(QString, copyKey), Q_ARG(bool, true)), "recent favorite signal");
         invokeVoid0(window, "refreshRecentProjects");
-        QTest::qWait(50);
+        check(waitForHistory(), "recent refresh completes without losing favorite");
         check(recordFor(copyKey).value("favorite").toBool() && !recordFor(mainKey).value("favorite").toBool(),
               "recent favorite remains path-scoped after refresh");
         if (search) search->setProperty("text", QString());
@@ -464,9 +505,11 @@ int main(int argc, char* argv[])
               && window->property("currentProject").toMap().value("projectId").toString().isEmpty(),
               "recent wrong file identity rejected without opening an engineering session");
         check(!invokeBool(window, "openRecentRecord", QVariant(missingKey)), "recent missing record cannot open");
+        check(waitForHistory(), "recent unavailable path reprojection");
         check(QMetaObject::invokeMethod(welcome, "removeRecentRequested", Qt::DirectConnection,
                                        Q_ARG(QString, missingKey)), "recent remove signal");
         check(!invokeBool(window, "removeMissingRecent", QVariant(copyKey)), "recent existing file cannot be removed");
+        check(waitForHistory(), "recent explicit removal rejection refresh");
         check(recordFor(missingKey).isEmpty() && !recordFor(copyKey).isEmpty()
               && !sourceBytes.isEmpty() && sourceBytes == readBytes(mainPath) && copyBytes == readBytes(copyPath),
               "recent stale removal leaves engineering files byte-identical");

@@ -464,8 +464,54 @@ ApplicationWindow {
         category: "Designer.RecentProjects"
         property string lastAccessByProject: ""
     }
+    property var recentProbeCache: Object.create(null)
+    property var recentProbeQueue: []
+    property var recentMetadata: []
+    property int recentProbeGeneration: 0
+    property bool recentProbeLoading: false
+    readonly property int recentProbeBatchSize: 16
     function recentDefaultPath(id) {
-        return projectDocumentController ? projectDocumentController.projectFilePath(id) : ""
+        return projectDocumentController && typeof projectDocumentController.recentProjectDefaultPath === "function"
+            ? projectDocumentController.recentProjectDefaultPath(id) : ""
+    }
+    function recentCachedAvailability(path) {
+        return Recent.cachedAvailability(root.recentProbeCache, path, Qt.platform.os === "windows")
+    }
+    function projectRecentRows() {
+        root.realRecentProjects = Recent.rows(root.recentMetadata, root.readRecentHistory(), root.recentProbeCache,
+                                             root.recentDefaultPath, Qt.platform.os === "windows")
+    }
+    function startRecentProbeBatch() {
+        if (!projectDocumentController || typeof projectDocumentController.requestRecentFileProbes !== "function") {
+            root.recentProbeLoading = false
+            return
+        }
+        const batch = root.recentProbeQueue.slice(0, root.recentProbeBatchSize)
+        root.recentProbeQueue = root.recentProbeQueue.slice(root.recentProbeBatchSize)
+        // Empty batch invalidates prior generation without scheduling work.
+        projectDocumentController.requestRecentFileProbes(root.recentProbeGeneration, batch)
+        root.recentProbeLoading = batch.length > 0
+    }
+    function prioritizeRecentProbes(query, mode) {
+        const matches = Recent.filteredRows(root.realRecentProjects, query, mode, Qt.platform.os === "windows")
+        root.recentProbeQueue = Recent.prioritizePaths(root.recentProbeQueue, matches, Qt.platform.os === "windows")
+    }
+    Timer {
+        interval: 50
+        repeat: true
+        running: root.recentProbeLoading
+        onTriggered: {
+            const reply = projectDocumentController.takeRecentFileProbes()
+            if (!reply || Number(reply.generation) !== root.recentProbeGeneration) return
+            if (reply.results && reply.results.length > 0) {
+                Recent.mergeProbeResults(root.recentProbeCache, root.recentProbeGeneration, reply, Qt.platform.os === "windows")
+                root.projectRecentRows()
+            }
+            if (!reply.active) {
+                if (root.recentProbeQueue.length > 0) root.startRecentProbeBatch()
+                else root.recentProbeLoading = false
+            }
+        }
     }
     function recentPathExists(path) {
         return projectDocumentController && typeof projectDocumentController.recentFileAvailability === "function"
@@ -473,7 +519,7 @@ ApplicationWindow {
     }
     function readRecentHistory() {
         return Recent.parseHistory(recentAccessSettings.lastAccessByProject, root.recentDefaultPath,
-                                   root.recentPathExists, Qt.platform.os === "windows")
+                                   root.recentCachedAvailability, Qt.platform.os === "windows")
     }
     function recordProjectAccess(projectId, projectName, filePath) {
         const history = root.readRecentHistory()
@@ -484,7 +530,8 @@ ApplicationWindow {
         const history = root.readRecentHistory()
         if (!Recent.favorite(history, recordKey, selected)) return false
         recentAccessSettings.lastAccessByProject = JSON.stringify(history)
-        root.refreshRecentProjects()
+        // A favorite toggle changes only navigation metadata; avoid restarting I/O.
+        root.projectRecentRows()
         return true
     }
     function removeMissingRecent(recordKey) {
@@ -496,7 +543,7 @@ ApplicationWindow {
             return false
         }
         recentAccessSettings.lastAccessByProject = JSON.stringify(history)
-        root.refreshRecentProjects()
+        root.projectRecentRows()
         return true
     }
     function currentScreenId() {
@@ -2714,8 +2761,15 @@ ApplicationWindow {
     function refreshRecentProjects() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        root.realRecentProjects = Recent.rows(list, root.readRecentHistory(), root.recentPathExists,
-                                             root.recentDefaultPath, Qt.platform.os === "windows")
+        root.recentMetadata = list
+        root.recentProbeGeneration++
+        // A new generation must not present previous results as freshly verified.
+        root.recentProbeCache = Object.create(null)
+        const history = root.readRecentHistory()
+        root.recentProbeQueue = Recent.probePaths(history, root.recentDefaultPath, Qt.platform.os === "windows")
+        // Project history immediately using cached/unknown state. No per-history file I/O here.
+        root.projectRecentRows()
+        root.startRecentProbeBatch()
     }
     // dataSources edits go through the same live ProjectDocument authority as pageManager/canvas.
     // The ordinary project Save command commits these changes to content.data.
@@ -4290,6 +4344,7 @@ ApplicationWindow {
                     onOpenRecentRecordRequested: function(recordKey) { root.openRecentRecord(recordKey) }
                     onRecentFavoriteRequested: function(recordKey, selected) { root.setRecentFavorite(recordKey, selected) }
                     onRemoveRecentRequested: function(recordKey) { root.removeMissingRecent(recordKey) }
+                    onRecentProbePriorityRequested: function(query, mode) { root.prioritizeRecentProbes(query, mode) }
                     onReturnCurrentProjectRequested: root.navigateTo("project.overview")
                     onCloseCurrentProjectRequested: root.requestCloseCurrentProject()
                     // welcome preview is an engineering action, not a shortcut to

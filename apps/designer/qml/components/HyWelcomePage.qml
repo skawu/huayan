@@ -48,6 +48,9 @@ Rectangle {
     signal openRecentRecordRequested(string recordKey)
     signal recentFavoriteRequested(string recordKey, bool selected)
     signal removeRecentRequested(string recordKey)
+    signal recentProbePriorityRequested(string query, int mode)
+    onRecentQueryChanged: recentProbePriorityRequested(recentQuery, recentFilter)
+    onRecentFilterChanged: recentProbePriorityRequested(recentQuery, recentFilter)
     signal runProjectRequested()
     signal createBlankProjectRequested(string name)
     signal createFromTemplateRequested(string key, string name)
@@ -103,6 +106,7 @@ Rectangle {
     }
     function projectSummary(item) {
         const data = item || {}
+        if (data.availabilityPending === true) return "正在核实工程位置"
         if (data.available === false)
             return data.availabilityKnown === false ? "历史位置无法核实 · 请重新选择工程文件"
                                                     : "文件不可用 · 可能已移动或删除"
@@ -372,7 +376,7 @@ Rectangle {
                             objectName: "homeRecentFilter"
                             visible: root.entryMode === "open" && root.recentProjects.length > 0
                             Layout.preferredWidth: 116
-                            model: ["最近使用", "收藏", "失效记录", "全部历史"]
+                            model: ["最近使用", "收藏", "失效/待核实", "全部历史"]
                             currentIndex: root.recentFilter
                             onActivated: function(index) { root.recentFilter = index }
                             Accessible.name: "最近工程范围"
@@ -460,7 +464,7 @@ Rectangle {
                                         Layout.minimumHeight: 56
                                         Layout.maximumHeight: 56
                                         radius: 0
-                                        color: modelData.available === false ? HyTokens.fillReadOnly : HyTokens.surfacePanel
+                                        color: modelData.available === false && !modelData.availabilityPending ? HyTokens.fillReadOnly : HyTokens.surfacePanel
                                         border.width: 0
                                         border.color: HyTokens.borderSubtle
                                         Rectangle {
@@ -468,7 +472,7 @@ Rectangle {
                                             anchors.right: parent.right
                                             anchors.bottom: parent.bottom
                                             height: 1
-                                            color: modelData.available === false ? HyTokens.stateCritical : HyTokens.borderSubtle
+                                            color: modelData.available === false && modelData.availabilityKnown ? HyTokens.stateCritical : HyTokens.borderSubtle
                                         }
 
                                         Button {
@@ -482,7 +486,7 @@ Rectangle {
                                             leftPadding: 16
                                             rightPadding: 12
                                             hoverEnabled: true
-                                            enabled: modelData.available !== false
+                                            enabled: modelData.available !== false || (!modelData.availabilityKnown && !!modelData.path)
                                             objectName: "homeRecentProject"
                                             Accessible.role: Accessible.Button
                                             Accessible.name: root.displayProjectName(modelData)
@@ -539,8 +543,9 @@ Rectangle {
                                             width: 216
                                             spacing: 4
                                             Text {
-                                                text: modelData.available === false ? "失效" : "打开"
-                                                color: modelData.available === false ? HyTokens.textDisabled : HyTokens.brandPrimary
+                                                text: modelData.available ? "打开" : modelData.availabilityPending ? "核实中"
+                                                    : modelData.availabilityKnown ? "失效" : "待核实"
+                                                color: modelData.available ? HyTokens.brandPrimary : HyTokens.textSecondary
                                                 font.pixelSize: HyTokens.fontSizeControl
                                                 font.family: HyTokens.fontFamily
                                                 Layout.preferredWidth: 36

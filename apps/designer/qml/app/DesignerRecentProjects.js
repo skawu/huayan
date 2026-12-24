@@ -81,26 +81,66 @@ function removeMissing(history, key, exists, activeKey) {
     return true
 }
 
-function rows(list, history, exists, defaultPath, windowsPaths) {
+// These functions use only value snapshots; never probe the filesystem during list projection.
+function cachedAvailability(cache, path, windowsPaths) {
+    const key = normalizedPath(path, windowsPaths)
+    return key && Object.prototype.hasOwnProperty.call(cache || {}, key) ? cache[key] : undefined
+}
+
+function probePaths(history, defaultPath, windowsPaths) {
+    const seen = Object.create(null)
+    const result = []
+    Object.keys(history).sort(function(a,b) { return history[b].t - history[a].t }).forEach(function(key) {
+        const rec = history[key]
+        let path = rec.path
+        if (!path) {
+            try { path = String(defaultPath(rec.projectId) || "") } catch(e) { path = "" }
+        }
+        const normalized = normalizedPath(path, windowsPaths)
+        if (!normalized || seen[normalized]) return
+        seen[normalized] = true
+        result.push(path)
+    })
+    return result
+}
+
+function prioritizePaths(queue, displayed, windowsPaths) {
+    const wanted = Object.create(null)
+    ;(displayed || []).forEach(function(row) { wanted[normalizedPath(row.path, windowsPaths)] = true })
+    return queue.filter(function(path) { return wanted[normalizedPath(path, windowsPaths)] })
+        .concat(queue.filter(function(path) { return !wanted[normalizedPath(path, windowsPaths)] }))
+}
+
+function mergeProbeResults(cache, generation, reply, windowsPaths) {
+    if (!reply || Number(reply.generation) !== Number(generation)) return false
+    ;(reply.results || []).forEach(function(result) {
+        const key = normalizedPath(result.path, windowsPaths)
+        if (key) cache[key] = result.known === true ? result.available === true : null
+    })
+    return true
+}
+
+function rows(list, history, cache, defaultPath, windowsPaths) {
     const metadata = Object.create(null)
     ;(list || []).forEach(function (p) {
         const id = String((p || {}).projectId || "")
         if (!id || typeof defaultPath !== "function") return
         try {
             const path = String(defaultPath(id) || "")
-            if (path && availability(path, exists) === true)
+            if (path)
                 metadata[recordKey(id, path, windowsPaths)] = p
         } catch (e) { }
     })
     const result = Object.keys(history).map(function (key) {
         const rec = history[key]
         const meta = metadata[key] || {}
-        const state = availability(rec.path, exists)
+        const state = cachedAvailability(cache, rec.path, windowsPaths)
         return { recordKey: key, projectId: rec.projectId, name: String(rec.name || meta.name || "工程"),
                  description: String(meta.description || ""), industry: String(meta.industry || ""),
                  scenario: String(meta.scenario || ""), status: String(meta.status || ""),
                  path: rec.path, lastAccess: rec.t, favorite: rec.favorite,
-                 available: state === true, availabilityKnown: state !== null }
+                 available: state === true, availabilityKnown: state === true || state === false,
+                 availabilityPending: !!rec.path && state === undefined }
     })
     return result.sort(function (a, b) {
         return (b.lastAccess - a.lastAccess) || (a.recordKey < b.recordKey ? -1 : a.recordKey > b.recordKey ? 1 : 0)
@@ -113,7 +153,7 @@ function filteredRows(items, rawQuery, filterMode, windowsPaths) {
     const filtered = (items || []).filter(function (row) {
         if (filterMode === 1 && !row.favorite) return false
         if (filterMode === 2 && row.available) return false
-        if (filterMode === 0 && !query && !row.available) return false
+        if (filterMode === 0 && !query && !row.available && !row.availabilityPending) return false
         return !query || String(row.name || "").toLowerCase().indexOf(query) >= 0
             || normalizedPath(row.path, windowsPaths).toLowerCase().indexOf(pathQuery) >= 0
     })

@@ -345,6 +345,12 @@ public:
     Q_INVOKABLE bool fileExists(const QString &filePath) const;
     // true: readable regular file; false: confirmed absent; invalid: uncertain/unavailable.
     Q_INVOKABLE QVariant recentFileAvailability(const QString &filePath) const;
+    // Pure path projection; no mkdir or filesystem probe in recent-history refresh.
+    Q_INVOKABLE QString recentProjectDefaultPath(const QString &projectId) const;
+    // Bounded, single-worker asynchronous queue. Results belong to the requested generation.
+    Q_INVOKABLE void requestRecentFileProbes(int generation, const QStringList &paths);
+    Q_INVOKABLE QVariantMap takeRecentFileProbes();
+
 
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
@@ -376,6 +382,8 @@ signals:
     void editingRevisionChanged();
 
 private:
+    struct RecentProbeState;
+    std::shared_ptr<RecentProbeState> m_recentProbeState;
     struct OpenTransactionSnapshot {
         QVariantList userComponentTypes;
         bool hasLoadedDefinitions{false};
