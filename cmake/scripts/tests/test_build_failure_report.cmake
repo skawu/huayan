@@ -1,9 +1,9 @@
-# test_build_failure_report.cmake — 失败路径必须落盘 build/reports/latest.json
+# test_build_failure_report.cmake — 失败路径必须落盘 tmp/reports/latest.json
 #
 # 背景（#931 缺陷）：CMake Script Mode 下 message(FATAL_ERROR) 会立即终止脚本，动作末尾的
 # report 阶段不会执行 ⇒ 失败的 dev/verify 运行没有任何机器事实。这与构建使用指南
 # （HY-DEV-BUILD-001）"无法完成环境修复时，任务状态必须写为 blocked，并附
-# build/reports/latest.json 与日志路径"相矛盾。
+# tmp/reports/latest.json 与日志路径"相矛盾。
 #
 # 本测试固化修复语义：huayan_write_failure_report 必须写出 result=failure + failedStage +
 # 运行上下文；成功路径（huayan_write_report 单参调用）保持 result=success 且不含失败字段。

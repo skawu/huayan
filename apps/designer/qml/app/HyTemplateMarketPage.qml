@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../prototype"
-import "../prototype/template-market/components"
+import Huayan.DesignSystem 1.0
+import "../components/template-market"
 
 import "../../../common/qml/theme" as SharedTokens
 Item {
@@ -21,26 +21,26 @@ Item {
     ]
 
     readonly property var templates: [
-        { title: "皮带机总览", desc: "单条皮带运行状态、速度、电流综合监控", cat: "工业监控", icon: "▣", color: HyPrototypeTheme.highlight },
-        { title: "泵站监控", desc: "多泵联动启停、流量压力综合界面", cat: "工业监控", icon: "⊙", color: HyPrototypeTheme.accent },
-        { title: "通风系统", desc: "风量、风压、风机状态实时看板", cat: "工业监控", icon: "♒", color: HyPrototypeTheme.info },
-        { title: "破碎站监控", desc: "破碎机运行参数与进料出料监控", cat: "工业监控", icon: "◆", color: HyPrototypeTheme.warning },
-        { title: "设备台账", desc: "设备型号、编号、安装日期一览表", cat: "设备管理", icon: "☰", color: HyPrototypeTheme.accent },
-        { title: "维护计划", desc: "定期维护日历与提醒推送", cat: "设备管理", icon: "◷", color: HyPrototypeTheme.success },
-        { title: "运行日志", desc: "设备启停、故障记录自动归档", cat: "设备管理", icon: "📋", color: HyPrototypeTheme.highlight },
-        { title: "备件管理", desc: "备件库存预警与采购建议", cat: "设备管理", icon: "⚙", color: HyPrototypeTheme.warning },
-        { title: "日报表", desc: "当日产量、能耗、运行时间汇总", cat: "报表", icon: "📊", color: HyPrototypeTheme.success },
-        { title: "月报表", desc: "月度产量趋势、对比分析", cat: "报表", icon: "📈", color: HyPrototypeTheme.highlight },
-        { title: "报警统计", desc: "报警次数、类型分布可视化", cat: "报表", icon: "⚠", color: HyPrototypeTheme.danger },
-        { title: "能效分析", desc: "吨耗电量、水耗趋势曲线", cat: "报表", icon: "⚡", color: HyPrototypeTheme.accent },
-        { title: "实时报警", desc: "当前活动报警列表与快速确认", cat: "报警", icon: "🔔", color: HyPrototypeTheme.danger },
-        { title: "报警分级", desc: "按严重等级分类报警管理面板", cat: "报警", icon: "🟢", color: HyPrototypeTheme.warning },
-        { title: "历史查询", desc: "报警历史检索、导出与趋势分析", cat: "报警", icon: "🔍", color: HyPrototypeTheme.highlight },
-        { title: "生产线看板", desc: "完整产线 OEE、节拍、良率看板", cat: "控制面板", icon: "◈", color: HyPrototypeTheme.accent },
-        { title: "能源管理", desc: "水电气消耗实时仪表盘", cat: "控制面板", icon: "⚡", color: HyPrototypeTheme.warning },
-        { title: "环境监测", desc: "温湿度、粉尘、噪声综合面板", cat: "控制面板", icon: "🌡", color: HyPrototypeTheme.success },
-        { title: "视频联动", desc: "设备状态与视频画面联动监控", cat: "控制面板", icon: "📹", color: HyPrototypeTheme.highlight },
-        { title: "移动端首页", desc: "适配移动端的核心指标轻量面板", cat: "控制面板", icon: "📱", color: HyPrototypeTheme.info }
+        { title: "皮带机总览", desc: "单条皮带运行状态、速度、电流综合监控", cat: "工业监控", icon: "▣", color: HyTokens.brandPrimaryHover },
+        { title: "泵站监控", desc: "多泵联动启停、流量压力综合界面", cat: "工业监控", icon: "⊙", color: HyTokens.brandPrimary },
+        { title: "通风系统", desc: "风量、风压、风机状态实时看板", cat: "工业监控", icon: "♒", color: HyTokens.stateSimulated },
+        { title: "破碎站监控", desc: "破碎机运行参数与进料出料监控", cat: "工业监控", icon: "◆", color: HyTokens.stateWarning },
+        { title: "设备台账", desc: "设备型号、编号、安装日期一览表", cat: "设备管理", icon: "☰", color: HyTokens.brandPrimary },
+        { title: "维护计划", desc: "定期维护日历与提醒推送", cat: "设备管理", icon: "◷", color: HyTokens.stateGood },
+        { title: "运行日志", desc: "设备启停、故障记录自动归档", cat: "设备管理", icon: "📋", color: HyTokens.brandPrimaryHover },
+        { title: "备件管理", desc: "备件库存预警与采购建议", cat: "设备管理", icon: "⚙", color: HyTokens.stateWarning },
+        { title: "日报表", desc: "当日产量、能耗、运行时间汇总", cat: "报表", icon: "📊", color: HyTokens.stateGood },
+        { title: "月报表", desc: "月度产量趋势、对比分析", cat: "报表", icon: "📈", color: HyTokens.brandPrimaryHover },
+        { title: "报警统计", desc: "报警次数、类型分布可视化", cat: "报表", icon: "⚠", color: HyTokens.stateCritical },
+        { title: "能效分析", desc: "吨耗电量、水耗趋势曲线", cat: "报表", icon: "⚡", color: HyTokens.brandPrimary },
+        { title: "实时报警", desc: "当前活动报警列表与快速确认", cat: "报警", icon: "🔔", color: HyTokens.stateCritical },
+        { title: "报警分级", desc: "按严重等级分类报警管理面板", cat: "报警", icon: "🟢", color: HyTokens.stateWarning },
+        { title: "历史查询", desc: "报警历史检索、导出与趋势分析", cat: "报警", icon: "🔍", color: HyTokens.brandPrimaryHover },
+        { title: "生产线看板", desc: "完整产线 OEE、节拍、良率看板", cat: "控制面板", icon: "◈", color: HyTokens.brandPrimary },
+        { title: "能源管理", desc: "水电气消耗实时仪表盘", cat: "控制面板", icon: "⚡", color: HyTokens.stateWarning },
+        { title: "环境监测", desc: "温湿度、粉尘、噪声综合面板", cat: "控制面板", icon: "🌡", color: HyTokens.stateGood },
+        { title: "视频联动", desc: "设备状态与视频画面联动监控", cat: "控制面板", icon: "📹", color: HyTokens.brandPrimaryHover },
+        { title: "移动端首页", desc: "适配移动端的核心指标轻量面板", cat: "控制面板", icon: "📱", color: HyTokens.stateSimulated }
     ]
 
     // ── Internal state ──
@@ -87,13 +87,13 @@ Item {
     // ═══════════════════════════════════════════════
     Rectangle {
         anchors.fill: parent
-        color: HyPrototypeTheme.bgDarker
+        color: HyTokens.surfaceCanvaser
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyPrototypeTheme.spacingLg
-        spacing: HyPrototypeTheme.spacingMd
+        anchors.margins: HyTokens.spaceLg
+        spacing: HyTokens.spaceMd
 
         // ═══════════════════════════════════════════════
         // TOP BAR — Category tabs + search + filter
@@ -101,10 +101,10 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 80
-            radius: HyPrototypeTheme.radiusMd
-            color: HyPrototypeTheme.panel
+            radius: HyTokens.radiusMd
+            color: HyTokens.surfacePanel
             border.width: 1
-            border.color: HyPrototypeTheme.border
+            border.color: HyTokens.borderSubtle
 
             RowLayout {
                 anchors.fill: parent
@@ -139,9 +139,9 @@ Item {
                     implicitWidth: 200
                     implicitHeight: 32
                     radius: 6
-                    color: HyPrototypeTheme.bgDarker
+                    color: HyTokens.surfaceCanvaser
                     border.width: 1
-                    border.color: searchArea.activeFocus ? HyPrototypeTheme.highlight : HyPrototypeTheme.border
+                    border.color: searchArea.activeFocus ? HyTokens.brandPrimaryHover : HyTokens.borderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -151,7 +151,7 @@ Item {
 
                         Text {
                             text: "🔍"
-                            color: HyPrototypeTheme.muted
+                            color: HyTokens.textSecondary
                             font.pixelSize: 13
                         }
 
@@ -160,17 +160,17 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             verticalAlignment: TextInput.AlignVCenter
-                            color: HyPrototypeTheme.ink
+                            color: HyTokens.textPrimary
                             font.pixelSize: 13
-                            font.family: HyPrototypeTheme.bodyFont
+                            font.family: HyTokens.fontFamily
 
                             Text {
                                 anchors.fill: parent
                                 verticalAlignment: Text.AlignVCenter
                                 text: "搜索模板名称..."
-                                color: HyPrototypeTheme.muted
+                                color: HyTokens.textSecondary
                                 font.pixelSize: 13
-                                font.family: HyPrototypeTheme.bodyFont
+                                font.family: HyTokens.fontFamily
                                 visible: !searchArea.activeFocus && searchArea.text === ""
                             }
 
@@ -187,9 +187,9 @@ Item {
                     implicitWidth: 100
                     implicitHeight: 32
                     radius: 6
-                    color: HyPrototypeTheme.bgDarker
+                    color: HyTokens.surfaceCanvaser
                     border.width: 1
-                    border.color: HyPrototypeTheme.border
+                    border.color: HyTokens.borderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -199,16 +199,16 @@ Item {
 
                         Text {
                             text: "最新"
-                            color: HyPrototypeTheme.ink
+                            color: HyTokens.textPrimary
                             font.pixelSize: 13
-                            font.family: HyPrototypeTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                         }
 
                         Item { Layout.fillWidth: true }
 
                         Text {
                             text: "▼"
-                            color: HyPrototypeTheme.muted
+                            color: HyTokens.textSecondary
                             font.pixelSize: 10
                         }
                     }
@@ -269,10 +269,10 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 44
-            radius: HyPrototypeTheme.radiusMd
-            color: HyPrototypeTheme.panel
+            radius: HyTokens.radiusMd
+            color: HyTokens.surfacePanel
             border.width: 1
-            border.color: HyPrototypeTheme.border
+            border.color: HyTokens.borderSubtle
 
             RowLayout {
                 anchors.centerIn: parent
@@ -283,12 +283,12 @@ Item {
                     implicitWidth: 32
                     implicitHeight: 28
                     radius: 4
-                    color: currentPage <= 1 ? "transparent" : (prevHover.hovered ? HyPrototypeTheme.panelSoft : "transparent")
+                    color: currentPage <= 1 ? "transparent" : (prevHover.hovered ? HyTokens.surfacePanelSoft : "transparent")
 
                     Text {
                         anchors.centerIn: parent
                         text: "◀"
-                        color: currentPage <= 1 ? HyPrototypeTheme.border : HyPrototypeTheme.muted
+                        color: currentPage <= 1 ? HyTokens.borderSubtle : HyTokens.textSecondary
                         font.pixelSize: 12
                     }
 
@@ -308,15 +308,15 @@ Item {
                         implicitWidth: 28
                         implicitHeight: 28
                         radius: 4
-                        color: (index + 1 === currentPage) ? HyPrototypeTheme.highlight : "transparent"
+                        color: (index + 1 === currentPage) ? HyTokens.brandPrimaryHover : "transparent"
 
                         Text {
                             anchors.centerIn: parent
                             text: index + 1
-                            color: (index + 1 === currentPage) ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.muted
+                            color: (index + 1 === currentPage) ? HyTokens.textOnAccent : HyTokens.textSecondary
                             font.pixelSize: 13
                             font.bold: index + 1 === currentPage
-                            font.family: HyPrototypeTheme.bodyFont
+                            font.family: HyTokens.fontFamily
                         }
 
                         MouseArea {
@@ -332,12 +332,12 @@ Item {
                     implicitWidth: 32
                     implicitHeight: 28
                     radius: 4
-                    color: currentPage >= totalPages() ? "transparent" : (nextHover.hovered ? HyPrototypeTheme.panelSoft : "transparent")
+                    color: currentPage >= totalPages() ? "transparent" : (nextHover.hovered ? HyTokens.surfacePanelSoft : "transparent")
 
                     Text {
                         anchors.centerIn: parent
                         text: "▶"
-                        color: currentPage >= totalPages() ? HyPrototypeTheme.border : HyPrototypeTheme.muted
+                        color: currentPage >= totalPages() ? HyTokens.borderSubtle : HyTokens.textSecondary
                         font.pixelSize: 12
                     }
 
@@ -353,9 +353,9 @@ Item {
                 // Result count
                 Text {
                     text: "共 " + filteredTemplates().length + " 个模板"
-                    color: HyPrototypeTheme.muted
+                    color: HyTokens.textSecondary
                     font.pixelSize: 12
-                    font.family: HyPrototypeTheme.bodyFont
+                    font.family: HyTokens.fontFamily
                     leftPadding: 12
                 }
             }
@@ -375,10 +375,10 @@ Item {
         height: 480
         padding: 0
         background: Rectangle {
-            radius: HyPrototypeTheme.radiusXl
-            color: HyPrototypeTheme.panel
+            radius: HyTokens.radiusXl
+            color: HyTokens.surfacePanel
             border.width: 1
-            border.color: HyPrototypeTheme.border
+            border.color: HyTokens.borderSubtle
         }
 
         // Backdrop dim
@@ -399,10 +399,10 @@ Item {
 
                 Text {
                     text: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].title : ""
-                    color: HyPrototypeTheme.ink
+                    color: HyTokens.textPrimary
                     font.pixelSize: 22
                     font.bold: true
-                    font.family: HyPrototypeTheme.headingFont
+                    font.family: HyTokens.fontFamily
                 }
 
                 Item { Layout.fillWidth: true }
@@ -417,7 +417,7 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         text: "✕"
-                        color: HyPrototypeTheme.danger
+                        color: HyTokens.stateCritical
                         font.pixelSize: 14
                     }
 
@@ -434,17 +434,17 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 220
-                radius: HyPrototypeTheme.radiusLg
+                radius: HyTokens.radiusLg
                 color: selectedTemplateIndex >= 0
                     ? Qt.darker(templates[selectedTemplateIndex].color, 1.6)
-                    : HyPrototypeTheme.bgDarker
+                    : HyTokens.surfaceCanvaser
 
                 Text {
                     anchors.centerIn: parent
                     text: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].icon : ""
-                    color: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].color : HyPrototypeTheme.muted
+                    color: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].color : HyTokens.textSecondary
                     font.pixelSize: 80
-                    font.family: HyPrototypeTheme.bodyFont
+                    font.family: HyTokens.fontFamily
                     opacity: 0.6
                 }
 
@@ -458,15 +458,15 @@ Item {
                     border.width: 1
                     border.color: selectedTemplateIndex >= 0
                         ? Qt.alpha(templates[selectedTemplateIndex].color, 0.4)
-                        : HyPrototypeTheme.border
+                        : HyTokens.borderSubtle
 
                     Text {
                         id: catText
                         anchors.centerIn: parent
                         text: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].cat : ""
-                        color: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].color : HyPrototypeTheme.muted
+                        color: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].color : HyTokens.textSecondary
                         font.pixelSize: 11
-                        font.family: HyPrototypeTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                     }
                 }
             }
@@ -475,18 +475,18 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: selectedTemplateIndex >= 0 ? templates[selectedTemplateIndex].desc : ""
-                color: HyPrototypeTheme.muted
+                color: HyTokens.textSecondary
                 font.pixelSize: 14
-                font.family: HyPrototypeTheme.bodyFont
+                font.family: HyTokens.fontFamily
                 wrapMode: Text.WordWrap
             }
 
             // ── Version info ──
             Text {
                 text: "版本 1.0.0  ·  作者 Huayan  ·  安装 128 次"
-                color: HyPrototypeTheme.border
+                color: HyTokens.borderSubtle
                 font.pixelSize: 12
-                font.family: HyPrototypeTheme.bodyFont
+                font.family: HyTokens.fontFamily
             }
 
             Item { Layout.fillHeight: true }
@@ -503,16 +503,16 @@ Item {
                     implicitWidth: 80
                     implicitHeight: 36
                     radius: 6
-                    color: cancelBtnHover.hovered ? HyPrototypeTheme.panelSoft : "transparent"
+                    color: cancelBtnHover.hovered ? HyTokens.surfacePanelSoft : "transparent"
                     border.width: 1
-                    border.color: HyPrototypeTheme.border
+                    border.color: HyTokens.borderSubtle
 
                     Text {
                         anchors.centerIn: parent
                         text: "取消"
-                        color: HyPrototypeTheme.muted
+                        color: HyTokens.textSecondary
                         font.pixelSize: 13
-                        font.family: HyPrototypeTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                     }
 
                     MouseArea {
@@ -528,17 +528,17 @@ Item {
                     implicitWidth: 110
                     implicitHeight: 36
                     radius: 6
-                    color: installDetailHover.hovered ? tokens.colorAccent : HyPrototypeTheme.highlight
+                    color: installDetailHover.hovered ? tokens.colorAccent : HyTokens.brandPrimaryHover
 
                     Behavior on color { ColorAnimation { duration: 120 } }
 
                     Text {
                         anchors.centerIn: parent
                         text: "安装模板"
-                        color: HyPrototypeTheme.onAccentText
+                        color: HyTokens.textOnAccent
                         font.pixelSize: 13
                         font.bold: true
-                        font.family: HyPrototypeTheme.bodyFont
+                        font.family: HyTokens.fontFamily
                     }
 
                     MouseArea {
@@ -568,8 +568,8 @@ Item {
         implicitWidth: label.implicitWidth + 20
         implicitHeight: 30
         radius: 6
-        color: active ? HyPrototypeTheme.highlight
-               : (tabHover.hovered ? HyPrototypeTheme.panelSoft : "transparent")
+        color: active ? HyTokens.brandPrimaryHover
+               : (tabHover.hovered ? HyTokens.surfacePanelSoft : "transparent")
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
@@ -577,10 +577,10 @@ Item {
             id: label
             anchors.centerIn: parent
             text: parent.text
-            color: active ? HyPrototypeTheme.onAccentText : HyPrototypeTheme.muted
+            color: active ? HyTokens.textOnAccent : HyTokens.textSecondary
             font.pixelSize: 13
             font.bold: active
-            font.family: HyPrototypeTheme.bodyFont
+            font.family: HyTokens.fontFamily
         }
 
         MouseArea {

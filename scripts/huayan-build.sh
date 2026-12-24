@@ -85,7 +85,8 @@ Huayan 统一构建入口
   --config <name>     Debug | Release
   --platform <name>   win-msvc | win-mingw | linux-gcc
   --preset <name>     直接指定 CMakePresets 名称
-  --qt-prefix <path>  Qt 6.8.3 Kit 前缀目录
+  --qt-prefix <path>  Qt 6.12.1 Kit 前缀目录
+  --target <name>     dev 专用：仅增量编译当前 Scope 的指定产品目标，不安装、不测试
   --jobs <n>          并行编译任务数
   --verbose           输出详细命令
   --diagnose          诊断模式：单线程 + 详细命令 + 工具/阶段来源定位
@@ -162,6 +163,7 @@ HY_JOBS=
 HY_VERBOSE=OFF
 HY_DIAGNOSE=
 HY_TEST_LABEL=
+HY_TARGET=
 
 need_value() {
     # $@ 为剩余参数；若不足 2 个说明该选项缺少取值。
@@ -177,6 +179,7 @@ while [ $# -gt 0 ]; do
         --platform)   need_value "$@"; HY_PLATFORM=$2; shift 2 ;;
         --preset)     need_value "$@"; HY_PRESET=$2; shift 2 ;;
         --qt-prefix)  need_value "$@"; HY_QT_PREFIX=$2; shift 2 ;;
+        --target)     need_value "$@"; [ -n "$2" ] || die 2 "--target 不得为空"; HY_TARGET=$2; shift 2 ;;
         --jobs)       need_value "$@"; HY_JOBS=$2; shift 2 ;;
         --verbose)    HY_VERBOSE=ON; shift ;;
         --diagnose)   HY_DIAGNOSE=ON; shift ;;
@@ -341,6 +344,7 @@ set -- "-DHUAYAN_ACTION=$HY_ACTION" "-DHUAYAN_ROOT=$HY_ROOT" "-DHUAYAN_VERBOSE=$
 [ -n "$HY_PLATFORM" ]       && set -- "$@" "-DHUAYAN_PLATFORM=$HY_PLATFORM"
 [ -n "$HY_PRESET" ]         && set -- "$@" "-DHUAYAN_PRESET=$HY_PRESET"
 [ -n "$HY_QT_PREFIX" ]      && set -- "$@" "-DHUAYAN_QT_PREFIX=$HY_QT_PREFIX"
+[ -n "$HY_TARGET" ]         && set -- "$@" "-DHUAYAN_TARGET=$HY_TARGET"
 [ -n "$HY_JOBS" ]           && set -- "$@" "-DHUAYAN_JOBS=$HY_JOBS"
 [ -n "$HY_QT_SDK_ROOT" ]    && set -- "$@" "-DHUAYAN_QT_SDK_ROOT_HINT=$HY_QT_SDK_ROOT"
 [ -n "$HY_NINJA" ]          && set -- "$@" "-DHUAYAN_NINJA_PATH_HINT=$HY_NINJA"

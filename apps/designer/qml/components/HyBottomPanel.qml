@@ -29,7 +29,8 @@ Rectangle {
     signal hideRequested()
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 156
+    Layout.preferredHeight: root.bottomPanelVisible ? 156 : 0
+    visible: root.bottomPanelVisible
     radius: 0
     color: root.panelColor
     border.width: tokens.borderThin

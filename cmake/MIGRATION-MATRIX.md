@@ -40,7 +40,7 @@
 | A5 | `release` 子命令 | `orchestrator.run_release`（pipeline release） | `HuayanBuild.cmake` 的 `release` 分支：verify 全部阶段 + package→package-smoke→license→sbom→checksum→report | CMake Script Mode + CPack |
 | A6 | `clean` 语义（旧无独立子命令，靠 recipe/工作目录） | `orchestrator._work_dir` | `build.cmd clean` → `HuayanBuild.cmake` CLEAN 模式 | 新增，`file(REMOVE_RECURSE)` |
 | A7 | `env` / `explain` | `cli.py` 子命令 | `doctor`（抬头输出 Scope/Config/Platform/Preset/Version/BuildDir + Scope 声明的产品与产物，后者直接读 `cmake/scope-targets.cmake`） | 合并进 A2，不再单设子命令 |
-| A8 | `report` 子命令 | `cli.py` → 打印 `latest.json` 摘要 | 取消。报告仍由 `HuayanReport.cmake` 写入 `build/reports/latest.json`，直接查看该文件 | 有意取消：只为 cat 一个 JSON 而维护一个子命令不划算 |
+| A8 | `report` 子命令 | `cli.py` → 打印 `latest.json` 摘要 | 取消。报告仍由 `HuayanReport.cmake` 写入 `tmp/reports/latest.json`，直接查看该文件 | 有意取消：只为 cat 一个 JSON 而维护一个子命令不划算 |
 | A9 | `ci` / `nightly` 子命令 | `cli.py` 子命令 + recipe | `verify` / `release` + `--scope`（见 G1、G2） | 取消独立子命令；`verify` 已并入原 `ci` 独有的 dependency 阶段，成为其超集 |
 | A10 | argparse 参数解析（`--recipe` `--verbose` `--machine`） | `cli.py` | `build.cmd` 内 Windows Batch / POSIX Shell 双解析分支 + `-D` 传入 CMake Script | 手写解析，语义收敛为 `--scope/--config/--platform/--preset` |
 
@@ -84,7 +84,7 @@
 | D4 | integration 测试 | `_stage_integration`（ctest -L integration） | `ctest --preset <p> --label-regex '^integration$'` | CTest Presets + label |
 | D5 | contract 测试 | `_stage_contract` | `ctest --preset <p> --label-regex '^contract$'` | CTest Presets + label |
 | D6 | 边界检查（Qt/标准 C++ 源码树静态扫描） | `boundary.py: check_qt_boundary` + `tools/architecture/boundaries.json` | `cmake/scripts/HuayanVerify.cmake: huayan_boundary_scan`（`file(GLOB_RECURSE)` + `file(READ)`），注册为 CTest `huayan.boundary` 用例；规则仍读 `tools/architecture/boundaries.json` | CMake Script Mode + CTest |
-| D6a | 边界报告落盘 | `boundary.py: write_boundary_report` → `build/reports/boundary-report.json` | `cmake/scripts/HuayanVerify.cmake: huayan_write_boundary_report` → 同路径同结构（`schemaVersion`/`command`/`scope`/`ok`/`scanned`/`violations[{path,line,rule,detail}]`/`generatedAt`） | CMake Script Mode |
+| D6a | 边界报告落盘 | `boundary.py: write_boundary_report` → `build/reports/boundary-report.json` | `cmake/scripts/HuayanVerify.cmake: huayan_write_boundary_report` → `tmp/reports/boundary-report.json`，同结构（`schemaVersion`/`command`/`scope`/`ok`/`scanned`/`violations[{path,line,rule,detail}]`/`generatedAt`） | CMake Script Mode |
 | D7 | 配置期 Qt 边界门禁 | `cmake/HuayanQtPolicy.cmake: huayan_enforce_qt_boundary` | 原地保留 | 无需迁移 |
 | D8 | 标准 C++ 门禁 | `cmake/HuayanStandardCpp.cmake` | 原地保留 | 无需迁移 |
 | D9 | sanitizer / coverage / benchmark 阶段 | `_stage_sanitizer/_stage_coverage/_stage_benchmark` | preset cache 变量（`HUAYAN_ENABLE_ASAN` 等）+ CTest label | 降级为 preset 选项，非编排阶段 |
@@ -128,7 +128,7 @@
 | E9 | SBOM 生成 | `_generate_sbom` | `HuayanReport.cmake` SBOM 模式（读 `dependencies.lock.json` + submodule 提交） | CMake Script Mode |
 | E10 | license 汇总 | `_stage_license` | `HuayanReport.cmake` LICENSE 模式（收集 `depends/*/LICENSE*`） | `file(GLOB)` + install(FILES) |
 | E11 | SHA-256 校验和 | `_stage_checksum` + `report._sha256_of` | `HuayanReport.cmake`（`file(SHA256 ...)`） | CMake 原生 |
-| E12 | release report（`build/reports/latest.json`） | `report.py: write_report/BuildReport` | `HuayanReport.cmake` REPORT 模式 | CMake Script Mode |
+| E12 | release report（`tmp/reports/latest.json`） | `report.py: write_report/BuildReport` | `HuayanReport.cmake` REPORT 模式 | CMake Script Mode |
 | E13 | 产品版本号事实源 | `build-system.json: productVersion` | `CMakeLists.txt: project(... VERSION ...)` | CMake 原生 |
 
 ## F. 流水线编排与状态

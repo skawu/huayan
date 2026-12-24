@@ -13,6 +13,7 @@
 // 只读断言，不改产品行为。
 
 #include "projectdocumentcontroller.h"
+#include "hydesignerassetpackagecatalog.h"
 #include "ReleaseAuthority.h"
 
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
@@ -28,6 +29,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -667,7 +669,7 @@ int main()
     // ── 证据 10（#1177 闭环）：画布实际写出的 item.bindings 数组形态经 ordinary
     //   save/load 往返存活——画布 saveCanvasLayout 把 objectBindings[w.id]（数组：
     //   [{sourceRef, targetProperty, sourcePath, fallbackValue}]）随 items 写入，
-    //   重开核对必须保留该数组形态，否则 P15 绑定在「保存→退出→重开」后丢失。
+    //   重开核对必须保留该数组形态，否则 bindings 绑定在「保存→退出→重开」后丢失。
     {
         const auto root = makeRoot("e10");
         const auto target = root / "canvas-bindings.hyp";
@@ -684,7 +686,7 @@ int main()
         w[QStringLiteral("width")] = 120; w[QStringLiteral("height")] = 80;
         w[QStringLiteral("bindings")] = QVariantList{bind};
         QVariantMap page;
-        page[QStringLiteral("id")] = QStringLiteral("P11");
+        page[QStringLiteral("id")] = QStringLiteral("canvas");
         page[QStringLiteral("title")] = QStringLiteral("画面编辑器");
         page[QStringLiteral("items")] = QVariantList{w};
         QVariantMap project;
@@ -706,7 +708,7 @@ int main()
               "e10: reopen after canvas-shaped save stays canonical");
         const QVariantMap backProject = back.value("project").toMap();
         const QVariantList backPages = backProject.value("pages").toList();
-        check(backPages.size() == 1, "e10: P11 page survives reopen");
+        check(backPages.size() == 1, "e10: canvas page survives reopen");
         if (backPages.size() == 1) {
             const QVariantMap backPage = backPages.at(0).toMap();
             const QVariantList backItems = backPage.value("items").toList();
@@ -729,8 +731,8 @@ int main()
     }
 
     // ── 证据 11（#1177 ENG-P0 绑定编辑落盘）：画布 item 的「简单绑定 bindings」
-    //   （P15 绑定面板经 objectBindings 写入的 objectId→Tag 数组）在 ordinary save 时须
-    //   合并进正式 bindingModels（运行时消费的权威绑定集合），使 P15 创建的 Tag 绑定经保存/
+    //   （bindings 绑定面板经 objectBindings 写入的 objectId→Tag 数组）在 ordinary save 时须
+    //   合并进正式 bindingModels（运行时消费的权威绑定集合），使 bindings 创建的 Tag 绑定经保存/
     //   重开后被运行时加载驱动——而非仅停留在 Designer 内部简单 bindings。
     {
         const auto root = makeRoot("e11");
@@ -748,7 +750,7 @@ int main()
         w[QStringLiteral("width")] = 120; w[QStringLiteral("height")] = 80;
         w[QStringLiteral("bindings")] = QVariantList{bind};   // 仅简单绑定，无 bindingModels
         QVariantMap page;
-        page[QStringLiteral("id")] = QStringLiteral("P11");
+        page[QStringLiteral("id")] = QStringLiteral("canvas");
         page[QStringLiteral("title")] = QStringLiteral("画面编辑器");
         page[QStringLiteral("items")] = QVariantList{w};
         QVariantMap project;
@@ -797,7 +799,7 @@ int main()
         std::filesystem::remove_all(root);
     }
 
-    // ── #1177 / PR #3097 B3: P23 正式发布的 verify-only 正向链路 ──
+    // ── #1177 / PR #3097 B3: publish 正式发布的 verify-only 正向链路 ──
     // 用 DEV 私钥模拟「受控签名器」产出 bundle，Designer 控制器只用公钥验签 +
     // Producer 冻结 + 原生 admit 独立接纳；Designer 不加载任何签名私钥。
     {
@@ -872,7 +874,7 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
         }
 
         ProjectDocumentController controller;
-        // 负向：手工操作者标签仍恒拒绝（B1 门禁不被 P23 接线绕过）。
+        // 负向：手工操作者标签仍恒拒绝（B1 门禁不被 publish 接线绕过）。
         const auto labelResult = controller.publishFormalPackage(
             QString::fromStdString(hyPath.string()),
             QString::fromStdString((root / "label-pkg").string()),
@@ -889,13 +891,66 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
             QString::fromStdString(outDir.string()),
             QString::fromStdString(bundlePath.string()));
         check(published.value(QStringLiteral("ok")).toBool(),
-              "B3: P23 已签名 bundle 正式发布成功 ("
+              "B3: publish 已签名 bundle 正式发布成功 ("
                   + published.value(QStringLiteral("error")).toString().toStdString() + ")");
         check(!published.value(QStringLiteral("packageId")).toString().isEmpty()
                   && published.value(QStringLiteral("packageDigest")).toString().size() == 64,
               "B3: 返回真实 packageId 与 64 字符 packageDigest");
         const auto admitted = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
-        check(admitted.admitted, "B3: 独立原生 admit 接纳 P23 产出的目录包");
+        check(admitted.admitted, "B3: 独立原生 admit 接纳 publish 产出的目录包");
+
+        // 精确签发向量：source 与 bundle 同带 2^53+1 的 int64 序号，Designer 必须
+        // 原字节读取并通过验签，不能因 double 舍入到 2^53 而失败。
+        std::string hugeSource = readAll(example);
+        const std::string hugeNeedle = "\"sequence\": 0";
+        const auto hugeSourceSeq = hugeSource.find(hugeNeedle);
+        if (hugeSourceSeq != std::string::npos)
+            hugeSource.replace(hugeSourceSeq, hugeNeedle.size(), "\"sequence\": 9007199254740993");
+        const auto hugeHyPath = root / "huge-sequence.hy";
+        {
+            std::ofstream out(hugeHyPath, std::ios::binary | std::ios::trunc);
+            out << hugeSource;
+        }
+        const auto hugeSigned = ReleaseAuthority::signReleaseAuthority(hugeSource, approval);
+        QJsonObject hugeRev;
+        hugeRev.insert(QStringLiteral("projectId"), QString::fromStdString(hugeSigned.revision.projectId));
+        hugeRev.insert(QStringLiteral("revisionId"), QString::fromStdString(hugeSigned.revision.revisionId));
+        hugeRev.insert(QStringLiteral("sequence"),
+                       QString::number(static_cast<qint64>(hugeSigned.revision.sequence)));
+        hugeRev.insert(QStringLiteral("committedAt"), QString::fromStdString(hugeSigned.revision.committedAt));
+        hugeRev.insert(QStringLiteral("committedBy"), QString::fromStdString(hugeSigned.revision.committedBy));
+        hugeRev.insert(QStringLiteral("sourceDigest"), QString::fromStdString(hugeSigned.revision.sourceDigest));
+        QJsonObject hugeApp;
+        hugeApp.insert(QStringLiteral("projectId"), QString::fromStdString(hugeSigned.approval.projectId));
+        hugeApp.insert(QStringLiteral("revisionId"), QString::fromStdString(hugeSigned.approval.revisionId));
+        hugeApp.insert(QStringLiteral("sourceDigest"), QString::fromStdString(hugeSigned.approval.sourceDigest));
+        hugeApp.insert(QStringLiteral("approver"), QString::fromStdString(hugeSigned.approval.approver));
+        hugeApp.insert(QStringLiteral("decision"), QString::fromStdString(hugeSigned.approval.decision));
+        hugeApp.insert(QStringLiteral("authorityId"), QString::fromStdString(hugeSigned.approval.authorityId));
+        QJsonObject hugeBundleJson;
+        hugeBundleJson.insert(QStringLiteral("revision"), hugeRev);
+        hugeBundleJson.insert(QStringLiteral("revisionSignature"), QString::fromStdString(hugeSigned.revisionSignature));
+        hugeBundleJson.insert(QStringLiteral("approval"), hugeApp);
+        hugeBundleJson.insert(QStringLiteral("approvalSignature"), QString::fromStdString(hugeSigned.approvalSignature));
+        const auto hugeSignedBundlePath = root / "huge-signed-bundle.json";
+        // QJsonValue 会把 qint64 当 double 序列化；在 bundle 文本上写入原始整数，
+        // 使签名器与 Designer 读取的是同一 2^53+1 精确值。
+        QByteArray hugeBundleRaw = QJsonDocument(hugeBundleJson).toJson(QJsonDocument::Compact);
+        const QByteArray key = "\"sequence\":\"";
+        const int pos = hugeBundleRaw.indexOf(key);
+        const int end = hugeBundleRaw.indexOf('"', pos + key.size());
+        if (pos >= 0 && end > pos + key.size())
+            hugeBundleRaw.replace(pos, end - pos + 1, "\"sequence\":9007199254740993");
+        {
+            std::ofstream out(hugeSignedBundlePath, std::ios::binary | std::ios::trunc);
+            out.write(hugeBundleRaw.constData(), hugeBundleRaw.size());
+        }
+        const auto exactPublished = controller.publishSignedRuntimePackage(
+            QString::fromStdString(hugeHyPath.string()),
+            QString::fromStdString((root / "huge-signed-pkg").string()),
+            QString::fromStdString(hugeSignedBundlePath.string()));
+        check(exactPublished.value(QStringLiteral("ok")).toBool(),
+              "B3: exact 2^53+1 revision survives parse and signature verification");
 
         // 负向：伪造 bundle（改签名末位）必须被拒绝。
         auto forged = bundleJson;
@@ -916,6 +971,137 @@ OTCaZbRGJnHf3rHqSrM7ZFURNAQ3Wu5SDA==
                          == QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
               "B3: 伪造签名 bundle 被拒绝 (RELEASE_AUTHORITY_UNVERIFIED)");
 
+        // 修订序号超过 2^53 时必须按原始 JSON 整数读取，不能经 double 丢精度；
+        // 当前有效修订契约是非负 int64，本向量验证拒绝且不进入验签/发布。
+        QByteArray hugeRaw = QJsonDocument(bundleJson).toJson(QJsonDocument::Compact);
+        const QByteArray seqKey = "\"sequence\":";
+        const int hugeSeqPos = hugeRaw.indexOf(seqKey);
+        int seqEnd = hugeSeqPos + seqKey.size();
+        while (seqEnd < hugeRaw.size() && hugeRaw.at(seqEnd) >= '0' && hugeRaw.at(seqEnd) <= '9')
+            ++seqEnd;
+        if (hugeSeqPos >= 0 && seqEnd > hugeSeqPos + seqKey.size()) {
+            hugeRaw.replace(hugeSeqPos + seqKey.size(), seqEnd - (hugeSeqPos + seqKey.size()),
+                            "9007199254740993");
+            const auto hugePath = root / "huge-sequence-bundle.json";
+            {
+                std::ofstream out(hugePath, std::ios::binary | std::ios::trunc);
+                out.write(hugeRaw.constData(), hugeRaw.size());
+            }
+            const auto hugeResult = controller.publishSignedRuntimePackage(
+                QString::fromStdString(hyPath.string()),
+                QString::fromStdString((root / "huge-pkg").string()),
+                QString::fromStdString(hugePath.string()));
+            // 精确整数解析通过后仍会因签名覆盖旧 sequence 而验签失败；
+            // 这里验证 2^53+1 不再被当作 malformed/double 截断路径。
+            check(!hugeResult.value(QStringLiteral("ok")).toBool()
+                      && hugeResult.value(QStringLiteral("errorCode")).toString()
+                             == QStringLiteral("RELEASE_AUTHORITY_UNVERIFIED"),
+                  "B3: sequence above 2^53 reaches signature verification as exact integer");
+        }
+
+        std::filesystem::remove_all(root);
+    }
+
+    // All installed built-in assets must survive the strict Schema and
+    // projection contract, including optional explicit template selectors.
+    {
+        const auto source = std::filesystem::path(HUAYAN_SOURCE_ROOT);
+        const auto package = source / "assets/primitives/industrial-assets";
+        const auto catalog = QJsonDocument::fromJson(
+            QByteArray::fromStdString(readAll(package / "catalog.json"))).object();
+        const auto snapshot = huayan::designer::assets::makeDesignerAssetCatalogSnapshotFromPackage(
+            QString::fromStdString(package.string()));
+        check(snapshot && snapshot->components.size() == size_t(catalog.value(QStringLiteral("components")).toArray().size())
+              && snapshot->kits.size() == size_t(catalog.value(QStringLiteral("kits")).toArray().size())
+              && snapshot->templates.size() == size_t(catalog.value(QStringLiteral("templates")).toArray().size()),
+              "asset package: all registered components/kits/templates project with strict Schema");
+        if (snapshot) {
+            const auto item = std::find_if(snapshot->templates.begin(), snapshot->templates.end(),
+                [](const auto& t) { return t.id == "template.industrial.overview-p0"; });
+            check(item != snapshot->templates.end() && item->key == "overview-p0",
+                  "asset package: explicit template selector key projects unchanged");
+        }
+        auto templateJson = QJsonDocument::fromJson(QByteArray::fromStdString(
+            readAll(package / "templates/template.industrial.overview-p0.json"))).object();
+        const auto schema = source / "schemas/assets/template.schema.json";
+        templateJson.insert(QStringLiteral("key"), 123);
+        const auto invalidKey = QJsonDocument(templateJson).toJson().toStdString();
+        check(!huayan::foundation::schema::validateJsonAgainstSchema(schema, invalidKey).first,
+              "asset package: selector rejects non-string values");
+        templateJson.insert(QStringLiteral("key"), QStringLiteral("overview-p0"));
+        templateJson.insert(QStringLiteral("unregisteredField"), true);
+        const auto invalidField = QJsonDocument(templateJson).toJson().toStdString();
+        check(!huayan::foundation::schema::validateJsonAgainstSchema(schema, invalidField).first,
+              "asset package: unknown template fields remain rejected");
+    }
+
+    // AssetPackage adapter: real definition and schema; reject missing manifest identity.
+    {
+        const auto root = makeRoot("asset-package");
+        const auto source = std::filesystem::path(HUAYAN_SOURCE_ROOT);
+        const auto package = source / "assets/primitives/industrial-assets";
+        const std::string relative = "components/component.industrial-metric-card.json";
+        std::filesystem::create_directories(root / "components");
+        std::filesystem::create_directories(root / "schemas/assets");
+        std::filesystem::copy_file(package / relative, root / relative);
+        std::filesystem::copy_file(source / "schemas/assets/component.schema.json",
+                                   root / "schemas/assets/component.schema.json");
+        const QString rootPath = QString::fromStdString(root.string());
+        QJsonObject catalog = QJsonDocument::fromJson(
+            QByteArray::fromStdString(readAll(package / "catalog.json"))).object();
+        QJsonObject entry;
+        for (const auto& value : catalog.value(QStringLiteral("resources")).toArray()) {
+            const QJsonObject resource = value.toObject();
+            if (resource.value(QStringLiteral("path")).toString() == QString::fromStdString(relative))
+                entry = resource;
+        }
+        catalog.insert(QStringLiteral("components"), QJsonArray{QString::fromStdString(relative)});
+        catalog.insert(QStringLiteral("kits"), QJsonArray{});
+        catalog.insert(QStringLiteral("templates"), QJsonArray{});
+        auto load = [&](const QJsonArray& resources) {
+            catalog.insert(QStringLiteral("resources"), resources);
+            writeText(root / "catalog.json", QJsonDocument(catalog).toJson().toStdString());
+            return huayan::designer::assets::makeDesignerAssetCatalogSnapshotFromPackage(rootPath);
+        };
+        const auto valid = load(QJsonArray{entry});
+        check(valid && valid->components.size() == 1,
+              "asset package: registered exact definition remains available");
+        if (valid && valid->components.size() == 1) {
+            const auto projected = QJsonDocument::fromJson(QByteArray::fromStdString(
+                valid->components.front().verifiedDefinitionJson));
+            const auto original = QJsonDocument::fromJson(
+                QByteArray::fromStdString(readAll(package / relative)));
+            check(projected.isObject() && projected == original,
+                  "asset package: metadata projection comes from the exact verified definition");
+        }
+        const auto missing = load(QJsonArray{});
+        check(!missing || missing->components.empty(),
+              "asset package: missing resource registration rejected");
+        QJsonObject wrong = entry;
+        wrong.insert(QStringLiteral("bytes"), entry.value(QStringLiteral("bytes")).toInteger() + 1);
+        const auto wrongLength = load(QJsonArray{wrong});
+        check(!wrongLength || wrongLength->components.empty(),
+              "asset package: wrong resource length rejected");
+        const auto duplicate = load(QJsonArray{entry, entry});
+        check(!duplicate, "asset package: duplicate registration rejected");
+        if (valid && valid->components.size() == 1) {
+            using huayan::application::assets::collapseVerifiedCatalogEntries;
+            const auto original = valid->components.front();
+            auto copies = valid->components;
+            copies.push_back(original);
+            check(collapseVerifiedCatalogEntries(copies).empty() && copies.size() == 1,
+                  "asset catalog: byte-identical installed copies resolve uniquely");
+            auto differentVersion = original;
+            differentVersion.version += "-candidate";
+            auto conflict = original;
+            conflict.contentSha256 = std::string(64, 'f');
+            copies = {original, conflict, original, differentVersion};
+            const auto rejected = collapseVerifiedCatalogEntries(copies);
+            check(rejected.size() == 1 && rejected.front().first == original.id
+                      && rejected.front().second == original.version
+                      && copies.size() == 1 && copies.front().version == differentVersion.version,
+                  "asset catalog: conflicting exact version rejected; distinct version preserved");
+        }
         std::filesystem::remove_all(root);
     }
 

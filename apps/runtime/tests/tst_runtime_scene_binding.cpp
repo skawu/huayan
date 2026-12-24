@@ -6,7 +6,7 @@
 // 真实场景侧的 new Function 求值 + 写入路径未端到端验证。本测试从源树加载真实场景
 // （相对导入解析磁盘，无需 qrc/install），注入 mock 上下文后直接调用场景函数，断言：
 //   1) transformExpression 被求值（raw 2 → 2*10 = 20）后写入控件 value 属性；
-//   2) 带 transform 的绑定不路由到 C++ BindingEngine（场景侧 JS 求值，避免重复/竞态）。
+//   2) 普通与转换绑定均由场景唯一求值，不重复注册至 C++ BindingEngine。
 //
 // 纯 offscreen（QGuiApplication + QT_QPA_PLATFORM=offscreen），不依赖桌面/渲染。
 #include <QGuiApplication>
@@ -39,6 +39,7 @@ public:
             {QStringLiteral("observation"), QStringLiteral("observed")},
             {QStringLiteral("freshness"), QStringLiteral("fresh")},
             {QStringLiteral("source"), QStringLiteral("mqtt")},
+            {QStringLiteral("connectivity"), m_connectivity},
             {QStringLiteral("sequence"), QVariant::fromValue<qulonglong>(m_sequence)},
             {QStringLiteral("value"), m_value}
         };
@@ -47,6 +48,15 @@ public:
         return info;
     }
     void setSampleQuality(const QString &quality) { m_sampleQuality = quality; }
+    void publishStateOnly(const QString &tag, const QString &quality, const QString &connectivity) {
+        m_sampleQuality = quality;
+        m_connectivity = connectivity;
+        emit tagRuntimeStateChanged(tag);
+    }
+    void setConnectivity(const QString &state) { m_connectivity = state; }
+    void publishLegacySample(const QString &tag, double value) {
+        emit tagValueChanged(tag, QVariant(value));
+    }
     void stageBackendSampleWithoutUiNotification(double value) {
         m_value = value;
         m_live = true;
@@ -62,11 +72,13 @@ public:
     }
 signals:
     void tagValueChanged(const QString &name, const QVariant &value);
+    void tagRuntimeStateChanged(const QString &name);
 private:
     bool m_live = false;
     qulonglong m_sequence = 0;
     double m_value = 2.0;
     QString m_sampleQuality;
+    QString m_connectivity = QStringLiteral("connected");
 };
 
 // 模拟 bindingEngineRef：记录 C++ BindingEngine.registerBinding 被调用次数（用于验证路由）。
@@ -108,6 +120,8 @@ class MockQuickTarget : public QQuickItem {
     Q_PROPERTY(QString tagName READ tagName WRITE setTagName)
     Q_PROPERTY(QString tagFreshness READ tagFreshness WRITE setTagFreshness)
     Q_PROPERTY(int tagQuality READ tagQuality WRITE setTagQuality)
+    Q_PROPERTY(QString tagConnectivity READ tagConnectivity WRITE setTagConnectivity)
+    Q_PROPERTY(double tagValue READ tagValue WRITE setTagValue)
 public:
     explicit MockQuickTarget(QQuickItem *parent = nullptr) : QQuickItem(parent) {}
     double value() const { return m_value; }
@@ -118,6 +132,10 @@ public:
     void setTagFreshness(const QString &freshness) { m_tagFreshness = freshness; }
     int tagQuality() const { return m_tagQuality; }
     void setTagQuality(int q) { m_tagQuality = q; }
+    QString tagConnectivity() const { return m_tagConnectivity; }
+    void setTagConnectivity(const QString &state) { m_tagConnectivity = state; }
+    double tagValue() const { return m_tagValue; }
+    void setTagValue(double value) { m_tagValue = value; }
 signals:
     void valueChanged();
 private:
@@ -125,6 +143,8 @@ private:
     QString m_tagName;
     QString m_tagFreshness;
     int m_tagQuality = 2;
+    QString m_tagConnectivity = QStringLiteral("unknown");
+    double m_tagValue = -1.0;
 };
 
 int main(int argc, char **argv) {
@@ -262,15 +282,23 @@ int main(int argc, char **argv) {
         QStringLiteral("value + transformProbe.mark()"),
         rejectedTarget);
     if (!rejectedOk || transformProbe.markCount != 0
-        || qAbs(rejectedTarget.value() - 2.0) > 1e-9) {
+        || qAbs(rejectedTarget.value() - 0.0) > 1e-9) {
         std::printf("FAIL: rejected transformExpression was evaluated (marks=%d, value=%f)\n",
                     transformProbe.markCount, rejectedTarget.value());
         pass = false;
     } else {
-        std::printf("PASS: out-of-subset transformExpression rejected before evaluation\n");
+        std::printf("PASS: out-of-subset transform rejected; only explicit presentation fallback used\n");
     }
 
-    // 断言 3（逆向路由）：非 transform 绑定须路由到 C++ BindingEngine，且初始值仍由场景写入。
+    MockTarget divideByZeroTarget;
+    const bool divideByZeroOk = registerExpressionBinding(
+        QStringLiteral("w-invalid-result"), QStringLiteral("value / 0"), divideByZeroTarget);
+    if (!divideByZeroOk || qAbs(divideByZeroTarget.value()) > 1e-9) {
+        std::printf("FAIL: non-finite transform result did not use the presentation fallback\n");
+        pass = false;
+    }
+
+    // 断言 3：普通绑定与转换绑定共用场景唯一写入路径。
     bindingEngine.registerBindingCallCount = 0;
     MockTarget target2;
     target2.setObjectName(QStringLiteral("w2"));
@@ -296,10 +324,10 @@ int main(int argc, char **argv) {
         std::printf("FAIL: registerBindings(itemData2) invocation failed\n");
         pass = false;
     } else {
-        if (bindingEngine.registerBindingCallCount == 1) {
-            std::printf("PASS: non-transform binding routed to C++ BindingEngine (registerBinding called once)\n");
+        if (bindingEngine.registerBindingCallCount == 0) {
+            std::printf("PASS: non-transform binding has only the scene writer\n");
         } else {
-            std::printf("FAIL: bindingEngine.registerBinding called %d times (expected 1 for non-transform)\n",
+            std::printf("FAIL: duplicate binding engine registration count=%d (expected 0)\n",
                         bindingEngine.registerBindingCallCount);
             pass = false;
         }
@@ -389,7 +417,8 @@ int main(int argc, char **argv) {
 
     bridge.publishObservedSample(QStringLiteral("T3"), 1.37);
     QCoreApplication::processEvents();
-    if (qAbs(visualItem->value() - 1.37) > 1e-9
+    if (bindingEngine.registerBindingCallCount != 0
+        || qAbs(visualItem->value() - 1.37) > 1e-9
         || !visualProof(QStringLiteral("T3"), 1.37, 2)
         || visualItem->tagFreshness() != QStringLiteral("fresh")
         || visualItem->tagQuality() != 2) {
@@ -442,6 +471,21 @@ int main(int argc, char **argv) {
     } else {
         std::printf("PASS: fresh Good sourceRef restores value and quality\n");
     }
+    // A state-only event must update presentation without any numeric write.
+    int stateOnlyValueWrites = 0;
+    const auto stateConnection = QObject::connect(visualItem, &MockQuickTarget::valueChanged,
+        visualItem, [&]() { ++stateOnlyValueWrites; });
+    bridge.publishStateOnly(QStringLiteral("T3"), QStringLiteral("bad"), QStringLiteral("disconnected"));
+    QCoreApplication::processEvents();
+    if (visualItem->tagQuality() != 1
+        || visualItem->tagConnectivity() != QStringLiteral("disconnected")
+        || qAbs(visualItem->value() - 1.38) > 1e-9 || stateOnlyValueWrites != 0) {
+        std::printf("FAIL: state-only notification did not refresh axes independently of value\n");
+        pass = false;
+    } else {
+        std::printf("PASS: state-only notification refreshes axes without numeric write\n");
+    }
+    QObject::disconnect(stateConnection);
     bridge.setSampleQuality(QStringLiteral("bad"));
     bridge.publishObservedSample(QStringLiteral("T3"), 1.39);
     QCoreApplication::processEvents();
@@ -450,6 +494,37 @@ int main(int argc, char **argv) {
         pass = false;
     } else {
         std::printf("PASS: fresh Bad sourceRef stays Bad\n");
+    }
+
+    // A legacy tagName must not override explicit project binding state.
+    bridge.setSampleQuality(QStringLiteral("good"));
+    bridge.setConnectivity(QStringLiteral("connecting"));
+    bridge.publishObservedSample(QStringLiteral("T3"), 1.4);
+    QCoreApplication::processEvents();
+    visualItem->setTagName(QStringLiteral("legacy"));
+    visualItem->setTagValue(-1.0);
+    bridge.publishLegacySample(QStringLiteral("legacy"), 99.0);
+    QCoreApplication::processEvents();
+    if (visualItem->tagFreshness() != QStringLiteral("fresh")
+        || visualItem->tagQuality() != 0
+        || visualItem->tagConnectivity() != QStringLiteral("connecting")
+        || visualItem->tagValue() != -1.0
+        || qAbs(visualItem->value() - 1.4) > 1e-9) {
+        std::printf("FAIL: legacy update overrode explicit binding state or value\n");
+        pass = false;
+    }
+    MockQuickTarget legacy;
+    legacy.setTagName(QStringLiteral("missing"));
+    legacy.setTagFreshness(QStringLiteral("fresh"));
+    legacy.setTagQuality(0);
+    legacy.setTagConnectivity(QStringLiteral("connected"));
+    const bool resetInvoked = QMetaObject::invokeMethod(
+        sceneRoot, "applyTagState",
+        Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject *>(&legacy))));
+    if (!resetInvoked || legacy.tagFreshness() != QStringLiteral("never-observed")
+        || legacy.tagQuality() != 2 || legacy.tagConnectivity() != QStringLiteral("unknown")) {
+        std::printf("FAIL: missing legacy metadata retained stale state axes\n");
+        pass = false;
     }
 
     delete sceneRoot;

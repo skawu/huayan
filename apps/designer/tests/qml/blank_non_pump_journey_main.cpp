@@ -1,0 +1,325 @@
+// #1177 I4/I5：同一空白非泵工程的用户任务闭环（隔离 Qt 环境执行，不抢桌面）。
+// 两类对象 → 数值/整数/布尔/文本成员 → 多角色应用 → 独立连接与表现绑定 →
+// 实例参数隔离 → 保存 → 全新 Controller 重开核对。不模拟现场值，不扩 Schema/Runtime。
+#include "engineering_helpers.h"
+
+#include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QVariant>
+#include <QVariantList>
+#include <QVariantMap>
+#include <cstdio>
+
+#include "projectdocumentcontroller.h"
+
+namespace {
+int g_failures = 0;
+void check(bool ok, const char* what)
+{
+    std::printf("%s: %s\n", ok ? "PASS" : "FAIL", what);
+    if (!ok) ++g_failures;
+}
+QString idOf(const QVariantMap& m) { return m.value(QStringLiteral("id")).toString(); }
+QVariantMap findById(const QVariantList& list, const QString& id)
+{
+    for (const QVariant& v : list)
+        if (idOf(v.toMap()) == id) return v.toMap();
+    return {};
+}
+QVariantList membersOf(const QVariantMap& m) { return m.value(QStringLiteral("members")).toList(); }
+QString memberIdByName(const QVariantMap& type, const QString& name)
+{
+    const QVariantList ms = membersOf(type);
+    for (const QVariant& v : ms) {
+        const QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("name")).toString() == name) return idOf(m);
+    }
+    return {};
+}
+QVariantMap paramsOf(const QVariantMap& instance)
+{
+    return instance.value(QStringLiteral("parameterValues")).toMap();
+}
+int rev(ProjectDocumentController& c) { return c.editingRevision(); }
+} // namespace
+
+int main(int argc, char* argv[])
+{
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+    qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
+    qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
+    QGuiApplication app(argc, argv);
+
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("workshop-fluent.hy"));
+    std::printf("NONPUMP-JOURNEY start: %s\n", qPrintable(path));
+    QString a1Id, a2Id, connLevelId, connValveId, valveOpenMemberId, reusedId;
+
+    {
+        ProjectDocumentController c;
+        const QVariantMap project = c.createProject(QStringLiteral("车间流体监控"),
+            QStringLiteral("非泵通用工程"), QStringLiteral("designer"));
+        const QString projectId = project.value(QStringLiteral("projectId")).toString();
+        check(!projectId.isEmpty(), "blank non-pump project gets stable identity");
+
+        // 与生产新建路径一致：先用权威建立含一张空白页的会话，首次保存才落盘。
+        const QVariantMap seedDoc{
+            {QStringLiteral("project"), QVariantMap{
+                {QStringLiteral("projectId"), projectId},
+                {QStringLiteral("name"), QStringLiteral("车间流体监控")},
+                {QStringLiteral("status"), QStringLiteral("Draft")},
+                {QStringLiteral("entryPageId"), QStringLiteral("page-1")},
+                {QStringLiteral("pages"), QVariantList{
+                    QVariantMap{{QStringLiteral("id"), QStringLiteral("page-1")},
+                        {QStringLiteral("title"), QStringLiteral("画面 1")},
+                        {QStringLiteral("width"), 1920}, {QStringLiteral("height"), 1080},
+                        {QStringLiteral("items"), QVariantList{}}}}}}}
+        };
+        check(c.beginEditing(seedDoc), "editing authority established on blank project");
+
+        // 两类对象，各自覆盖数值/整数/布尔/文本四种成员。
+        const QVariantMap valveRequest{
+            {QStringLiteral("name"), QStringLiteral("调节阀")},
+            {QStringLiteral("members"), QVariantList{
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("开度")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("number")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("%")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("行程")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("integer")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("mm")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("故障")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("boolean")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("备注")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("string")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("阀位反馈")}, {QStringLiteral("category"), QStringLiteral("measurement")}, {QStringLiteral("valueType"), QStringLiteral("number")}, {QStringLiteral("configurable"), false}, {QStringLiteral("unit"), QStringLiteral("%")}}}}
+        };
+        const QVariantMap valve = c.createEditingObjectTypeDraft(valveRequest, rev(c));
+        check(!idOf(valve).isEmpty() && membersOf(valve).size() == 5,
+              "valve type authored with number/integer/boolean/text plus measurement");
+
+        const QVariantMap levelRequest{
+            {QStringLiteral("name"), QStringLiteral("液位计")},
+            {QStringLiteral("members"), QVariantList{
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("量程")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("number")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("m")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("采样周期")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("integer")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("s")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("报警使能")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("boolean")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("安装位置")}, {QStringLiteral("category"), QStringLiteral("parameter")}, {QStringLiteral("valueType"), QStringLiteral("string")}, {QStringLiteral("configurable"), true}, {QStringLiteral("unit"), QStringLiteral("")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("液位")}, {QStringLiteral("category"), QStringLiteral("measurement")}, {QStringLiteral("valueType"), QStringLiteral("number")}, {QStringLiteral("configurable"), false}, {QStringLiteral("unit"), QStringLiteral("m")}},
+                QVariantMap{{QStringLiteral("name"), QStringLiteral("报警状态")}, {QStringLiteral("category"), QStringLiteral("measurement")}, {QStringLiteral("valueType"), QStringLiteral("boolean")}, {QStringLiteral("configurable"), false}, {QStringLiteral("unit"), QStringLiteral("")}}}}
+        };
+        const QVariantMap level = c.createEditingObjectTypeDraft(levelRequest, rev(c));
+        check(!idOf(level).isEmpty(), "second non-pump object type authored");
+
+        const QString vOpen = memberIdByName(valve, QStringLiteral("开度"));
+        const QString vStroke = memberIdByName(valve, QStringLiteral("行程"));
+        const QString vFault = memberIdByName(valve, QStringLiteral("故障"));
+        const QString vNote = memberIdByName(valve, QStringLiteral("备注"));
+        const QString lLevel = memberIdByName(level, QStringLiteral("液位"));
+        const QString lAlarm = memberIdByName(level, QStringLiteral("报警状态"));
+        check(!vOpen.isEmpty() && !vStroke.isEmpty() && !vFault.isEmpty() && !vNote.isEmpty() && !lLevel.isEmpty(),
+              "typed member identities generated for all four value types");
+
+        QVariantMap overridesA1;
+        overridesA1.insert(vOpen, 42.5);
+        overridesA1.insert(vStroke, 120);
+        overridesA1.insert(vFault, false);
+        overridesA1.insert(vNote, QStringLiteral("主线阀"));
+        const QVariantMap a1 = c.instantiateEditingObjectDraft(idOf(valve), QStringLiteral("1.0.0"),
+            QStringLiteral("调节阀 A1"), overridesA1, rev(c));
+        a1Id = idOf(a1); valveOpenMemberId = vOpen;
+
+        QVariantMap overridesA2;
+        overridesA2.insert(vOpen, 65.0);
+        overridesA2.insert(vStroke, 90);
+        overridesA2.insert(vFault, true);
+        overridesA2.insert(vNote, QStringLiteral("备用阀"));
+        const QVariantMap a2 = c.instantiateEditingObjectDraft(idOf(valve), QStringLiteral("1.0.0"),
+            QStringLiteral("调节阀 A2"), overridesA2, rev(c));
+        a2Id = idOf(a2);
+
+        QVariantMap overridesB1;
+        overridesB1.insert(memberIdByName(level, QStringLiteral("量程")), 3.2);
+        overridesB1.insert(memberIdByName(level, QStringLiteral("采样周期")), 5);
+        overridesB1.insert(memberIdByName(level, QStringLiteral("报警使能")), true);
+        overridesB1.insert(memberIdByName(level, QStringLiteral("安装位置")), QStringLiteral(" Tank-1 "));
+        const QVariantMap b1 = c.instantiateEditingObjectDraft(idOf(level), QStringLiteral("1.0.0"),
+            QStringLiteral("液位计 B1"), overridesB1, rev(c));
+
+        check(!idOf(a1).isEmpty() && !idOf(a2).isEmpty() && !idOf(b1).isEmpty()
+              && paramsOf(a1).value(vOpen).toDouble() == 42.5
+              && paramsOf(a1).value(vStroke).toInt() == 120
+              && paramsOf(a1).value(vNote).toString() == QStringLiteral("主线阀"),
+              "three real instances with number/integer/boolean/text values preserved by type");
+
+        QVariantMap patchA1;
+        patchA1.insert(vOpen, 77.25);
+        const QVariantMap updated = c.updateEditingObjectInstanceDraft(idOf(a1), patchA1, rev(c));
+        const QVariantMap a1After = findById(c.editingObjectInstances(), idOf(a1));
+        const QVariantMap a2After = findById(c.editingObjectInstances(), idOf(a2));
+        check(!updated.isEmpty()
+              && paramsOf(a1After).value(vOpen).toDouble() == 77.25
+              && paramsOf(a2After).value(vOpen).toDouble() == 65.0,
+              "editing one instance parameter does not change its sibling");
+
+        // 多角色应用：角色精确引用类型 id+version 与数量范围。
+        const QString roleValve = QStringLiteral("valve-role");
+        const QString roleLevel = QStringLiteral("level-role");
+        const QVariantMap appRequest{
+            {QStringLiteral("name"), QStringLiteral("流体监控应用")},
+            {QStringLiteral("roles"), QVariantList{
+                QVariantMap{{QStringLiteral("id"), roleValve}, {QStringLiteral("name"), QStringLiteral("调节角色")},
+                    {QStringLiteral("typeRef"), QVariantMap{{QStringLiteral("id"), idOf(valve)}, {QStringLiteral("version"), QStringLiteral("1.0.0")}}},
+                    {QStringLiteral("min"), 1}, {QStringLiteral("max"), 4}},
+                QVariantMap{{QStringLiteral("id"), roleLevel}, {QStringLiteral("name"), QStringLiteral("监测角色")},
+                    {QStringLiteral("typeRef"), QVariantMap{{QStringLiteral("id"), idOf(level)}, {QStringLiteral("version"), QStringLiteral("1.0.0")}}},
+                    {QStringLiteral("min"), 1}, {QStringLiteral("max"), 2}}}}
+        };
+        const QVariantMap appDef = c.createEditingApplicationDefinitionDraft(appRequest, rev(c));
+        check(!idOf(appDef).isEmpty()
+              && appDef.value(QStringLiteral("roles")).toList().size() == 2,
+              "application definition with two version-exact roles");
+
+        const QVariantMap appInst = c.instantiateEditingApplicationDraft(idOf(appDef),
+            appDef.value(QStringLiteral("version")).toString(), QStringLiteral("流体监控 01"), rev(c));
+        check(!idOf(appInst).isEmpty(), "real application instance created from definition");
+
+        const QVariantList authoredRoles = appDef.value(QStringLiteral("roles")).toList();
+        const QString roleValveActual = authoredRoles.value(0).toMap().value(QStringLiteral("id")).toString();
+        const QString roleLevelActual = authoredRoles.value(1).toMap().value(QStringLiteral("id")).toString();
+        check(!roleValveActual.isEmpty() && !roleLevelActual.isEmpty()
+              && !idOf(c.assignEditingObjectToApplicationRole(idOf(appInst), roleValveActual, idOf(a1), rev(c))).isEmpty()
+              && !idOf(c.assignEditingObjectToApplicationRole(idOf(appInst), roleLevelActual, idOf(b1), rev(c))).isEmpty(),
+              "actual objects assigned to their matching application roles");
+
+        // 独立数据源与两条独立连接；点位名与协议路径分离。
+        const QVariantMap source = c.addEditingDataSource(rev(c));
+        check(!idOf(source).isEmpty()
+              && c.updateEditingDataSource(idOf(source), QStringLiteral("config.host"),
+                     QStringLiteral("broker.workshop"), rev(c))
+              && c.updateEditingDataSource(idOf(source), QStringLiteral("enabled"), true, rev(c)),
+              "design-time source configured without claiming live connection");
+
+        const QVariantMap connValve = c.createEditingMeasurementConnectionDraft(
+            idOf(appInst), idOf(a1), memberIdByName(valve, QStringLiteral("阀位反馈")),
+            QStringLiteral("阀开度"), rev(c));
+        const QVariantMap connLevel = c.createEditingMeasurementConnectionDraft(
+            idOf(appInst), idOf(b1), lAlarm, QStringLiteral("液位报警"), rev(c));
+        connLevelId = idOf(connLevel);
+        connValveId = idOf(connValve);
+        check(!idOf(connValve).isEmpty() && !idOf(connLevel).isEmpty()
+              && c.editingMeasurementConnections().size() == 2,
+              "two independent member connections created from real object members");
+
+        const QVariantMap srcCfg1 = c.configureEditingConnectionSource(idOf(connValve), idOf(source),
+            QStringLiteral("plant_valve_open"), rev(c));
+        const QVariantMap srcCfg2 = c.configureEditingConnectionSource(idOf(connLevel), idOf(source),
+            QStringLiteral("plant_tank_level"), rev(c));
+        check(!srcCfg1.value(QStringLiteral("connectionId")).toString().isEmpty()
+              && !srcCfg2.value(QStringLiteral("connectionId")).toString().isEmpty(),
+              "distinct tag paths configured for the two connections");
+
+        // 画面页 + 正式储罐/阀门资产图元 + 表现绑定：引用真实成员连接，不合成现场值。
+        const QVariantMap page = c.addEditingPage(QStringLiteral("储罐阀门总览"), rev(c));
+        QVariantList items;
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("obj-tank")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.tank")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialTank")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialTankPreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("label"), QStringLiteral("储罐 A")},
+            {QStringLiteral("x"), 120}, {QStringLiteral("y"), 80},
+            {QStringLiteral("width"), 180}, {QStringLiteral("height"), 140},
+            {QStringLiteral("objectRef"), idOf(b1)}});
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("obj-valve")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.valve")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialValve")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialValvePreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("label"), QStringLiteral("调节阀 A")},
+            {QStringLiteral("x"), 420}, {QStringLiteral("y"), 100},
+            {QStringLiteral("width"), 160}, {QStringLiteral("height"), 120},
+            {QStringLiteral("objectRef"), idOf(a1)}});
+        // 设备本体与读数分离：报警读数用正式指标卡承载，不让罐/阀本体承担未知绑定槽。
+        items.append(QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("obj-level")},
+            {QStringLiteral("assetId"), QStringLiteral("component.industrial.metric-card")},
+            {QStringLiteral("type"), QStringLiteral("IndustrialMetricCard")},
+            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml")},
+            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
+            {QStringLiteral("fromAssetCatalog"), true},
+            {QStringLiteral("label"), QStringLiteral("阀位反馈")},
+            {QStringLiteral("unit"), QStringLiteral("%")},
+            {QStringLiteral("x"), 720}, {QStringLiteral("y"), 80},
+            {QStringLiteral("width"), 240}, {QStringLiteral("height"), 120}});
+        check(!idOf(page).isEmpty() && c.syncEditingPageItems(idOf(page), items, rev(c)),
+              "page with formal tank/valve assets created under the same editing authority");
+
+        const QVariantMap bound = c.attachEditingMemberToWidgetDraft(idOf(page),
+            QStringLiteral("obj-level"), QStringLiteral("value"), connValveId, rev(c));
+        check(!idOf(bound).isEmpty(), "visual property bound to real member connection");
+
+        // S3 同型复用：一次提交生成独立身份/参数/角色/连接/画面表现引用。
+        const QVariantMap reuse = c.reuseObjectInstanceDraft(
+            idOf(a1), idOf(appInst), roleValveActual, idOf(page),
+            QStringLiteral("调节阀 A 复用"), QVariantMap{{vOpen, QVariant(88.5)}}, rev(c));
+        reusedId = idOf(reuse);
+        check(!reusedId.isEmpty() && reusedId != idOf(a1),
+              "S3 reuse commits one independent object identity");
+        const QVariantMap docBeforeReject = c.editingDocument();
+        const int revisionBeforeReject = rev(c);
+        check(c.reuseObjectInstanceDraft(idOf(a1), idOf(appInst), roleValveActual, idOf(page),
+                  QStringLiteral("陈旧复用"), QVariantMap(), 0).isEmpty()
+              && c.reuseObjectInstanceDraft(idOf(a1), idOf(appInst), roleValveActual, idOf(page),
+                  QStringLiteral("调节阀 A 复用"), QVariantMap(), rev(c)).isEmpty(),
+              "S3 reuse rejects stale revision and duplicate name");
+        check(c.editingDocument() == docBeforeReject && rev(c) == revisionBeforeReject,
+              "S3 rejection leaves the editing authority unchanged");
+
+        check(c.saveEditingProject(path), "complete non-pump project saved");
+    } // 完全退出：Controller/会话销毁，不保留进程内状态。
+
+    {
+        ProjectDocumentController reopened;
+        const QVariantMap doc = reopened.loadProject(path);
+        const QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+        check(reopened.beginEditing(doc), "independent session reopens saved project");
+        check(reopened.editingObjectTypes().size() == 2
+              && reopened.editingObjectInstances().size() == 4
+              && reopened.editingApplicationDefinitions().size() == 1
+              && reopened.editingApplicationInstances().size() == 1
+              && reopened.editingMeasurementConnections().size() == 3,
+              "reopen preserves two types, four instances (one reused), roles and three connections");
+
+        const QVariantMap a1Re = findById(reopened.editingObjectInstances(), a1Id);
+        const QVariantMap a2Re = findById(reopened.editingObjectInstances(), a2Id);
+        check(paramsOf(a1Re).value(valveOpenMemberId).toDouble() == 77.25
+              && paramsOf(a2Re).value(valveOpenMemberId).toDouble() == 65.0,
+              "reopen keeps per-instance independent parameter values");
+        const QVariantMap reusedRe = findById(reopened.editingObjectInstances(), reusedId);
+        check(paramsOf(reusedRe).value(valveOpenMemberId).toDouble() == 88.5
+              && paramsOf(a1Re).value(valveOpenMemberId).toDouble() == 77.25,
+              "S3 reuse keeps independent parameter values after reopen");
+
+        const QVariantList refs = reopened.editingMemberPresentationRefs();
+        bool boundPreserved = false;
+        for (const QVariant& v : refs) {
+            if (v.toMap().value(QStringLiteral("connectionId")).toString() == connValveId)
+                boundPreserved = true;
+        }
+        check(boundPreserved, "reopen keeps presentation binding to the real connection");
+
+        const QString reopenedJson = QString::fromUtf8(
+            QJsonDocument::fromVariant(doc).toJson(QJsonDocument::Compact));
+        check(reopenedJson.contains(QStringLiteral("component.industrial.tank"))
+              && reopenedJson.contains(QStringLiteral("component.industrial.valve"))
+              && reopenedJson.contains(QStringLiteral("component.industrial.metric-card"))
+              && !reopenedJson.contains(QStringLiteral("component.industrial.pump"))
+              && !reopenedJson.contains(QStringLiteral("IndustrialPump")),
+              "reopen preserves formal tank/valve/readout assets and no pump in the non-pump project");
+    }
+
+    std::printf(g_failures == 0 ? "NONPUMP-JOURNEY PASS\n" : "NONPUMP-JOURNEY FAIL (%d)\n", g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

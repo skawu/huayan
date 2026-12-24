@@ -145,7 +145,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    // #1177 G4/P19：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
+                    // #1177 G4/validation：0 错误时用中性浅面，仅 ≥1 错误才红色，避免「错误(0)」红条误导。
                     color: errorsTab.checked
                         ? (root.validationErrors.length > 0 ? tokens.pageSurfaceAlarmDeep : tokens.pageSurfaceRaised)
                         : "transparent"
@@ -169,7 +169,7 @@ Rectangle {
                 implicitWidth: 56
                 implicitHeight: 24
                 background: Rectangle {
-                    // #1177 G4/P19：0 警告时中性，仅 ≥1 警告才琥珀色。
+                    // #1177 G4/validation：0 警告时中性，仅 ≥1 警告才琥珀色。
                     color: warningsTab.checked
                         ? (root.validationWarnings.length > 0 ? tokens.pageSurfaceWarnDeep : tokens.pageSurfaceRaised)
                         : "transparent"
@@ -223,13 +223,24 @@ Rectangle {
                     clip: true
 
                     delegate: Rectangle {
+                        id: errorRow
                         required property var modelData
+                        readonly property bool sourceConflict: modelData.code === "PRESENTATION_BINDING_SOURCE_CONFLICT"
                         width: ListView.view.width
-                        implicitHeight: 48
+                        implicitHeight: errorRow.sourceConflict ? 74 : 48
                         color: tokens.pageSurfaceDeep
                         radius: 4
                         border.width: 1
                         border.color: tokens.pageSurfaceAlarmDeep
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.controller && root.controller.jumpToIssue)
+                                    root.controller.jumpToIssue(modelData)
+                            }
+                        }
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -246,31 +257,40 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
-                                color: root.mutedInkColor
-                                font.pixelSize: 9
-                                font.family: root.bodyFontFamily
-                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: !!modelData.objectId
+                                visible: !!modelData.objectId && !errorRow.sourceConflict
                                 Layout.fillWidth: true
                             }
-                        }
 
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.controller && root.controller.jumpToIssue)
-                                    root.controller.jumpToIssue(modelData)
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: errorRow.sourceConflict
+                                spacing: 6
+                                Button {
+                                    objectName: "conflictKeepTagButton"
+                                    text: "保留点位绑定"
+                                    font.pixelSize: 10
+                                    Layout.preferredWidth: 96
+                                    Layout.preferredHeight: 22
+                                    onClicked: {
+                                        if (root.controller && root.controller.resolveBindingSourceConflict)
+                                            root.controller.resolveBindingSourceConflict(modelData, "keepTag")
+                                    }
+                                }
+                                Button {
+                                    objectName: "conflictKeepMemberButton"
+                                    text: "保留成员引用"
+                                    font.pixelSize: 10
+                                    Layout.preferredWidth: 96
+                                    Layout.preferredHeight: 22
+                                    onClicked: {
+                                        if (root.controller && root.controller.resolveBindingSourceConflict)
+                                            root.controller.resolveBindingSourceConflict(modelData, "keepMember")
+                                    }
+                                }
                             }
                         }
                     }
@@ -312,17 +332,7 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
-                                color: root.mutedInkColor
-                                font.pixelSize: 9
-                                font.family: root.bodyFontFamily
-                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
@@ -378,17 +388,7 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
-                                color: root.mutedInkColor
-                                font.pixelSize: 9
-                                font.family: root.bodyFontFamily
-                                visible: !!modelData.sourceFb && String(modelData.sourceFb).length > 0
-                                elide: Text.ElideRight
-                                Layout.fillWidth: true
-                            }
-
-                            Text {
-                                text: modelData.objectId ? "↩ 点击跳转到对象 " + modelData.objectId : ""
+                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily

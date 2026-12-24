@@ -1,0 +1,48 @@
+{
+  "id": "component.industrial.belt-conveyor",
+  "type": "IndustrialBeltConveyor",
+  "name": "带式输送机",
+  "version": "0.1.0",
+  "category": "设备组件",
+  "description": "只读工业设备表现；不含现场控制动作或预设实测值。",
+  "designerEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml",
+  "runtimeEntryUri": "qrc:/apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml",
+  "defaultSize": {
+    "width": 420,
+    "height": 180
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "带式输送机"
+    },
+    {
+      "id": "unitName",
+      "name": "设备编号",
+      "valueType": "string",
+      "defaultValue": ""
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "speed",
+      "name": "带速",
+      "valueType": "double",
+      "unit": "m/s"
+    },
+    {
+      "id": "deviation",
+      "name": "跑偏状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "isRunning",
+      "name": "运行状态",
+      "valueType": "bool"
+    }
+  ],
+  "bindingModels": [],
+  "actions": []
+}

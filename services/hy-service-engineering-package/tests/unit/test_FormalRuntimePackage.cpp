@@ -4,12 +4,14 @@
 #include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/ReleaseSourceDigest.h"
 #include "runtime_native/RuntimePackageAdmission.h"
+#include "runtime_native/FormalRuntimeProjection.h"
 
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -317,6 +319,52 @@ int main()
     const auto pumpExample = examplesDir() / "pump-station-monitoring-canonical.hy";
     const auto tankExample = examplesDir() / "tank-level-monitoring-canonical.hy";
 
+    // Reject malformed nested presentation shapes in the shared deterministic
+    // projection, rather than silently dropping pages, items or bindings.
+    {
+        const auto expectProjection = [&](rapidjson::Document& doc, const char* error,
+                                          const std::string& label) {
+            rt::RuntimeFormalProjectionResult projection;
+            const bool ok = rt::buildFormalRuntimeProjection(
+                doc, doc["metadata"]["id"].GetString(),
+                doc["revision"]["sequence"].GetUint64(),
+                doc["revision"]["revisionId"].GetString(),
+                "shape-test-baseline", "shape-test", projection);
+            check(error == nullptr ? (ok && projection.ok)
+                                   : (!ok && !projection.ok && projection.errorCode == error),
+                  label);
+        };
+        const auto source = readAll(pumpExample);
+        for (int variant = 0; variant < 8; ++variant) {
+            auto doc = parse(source);
+            auto& presentation = doc["content"]["presentation"];
+            const char* expected = "PACKAGE_PROJECTION_SHAPE_INVALID";
+            switch (variant) {
+            case 0: presentation.SetArray(); break;
+            case 1: presentation["pages"][0].SetNull(); break;
+            case 2: presentation["pages"][0]["items"].SetObject(); break;
+            case 3: presentation["pages"][0]["items"][0].SetNull(); break;
+            case 4:
+                presentation["pages"][0]["items"][0]["bindingModels"].SetObject();
+                expected = "PACKAGE_BINDING_INVALID"; break;
+            case 5:
+                presentation["pages"][0]["items"][0]["bindingModels"].SetNull();
+                expected = "PACKAGE_BINDING_INVALID"; break;
+            case 6:
+                presentation["pages"][0]["items"][0].RemoveMember("bindingModels");
+                expected = nullptr; break;
+            case 7:
+                presentation["pages"][0]["items"][0]["bindingModels"].SetArray();
+                expected = nullptr; break;
+            }
+            expectProjection(doc, expected, "presentation shape variant " + std::to_string(variant));
+        }
+        auto original = parse(source);
+        expectProjection(original, nullptr, "unchanged pump projection remains valid");
+        auto tank = parse(readAll(tankExample));
+        expectProjection(tank, nullptr, "unchanged tank projection remains valid");
+    }
+
     // ===== E1: draft example is a Candidate, NOT a released baseline =====
     {
         auto r = producer.produce(pumpExample, base / "draft", "p0e-test", eng::ReleaseAuthorityBundle{});
@@ -361,7 +409,7 @@ int main()
 
         rapidjson::Document probe(rapidjson::kObjectType);
         auto& probeAlloc = probe.GetAllocator();
-        for (std::int64_t seq : {0LL, 2147483648LL, 9007199254740993LL, maxSourceSeq}) {
+        for (std::int64_t seq : std::array<std::int64_t, 4>{0, 2147483648LL, 9007199254740993LL, maxSourceSeq}) {
             probe.RemoveMember("sequence");
             probe.AddMember("sequence", rapidjson::Value().SetInt64(seq), probeAlloc);
             const auto parsed = rt::readRevisionSequence(probe, "sequence");
@@ -564,6 +612,59 @@ int main()
                 }
             }
 
+            // Embedded NUL must not collapse distinct signed identities into one.
+            {
+                const auto source = readAll(pumpExample);
+                const auto project = [&](rapidjson::Document& doc,
+                                         rt::RuntimeFormalProjectionResult& out) {
+                    const auto& m = doc["metadata"]["id"];
+                    const auto& r = doc["revision"]["revisionId"];
+                    return rt::buildFormalRuntimeProjection(
+                        doc, std::string_view(m.GetString(), m.GetStringLength()),
+                        doc["revision"]["sequence"].GetUint64(),
+                        std::string_view(r.GetString(), r.GetStringLength()),
+                        "identity-test-baseline", "identity-test", out);
+                };
+                for (int variant = 0; variant < 7; ++variant) {
+                    auto doc = parse(source);
+                    auto& alloc = doc.GetAllocator();
+                    auto* pump = findItem(doc, "pump-01");
+                    check(pump != nullptr, "identity fixture has pump");
+                    if (pump == nullptr) continue;
+                    auto& tag = doc["content"]["data"]["tags"][0];
+                    rapidjson::Value* field = nullptr;
+                    const char* expected = nullptr;
+                    switch (variant) {
+                    case 0: field = &(*pump)["id"]; expected = "PACKAGE_OBJECT_ID_INVALID"; break;
+                    case 1: field = &tag["name"]; expected = "PACKAGE_TAG_DEFINITION_INVALID"; break;
+                    case 2: field = &(*pump)["bindingModels"][0]["id"]; expected = "PACKAGE_BINDING_ID_INVALID"; break;
+                    case 3: field = &(*pump)["bindingModels"][0]["sourceRef"]; expected = "PACKAGE_BINDING_INVALID"; break;
+                    case 4: field = &doc["metadata"]["id"]; expected = "PACKAGE_PROJECTION_SHAPE_INVALID"; break;
+                    case 5: field = &doc["revision"]["revisionId"]; expected = "PACKAGE_PROJECTION_SHAPE_INVALID"; break;
+                    case 6: field = &tag["dataType"]; expected = "PACKAGE_TAG_TYPE_MISSING"; break;
+                    }
+                    std::string altered(field->GetString(), field->GetStringLength());
+                    altered += std::string("\0alias", 6);
+                    field->SetString(altered.data(), static_cast<rapidjson::SizeType>(altered.size()), alloc);
+                    rt::RuntimeFormalProjectionResult out;
+                    check(!project(doc, out) && out.errorCode == expected,
+                          "embedded NUL rejected in identity variant " + std::to_string(variant));
+                }
+                auto doc = parse(source);
+                auto& tag = doc["content"]["data"]["tags"][0];
+                auto& alloc = doc.GetAllocator();
+                if (!tag.HasMember("description")) tag.AddMember("description", rapidjson::Value(), alloc);
+                tag["description"].SetString("A\0B", 3, alloc);
+                rt::RuntimeFormalProjectionResult out;
+                const bool ok = project(doc, out);
+                check(ok, "free-text metadata is not rejected as identity");
+                if (ok) {
+                    const auto& desc = out.tagCatalog["tags"][0]["description"];
+                    check(std::string(desc.GetString(), desc.GetStringLength()) == std::string("A\0B", 3),
+                          "signed description retains all three bytes");
+                }
+            }
+
             // Self-consistent snapshot tamper: digest and signature stay valid, but the
             // snapshot is no longer the signed source's deterministic projection.
             {
@@ -677,6 +778,112 @@ int main()
                       "non-empty unsupported model behavior is rejected by the Producer");
             }
 
+            // An orphan member presentation reference must not escape the /1
+            // rejection just because definitions/objects/applications are absent.
+            {
+                const auto dual = parse(readAll(examplesDir() / "dual-pump-monitoring-canonical.hy"));
+                const auto& refs = dual["content"]["presentation"]["pages"][0]["items"];
+                const rapidjson::Value* realRefs = nullptr;
+                for (const auto& item : refs.GetArray()) {
+                    if (item.HasMember("memberPresentationRefs")
+                        && item["memberPresentationRefs"].IsArray()
+                        && !item["memberPresentationRefs"].Empty()) {
+                        realRefs = &item["memberPresentationRefs"];
+                        break;
+                    }
+                }
+                check(realRefs != nullptr, "dual-pump provides actual member presentation references");
+                if (realRefs != nullptr) {
+                    for (int variant = 0; variant < 4; ++variant) {
+                        auto doc = parse(readAll(base / "projection-pump.hy"));
+                        auto* item = findItem(doc, "pump-01");
+                        check(item != nullptr, "pump fixture supplies the target item");
+                        if (item == nullptr) continue;
+                        auto& alloc = doc.GetAllocator();
+                        rapidjson::Value memberRefs(rapidjson::kArrayType);
+                        if (variant == 0) memberRefs.CopyFrom(*realRefs, alloc);
+                        else if (variant == 1) memberRefs.SetObject();
+                        else if (variant == 2) memberRefs.SetNull();
+                        item->AddMember("memberPresentationRefs", std::move(memberRefs), alloc);
+                        const auto name = std::string("projection-member-ref-") + std::to_string(variant);
+                        const auto sourcePath = base / (name + ".hy");
+                        const auto packagePath = base / (name + "-pkg");
+                        const auto source = serialize(doc);
+                        writeAll(sourcePath, source);
+                        const auto result = producer.produce(sourcePath, packagePath, "p0e-test",
+                                                             signBundle(source));
+                        if (variant == 3) {
+                            check(result.ok, "explicit empty member reference list remains compatible");
+                            if (result.ok) check(rt::RuntimePackageAdmission().admit(packagePath).admitted,
+                                                 "empty member reference list remains admissible");
+                        } else {
+                            check(!result.ok && result.errorCode == "PACKAGE_PROJECTION_UNSUPPORTED_BINDING",
+                                  "nonempty or malformed member references rejected by Producer");
+                            check(!std::filesystem::exists(packagePath),
+                                  "rejected member reference publishes no package");
+                        }
+                    }
+                }
+            }
+
+            // Read-only preflight is the same frozen projection used by Producer
+            // and Admission. It cannot normalize signed source or grant approval.
+            {
+                const std::string source = readAll(base / "projection-pump.hy");
+                rt::RuntimeFormalProjectionResult compatible;
+                check(rt::checkFormalRuntimeProjection(source, compatible),
+                      "saved supported source passes projection preflight");
+                check(!compatible.checkedProjectId.empty() && !compatible.checkedRevisionId.empty()
+                      && !compatible.checkedRevisionSequence.empty(),
+                      "preflight returns source identity for independent approval comparison");
+                auto doc = parse(source);
+                auto* item = findItem(doc, "pump-01");
+                check(item != nullptr, "preflight fixture contains pump");
+                if (item != nullptr) {
+                    auto& alloc = doc.GetAllocator();
+                    rapidjson::Value overlay(rapidjson::kArrayType);
+                    rapidjson::Value simple(rapidjson::kObjectType);
+                    simple.AddMember("targetProperty", "value", alloc);
+                    simple.AddMember("sourceRef", "pressure", alloc);
+                    overlay.PushBack(std::move(simple), alloc);
+                    if (item->HasMember("bindings")) (*item)["bindings"] = std::move(overlay);
+                    else item->AddMember("bindings", std::move(overlay), alloc);
+                    const std::string unsupported = serialize(doc);
+                    rt::RuntimeFormalProjectionResult rejected;
+                    check(!rt::checkFormalRuntimeProjection(unsupported, rejected)
+                          && rejected.errorCode == "PACKAGE_PROJECTION_UNSUPPORTED_BINDING"
+                          && rejected.errorMessage.find("pump-01") != std::string::npos,
+                          "non-empty editor overlay rejected with exact item identity");
+                    item->RemoveMember("bindings");
+                    auto& model = (*item)["bindingModels"][0];
+                    if (!model.HasMember("options"))
+                        model.AddMember("options", rapidjson::Value(rapidjson::kObjectType), alloc);
+                    auto& options = model["options"];
+                    if (options.HasMember("fallbackValue")) options["fallbackValue"].SetInt(0);
+                    else options.AddMember("fallbackValue", 0, alloc);
+                    rt::RuntimeFormalProjectionResult alias;
+                    check(!rt::checkFormalRuntimeProjection(serialize(doc), alias)
+                          && alias.errorCode == "PACKAGE_BINDING_OPTIONS_UNSUPPORTED"
+                          && alias.errorMessage.find("fallbackValue") != std::string::npos,
+                          "unsupported fallback alias rejected before approval");
+                }
+                auto exact = parse(source);
+                exact["revision"]["sequence"].SetUint64(9007199254740993ULL);
+                check(rt::checkFormalRuntimeProjection(serialize(exact), compatible)
+                      && compatible.checkedRevisionSequence == "9007199254740993",
+                      "preflight identity preserves revision above JS safe integer");
+                auto draft = parse(source);
+                draft["revision"]["sequence"].SetUint64(0);
+                check(!rt::checkFormalRuntimeProjection(serialize(draft), compatible)
+                      && compatible.checkedRevisionSequence.empty()
+                      && compatible.checkedRevisionId.empty() && compatible.checkedProjectId.empty(),
+                      "failed recheck clears previous successful source identity");
+                rt::RuntimeFormalProjectionResult candidate;
+                check(!rt::checkFormalRuntimeProjection(serialize(draft), candidate)
+                      && candidate.errorCode == "PACKAGE_CANDIDATE_NOT_RELEASED",
+                      "draft is not promoted by projection preflight");
+            }
+
             // A disabled binding is signed source semantics but must not require a
             // data source or appear in the active runtime projection.
             {
@@ -733,6 +940,39 @@ int main()
                               "manifest dependency outside the signed baseline is rejected");
                     }
                     writeAll(packagePath / "manifest.json", originalManifest);
+                    {
+                        // A valid signed source with empty references must not accept
+                        // a dependency injected consistently into BOTH unsigned lists.
+                        const auto baselinePath = packagePath / "resources" / "release-baseline.json";
+                        const auto originalBaseline = readAll(baselinePath);
+                        auto baseline = parse(originalBaseline);
+                        auto man = parse(originalManifest);
+                        const auto appendGhost = [](rapidjson::Document& doc) {
+                            auto& alloc = doc.GetAllocator();
+                            rapidjson::Value dep(rapidjson::kObjectType);
+                            dep.AddMember("id", rapidjson::Value("ghost-dep", alloc), alloc)
+                                .AddMember("version", rapidjson::Value("1.0.0", alloc), alloc)
+                                .AddMember("sha256", rapidjson::Value(std::string(64, 'a').c_str(), alloc), alloc);
+                            doc["dependencies"].PushBack(std::move(dep), alloc);
+                        };
+                        appendGhost(baseline);
+                        appendGhost(man);
+                        writeAll(baselinePath, serialize(baseline));
+                        writeAll(packagePath / "manifest.json", serialize(man));
+                        recomputeManifestIntegrityAfterResourceEdit(
+                            packagePath, "resources/release-baseline.json");
+                        rt::RuntimeAdmissionTarget target;
+                        target.installedDependencies.push_back(
+                            {"ghost-dep", "1.0.0", std::string(64, 'a')});
+                        const auto after = rt::RuntimePackageAdmission(target).admit(packagePath);
+                        check(!after.admitted
+                                  && hasCode(after.diagnostics, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH"),
+                              "consistent injected dependency absent from signed source is rejected");
+                        writeAll(baselinePath, originalBaseline);
+                        writeAll(packagePath / "manifest.json", originalManifest);
+                        const auto restored = rt::RuntimePackageAdmission().admit(packagePath);
+                        check(restored.admitted, "original empty-closure package remains admitted");
+                    }
                     {
                         auto man = parse(originalManifest);
                         auto& alloc = man.GetAllocator();

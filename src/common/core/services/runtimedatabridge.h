@@ -65,6 +65,8 @@ public:
 
 signals:
     void tagValueChanged(const QString &name, const QVariant &newValue);
+    // State-only changes must not masquerade as a new sample notification.
+    void tagRuntimeStateChanged(const QString &name);
     void tagAdded(const QString &name);
     void tagRemoved(const QString &name);
     /// Emitted whenever applySourceConnectivity() projects a new source/session

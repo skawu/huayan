@@ -107,12 +107,13 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/v1")
 endif()
 
 # ── Canonical reference projects (shipped as read-only templates) ──────────
-# Designer P01/P02 exposes both pump and tank. Ship both from the SAME install
+# Designer welcome/projectNew exposes both pump and tank. Ship both from the SAME install
 # rules instead of relying on the developer source tree to supply the tank.
 # Opening a template still creates a user-writable copy; originals stay intact.
 foreach(_huayan_reference_project
         pump-station-monitoring-canonical.hy
-        tank-level-monitoring-canonical.hy)
+        tank-level-monitoring-canonical.hy
+        dual-pump-monitoring-canonical.hy)
     if(EXISTS "${CMAKE_SOURCE_DIR}/examples/projects/${_huayan_reference_project}")
         install(
             FILES "${CMAKE_SOURCE_DIR}/examples/projects/${_huayan_reference_project}"
@@ -126,6 +127,11 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets")
         DIRECTORY "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets"
         DESTINATION "assets/primitives"
     )
+endif()
+# Static browsing thumbnails are not versioned asset definitions.
+if(EXISTS "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-thumbnails")
+    install(DIRECTORY "${CMAKE_SOURCE_DIR}/assets/primitives/industrial-thumbnails"
+            DESTINATION "assets/primitives")
 endif()
 
 # ── User docs (authored separately; may be absent in minimal checkouts) ────

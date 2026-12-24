@@ -39,7 +39,8 @@ MqttDataBridge::MqttDataBridge(
 MqttDataBridge::~MqttDataBridge()
 {
     detachPortSinks();
-    if (m_port && m_port->isConnected())
+    // Cancel pending connection attempts as well as established sessions.
+    if (m_port)
         m_port->disconnect();
 }
 
@@ -68,9 +69,14 @@ void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
 {
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, update] { onPortTagUpdate(update); },
+            this, [this, update, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                    onPortTagUpdate(update);
+            },
             Qt::QueuedConnection);
         return;
     }
@@ -81,9 +87,14 @@ void MqttDataBridge::deliverSourceUpdate(const msg::SourceUpdate &update)
 {
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, update] { onPortSourceUpdate(update); },
+            this, [this, update, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                    onPortSourceUpdate(update);
+            },
             Qt::QueuedConnection);
         return;
     }
@@ -94,9 +105,14 @@ void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
 {
     if (sinksDetached_.load(std::memory_order_acquire))
         return;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(
-            this, [this, state] { onPortStateChange(state); },
+            this, [this, state, epoch] {
+                if (!sinksDetached_.load(std::memory_order_acquire)
+                    && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                    onPortStateChange(state);
+            },
             Qt::QueuedConnection);
         return;
     }
@@ -105,6 +121,9 @@ void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
 
 void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
 {
+    // A queued transport sample must not restore freshness after disconnect.
+    if (m_mockMode || !m_connected || !m_port || !m_port->isConnected())
+        return;
     // Real transport samples are projection-only here. Keeping a second real
     // tag cache would split Runtime truth between MqttDataBridge and
     // RuntimeDataBridge/ITagService. The existing tagUpdated handoff is the only
@@ -150,7 +169,7 @@ void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorized
 {
     // Never inherit a session established before the admission/activation gate.
     // Called from the C++ composition root before the QML engine loads.
-    if (m_port && m_port->isConnected())
+    if (m_port)
         disconnectFromBroker();
     m_packageBrokerGuard = true;
     m_authorizedBrokerUri = authorizedBrokerUri.toStdString();
@@ -208,8 +227,11 @@ void MqttDataBridge::connectToBroker()
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    if (m_port && m_port->isConnected())
+    // Invalidate queued projections before and after transport teardown.
+    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
+    if (m_port)
         m_port->disconnect();
+    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
 
     m_connected = false;
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
@@ -484,12 +506,25 @@ void MqttDataBridge::setBrokerUrl(const QString &url)
         return;
     }
     if (m_brokerUri == url.toStdString()) return;
-    m_brokerUri = url.toStdString();
-
-    if (!m_mockMode && m_connected) {
-        disconnectFromBroker();
-        connectToBroker();
+    // The diagnostic projection also records an in-flight connection attempt.
+    // Snapshot it before disconnecting; do not auto-connect an idle bridge.
+    bool restart = m_connected;
+    {
+        QMutexLocker lock(&m_diagMutex);
+        for (const auto &diag : m_diagnostics) {
+            if (diag.name == QStringLiteral("MQTT Broker")
+                && diag.status == SourceStatus::Connecting) {
+                restart = true;
+                break;
+            }
+        }
     }
+    if (!m_mockMode && restart)
+        disconnectFromBroker();
+
+    m_brokerUri = url.toStdString();
+    if (!m_mockMode && restart)
+        connectToBroker();
 
     emit brokerUrlChanged();
 }

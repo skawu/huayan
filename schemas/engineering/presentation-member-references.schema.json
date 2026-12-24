@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "title": "Huayan design-time presentation to object member references",
+  "description": "Optional memberPresentationRefs subkey of a presentation page item. These references are drafts linked to application-owned objectMemberConnections. They do not represent protocol tag bindingModels or Runtime quality/value observations.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "memberPresentationRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/reference"
+      }
+    }
+  },
+  "definitions": {
+    "id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "targetProperty",
+        "connectionId",
+        "objectInstanceId",
+        "memberId",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/definitions/id"
+        },
+        "targetProperty": {
+          "type": "string",
+          "minLength": 1
+        },
+        "connectionId": {
+          "$ref": "#/definitions/id"
+        },
+        "objectInstanceId": {
+          "$ref": "#/definitions/id"
+        },
+        "memberId": {
+          "$ref": "#/definitions/id"
+        },
+        "status": {
+          "enum": [
+            "draft"
+          ]
+        }
+      }
+    }
+  }
+}

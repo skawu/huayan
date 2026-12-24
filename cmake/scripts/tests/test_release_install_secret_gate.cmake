@@ -43,6 +43,28 @@ if(NOT _configured EQUAL 0)
     message(FATAL_ERROR "Release install scanner cannot configure:\n${_cout}\n${_cerr}")
 endif()
 
+# Unchanged trust content must not invalidate dependent C++ objects on every configure.
+set(_anchor_header "${_build}/generated/huayan/HuayanReleaseTrustAnchors.h")
+set(_anchor_json "${_build}/generated/huayan/release-trust-anchors.json")
+foreach(_kind header json)
+    file(SHA256 "${_anchor_${_kind}}" _before_hash_${_kind})
+    file(TIMESTAMP "${_anchor_${_kind}}" _before_time_${_kind} UTC)
+endforeach()
+execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep 1.1)
+execute_process(COMMAND "${CMAKE_COMMAND}" -S "${_src}" -B "${_build}"
+                RESULT_VARIABLE _again OUTPUT_VARIABLE _cout ERROR_VARIABLE _cerr)
+if(NOT _again EQUAL 0)
+    message(FATAL_ERROR "Repeated configure failed:\n${_cout}\n${_cerr}")
+endif()
+foreach(_kind header json)
+    file(SHA256 "${_anchor_${_kind}}" _after_hash)
+    file(TIMESTAMP "${_anchor_${_kind}}" _after_time UTC)
+    if(NOT _after_hash STREQUAL _before_hash_${_kind}
+       OR NOT _after_time STREQUAL _before_time_${_kind})
+        message(FATAL_ERROR "Unchanged trust ${_kind} was rewritten by configure")
+    endif()
+endforeach()
+
 function(_expect_install label mustPass)
     execute_process(
         COMMAND "${CMAKE_COMMAND}" --install "${_build}" --prefix "${_stage}"
@@ -97,6 +119,40 @@ file(REMOVE "${_stage}/secrets/signing_key.bin")
 file(WRITE "${_stage}/secrets/bundle.zip" "opaque archive")
 _expect_install("archive-container-rejected" FALSE)
 file(REMOVE "${_stage}/secrets/bundle.zip")
+
+# Linux produces extensionless executables. Size is not a private key;
+# the scanner must inspect the whole file with a bounded byte window.
+string(REPEAT "A" 2200000 _safe_large)
+file(WRITE "${_stage}/secrets/HuayanRuntime" "${_safe_large}")
+_expect_install("large-extensionless-safe" TRUE)
+string(REPEAT "A" 1048566 _prefix)
+file(WRITE "${_stage}/secrets/HuayanRuntime"
+    "${_prefix}-----BEGIN ENCRYPTED PRIVATE KEY-----${_safe_large}")
+_expect_install("large-private-key-crosses-block" FALSE)
+file(REMOVE "${_stage}/secrets/HuayanRuntime")
+# The exact filename cannot turn a text key or boundary-spanning key into a
+# trusted binary. Use its actual installed directory, not an unrelated path.
+file(MAKE_DIRECTORY "${_stage}/lib")
+file(WRITE "${_stage}/lib/libQt6Network.so.6"
+    "-----BEGIN PRIVATE KEY-----\nforbidden\n-----END PRIVATE KEY-----\n")
+_expect_install("versioned-qt-network-text-key-rejected" FALSE)
+file(REMOVE "${_stage}/lib/libQt6Network.so.6")
+file(WRITE "${_stage}/lib/libQt6Network.so.6.12.1"
+    "${_prefix}-----BEGIN ENCRYPTED PRIVATE KEY-----${_safe_large}")
+_expect_install("versioned-network-boundary-key-rejected" FALSE)
+file(REMOVE "${_stage}/lib/libQt6Network.so.6.12.1")
+
+# Optional real SDK witness for the exact archive member. Normal cross-platform
+# CMake regression stays independent of Qt SDK availability.
+if(HUAYAN_QT_NETWORK_FIXTURE)
+    configure_file("${HUAYAN_QT_NETWORK_FIXTURE}" "${_stage}/lib/libQt6Network.so.6" COPYONLY)
+    configure_file("${HUAYAN_QT_NETWORK_FIXTURE}" "${_stage}/lib/libQt6Network.so.6.12.1" COPYONLY)
+    _expect_install("verified-qt-network-format-constants" TRUE)
+    file(APPEND "${_stage}/lib/libQt6Network.so.6.12.1"
+        "-----BEGIN PRIVATE KEY-----\nforbidden\n-----END PRIVATE KEY-----\n")
+    _expect_install("qt-network-marker-plus-injected-pem-rejected" FALSE)
+    file(REMOVE "${_stage}/lib/libQt6Network.so.6" "${_stage}/lib/libQt6Network.so.6.12.1")
+endif()
 
 _expect_install("clean-again" TRUE)
 file(REMOVE_RECURSE "${_tmp}")

@@ -1,8 +1,8 @@
-// #1177 PR#3077 复审整改（回应云端 Owner 6783289423）：Inspector / P15 Binding 真实合成输入事件验证。
+// #1177 PR#3077 复审整改（回应云端 Owner 6783289423）：Inspector / bindings Binding 真实合成输入事件验证。
 //
 // 与 inspector_edit_main.cpp（METHOD-LEVEL：setProperty + emitSignal 模拟提交）互补——
 // 本测试改用真实 Qt Quick 合成输入驱动真实 Inspector TextField / 绑定面板「添加绑定」按钮，
-// 并对 P15 绑定施以「真实 canonical Tag 选择 → 提交 → 保存 → 可解析重开」闭环验证。
+// 并对 bindings 绑定施以「真实 canonical Tag 选择 → 提交 → 保存 → 可解析重开」闭环验证。
 //
 // 关键纠正（相对 124e6463 初版）：
 //  * 初版用硬编码伪 Tag `S1.Sim.压力读数` 冒充成功绑定（canonical 工程仅 pressure/flow_rate/motor_status），
@@ -28,7 +28,7 @@
 //  * [REAL-GUI]         真实可见 Windows GUI：NOT VERIFIED（本机 offscreen，不抢占 Human 桌面）。
 //  * [MANUAL]           人工体验：NOT VERIFIED。
 //
-// 仍属未覆盖（诚实标注，见复查点 4）：P12 双击/拖放、绑定 Tag ComboBox 弹窗的真实鼠标点击选择（popup 合成点击）尚未被本项覆盖，
+// 仍属未覆盖（诚实标注，见复查点 4）：library 双击/拖放、绑定 Tag ComboBox 弹窗的真实鼠标点击选择（popup 合成点击）尚未被本项覆盖，
 // 故 Tag 选择标注为 [METHOD]（ComboBox 模型驱动 + 真实 handler），不泛化为完整用户事件链。
 //
 // 若本机 offscreen 无法把合成输入分发到 QML 控件，相关断言如实标记 SYNTHETIC-INPUT NOT VERIFIED，不伪造事件、不扩展框架凑测试。
@@ -53,8 +53,7 @@
 #include <QJsonArray>
 #include <QString>
 #include <cstdio>
-#include <cstdlib>
-#include <process.h>   // _exit（offscreen 下跳过静态析构，避免 QGuiApplication 析构挂起）
+#include "hytestprocessexit.h"
 
 #include "projectdocumentcontroller.h"
 
@@ -122,7 +121,7 @@ bool loadDesignerAndReadWidget(const QString& path, const QString& id, WidgetSna
     if (engine.rootObjects().isEmpty()) return false;
     QObject* root = engine.rootObjects().constFirst();
     if (!invoke1(root, "openProjectAt", QVariant(path))) return false;
-    invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+    invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
     QTest::qWait(700);
     QObject* canvas = findCanvas(root);
     if (!canvas) return false;
@@ -173,20 +172,20 @@ int verifyReopenedDiskJson(const QString& path)
                               .value(QStringLiteral("value")).toDouble();
         vcheck(val > 4.199 && val < 4.201,
                QStringLiteral("[INDEPENDENT-PROCESS-DISK-JSON] synthetic keyboard value persisted: %1").arg(val));
-        // 精确匹配真实 canonical Tag 绑定（targetProperty 区分既有 bm.pressure）。
+        // 精确匹配真实 canonical Tag 绑定（value 由 pressure 修改为 flow_rate）。
         bool bindOk = false;
         bool canonicalOk = false;
         for (const QJsonValue& bv : mp.value(QStringLiteral("bindingModels")).toArray()) {
             const QJsonObject b = bv.toObject();
-            if (b.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("flow")) {
+            if (b.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")) {
                 const QString srcRef = b.value(QStringLiteral("sourceRef")).toString();
                 bindOk = true;
                 canonicalOk = canonicalTags.contains(srcRef);
-                vcheck(srcRef == QStringLiteral("pressure"),
-                       QStringLiteral("[INDEPENDENT-PROCESS-DISK-JSON] binding targetProperty=flow has exact sourceRef=pressure: %1").arg(srcRef));
+                vcheck(srcRef == QStringLiteral("flow_rate"),
+                       QStringLiteral("[INDEPENDENT-PROCESS-DISK-JSON] binding targetProperty=value has exact sourceRef=flow_rate: %1").arg(srcRef));
             }
         }
-        vcheck(bindOk, QStringLiteral("[INDEPENDENT-PROCESS-DISK-JSON] synthetic binding (targetProperty=flow) persisted"));
+        vcheck(bindOk, QStringLiteral("[INDEPENDENT-PROCESS-DISK-JSON] synthetic binding (targetProperty=value) persisted"));
         vcheck(canonicalOk, QStringLiteral("[INDEPENDENT-PROCESS-DISK-JSON] persisted sourceRef is a canonical project tag"));
     }
     std::printf(failures == 0 ? "INDEPENDENT-PROCESS-DISK-JSON VERIFY PASS\n" : "INDEPENDENT-PROCESS-DISK-JSON VERIFY FAIL (%d)\n", failures);
@@ -213,15 +212,15 @@ int reopenDesignerAndVerify(const QString& path)
         bool canonicalOk = false;
         QString srcRef;
         for (const QVariant& b : snap.bindings) {
-            if (b.toMap().value(QStringLiteral("targetProperty")).toString() == QStringLiteral("flow")) {
+            if (b.toMap().value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")) {
                 srcRef = b.toMap().value(QStringLiteral("sourceRef")).toString();
                 bindOk = true;
                 canonicalOk = snap.projectTags.contains(srcRef);
             }
         }
-        vcheck(bindOk, QStringLiteral("[INDEPENDENT-PROCESS-DESIGNER-RELOAD] synthetic binding (targetProperty=flow) reloaded"));
-        vcheck(srcRef == QStringLiteral("pressure"),
-               QStringLiteral("[INDEPENDENT-PROCESS-DESIGNER-RELOAD] reloaded binding exact sourceRef=pressure: %1").arg(srcRef));
+        vcheck(bindOk, QStringLiteral("[INDEPENDENT-PROCESS-DESIGNER-RELOAD] synthetic binding (targetProperty=value) reloaded"));
+        vcheck(srcRef == QStringLiteral("flow_rate"),
+               QStringLiteral("[INDEPENDENT-PROCESS-DESIGNER-RELOAD] reloaded binding exact sourceRef=flow_rate: %1").arg(srcRef));
         vcheck(canonicalOk, QStringLiteral("[INDEPENDENT-PROCESS-DESIGNER-RELOAD] reloaded sourceRef is canonical (resolvable)"));
     }
     std::printf(failures == 0 ? "INDEPENDENT-PROCESS-DESIGNER-RELOAD VERIFY PASS\n" : "INDEPENDENT-PROCESS-DESIGNER-RELOAD VERIFY FAIL (%d)\n", failures);
@@ -272,7 +271,7 @@ int main(int argc, char** argv)
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--verify-reopen-disk")) {
         QCoreApplication core(argc, argv);
         const int r = verifyReopenedDiskJson(QString::fromLocal8Bit(argv[2]));
-        fflush(stdout); fflush(stderr); _exit(r);
+        hyExitTestProcess(r);
     }
     if (argc >= 3 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--reopen-designer")) {
         QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -281,7 +280,7 @@ int main(int argc, char** argv)
         qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
         QGuiApplication app(argc, argv);   // 需 GUI app 才能加载 QML 引擎
         const int r = reopenDesignerAndVerify(QString::fromLocal8Bit(argv[2]));
-        fflush(stdout); fflush(stderr); _exit(r);
+        hyExitTestProcess(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("INSPECTOR-SYNTHETIC-INPUT start\n"); fflush(stdout);
@@ -320,10 +319,10 @@ int main(int argc, char** argv)
 
         check(QFile::exists(userCopy), QStringLiteral("user copy exists"));
         check(invoke1(root, "openProjectAt", QVariant(userCopy)), QStringLiteral("[METHOD] openProjectAt(userCopy)"));
-        invoke1(root, "activatePage", QVariant(QStringLiteral("P11")));
+        invoke1(root, "activatePage", QVariant(QStringLiteral("canvas")));
         QTest::qWait(700);
         QObject* canvas = findCanvas(root);
-        check(canvas != nullptr, QStringLiteral("P11 canvas instantiated"));
+        check(canvas != nullptr, QStringLiteral("canvas canvas instantiated"));
 
         // 真实选中 metric-pressure（等同鼠标点选：设置 selectedWidgetIndex + applyWidgetSelection）。
         const int idx = widgetIndex(canvas, QStringLiteral("metric-pressure"));
@@ -427,7 +426,7 @@ int main(int argc, char** argv)
                       .arg(valueField->property("text").toString()));
         }
 
-        // ── P15 Binding：真实 canonical Tag 选择 → 合成提交 → 保存 → 可解析重开 ──
+        // ── bindings Binding：真实 canonical Tag 选择 → 合成提交 → 保存 → 可解析重开 ──
         QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
         check(panel != nullptr, QStringLiteral("real binding panel present in inspector"));
         root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));
@@ -440,45 +439,29 @@ int main(int argc, char** argv)
         for (const QVariant& t : projectTags)
             if (t.toString() == QStringLiteral("S1.Sim.压力读数")) fakeIsCanonical = true;
         check(!fakeIsCanonical, QStringLiteral("[NEGATIVE] fake tag 'S1.Sim.压力读数' is NOT a canonical project tag (old distortion source)"));
-        check(projectTags.contains(QStringLiteral("pressure")),
-              QStringLiteral("[POSITIVE] canonical tag 'pressure' available for real selection"));
+        check(projectTags.contains(QStringLiteral("flow_rate")),
+              QStringLiteral("[POSITIVE] canonical tag 'flow_rate' available for real selection"));
 
         // 捕获操作前选中对象的既有绑定（基线），用于后续精确比对。
         const QString selId = root->property("selectedObjectId").toString();
         const QVariantList bindsBefore = root->property("objectBindings").toMap().value(selId).value<QVariantList>();
         const int bindCountBefore = bindsBefore.size();
 
-        // ── 负例：经初版同样的绕过（伪 Tag + 真实 handler）建立绑定，证明其 sourceRef 非 canonical，旧测试 substring 为假阳性 ──
+        // Invalid source refs must be rejected by the real handler, not merely
+        // hidden from the selector. Rejection must not change existing bindings.
         submitBindingViaRealHandlers(root, panel, window,
                                     QStringLiteral("status"), QStringLiteral("S1.Sim.压力读数"), QStringLiteral("data.value"));
         {
             const QVariantList bindsNow = root->property("objectBindings").toMap().value(selId).value<QVariantList>();
-            bool fakeBindFound = false;
-            bool fakeBindCanonical = false;
-            for (const QVariant& b : bindsNow)
-                if (b.toMap().value(QStringLiteral("targetProperty")).toString() == QStringLiteral("status")) {
-                    fakeBindFound = true;
-                    fakeBindCanonical = projectTags.contains(b.toMap().value(QStringLiteral("sourceRef")).toString());
-                }
-            // 旧测试以 sourceRef.contains("压力读数") 判成功 → 此处会误 PASS；新断言要求 ∈ canonical，伪 Tag 必 FAIL（即旧测试为红）。
-            check(fakeBindFound, QStringLiteral("[NEGATIVE] bypass path created a dangling binding (old test's fake sourceRef)"));
-            check(!fakeBindCanonical, QStringLiteral("[NEGATIVE] dangling sourceRef NOT canonical -> old substring check was false-positive (RED)"));
-            // 清理：解除该伪绑定，保持工程干净（产品经 ComboBox 模型已是 fail-closed，真实用户路径无法选伪 Tag）。
-            const bool removed = QMetaObject::invokeMethod(root, "unbindTagFromSelectedObject",
-                                                         Q_ARG(QVariant, QVariant(QStringLiteral("status"))));
-            check(removed, QStringLiteral("[NEGATIVE] dangling binding removed (unbindTagFromSelectedObject)"));
+            check(bindsNow == bindsBefore, QStringLiteral("[NEGATIVE] fake tag rejected without changing existing bindings"));
         }
 
-        // ── 正例：真实 canonical Tag（取自 projectTags）合成选择 + 合成提交 ──
-        // 选取 projectTags 中真实存在的 Tag（优先 pressure），绑定到真实可绑定属性 flow（与既有 bm.pressure targetProperty=value 区分）。
-        QString realTag;
-        for (const QVariant& t : projectTags)
-            if (t.toString() == QStringLiteral("pressure")) realTag = QStringLiteral("pressure");
-        if (realTag.isEmpty() && !projectTags.isEmpty()) realTag = projectTags.first().toString();
-        check(!realTag.isEmpty(), QStringLiteral("[POSITIVE] resolved a real canonical tag to bind: %1").arg(realTag));
-        // 绑定属性取 bpo 中的 "flow"（确保与既有 targetProperty=value 不冲突）。
-        QString bindProp = QStringLiteral("flow");
-        if (!bpo.contains(bindProp)) bindProp = bpo.first().toString();
+        // Use the actual metric card contract: value is a numerical property,
+        // flow_rate is a real distinct numerical point, not an invented field.
+        const QString realTag = QStringLiteral("flow_rate");
+        const QString bindProp = QStringLiteral("value");
+        check(projectTags.contains(realTag), QStringLiteral("[POSITIVE] actual canonical point flow_rate"));
+        check(bpo.contains(bindProp), QStringLiteral("[POSITIVE] actual bindable metric-card value"));
         submitBindingViaRealHandlers(root, panel, window, bindProp, realTag, QStringLiteral("data.value"));
         {
             const QVariantList bindsNow = root->property("objectBindings").toMap().value(selId).value<QVariantList>();
@@ -521,14 +504,14 @@ int main(int argc, char** argv)
         bool canonicalSrc = false;
         QString gotSrc;
         for (const QVariant& b : snap.bindings)
-            if (b.toMap().value(QStringLiteral("targetProperty")).toString() == QStringLiteral("flow")) {
+            if (b.toMap().value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")) {
                 gotSrc = b.toMap().value(QStringLiteral("sourceRef")).toString();
                 reopenBind = true;
-                exactSrc = (gotSrc == QStringLiteral("pressure"));
+                exactSrc = (gotSrc == QStringLiteral("flow_rate"));
                 canonicalSrc = snap.projectTags.contains(gotSrc);
             }
-        check(reopenBind, QStringLiteral("[IN-PROCESS-REBUILD] preserves synthetic binding (targetProperty=flow)"));
-        check(exactSrc, QStringLiteral("[IN-PROCESS-REBUILD] reopened binding exact sourceRef=pressure: %1").arg(gotSrc));
+        check(reopenBind, QStringLiteral("[IN-PROCESS-REBUILD] preserves synthetic binding (targetProperty=value)"));
+        check(exactSrc, QStringLiteral("[IN-PROCESS-REBUILD] reopened binding exact sourceRef=flow_rate: %1").arg(gotSrc));
         check(canonicalSrc, QStringLiteral("[IN-PROCESS-REBUILD] reopened sourceRef canonical (resolvable)"));
     }
 
@@ -565,7 +548,6 @@ int main(int argc, char** argv)
     }
 
     std::printf(g_failures == 0 ? "INSPECTOR-SYNTHETIC-INPUT PASS\n" : "INSPECTOR-SYNTHETIC-INPUT FAIL (%d)\n", g_failures);
-    fflush(stdout); fflush(stderr);
-    // offscreen 下 QGuiApplication 静态析构可能挂起；结果已打印，_exit 跳过析构强制退出（不冒充产品退出问题）。
-    _exit(g_failures == 0 ? 0 : 1);
+    // offscreen 下 QGuiApplication 静态析构可能挂起；保留原退出码，不冒充产品退出验证。
+    hyExitTestProcess(g_failures == 0 ? 0 : 1);
 }

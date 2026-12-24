@@ -7,12 +7,16 @@
 #include <huayan/domain/engineering/ProjectDocument.h>
 
 #include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
+#include <cstdint>
 #include <cstdlib>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #ifdef _WIN32
 #include <process.h>
@@ -52,6 +56,16 @@ int main()
 
     ProjectRepository repo(tmpRoot);
 
+    // POSIX can open a directory with ifstream but reading it throws.
+    // An invalid save target must be diagnosed without crashing or changing it.
+    const auto directoryTarget = tmpRoot / "directory.hy";
+    std::filesystem::create_directory(directoryTarget);
+    const auto directoryRead = ProjectRepository::readDocumentFromPathDiagnosed(directoryTarget);
+    CONTRACT(directoryRead.status == ProjectRepository::ProjectDocumentReadStatus::FileUnavailable,
+             "directory target is rejected through the diagnosed canonical reader");
+    CONTRACT(std::filesystem::is_directory(directoryTarget),
+             "directory target remains unchanged");
+
     // ── 真实落盘 + SchemaRegistry 校验（完整 rapidjson 校验路径）──
     ProjectDocument doc;
     doc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";  // 合法 lowercase RFC 9562 UUIDv4
@@ -83,6 +97,7 @@ int main()
     std::ifstream in(projJson, std::ios::binary);
     const std::string json((std::istreambuf_iterator<char>(in)),
                             std::istreambuf_iterator<char>());
+    in.close();  // Windows: do not retain a handle on tmpRoot across cleanup.
 
     using namespace huayan::foundation::schema;
     std::string detail;
@@ -346,6 +361,300 @@ int main()
             try { ProjectRepository::deserializeProject(doc); }
             catch (...) { threw = true; }
             CONTRACT(threw, "present null content slot rejected on read (no silent accept, F2)");
+        }
+
+        // #3094 F-02: nested REQUIRED envelopes must not be silently
+        // defaulted by the canonical reader (metadata/revision are objects).
+        // All cases start from the canonical writer's valid output and change
+        // exactly one field; no fake legacy/project fixture is introduced.
+        {
+            const auto canonicalJson = [](const rapidjson::Document& value) {
+                rapidjson::StringBuffer b;
+                rapidjson::Writer<rapidjson::StringBuffer> writer(b);
+                value.Accept(writer);
+                return std::string(b.GetString(), b.GetSize());
+            };
+            auto expectRefused = [&](const char* name, auto mutate) {
+                rapidjson::Document malformed;
+                malformed.Parse(out.c_str());
+                if (malformed.HasParseError() || !malformed.IsObject()) {
+                    CONTRACT(false, "canonical baseline for nested-required regressions");
+                    return;
+                }
+                mutate(malformed);
+                const std::string invalidJson = canonicalJson(malformed);
+                // Committed file admission is strict; precommit projection is not admission.
+
+                // Exercise the actual file-path seam consumed by Designer P23:
+                // a malformed canonical .hy must never become an accepted doc.
+                std::filesystem::create_directories(tmpRoot);
+                const auto invalidPath = tmpRoot / "nested-required-invalid.hy";
+                {
+                    std::ofstream file(invalidPath, std::ios::binary | std::ios::trunc);
+                    file.write(invalidJson.data(), static_cast<std::streamsize>(invalidJson.size()));
+                }
+                CONTRACT(!ProjectRepository::readDocumentFromPath(invalidPath).has_value(), name);
+                const auto diagnosed = ProjectRepository::readDocumentFromPathDiagnosed(invalidPath);
+                CONTRACT(diagnosed.status == ProjectRepository::ProjectDocumentReadStatus::InvalidOrCorrupt,
+                         name);
+                std::filesystem::remove(invalidPath);
+            };
+            bool acceptsValid = true;
+            try { (void) ProjectRepository::deserializeProject(out); }
+            catch (const std::exception&) { acceptsValid = false; }
+            CONTRACT(acceptsValid, "valid canonical baseline remains readable");
+            auto replacePresentation = [](rapidjson::Document& d, const char* json) {
+                rapidjson::Document fragment;
+                fragment.Parse(json);
+                rapidjson::Value presentation;
+                presentation.CopyFrom(fragment, d.GetAllocator());
+                auto& content = d["content"];
+                if (content.HasMember("presentation")) content["presentation"].Swap(presentation);
+                else content.AddMember("presentation", presentation, d.GetAllocator());
+            };
+            expectRefused("presentation.pages rejects malformed scalar", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":"not-an-array"})");
+            });
+            expectRefused("presentation.pages rejects non-object element", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":[17]})");
+            });
+            expectRefused("presentation page.items rejects malformed scalar", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":[{"id":"page-1","items":"not-an-array"}]})");
+            });
+            expectRefused("presentation page.items rejects non-object element", [&](rapidjson::Document& d) {
+                replacePresentation(d, R"({"pages":[{"id":"page-1","items":[17]}]})");
+            });
+            // Legitimate empty and extensible presentations remain accepted.
+            for (const char* shape : {R"({})", R"({"pages":[],"customExtension":{"value":1}})",
+                                     R"({"pages":[{"id":"page-1","items":[],"customExtension":2}]})"}) {
+                rapidjson::Document valid;
+                valid.Parse(out.c_str());
+                replacePresentation(valid, shape);
+                const auto validPath = tmpRoot / "presentation-valid.hy";
+                {
+                    std::ofstream file(validPath, std::ios::binary | std::ios::trunc);
+                    const auto bytes = canonicalJson(valid);
+                    file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+                }
+                CONTRACT(ProjectRepository::readDocumentFromPath(validPath).has_value(),
+                         "well-shaped empty or extensible presentation is readable");
+                std::filesystem::remove(validPath);
+            }
+            expectRefused("metadata.id required", [](rapidjson::Document& d) {
+                d["metadata"].RemoveMember("id");
+            });
+            expectRefused("metadata.name required", [](rapidjson::Document& d) {
+                d["metadata"].RemoveMember("name");
+            });
+            expectRefused("metadata.name nonempty", [](rapidjson::Document& d) {
+                d["metadata"]["name"].SetString("");
+            });
+            expectRefused("metadata.id string type", [](rapidjson::Document& d) {
+                d["metadata"]["id"].SetInt(5);
+            });
+            expectRefused("revision.revisionId required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("revisionId");
+            });
+            expectRefused("revision.sequence required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("sequence");
+            });
+            expectRefused("revision.sequence nonnegative", [](rapidjson::Document& d) {
+                d["revision"]["sequence"].SetInt(-1);
+            });
+            expectRefused("revision.sequence integer type", [](rapidjson::Document& d) {
+                d["revision"]["sequence"].SetString("0");
+            });
+            expectRefused("revision.committedAt required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("committedAt");
+            });
+            expectRefused("revision.committedBy required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("committedBy");
+            });
+            expectRefused("revision.changeSummary required", [](rapidjson::Document& d) {
+                d["revision"].RemoveMember("changeSummary");
+            });
+        }
+
+        // #3095: revision.sequence is an exact non-negative signed int64.
+        // The reader must not narrow to int32; both successor writers must
+        // fail closed at INT64_MAX without touching last-good state.
+        {
+            const auto canonicalJson = [](const rapidjson::Document& value) {
+                rapidjson::StringBuffer b;
+                rapidjson::Writer<rapidjson::StringBuffer> writer(b);
+                value.Accept(writer);
+                return std::string(b.GetString(), b.GetSize());
+            };
+            auto withSequence = [&](auto mutate) -> std::string {
+                rapidjson::Document d;
+                d.Parse(out.c_str());
+                if (d.HasParseError() || !d.IsObject()) {
+                    CONTRACT(false, "canonical baseline for int64 sequence regressions");
+                    return {};
+                }
+                mutate(d["revision"]["sequence"]);
+                return canonicalJson(d);
+            };
+
+            const int64_t maxSeq = std::numeric_limits<int64_t>::max();
+            const int64_t readableSequences[] = {
+                0,
+                2147483647LL,
+                2147483648LL,
+                9007199254740993LL,
+                maxSeq};
+            for (int64_t seq : readableSequences) {
+                const std::string json = withSequence([seq](rapidjson::Value& value) {
+                    value.SetInt64(seq);
+                });
+                bool accepted = false;
+                int64_t readBack = -1;
+                try {
+                    readBack = ProjectRepository::deserializeProject(json).revision.sequence;
+                    accepted = true;
+                } catch (const std::exception&) {}
+                CONTRACT(accepted && readBack == seq,
+                         std::string("canonical sequence read exact: ") + std::to_string(seq));
+            }
+
+            auto expectSequenceRejected = [&](const char* name, auto mutate) {
+                const std::string invalidJson = withSequence(mutate);
+                // Committed file admission is strict; precommit projection is not admission.
+
+                const auto invalidPath = tmpRoot / "sequence-invalid.hy";
+                {
+                    std::ofstream file(invalidPath, std::ios::binary | std::ios::trunc);
+                    file.write(invalidJson.data(),
+                               static_cast<std::streamsize>(invalidJson.size()));
+                }
+                CONTRACT(!ProjectRepository::readDocumentFromPath(invalidPath).has_value(), name);
+                const auto diagnosed =
+                    ProjectRepository::readDocumentFromPathDiagnosed(invalidPath);
+                CONTRACT(diagnosed.status
+                             == ProjectRepository::ProjectDocumentReadStatus::InvalidOrCorrupt,
+                         name);
+                std::filesystem::remove(invalidPath);
+            };
+            expectSequenceRejected("negative sequence rejected", [](rapidjson::Value& value) {
+                value.SetInt64(-1);
+            });
+            expectSequenceRejected("non-integer sequence rejected", [](rapidjson::Value& value) {
+                value.SetDouble(1.5);
+            });
+            expectSequenceRejected("sequence above int64 rejected", [maxSeq](rapidjson::Value& value) {
+                value.SetUint64(static_cast<uint64_t>(maxSeq) + 1ULL);
+            });
+
+            const std::string saturatedJson = withSequence([maxSeq](rapidjson::Value& value) {
+                value.SetInt64(maxSeq);
+            });
+            const auto saturated = ProjectRepository::deserializeProject(saturatedJson);
+            CONTRACT(saturated.revision.sequence == maxSeq,
+                     "INT64_MAX canonical target remains readable");
+
+            // Path-targeted ordinary save (Designer P23 seam).
+            const auto saturatedPath = tmpRoot / "sequence-saturated.hy";
+            {
+                std::ofstream file(saturatedPath, std::ios::binary | std::ios::trunc);
+                file.write(saturatedJson.data(),
+                           static_cast<std::streamsize>(saturatedJson.size()));
+            }
+            const auto incoming = ProjectRepository::deserializeProject(out);
+            const auto pathOutcome = ProjectRepository::commitDocumentToPath(incoming, saturatedPath);
+            CONTRACT(pathOutcome == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure,
+                     "path save refuses INT64_MAX successor");
+            {
+                std::ifstream after(saturatedPath, std::ios::binary);
+                const std::string remaining((std::istreambuf_iterator<char>(after)),
+                                            std::istreambuf_iterator<char>());
+                CONTRACT(remaining == saturatedJson,
+                         "path refusal retains original canonical bytes");
+            }
+            const auto pathAfter = ProjectRepository::readDocumentFromPath(saturatedPath);
+            CONTRACT(pathAfter.has_value() && pathAfter->revision.sequence == maxSeq,
+                     "path refusal retains original revision");
+
+            // In-memory stable model-save path. Seed a repository from the
+            // saturated canonical file so its authority state is at INT64_MAX.
+            const auto stableRoot = tmpRoot / "sequence-stable";
+            const auto stableProjectDir = stableRoot / saturated.metadata.id.value;
+            std::filesystem::create_directories(stableProjectDir);
+            const auto stablePath = stableProjectDir / "project.json";
+            {
+                std::ofstream file(stablePath, std::ios::binary | std::ios::trunc);
+                file.write(saturatedJson.data(),
+                           static_cast<std::streamsize>(saturatedJson.size()));
+            }
+            ProjectRepository stableRepo(stableRoot);
+            const auto loaded = stableRepo.getProject(saturated.metadata.id.value);
+            CONTRACT(loaded.has_value() && loaded->revision.sequence == maxSeq,
+                     "saturated authority state loads from canonical file");
+            int64_t outNewRevision = -2;
+            const auto modelOutcome = stableRepo.saveProjectModelStable(
+                saturated.metadata.id.value, ProjectModel{}, maxSeq,
+                "tester", "increment past int64 max", outNewRevision);
+            CONTRACT(modelOutcome == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure
+                     && outNewRevision == -1,
+                     "stable model save refuses INT64_MAX successor");
+            {
+                std::ifstream after(stablePath, std::ios::binary);
+                const std::string remaining((std::istreambuf_iterator<char>(after)),
+                                            std::istreambuf_iterator<char>());
+                CONTRACT(remaining == saturatedJson,
+                         "stable refusal retains original canonical bytes");
+            }
+            const auto modelAfter = stableRepo.getProject(saturated.metadata.id.value);
+            CONTRACT(modelAfter.has_value() && modelAfter->revision.sequence == maxSeq,
+                     "stable refusal retains original in-memory revision");
+        }
+
+        // #3094 F-02: tightening the reader must not permit the ordinary-save
+        // path to overwrite an existing file that is now rejected as invalid.
+        // A genuinely new target must still save successfully.
+        {
+            std::filesystem::create_directories(tmpRoot);
+            const auto existing = tmpRoot / "existing-invalid.hy";
+            const std::string invalid = R"({"schemaVersion":"1.0.0","metadata":{},"revision":{},"content":{}})";
+            {
+                std::ofstream file(existing, std::ios::binary | std::ios::trunc);
+                file.write(invalid.data(), static_cast<std::streamsize>(invalid.size()));
+            }
+            const auto validDoc = ProjectRepository::deserializeProject(out);
+            const auto refused = ProjectRepository::commitDocumentToPath(validDoc, existing);
+            CONTRACT(refused == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure,
+                     "existing invalid canonical target cannot be overwritten as first save");
+            std::ifstream after(existing, std::ios::binary);
+            const std::string remaining((std::istreambuf_iterator<char>(after)),
+                                        std::istreambuf_iterator<char>());
+            CONTRACT(remaining == invalid, "rejected existing project retains original bytes");
+            after.close();  // Windows: release before tmpRoot cleanup.
+
+            // An existing legacy-shaped file is not a nonexistent path either.
+            // Migration is an explicit operation, never ordinary Save overwrite.
+            const auto legacy = tmpRoot / "existing-legacy.hy";
+            const std::string legacyBytes = R"({"projectId":"legacy-test","model":{}})";
+            {
+                std::ofstream file(legacy, std::ios::binary | std::ios::trunc);
+                file.write(legacyBytes.data(),
+                           static_cast<std::streamsize>(legacyBytes.size()));
+            }
+            const auto legacyRefused = ProjectRepository::commitDocumentToPath(validDoc, legacy);
+            CONTRACT(legacyRefused == huayan::application::engineering::ProjectWriteOutcome::PreCommitFailure,
+                     "ordinary save refuses to overwrite an existing legacy-shaped project");
+            std::ifstream legacyAfter(legacy, std::ios::binary);
+            const std::string legacyRemaining((std::istreambuf_iterator<char>(legacyAfter)),
+                                              std::istreambuf_iterator<char>());
+            CONTRACT(legacyRemaining == legacyBytes,
+                     "legacy-shaped project retains original bytes after refusal");
+            legacyAfter.close();  // Windows: release before tmpRoot cleanup.
+
+            const auto fresh = tmpRoot / "fresh-valid.hy";
+            const auto committed = ProjectRepository::commitDocumentToPath(validDoc, fresh);
+            CONTRACT(committed == huayan::application::engineering::ProjectWriteOutcome::Committed,
+                     "genuinely new canonical target remains writable");
+            CONTRACT(ProjectRepository::readDocumentFromPath(fresh).has_value(),
+                     "fresh canonical target is readable after commit");
+            std::filesystem::remove_all(tmpRoot);
         }
 
         // R6: extensions opaque-preserve（object/number/boolean/null 不丢失类型）

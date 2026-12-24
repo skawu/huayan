@@ -20,9 +20,19 @@ function(huayan_add_unit_test target source)
     add_test(NAME ${target}
         COMMAND ${target}
     )
+    # Qt-linked unit tests must run self-contained: PREPEND the Qt kit bin (where
+    # Qt6Test.dll / plugins live) to the existing PATH, derived from Qt6::Core.
+    # Never replace the caller's PATH: other tools/deps must stay resolvable on
+    # every platform. Without this, ctest runs fail with 0xC0000135 even though
+    # the exe builds. Platform separator keeps Windows/macOS/Linux correct.
+    if(CMAKE_HOST_WIN32)
+        set(_huayan_path_sep ";")
+    else()
+        set(_huayan_path_sep ":")
+    endif()
     set_tests_properties(${target}
         PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;PATH=$<TARGET_FILE_DIR:Qt6::Core>${_huayan_path_sep}$ENV{PATH}"
     )
 endfunction()
 

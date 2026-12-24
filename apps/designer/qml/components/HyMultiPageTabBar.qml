@@ -141,8 +141,8 @@ Item {
                         radius: 9
 
                         color: {
-                            if (closeBtn.containsMouse) {
-                                return tabBar._isCurrent ? tokens.colorDanger : Qt.lighter(tabBar.panelAltColor, 1.5)
+                            if (closeBtnArea.containsMouse) {
+                                return tabDelegate._isCurrent ? tokens.colorDanger : Qt.lighter(tabBar.panelAltColor, 1.5)
                             }
                             return "transparent"
                         }
@@ -162,7 +162,6 @@ Item {
                             onClicked: {
                                 tabBar.removePageRequested(index)
                             }
-                            property bool containsMouse: containsMouse || closeBtnArea.containsMouse
                         }
                     }
 

@@ -91,10 +91,8 @@ void DeviceActionExecutor::deliverOutcomeToOwnerThread(const msg::ActionOutcome 
     if (bindingEpoch != consumerBindingEpoch_.load(std::memory_order_acquire))
         return;
 
-    if (QThread::currentThread() == thread()) {
-        onActionOutcome(outcome, bindingEpoch);   // already on the owner thread
-        return;
-    }
+    // Always defer completion until submitActionTicket has returned and the
+    // acceptance identity has been recorded, including synchronous mock callbacks.
 
     // Context-bound queued handoff: the completion is copied into the owner
     // thread's event loop, bound to this QObject as the delivery context.  Qt
@@ -196,12 +194,13 @@ QString DeviceActionExecutor::setSetpoint(const QString &area, const QString &de
 
 bool DeviceActionExecutor::cancelAction(const QString &actionId)
 {
-    QMutexLocker lock(&m_mutex);
-    for (int i = 0; i < m_pendingActions.size(); ++i) {
-        if (m_pendingActions[i].actionId == actionId) {
-            m_pendingActions.removeAt(i);
-            emit pendingActionsChanged();
-            return true;
+    {
+        QMutexLocker lock(&m_mutex);
+        for (const auto &pending : m_pendingActions) {
+            if (pending.actionId == actionId) {
+                // Removing a local record cannot cancel a dispatched device command.
+                return false;
+            }
         }
     }
     return false;
@@ -209,8 +208,10 @@ bool DeviceActionExecutor::cancelAction(const QString &actionId)
 
 void DeviceActionExecutor::clearHistory()
 {
-    QMutexLocker lock(&m_mutex);
-    m_actionHistory.clear();
+    {
+        QMutexLocker lock(&m_mutex);
+        m_actionHistory.clear();
+    }
     emit actionHistoryChanged();
 }
 
@@ -414,16 +415,12 @@ void DeviceActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
                 // Requirement 5 / R2-4: ignore results from another session
                 // generation (stale/old session), and results whose correlation
                 // identity does not match this submission.  An empty stored
-                // correlation means the submission is still being admitted in
-                // this same call (synchronous accept), so it is not yet bound.
+                // correlation is never sufficient to admit a completion.
                 if (static_cast<std::int64_t>(p.generation) != outcome.generation)
                     return;
-                if (!p.correlationId.isEmpty()) {
-                    const QString corr =
-                        QString::fromStdString(outcome.correlationId);
-                    if (corr.isEmpty() || corr != p.correlationId)
-                        return;
-                }
+                const QString corr = QString::fromStdString(outcome.correlationId);
+                if (p.correlationId.isEmpty() || corr.isEmpty() || corr != p.correlationId)
+                    return;
                 tagPath = p.area + "/" + p.device + "/" + p.tag;
                 type = p.type;
                 value = p.value;
@@ -441,7 +438,7 @@ void DeviceActionExecutor::onActionOutcome(const msg::ActionOutcome &outcome,
 
 QString DeviceActionExecutor::generateActionId()
 {
-    return "act_" + QUuid::createUuid().toString(QUuid::WithoutBraces).left(8);
+    return "act_" + QUuid::createUuid().toString(QUuid::WithoutBraces);
 }
 
 void DeviceActionExecutor::addHistory(const QString &actionId, ActionType type,

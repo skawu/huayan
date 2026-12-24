@@ -7,7 +7,7 @@ endif()
 
 include(GNUInstallDirs)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS
+find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
     Quick
     QuickControls2
@@ -249,7 +249,7 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
              COMMAND HuayanRuntimeWidgetFreshnessTest)
 
     # #3102 / PR #3097：真实 Runtime QML 的连接设置按钮/受控 Dialog QTest。
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Test)
+    find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
     qt_add_executable(HuayanRuntimeBrokerSettingsTest
         tests/tst_runtime_broker_settings.cpp
         ../../resources.qrc
@@ -336,6 +336,26 @@ if(BUILD_TESTING OR HUAYAN_BUILD_TESTS)
         WIN32_EXECUTABLE FALSE
     )
     add_test(NAME runtime-scene-binding COMMAND HuayanRuntimeSceneBindingTest)
+    # These QGuiApplication regressions exercise QML without a desktop session.
+    # Apply offscreen only to the test processes, not the installed Runtime.
+    set_tests_properties(runtime-statusbar-datasource runtime-widget-freshness
+        runtime-action-button runtime-scene-binding PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # CLI rejection must occur before the runtime store is opened.
+    foreach(_mode IN ITEMS rollback switch)
+        set(_args --${_mode})
+        if(_mode STREQUAL "switch")
+            list(APPEND _args --package-dir "${CMAKE_CURRENT_BINARY_DIR}/nonexistent-package")
+        endif()
+        add_test(NAME runtime-cli-${_mode}-requires-activation
+            COMMAND HuayanRuntime ${_args})
+        set_tests_properties(runtime-cli-${_mode}-requires-activation PROPERTIES
+            PASS_REGULAR_EXPRESSION "RUNTIME_ACTIVATION_REQUIRED"
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            TIMEOUT 15)
+    endforeach()
+
 endif()
 
 install(

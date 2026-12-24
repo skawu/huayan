@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  HUAYAN_QT_VERSION: '6.8.3'
+  HUAYAN_QT_VERSION: '6.12.1'
   CCACHE_DIR: ${{ github.workspace }}/.ccache
 
 jobs:
@@ -49,10 +49,13 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' # upstream #1000; Qt6.11+ Windows archive layout
           host: ${{ matrix.qt_host }}
           target: desktop
           arch: ${{ matrix.qt_arch }}
-          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          tools: ${{ matrix.platform == 'win-mingw' && 'tools_mingw1510,qt.tools.win64_mingw1510' || '' }}
+          add-tools-to-path: false
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install dependencies (Linux)
@@ -73,40 +76,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # install-qt-action 把 Qt6_DIR 指向 <qt>/<kit>/lib/cmake/Qt6，其 MinGW 编译器
-          # 位于 Qt 安装根下的 <install>/Tools/mingw*/bin（不在 <kit>/bin）。
-          # 安装根随 runner/版本变化，不可硬编码 C:/Qt 或具体 mingw 目录名。
-          # 从 Qt6_DIR 向上推导安装根，唯一命中同时存在 gcc.exe/g++.exe 的工具链。
-          QT6_DIR_POSIX="$(cygpath -u "$Qt6_DIR")"
-          QT_KIT_ROOT="$(cd "$QT6_DIR_POSIX/../../.." && pwd)"
-          QT_INSTALL_ROOT="$(cd "$QT_KIT_ROOT/../.." && pwd)"
-          echo "Qt6_DIR=$Qt6_DIR"
-          echo "QT_KIT_ROOT=$QT_KIT_ROOT"
-          echo "QT_INSTALL_ROOT=$QT_INSTALL_ROOT"
-
-          mapfile -t MINGW_CANDIDATES < <(
-            find "$QT_INSTALL_ROOT/Tools" \
-              -type f \
-              -path '*/bin/g++.exe' \
-              -print 2>/dev/null |
-            sed 's#/g++\.exe$##' |
-            sort -u
-          )
-
+          : "${IQTA_TOOLS:?Qt action did not expose installed tools directory}"
+          TOOLS_ROOT="$(cygpath -u "$IQTA_TOOLS")"
+          test -d "$TOOLS_ROOT"
+          mapfile -t MINGW_CANDIDATES < <(find "$TOOLS_ROOT" -type f -path '*/bin/g++.exe' -print | sort -u)
           if [[ ${#MINGW_CANDIDATES[@]} -ne 1 ]]; then
-            printf 'MinGW candidates:\n'
-            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}"
-            echo "[FAIL] 无法唯一确定 Qt 安装根下的 MinGW 工具链（期望恰好 1 个，实际 ${#MINGW_CANDIDATES[@]} 个）。" >&2
+            echo "[FAIL] expected exactly one Qt MinGW toolchain under $TOOLS_ROOT; found ${#MINGW_CANDIDATES[@]}" >&2
+            printf '  %s\n' "${MINGW_CANDIDATES[@]:-<none>}" >&2
             exit 1
           fi
-
-          MINGW_BIN="${MINGW_CANDIDATES[0]}"
-          test -x "$MINGW_BIN/gcc.exe"
-          test -x "$MINGW_BIN/g++.exe"
-
-          echo "MINGW_BIN=$MINGW_BIN"
+          MINGW_BIN="$(dirname "${MINGW_CANDIDATES[0]}")"
+          for compiler in gcc.exe g++.exe; do
+            test -x "$MINGW_BIN/$compiler"
+            test "$("$MINGW_BIN/$compiler" -dumpfullversion)" = "15.1.0"
+            test "$("$MINGW_BIN/$compiler" -dumpmachine)" = "x86_64-w64-mingw32"
+          done
           echo "$(cygpath -w "$MINGW_BIN")" >> "$GITHUB_PATH"
-          "$MINGW_BIN/gcc.exe" --version
           "$MINGW_BIN/g++.exe" --version
 
       - name: Restore ccache

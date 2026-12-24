@@ -9,6 +9,8 @@
 #include <fstream>
 #if defined(_WIN32)
 #include <process.h>
+#else
+#include <sys/wait.h>
 #endif
 #include <iostream>
 #include <iterator>
@@ -91,7 +93,8 @@ int spawnPackageExe(const std::vector<std::string>& args)
 #else
     std::string cmd = std::string("\"") + HUAYAN_PACKAGE_EXE_PATH + "\"";
     for (const auto& a : args) cmd += " \"" + a + "\"";
-    return std::system(cmd.c_str());
+    const int status = std::system(cmd.c_str());
+    return status != -1 && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }
 #endif
@@ -611,7 +614,13 @@ int main()
             std::move(repo), std::move(projClient), std::move(assetClient));
         auto r = svc.buildRuntimePackage("snap-001", "idem-val", "tester");
         auto val = svc.validateRuntimePackage(r.packageId);
-        check(val.passed == true, "校验通过");
+        check(r.status == "built", "legacy summary build remains available");
+        check(!val.passed && val.summary == "failed", "legacy summary cannot pass formal admission");
+        bool foundAdmissionGate = false;
+        for (const auto& item : val.items) {
+            if (item.code == "PACKAGE_FORMAL_ADMISSION_UNAVAILABLE") foundAdmissionGate = true;
+        }
+        check(foundAdmissionGate, "legacy summary refusal has stable admission diagnostic");
         // 不存在的包
         auto val2 = svc.validateRuntimePackage("nonexistent-pkg");
         check(val2.passed == false, "不存在的包校验不通过");
@@ -645,6 +654,7 @@ int main()
         const auto root = makeTempRoot("t16");
         auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
             root / "packages", root / "exports");
+        auto* repoRaw = repo.get();
         auto projClient = std::make_unique<MockProjectClient>();
         auto assetClient = std::make_unique<MockAssetClient>();
         huayan::service::engineeringpackage::PackageServiceImpl svc(
@@ -715,14 +725,61 @@ int main()
 
             // E2: export the EXACT directory package and re-admit it independently.
             {
-                const auto savedCwd = std::filesystem::current_path();
-                std::filesystem::current_path(root);
+                const auto staging = root / "exports" / "exported-pkg.staging";
+                std::filesystem::create_directories(staging);
+                writeAll(staging / "guard.txt", "do-not-delete");
+                bool stagingRejected = false;
+                try {
+                    (void)svc.exportRuntimePackage(result.packageId, "exported-pkg", "tester");
+                } catch (const std::exception&) {
+                    stagingRejected = true;
+                }
+                check(stagingRejected, "已有 staging 路径必须拒绝而不是删除");
+                check(std::filesystem::exists(staging / "guard.txt"), "既有 staging 内容未被删除");
+                std::filesystem::remove_all(staging);
+
                 auto exported = svc.exportRuntimePackage(result.packageId, "exported-pkg", "tester");
-                std::filesystem::current_path(savedCwd);
                 check(exported.success, "buildFormal -> export 成功");
                 const auto reAdmit = huayan::infrastructure::runtime::RuntimePackageAdmission().admit(
-                    root / "exported-pkg");
+                    root / "exports" / "exported-pkg");
                 check(reAdmit.admitted, "导出的目录包可被原生 admit 再次接纳");
+
+                // #3111: Another process can create an empty destination after
+                // validation but before publication. POSIX rename would replace
+                // that directory; the actual repository must refuse replacement.
+                const auto lateTarget = root / "exports" / "late-export";
+                bool stagedAdmitted = false;
+                bool lateCreated = false;
+                bool lateRejected = false;
+                try {
+                    lateRejected = !repoRaw->exportFormalDirectoryTo(
+                        *pkg, "late-export", [&](const std::filesystem::path& staged) {
+                            stagedAdmitted = huayan::infrastructure::runtime::
+                                RuntimePackageAdmission().admit(staged).admitted;
+                            if (!stagedAdmitted) return false;
+                            lateCreated = std::filesystem::create_directory(lateTarget);
+                            return lateCreated;
+                        });
+                } catch (const std::exception&) {
+                    lateRejected = true;
+                }
+                check(stagedAdmitted && lateCreated && lateRejected,
+                      "并发晚到的空目标必须被拒绝，且拒绝发生在真实包校验之后");
+                check(std::filesystem::is_directory(lateTarget)
+                          && std::filesystem::is_empty(lateTarget)
+                          && !std::filesystem::exists(root / "exports" / "late-export.staging"),
+                      "晚到目标保持原样且仅清理本次自有 staging");
+            }
+
+            // #3091: a persisted record that disagrees with its admitted package must fail.
+            {
+                const auto stored = *pkg;
+                auto tampered = stored;
+                tampered.snapshotId = "tampered-snapshot";
+                (void)repoRaw->savePackage(tampered, tampered.packageVersion);
+                const auto invalid = svc.validateRuntimePackage(result.packageId);
+                check(!invalid.passed, "正式记录身份篡改后校验失败");
+                (void)repoRaw->savePackage(stored, stored.packageVersion);
             }
         }
 
@@ -818,6 +875,43 @@ int main()
         const auto admitRes =
             huayan::infrastructure::runtime::RuntimePackageAdmission().admit(outDir);
         check(admitRes.admitted, "正向流程产出的目录包可被原生 admit 独立接纳");
+
+        // Reuse the successful Test 18 inputs: only the output target changes.
+        // A credential that cannot be committed must never report success.
+        if (rc1 == 0 && rc2 == 0 && admitRes.admitted) {
+            const auto blockedDir = root / "blocked-output";
+            std::filesystem::create_directory(blockedDir);
+            const auto sentinel = blockedDir / "keep.txt";
+            writeAll(sentinel, "KEEP");
+            const auto missingDir = root / "missing-output";
+            const auto approval = [&](const std::filesystem::path& output) {
+                return spawnPackageExe({"--issue-approval", "--project", inputArg,
+                    "--key", approverKey.string(), "--approver", "release-manager",
+                    "--policy-id", "manual-release", "--decided-at",
+                    "2026-11-14T00:00:00Z", "--out", output.string()});
+            };
+            const auto sign = [&](const std::filesystem::path& output) {
+                return spawnPackageExe({"--sign-release", "--project", inputArg,
+                    "--approval", ticketPath.string(), "--key", releaseKey.string(),
+                    "--out", output.string()});
+            };
+            check(approval(missingDir / "ticket.json") == 3 &&
+                  !std::filesystem::exists(missingDir),
+                  "B1: approval rejects a missing output parent");
+            check(sign(missingDir / "bundle.json") == 3 &&
+                  !std::filesystem::exists(missingDir),
+                  "B1: signer rejects a missing output parent");
+            check(approval(blockedDir) == 3 && std::filesystem::is_directory(blockedDir),
+                  "B1: approval rejects a directory output");
+            check(sign(blockedDir) == 3 && std::filesystem::is_directory(blockedDir),
+                  "B1: signer rejects a directory output");
+            std::ifstream preserved(sentinel, std::ios::binary);
+            const std::string bytes((std::istreambuf_iterator<char>(preserved)),
+                                    std::istreambuf_iterator<char>());
+            check(bytes == "KEEP", "B1: rejected output preserves directory contents");
+        } else {
+            check(false, "B1: successful positive flow required for output failure regression");
+        }
 
         // #3097: the same real CLI path must preserve 2^53+1 exactly; an unsigned
         // narrowing or double coercion cannot reproduce this source revision.

@@ -17,10 +17,13 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <cstdint>
 
 namespace huayan::infrastructure::engineering {
 
@@ -1379,6 +1382,19 @@ ProjectRepository::commitDocumentToPathImpl(
     domain::engineering::ProjectDocument candidate = doc;
 
     const auto previous = readDocumentFromPath(target);
+    // #3094 F-02: a present but invalid/unreadable target is NOT a new project.
+    // Reader tightening must never turn an old project into a "first save" that
+    // silently overwrites its original bytes. Keep legacy/malformed targets
+    // untouched and require an explicit migration/recovery operation instead.
+    std::error_code targetStatusError;
+    const auto targetStatus = std::filesystem::symlink_status(target, targetStatusError);
+    if (targetStatusError && targetStatusError != std::errc::no_such_file_or_directory) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
+    const bool targetPresent = targetStatus.type() != std::filesystem::file_type::not_found;
+    if (targetPresent && !previous.has_value()) {
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+    }
     if (previous.has_value()) {
         // 已存在 canonical 目标 ⇒ 视为既有工程。
         //
@@ -1395,6 +1411,11 @@ ProjectRepository::commitDocumentToPathImpl(
         }
         candidate.metadata.id = previous->metadata.id;
 
+        // #3095: sequence is signed int64. At the maximum legal value there is
+        // no representable successor; fail closed before mutating candidate.
+        if (previous->revision.sequence == std::numeric_limits<int64_t>::max()) {
+            return application::engineering::ProjectWriteOutcome::PreCommitFailure;
+        }
         const int64_t nextSeq = previous->revision.sequence + 1;
         candidate.revision.revisionId = generateCanonicalId();
         candidate.revision.sequence = nextSeq;
@@ -1531,19 +1552,41 @@ bool rawTextCarriesLegacyShape(const std::string& json)
 
 }  // namespace
 
+// Only committed/path-based reads grant strict nested schema admission.
+// Designer precommit model projections are not yet assigned final revisions.
+static void requireUniqueCanonicalFields(const rapidjson::Value& object,
+                                         const char* envelope);
+static void requireCanonicalCoreFields(const rapidjson::Value& metadata,
+                                       const rapidjson::Value& revision);
+
 ProjectRepository::ProjectDocumentReadResult
 ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& target)
 {
     ProjectDocumentReadResult result;
 
+    // An existing directory (or special file) may be openable by ifstream
+    // on POSIX, but attempting to read it can throw or block. Reject it
+    // before parsing and contain a read failure even if the path changes.
+    std::error_code pathError;
+    if (!std::filesystem::is_regular_file(target, pathError)) {
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project path is not a readable regular file";
+        return result;
+    }
     std::ifstream in(target, std::ios::binary);
     if (!in) {
         result.status = ProjectDocumentReadStatus::FileUnavailable;
         result.detail = "project file cannot be opened for reading";
         return result;
     }
-    std::string json((std::istreambuf_iterator<char>(in)),
-                     std::istreambuf_iterator<char>());
+    std::string json;
+    try {
+        json.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    } catch (const std::ios_base::failure&) {
+        result.status = ProjectDocumentReadStatus::FileUnavailable;
+        result.detail = "project file could not be read completely";
+        return result;
+    }
     if (json.empty()) {
         result.status = ProjectDocumentReadStatus::FileUnavailable;
         result.detail = "project file is empty";
@@ -1602,6 +1645,43 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
     // canonical-shaped 且版本为 1.0.0：唯一反序列化路径。任何失败确定性归为损坏。
     domain::engineering::ProjectDocument doc;
     try {
+        // Reject duplicate authority keys before the decoder may visit a
+        // different occurrence than the preflight validated. Never select an
+        // arbitrary first/last metadata/revision from an ambiguous file.
+        requireUniqueCanonicalFields(d, "root");
+        if (d.HasMember("metadata") && d["metadata"].IsObject()
+            && d.HasMember("revision") && d["revision"].IsObject()) {
+            requireUniqueCanonicalFields(d["metadata"], "metadata");
+            requireUniqueCanonicalFields(d["revision"], "revision");
+            requireCanonicalCoreFields(d["metadata"], d["revision"]);
+        }
+        // Published presentation remains an opaque, extensible domain. Its
+        // known page/item collections, when present, must nevertheless keep
+        // their structural types. Otherwise a malformed array is projected
+        // as an empty canvas and a later save can silently discard contents.
+        if (d.HasMember("content") && d["content"].IsObject()) {
+            const auto& content = d["content"];
+            if (content.HasMember("presentation") && content["presentation"].IsObject()) {
+                const auto& presentation = content["presentation"];
+                if (presentation.HasMember("pages")) {
+                    const auto& pages = presentation["pages"];
+                    if (!pages.IsArray())
+                        throw std::runtime_error("canonical presentation.pages must be an array");
+                    for (const auto& page : pages.GetArray()) {
+                        if (!page.IsObject())
+                            throw std::runtime_error("canonical presentation page must be an object");
+                        if (page.HasMember("items")) {
+                            const auto& items = page["items"];
+                            if (!items.IsArray())
+                                throw std::runtime_error("canonical presentation page.items must be an array");
+                            for (const auto& item : items.GetArray())
+                                if (!item.IsObject())
+                                    throw std::runtime_error("canonical presentation item must be an object");
+                        }
+                    }
+                }
+            }
+        }
         doc = deserializeProject(json);
     } catch (const std::exception& exc) {
         result.status = ProjectDocumentReadStatus::InvalidOrCorrupt;
@@ -1647,8 +1727,8 @@ static huayan::domain::engineering::RevisionEnvelope deserializeRevisionEnvelope
             return std::string(v[k].GetString(), v[k].GetStringLength());
         return std::string{};
     };
-    auto getInt = [&](const char* k, int32_t def) -> int32_t {
-        if (v.HasMember(k) && v[k].IsInt()) return v[k].GetInt();
+    auto getInt = [&](const char* k, std::int64_t def) -> std::int64_t {
+        if (v.HasMember(k) && v[k].IsInt64()) return v[k].GetInt64();
         return def;
     };
     r.revisionId.value = getStr("revisionId");
@@ -1832,6 +1912,122 @@ bool isCanonicalRootKey(const std::string& k)
     return false;
 }
 }  // namespace
+
+
+// These small, closed authority envelopes cannot contain duplicate keys.
+// RapidJSON FindMember()/operator[] may see a different occurrence than the
+// loop-based deserializer; an ambiguous identity/revision is invalid.
+static void requireUniqueCanonicalFields(const rapidjson::Value& object,
+                                         const char* envelope)
+{
+    if (!object.IsObject()) return; // existing required-type check diagnoses this
+    for (auto it = object.MemberBegin(); it != object.MemberEnd(); ++it) {
+        const std::string_view current(it->name.GetString(),
+                                       it->name.GetStringLength());
+        for (auto prev = object.MemberBegin(); prev != it; ++prev) {
+            if (current == std::string_view(prev->name.GetString(),
+                                            prev->name.GetStringLength())) {
+                throw std::runtime_error(std::string("duplicate canonical ")
+                                         + envelope + " field: "
+                                         + std::string(current));
+            }
+        }
+    }
+}
+
+// The canonical Reader is the only place that can grant writable-open.
+// Keep its nested envelope preflight aligned with project-document.schema.json
+// instead of letting missing fields silently become domain default values.
+static void requireCanonicalCoreFields(const rapidjson::Value& metadata,
+                                const rapidjson::Value& revision)
+{
+    using ::huayan::domain::engineering::isCanonicalId;
+    auto require = [](const rapidjson::Value& obj, const char* field,
+                      const char* domain) -> const rapidjson::Value& {
+        const auto it = obj.FindMember(field);
+        if (it == obj.MemberEnd()) {
+            throw std::runtime_error(std::string("canonical ") + domain
+                                     + " missing required field: " + field);
+        }
+        return it->value;
+    };
+    auto requireId = [&](const rapidjson::Value& obj, const char* field,
+                         const char* domain) {
+        const auto& value = require(obj, field, domain);
+        if (!value.IsString()
+            || !isCanonicalId(std::string_view(value.GetString(),
+                                               value.GetStringLength()))) {
+            throw std::runtime_error(std::string("canonical ") + domain
+                                     + "." + field + " must be lowercase UUIDv4");
+        }
+    };
+    auto requireString = [&](const rapidjson::Value& obj, const char* field,
+                             const char* domain, bool nonempty) {
+        const auto& value = require(obj, field, domain);
+        if (!value.IsString() || (nonempty && value.GetStringLength() == 0)) {
+            throw std::runtime_error(std::string("canonical ") + domain
+                                     + "." + field + " must be a valid string");
+        }
+    };
+
+    requireId(metadata, "id", "metadata");
+    requireString(metadata, "name", "metadata", true);
+    static const char* kMetadataKeys[] = {
+        "id", "name", "description", "industry", "scenario"};
+    for (auto it = metadata.MemberBegin(); it != metadata.MemberEnd(); ++it) {
+        bool known = false;
+        for (const char* allowed : kMetadataKeys) {
+            if (std::string_view(it->name.GetString(),
+                                 it->name.GetStringLength()) == allowed) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            throw std::runtime_error(
+                std::string("canonical metadata unknown field: ") + it->name.GetString());
+        }
+        const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+        if ((name == "description" || name == "industry" || name == "scenario")
+            && !it->value.IsString()) {
+            throw std::runtime_error(
+                std::string("canonical metadata field must be string: ") + it->name.GetString());
+        }
+    }
+
+    requireId(revision, "revisionId", "revision");
+    const auto& sequence = require(revision, "sequence", "revision");
+    if (!sequence.IsInt64() || sequence.GetInt64() < 0) {
+        throw std::runtime_error("canonical revision.sequence must be nonnegative integer");
+    }
+    requireString(revision, "committedAt", "revision", false);
+    requireString(revision, "committedBy", "revision", false);
+    requireString(revision, "changeSummary", "revision", false);
+    static const char* kRevisionKeys[] = {
+        "revisionId", "sequence", "parentRevision", "sourceRevision",
+        "committedAt", "committedBy", "changeSummary"};
+    for (auto it = revision.MemberBegin(); it != revision.MemberEnd(); ++it) {
+        bool known = false;
+        for (const char* allowed : kRevisionKeys) {
+            if (std::string_view(it->name.GetString(),
+                                 it->name.GetStringLength()) == allowed) {
+                known = true;
+                break;
+            }
+        }
+        if (!known) {
+            throw std::runtime_error(
+                std::string("canonical revision unknown field: ") + it->name.GetString());
+        }
+        const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+        if ((name == "parentRevision" || name == "sourceRevision")
+            && !it->value.IsString() && !it->value.IsNull()) {
+            throw std::runtime_error(
+                std::string("canonical revision reference must be string or null: ")
+                + it->name.GetString());
+        }
+    }
+}
 
 domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const std::string& json)
 {
@@ -2152,44 +2348,80 @@ void ProjectRepository::loadFromDisk()
         const auto projJson = entry.path() / "project.json";
         if (!std::filesystem::exists(projJson)) continue;
 
-        auto content = readFile(projJson);
-        if (content.empty()) continue;
-
-        try {
-            auto doc = deserializeProject(content);
-            if (!doc.metadata.id.value.empty()) {
-                m_projects[doc.metadata.id.value] = std::move(doc);
-            }
-        } catch (const std::exception& e) {
-            // fail-closed：legacy/corrupt 单工程不静默吞掉，记录并跳过该目录，
-            // 不污染已加载的 canonical 工程集合。
+        // 启动恢复与 Designer/Runtime 普通打开必须由同一个 canonical Reader
+        // 判定，不得直接调用宽松的 precommit deserializer 放行损坏工程。
+        const auto read = readDocumentFromPathDiagnosed(projJson);
+        if (!read.ok()) {
+            // 保留原始文件供诊断/迁移，绝不因扫描失败覆盖或删除用户数据。
             std::cerr << "[ProjectRepository] skip unloadable project "
-                      << projJson.string() << ": " << e.what() << '\n';
+                      << projJson.string() << ": " << read.detail << '\n';
+            continue; // 同项目 validation/snapshot 亦不得成为孤立可见事实
         }
+        auto doc = std::move(read.document);
+        // Service-managed storage path is <root>/<projectId>/project.json.
+        // A misplaced valid document must not silently steal/overwrite the
+        // identity of another project when the directory scan order changes.
+        if (entry.path().filename().string() != doc.metadata.id.value) {
+            std::cerr << "[ProjectRepository] skip identity/path mismatch "
+                      << projJson.string() << ": metadata.id="
+                      << doc.metadata.id.value << '\n';
+            continue; // preserve bytes; no validation/snapshot orphan facts
+        }
+        if (m_projects.contains(doc.metadata.id.value)) {
+            std::cerr << "[ProjectRepository] skip duplicate project identity "
+                      << projJson.string() << ": metadata.id="
+                      << doc.metadata.id.value << '\n';
+            continue;
+        }
+        const std::string canonicalId = doc.metadata.id.value;
+        m_projects.emplace(canonicalId, std::move(doc));
 
-        // 加载 validation
+        // Auxiliary facts belong exclusively to the already-admitted
+        // canonical project. Never trust a validation/snapshot file's claimed
+        // projectId to inject facts into another project's in-memory index.
         const auto valJson = entry.path() / "validation.json";
         if (std::filesystem::exists(valJson)) {
-            auto valContent = readFile(valJson);
-            if (!valContent.empty()) {
-                auto val = deserializeValidation(valContent);
-                if (!val.projectId.empty()) {
-                    m_validations[val.projectId] = std::move(val);
+            try {
+                const auto valContent = readFile(valJson);
+                if (!valContent.empty()) {
+                    auto val = deserializeValidation(valContent);
+                    if (val.projectId == canonicalId) {
+                        m_validations.emplace(canonicalId, std::move(val));
+                    } else {
+                        std::cerr << "[ProjectRepository] skip validation owner mismatch "
+                                  << valJson.string() << '\n';
+                    }
                 }
+            } catch (const std::exception& e) {
+                std::cerr << "[ProjectRepository] skip invalid validation "
+                          << valJson.string() << ": " << e.what() << '\n';
             }
         }
 
-        // 加载 snapshots
+        // Historical snapshots may refer to earlier revisions, but never to
+        // another project, nor to an ID different from their persisted name.
         const auto snapDir = entry.path() / "snapshots";
         if (std::filesystem::exists(snapDir) && std::filesystem::is_directory(snapDir)) {
             for (const auto& snapEntry : std::filesystem::directory_iterator(snapDir)) {
                 if (!snapEntry.is_regular_file()) continue;
                 if (snapEntry.path().extension() != ".json") continue;
-                auto snapContent = readFile(snapEntry.path());
-                if (snapContent.empty()) continue;
-                auto snap = deserializeSnapshot(snapContent);
-                if (!snap.snapshotId.empty()) {
-                    m_snapshots[snap.snapshotId] = std::move(snap);
+                try {
+                    const auto snapContent = readFile(snapEntry.path());
+                    if (snapContent.empty()) continue;
+                    auto snap = deserializeSnapshot(snapContent);
+                    if (snap.projectId != canonicalId
+                        || snap.snapshotId.empty()
+                        || snapEntry.path().stem().string() != snap.snapshotId
+                        || m_snapshots.contains(snap.snapshotId)) {
+                        std::cerr << "[ProjectRepository] skip snapshot ownership/identity mismatch "
+                                  << snapEntry.path().string() << '\n';
+                        continue;
+                    }
+                    const auto snapshotId = snap.snapshotId;
+                    m_snapshots.emplace(snapshotId, std::move(snap));
+                } catch (const std::exception& e) {
+                    std::cerr << "[ProjectRepository] skip invalid snapshot "
+                              << snapEntry.path().string() << ": " << e.what() << '\n';
                 }
             }
         }
@@ -2494,6 +2726,12 @@ ProjectRepository::saveProjectModelStable(
             "PROJECT_VERSION_CONFLICT: project=" + key
             + " expected=" + std::to_string(baseRevision)
             + " actual=" + std::to_string(committed.revision.sequence));
+    }
+    // #3095: signed int64 has no successor at its maximum; reject before any
+    // candidate document, in-memory state, or on-disk bytes are changed.
+    if (committed.revision.sequence == std::numeric_limits<int64_t>::max()) {
+        outNewRevision = -1;
+        return application::engineering::ProjectWriteOutcome::PreCommitFailure;
     }
     const auto now = nowSec();
     const int64_t newRev = committed.revision.sequence + 1;

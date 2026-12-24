@@ -20,6 +20,7 @@
 #include <huayan/domain/engineering/CanonicalId.h>
 #include <huayan/domain/engineering/DeploymentModels.h>
 #include <huayan/domain/engineering/EngineeringContent.h>
+#include <huayan/domain/engineering/IndustrialObjectModel.h>
 #include <huayan/domain/engineering/ModelValidationResult.h>
 #include <huayan/domain/engineering/Module.h>
 #include <huayan/domain/engineering/PackageModels.h>
@@ -103,6 +104,49 @@ private slots:
         QCOMPARE(doc.model.pages.size(), std::size_t{1});
         QCOMPARE(doc.assetReferences.size(), std::size_t{1});
         QVERIFY(doc.deploymentProfileRef.profileId.empty());
+    }
+
+    void testIndustrialObjectInstanceRespectsDefinition()
+    {
+        eng::ObjectTypeDefinition pump;
+        pump.id = eng::generateCanonicalId();
+        pump.version = "1.0.0";
+        pump.name = "Centrifugal pump";
+        eng::ObjectMemberDefinition rated;
+        rated.id = eng::generateCanonicalId();
+        rated.name = "Rated pressure";
+        rated.category = eng::ObjectMemberCategory::Parameter;
+        rated.valueType = eng::ObjectValueType::Number;
+        rated.configurable = true;
+        pump.members.push_back(rated);
+        eng::ObjectMemberDefinition measurement;
+        measurement.id = eng::generateCanonicalId();
+        measurement.name = "Outlet pressure";
+        measurement.category = eng::ObjectMemberCategory::Measurement;
+        measurement.valueType = eng::ObjectValueType::Number;
+        measurement.configurable = false;
+        pump.members.push_back(measurement);
+        QVERIFY(eng::validateObjectType(pump).empty());
+
+        eng::IndustrialObjectInstance secondPump;
+        secondPump.id = eng::generateCanonicalId();
+        secondPump.typeRef = {pump.id, pump.version};
+        secondPump.name = "Pump 2";
+        secondPump.parameterValues.insert({rated.id.value, eng::ObjectScalar{1.6}});
+        QVERIFY(eng::validateObjectInstance(pump, secondPump).empty());
+
+        secondPump.parameterValues.insert({measurement.id.value, eng::ObjectScalar{86.5}});
+        const auto invalid = eng::validateObjectInstance(pump, secondPump);
+        QVERIFY(!invalid.empty());
+        QCOMPARE(QString::fromStdString(invalid.front().code),
+                 QStringLiteral("override-not-permitted"));
+        secondPump.parameterValues.erase(measurement.id.value);
+
+        secondPump.typeRef.version = "latest";
+        const auto unresolved = eng::validateObjectInstance(pump, secondPump);
+        QVERIFY(!unresolved.empty());
+        QCOMPARE(QString::fromStdString(unresolved.front().code),
+                 QStringLiteral("unresolved-definition-version"));
     }
 
     /// 严重度可转字符串（canonical 提供的 toString 契约）。

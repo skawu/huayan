@@ -49,7 +49,7 @@
         "desktop-core",
         "full-platform"
       ],
-      "note": "MQTT 客户端；desktop-core/full-platform 经 HUAYAN_BUILD_MQTT 启用。"
+      "note": "MQTT 客户端；desktop-core/full-platform 经 HUAYAN_BUILD_MQTT 启用。MinGW 构建保留 v1.3.16 锁定源码，仅在构建目录应用上游 cfa4620c72c8d93ded04be602d367d886512dfc9 的 MQTTAsync_init 本地 rc 类型兼容修复；原/派生源码 SHA-256 由 PahoMqtt.cmake 校验。"
     },
     {
       "name": "open62541",
@@ -67,8 +67,8 @@
     },
     {
       "name": "rapidjson",
-      "commit": "f54b0e47a08782a6131cc3d60f94d038fa6e0a51",
-      "version": "v1.1.0",
+      "commit": "3b2441b87f99ab65f37b141a7b548ebadb607b96",
+      "version": "v1.1.0+upstream.3b2441b",
       "required": true,
       "localDir": "rapidjson",
       "sourceType": "submodule",
@@ -81,7 +81,7 @@
         "gateway-dev",
         "full-platform"
       ],
-      "note": "JSON 解析；全 Scope 通用。"
+      "note": "JSON 解析；全 Scope 通用。v1.1.0 的直接后续上游修复 #718（GCC 14 兼容），无其他依赖变化。"
     }
   ]
 }

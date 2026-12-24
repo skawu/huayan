@@ -524,6 +524,24 @@ RuntimePackageAdmissionResult RuntimePackageAdmission::admit(const std::filesyst
             return r;
         }
 
+        // /1 has no canonical non-empty reference resolver. Do not accept a
+        // package claiming a dependency closure not supported by its signed source.
+        if (sourceDoc.HasMember("references")) {
+            const auto& refs = sourceDoc["references"];
+            if (!refs.IsArray() || !refs.Empty()) {
+                reject(r, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH",
+                       "non-empty or malformed source references are not supported by /1",
+                       "resources/project.json");
+                return r;
+            }
+        }
+        if (!signedDependencies.empty()) {
+            reject(r, "PACKAGE_RELEASE_DEPENDENCY_MISMATCH",
+                   "non-empty baseline dependencies are not supported by the signed /1 source",
+                   "resources/release-baseline.json");
+            return r;
+        }
+
         if (!buildFormalRuntimeProjection(sourceDoc, *bpid, *bseq, *brid, *bid, "", projection)) {
             reject(r, "PACKAGE_RUNTIME_PROJECTION_INVALID",
                    projection.errorMessage, "resources/project.json");

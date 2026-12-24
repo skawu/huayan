@@ -96,7 +96,7 @@ QVariantMap buildDocument()
     item[QStringLiteral("id")] = QStringLiteral("metric-pressure");
     item[QStringLiteral("type")] = QStringLiteral("widget");
     item[QStringLiteral("bindingModels")] = bindingModels;
-    // 简单 bindings 投影：只含 P15 编辑关心的字段，刻意不含 enabled/transform/options
+    // 简单 bindings 投影：只含 bindings 编辑关心的字段，刻意不含 enabled/transform/options
     // （模拟真实「正式模型带这些字段、而简单投影不含」的情形）。
     QVariantList simpleBindings;
     QVariantMap sb;
@@ -125,7 +125,7 @@ QVariantMap buildDocument()
     items.append(item2);
 
     QVariantMap page;
-    page[QStringLiteral("id")] = QStringLiteral("P11");
+    page[QStringLiteral("id")] = QStringLiteral("canvas");
     page[QStringLiteral("title")] = QStringLiteral("Monitor");
     page[QStringLiteral("items")] = items;
 
@@ -309,7 +309,7 @@ int main()
             item[QStringLiteral("bindingModels")] = QVariantList() << formal;
             item[QStringLiteral("bindings")] = QVariantList() << contradictions.at(i);
             QVariantMap page;
-            page[QStringLiteral("id")] = QStringLiteral("P11");
+            page[QStringLiteral("id")] = QStringLiteral("canvas");
             page[QStringLiteral("title")] = QStringLiteral("TypeGuard");
             page[QStringLiteral("items")] = QVariantList() << item;
             QVariantMap project;

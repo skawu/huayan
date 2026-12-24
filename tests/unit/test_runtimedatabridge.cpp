@@ -196,6 +196,15 @@ private slots:
         QVariantMap info = bridge.getTagInfo(QStringLiteral("quality.check"));
         QVERIFY(!info.isEmpty());
 
+        int stateNotices = 0;
+        int valueNotices = 0;
+        QObject::connect(&bridge, &RuntimeDataBridge::tagRuntimeStateChanged, &bridge,
+            [&](const QString &name) {
+                if (name == QStringLiteral("quality.check")) ++stateNotices;
+            });
+        QObject::connect(&bridge, &RuntimeDataBridge::tagValueChanged, &bridge,
+            [&](const QString &, const QVariant &) { ++valueNotices; });
+
         // 通过元对象调用 quality 处理，模拟协议适配器 quality 信号。
         QMetaObject::invokeMethod(&bridge, "handleTagQualityReceived",
             Qt::DirectConnection,
@@ -209,6 +218,9 @@ private slots:
         QCOMPARE(info.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Bad));
         const QVariantMap snapshotInfo = bridge.snapshot().value(QStringLiteral("quality.check")).toMap();
         QCOMPARE(snapshotInfo.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Bad));
+        QVERIFY(stateNotices > 0);
+        QCOMPARE(valueNotices, 0);
+        QCOMPARE(bridge.getTagValue(QStringLiteral("quality.check")).toDouble(), 50.0);
     }
 
     void testQualityWithOutOfRangeValue()

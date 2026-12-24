@@ -11,3 +11,6 @@ HyCompressor 1.0 HyCompressor.qml
 HyPipeConnector 1.0 HyPipeConnector.qml
 HyPipeSegment 1.0 HyPipeSegment.qml
 HyFan 1.0 HyFan.qml
+HyIndustrialReadOnlyDevice 1.0 HyIndustrialReadOnlyDevice.qml
+HyIndustrialMotor 1.0 HyIndustrialMotor.qml
+HyIndustrialBeltConveyor 1.0 HyIndustrialBeltConveyor.qml

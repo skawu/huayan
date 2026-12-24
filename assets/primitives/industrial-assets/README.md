@@ -14,3 +14,4 @@ Last updated: 2026-06-24
 - `components/`：工业组件定义，声明设计态入口、运行态入口、属性、绑定点和动作。
 
 资产契约以 `schemas/assets/*.schema.json` 为准。核心模型和校验逻辑位于 `src/domain/.../assets` 与 `src/application/.../assets`。
+静态资产浏览缩略图位于相邻的 `../industrial-thumbnails/`，与需完整登记的工业定义包分离。

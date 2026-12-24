@@ -314,6 +314,45 @@ private slots:
         QVERIFY(bridge.isConnected());
     }
 
+    void unit_queued_samples_cannot_cross_reconnect()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.connectToBroker();
+        QSignalSpy samples(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
+        std::thread oldSession([&] {
+            port->pushTag("test/value", 11.0, 0);
+        });
+        oldSession.join();
+        QCOMPARE(samples.count(), 0);
+        bridge.disconnectFromBroker();
+        bridge.connectToBroker();
+        QCoreApplication::processEvents();
+        QCOMPARE(samples.count(), 0);
+        std::thread newSession([&] {
+            port->pushTag("test/value", 22.0, 0);
+        });
+        newSession.join();
+        QTRY_COMPARE(samples.count(), 1);
+        QCOMPARE(samples.at(0).at(1).toDouble(), 22.0);
+    }
+
+    void unit_queued_source_cannot_cross_reconnect()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.connectToBroker();
+        std::thread oldSession([&] {
+            port->pushSource("old-session-only", "mqtt");
+        });
+        oldSession.join();
+        bridge.disconnectFromBroker();
+        bridge.connectToBroker();
+        QCoreApplication::processEvents();
+        for (const auto &item : bridge.diagnostics())
+            QVERIFY(item.toMap().value("name").toString() != QStringLiteral("old-session-only"));
+    }
+
     void unit_diagnostics_changed_allows_reentrant_qml_style_readback()
     {
         // QML's diagnostics binding immediately calls diagnostics() when the
@@ -607,10 +646,14 @@ private slots:
 
         QSignalSpy completed(
             &ex, &huayan::control::DeviceActionExecutor::actionCompleted);
-        ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
+        const QString id = ex.executeAction(QStringLiteral("toggle"), QStringLiteral("a"),
                          QStringLiteral("b"), QStringLiteral("c"), 1.0);
-
-        QCOMPARE(completed.count(), 1);
+        QVERIFY(ex.isActionPending(id));
+        QCOMPARE(completed.count(), 0); // ticket identity must be recorded before completion
+        QTRY_COMPARE(completed.count(), 1);
+        QVERIFY(!ex.isActionPending(id));
+        QCOMPARE(completed.first().at(0).toString(), id);
+        QVERIFY(completed.first().at(1).toBool());
         QCOMPARE(port->submitted.size(), std::size_t(1));
     }
 
@@ -641,8 +684,14 @@ private slots:
             QStringLiteral("b"), QStringLiteral("c"), 2.0);
         QVERIFY(ex.isActionPending(id));
 
+        QSignalSpy completed(&ex, &huayan::control::DeviceActionExecutor::actionCompleted);
         port->completeReal(id.toStdString(), true, "confirmed");
+        QVERIFY(ex.isActionPending(id));
+        QCOMPARE(completed.count(), 0);
+        QTRY_COMPARE(completed.count(), 1);
         QVERIFY(!ex.isActionPending(id));
+        QCOMPARE(completed.first().at(0).toString(), id);
+        QVERIFY(completed.first().at(1).toBool());
     }
 
     // ── R2-1: real async connection lifecycle ───────────────────────────
@@ -1470,12 +1519,19 @@ private slots:
 
         // A result whose correlation this adapter never issued must not finish
         // the action (R2-4).
+        QSignalSpy completed(&ex, &huayan::control::DeviceActionExecutor::actionCompleted);
         port->completeForeign(id.toStdString());
+        QCoreApplication::processEvents(); // drain the owner-thread handoff before rejecting
         QVERIFY(ex.isActionPending(id));
+        QCOMPARE(completed.count(), 0);
 
         // The matching correlation does finish it.
         port->completeReal(id.toStdString(), true, "confirmed");
+        QVERIFY(ex.isActionPending(id));
+        QTRY_COMPARE(completed.count(), 1);
         QVERIFY(!ex.isActionPending(id));
+        QCOMPARE(completed.first().at(0).toString(), id);
+        QVERIFY(completed.first().at(1).toBool());
     }
 
     void correlation_acceptance_alone_does_not_complete_real_action()
@@ -1800,6 +1856,7 @@ private slots:
         stale.success = true;
         stale.generation = oldPort->sessionGeneration();
         oldPort->deliverOutcome(stale);
+        QCoreApplication::processEvents();
         QVERIFY(executor.isActionPending(staleId));
 
         // ... while a new-port completion still finishes the right action once.
@@ -1817,12 +1874,18 @@ private slots:
         ok.message = "confirmed";
         ok.generation = newPort->sessionGeneration();
         newPort->deliverOutcome(ok);
+        QVERIFY(executor.isActionPending(id));
+        QCOMPARE(completed.count(), 0);
+        QTRY_COMPARE(completed.count(), 1);
         QVERIFY(!executor.isActionPending(id));
-        QCOMPARE(completed.count(), 1);
+        QVERIFY(executor.isActionPending(staleId));
+        QCOMPARE(completed.first().at(0).toString(), id);
+        QVERIFY(completed.first().at(1).toBool());
 
         // Stale/foreign/duplicate outcomes still complete nothing.
         msg::ActionOutcome duplicate = ok;
         newPort->deliverOutcome(duplicate);
+        QCoreApplication::processEvents();
         QCOMPARE(completed.count(), 1);
     }
 
@@ -1915,11 +1978,16 @@ private slots:
         ok.message = "new-binding confirm";
         ok.generation = newPort->sessionGeneration();
         newPort->deliverOutcome(ok);
+        QVERIFY(executor.isActionPending(id));
+        QCOMPARE(completed.count(), 0);
+        QTRY_COMPARE(completed.count(), 1);
         QVERIFY(!executor.isActionPending(id));
-        QCOMPARE(completed.count(), 1);
+        QCOMPARE(completed.first().at(0).toString(), id);
+        QVERIFY(completed.first().at(1).toBool());
 
         // ... while stale/foreign/duplicate outcomes stay rejected.
         newPort->deliverOutcome(ok);   // duplicate
+        QCoreApplication::processEvents();
         QCOMPARE(completed.count(), 1);
         msg::ActionOutcome foreign;
         foreign.actionId = pendingId.toStdString();
@@ -1927,6 +1995,7 @@ private slots:
         foreign.success = true;
         foreign.generation = newPort->sessionGeneration();
         newPort->deliverOutcome(foreign);
+        QCoreApplication::processEvents();
         QCOMPARE(completed.count(), 1);
         QVERIFY(executor.isActionPending(pendingId));
     }

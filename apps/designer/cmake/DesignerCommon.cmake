@@ -140,7 +140,24 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     # environment self-contained so real-event QTest runs don't depend on the
     # caller's PATH (0xC0000135 otherwise).
     set_tests_properties(Designer.Shell.${_suffix} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;PATH=$<TARGET_FILE_DIR:Qt6::Core>")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QML2_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml;QML_IMPORT_PATH=$<TARGET_FILE_DIR:Qt6::Core>/../qml")
+    # Prepend the selected Qt kit instead of replacing PATH: OpenSSL and the
+    # compiler runtime also need their existing loader search paths.
+    if(WIN32)
+        set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
+            ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+        if(OPENSSL_ROOT_DIR AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+            # Expose only the exact runtime DLL, not the whole OpenSSL toolchain
+            # bin directory: MSYS2 UCRT64 also ships competing MinGW C++ runtime
+            # DLLs which must not shadow the compiler runtime selected by Qt.
+            set(_crypto_dir "${CMAKE_BINARY_DIR}/designer-test-openssl")
+            file(MAKE_DIRECTORY "${_crypto_dir}")
+            configure_file("${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                           "${_crypto_dir}/libcrypto-3-x64.dll" COPYONLY)
+            set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_crypto_dir}")
+        endif()
+    endif()
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])
@@ -156,6 +173,8 @@ function(huayan_designer_add_unit_test _suffix _main_src)
         ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
     )
     huayan_designer_test_common(${_target})
+    # 与 QML 测试宏一致暴露源码根：纯 C++ 测试可读取随仓库提供的 canonical 样例做实证。
+    target_compile_definitions(${_target} PRIVATE HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")
     add_test(NAME Designer.Persistence.${_suffix} COMMAND ${_target})
     if(_arg_TIMEOUT)
         set_tests_properties(Designer.Persistence.${_suffix} PROPERTIES

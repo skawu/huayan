@@ -1,0 +1,57 @@
+name: Setup MinGW OpenSSL 3 development dependency
+description: Install the official signed MSYS2 UCRT64 OpenSSL 3 package for development verification.
+inputs:
+  compiler:
+    description: Install UCRT64 GCC for Qt-free scopes; Qt scopes use the exact Qt Kit compiler.
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Set up UCRT64 package environment
+      id: mingw-msys2
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        release: false
+        update: true
+        cache: true
+        # Initialize the official keyring and compiler using the setup action.
+        # The rolling repository now resolves openssl to 4.x, not the Qt Kit's
+        # required 3.x ABI. Install the pinned official package separately.
+        install: ${{ inputs.compiler == 'true' && 'mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ca-certificates' || 'mingw-w64-ucrt-x86_64-ca-certificates' }}
+    - name: Install pinned official OpenSSL 3 package
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        archive='mingw-w64-ucrt-x86_64-openssl-3.6.5-1-any.pkg.tar.zst'
+        work="$(mktemp -d)"
+        trap 'rm -rf "$work"' EXIT
+        cd "$work"
+        curl --fail --location --silent --show-error "https://repo.msys2.org/mingw/ucrt64/$archive" -o "$archive"
+        curl --fail --location --silent --show-error "https://repo.msys2.org/mingw/ucrt64/$archive.sig" -o "$archive.sig"
+        printf '%s  %s\n' '773e021ebad83f14b5c103db467411e8ff064663e1c7e7f730e2be72f4117064' "$archive" | sha256sum -c -
+        printf '%s  %s\n' '77e1f439fbd7e0b6d8bdc372c12ec92d91f643a98393f5271b9b90692c819703' "$archive.sig" | sha256sum -c -
+        # Preserve the initialized MSYS2 keyring. Explicitly require the
+        # detached signature for this local-file transaction; no keyring reset.
+        sed -E '/^[[:space:]#]*LocalFileSigLevel[[:space:]]*=/d; /^\[options\]/a LocalFileSigLevel = Required' /etc/pacman.conf > "$work/pacman.conf"
+        grep -Fx 'LocalFileSigLevel = Required' "$work/pacman.conf"
+        pacman --config "$work/pacman.conf" -U --noconfirm "$work/$archive"
+    - name: Verify installed OpenSSL development version
+      shell: msys2 {0}
+      run: |
+        set -euo pipefail
+        pacman -Q mingw-w64-ucrt-x86_64-openssl
+        test "$(pacman -Q mingw-w64-ucrt-x86_64-openssl)" = 'mingw-w64-ucrt-x86_64-openssl 3.6.5-1'
+        /ucrt64/bin/openssl.exe version
+    - name: Export GNU OpenSSL development and runtime paths
+      shell: pwsh
+      env:
+        MSYS2_LOCATION: ${{ steps.mingw-msys2.outputs.msys2-location }}
+      run: |
+        $root = Join-Path $env:MSYS2_LOCATION 'ucrt64'
+        foreach ($file in @('include/openssl/evp.h','lib/libcrypto.dll.a','bin/libcrypto-3-x64.dll')) {
+          if (-not (Test-Path (Join-Path $root $file))) { throw "Missing MinGW OpenSSL file: $file" }
+        }
+        "OPENSSL_ROOT_DIR=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+        (Join-Path $root 'bin') | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append

@@ -99,3 +99,48 @@ function assetCatalog() {
         { category: "Route Status", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact route exception or interlock badge" }
     ]
 }
+
+// Shared source/version decision for canvas and project impact view. Never pick a
+// first/last version from an ambiguous catalog or infer a version for legacy items.
+function resolveComponentVersion(widget, installed, project) {
+    const w = widget || {}
+    const id = String(w.assetId || w.componentType || "")
+    const version = String(w.sourceVersion || "")
+    const declared = String(w.assetSource || "")
+    const result = (state, source, definition) => ({state: state, source: source, definition: definition || null})
+    if (!id || (!w.assetId && !version && !declared)) return result("untracked", "")
+    if (!version) return result("unlocked", declared)
+    if (declared && declared !== "installed" && declared !== "project") return result("blocked", declared)
+    const match = entries => Array.from(entries || []).filter(c => c && String(c.id || "") === id)
+    const a = declared === "project" ? [] : match(installed)
+    const u = declared === "installed" ? [] : match(project)
+    if (a.length && u.length) return result("blocked", "")
+    const source = declared || (u.length ? "project" : (a.length ? "installed" : ""))
+    const candidates = u.length ? u : a
+    if (candidates.length !== 1 || !candidates[0].version) return result("blocked", source)
+    const def = candidates[0]
+    return result(String(def.version) === version ? "current" : "upgrade", source, def)
+}
+
+// Only an exact installed identity supplies locked-instance property metadata.
+function instanceMetadataDecision(widget, installed, project) {
+    const w = widget || {}
+    const id = String(w.assetId || "")
+    const version = String(w.sourceVersion || "")
+    const source = String(w.assetSource || "")
+    const result = (state, properties) => ({state: state, properties: properties || []})
+    if (source === "project") return result("legacy")
+    if (!id || !version) return source === "installed" ? result("blocked") : result("legacy")
+    if (!w.fromAssetCatalog && !source) return result("legacy")
+    if (source && source !== "installed") return result("blocked")
+    const matches = entries => Array.from(entries || []).filter(c => c && String(c.id || "") === id && String(c.version || "") === version)
+    const a = matches(installed)
+    if (!source) {
+        const u = matches(project)
+        if (u.length) return a.length || u.length !== 1 ? result("blocked") : result("legacy")
+    }
+    if (a.length !== 1 || String(a[0].type || "") !== String(w.type || "")
+            || a[0].propertySchema === undefined || a[0].propertySchema === null)
+        return result("blocked")
+    return result("verified", Array.from(a[0].propertySchema))
+}

@@ -61,6 +61,29 @@ class BoundaryValidationTests(unittest.TestCase):
         (self.root / "src/domain/model.hpp").write_text("struct Model {};\n", encoding="utf-8")
         self.assertEqual([], self.validate())
 
+    def test_retired_sdk_absence_does_not_fail_but_reintroduced_sdk_must_declare_baseline(self) -> None:
+        self.rules["cxx_standard_files"] = ["CMakeLists.txt"]
+        self.rules["cxx_standard_optional_files"] = ["sdk/cpp/CMakeLists.txt"]
+        sdk = self.root / "sdk/cpp/CMakeLists.txt"
+        sdk.unlink()
+        self.assertEqual([], self.validate())
+        sdk.write_text("add_library(hy_sdk INTERFACE)\n", encoding="utf-8")
+        self.assertTrue(any("sdk/cpp/CMakeLists.txt 的 C++ 标准" in e for e in self.validate()))
+        sdk.write_text("set(CMAKE_CXX_STANDARD 20)\n", encoding="utf-8")
+        self.assertEqual([], self.validate())
+
+    def test_removed_historical_sdk_not_required_by_current_baseline(self) -> None:
+        # #2980 removed the old SDK snapshot. Retain SDK scanning if a new
+        # SDK is introduced, but do not require its obsolete entry point.
+        self.rules["cxx_standard_files"] = ["CMakeLists.txt"]
+        sdk = self.root / "sdk/cpp/CMakeLists.txt"
+        sdk.unlink()
+        self.assertEqual([], self.validate())
+        sdk.write_text("set(CMAKE_CXX_STANDARD 17)\n", encoding="utf-8")
+        self.assertTrue(any("C++ 标准降级" in error for error in self.validate()))
+        (self.root / "CMakeLists.txt").unlink()
+        self.assertTrue(any("缺少 C++ 技术基线文件：CMakeLists.txt" in error for error in self.validate()))
+
     def test_wrong_root_cxx_standard_fails(self) -> None:
         (self.root / "CMakeLists.txt").write_text(
             "set(CMAKE_CXX_STANDARD 17)\n", encoding="utf-8"

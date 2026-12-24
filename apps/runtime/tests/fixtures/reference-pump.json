@@ -6,8 +6,8 @@
     "description": "S0 approved reference industrial pump application for the Trial Bundle usage gate (#2917 / #2908)."
   },
   "revision": {
-    "revisionId": "rev-reference-pump-1",
-    "sequence": 1,
+    "revisionId": "f1234567-89ab-4cde-8f01-23456789abce",
+    "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-10-10T00:00:00Z",
     "committedBy": "owner-s0",

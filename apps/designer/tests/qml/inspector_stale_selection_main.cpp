@@ -62,6 +62,11 @@ int main(int argc, char* argv[])
     qputenv("APPDATA", tmpRoot);
     qputenv("LOCALAPPDATA", tmpRoot);
     qputenv("USERPROFILE", tmpRoot);
+    qputenv("HUAYAN_HOME_DIR", tmpRoot);
+    qputenv("HOME", tmpRoot);
+    qputenv("XDG_DATA_HOME", tmpRoot + "/data");
+    qputenv("XDG_CONFIG_HOME", tmpRoot + "/config");
+    qputenv("XDG_CACHE_HOME", tmpRoot + "/cache");
 
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
@@ -81,7 +86,7 @@ int main(int argc, char* argv[])
     window->setWidth(1920); window->setHeight(1080); window->show();
     QTest::qWait(300);
 
-    // 新建空白工程并进入 P11，得到可编辑画布（无预设图元）。
+    // 新建空白工程并进入 canvas，得到可编辑画布（无预设图元）。
     const bool created = QMetaObject::invokeMethod(window, "createAndOpenNewProject", Qt::DirectConnection,
         Q_ARG(QVariant, QVariant(QStringLiteral("G1-陈旧选中回归"))));
     eng::check(created, "create new project");
@@ -89,7 +94,7 @@ int main(int argc, char* argv[])
     QTest::qWait(150);
 
     QObject* canvas = eng::canvasItem(window);
-    eng::check(canvas != nullptr, "P11 canvas instantiated");
+    eng::check(canvas != nullptr, "canvas canvas instantiated");
 
     // 添加两个真实图元 A、B（IndustrialMetricCard）。
     QVariantMap info;

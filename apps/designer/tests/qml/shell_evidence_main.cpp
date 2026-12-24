@@ -29,18 +29,18 @@ struct PageSpec {
 };
 
 // 固定页面 → 工作区映射（与 HyDesignerShell.workspaceIdForPage 一致）。
-// 权威来源为已冻结 IA 基线 HY-UX-DES-002 v1.2：数据=P13–P14、逻辑=P15–P16、
-// 运行配置=P17–P21（不得把历史 QML 导航反向提升为批准基线，#2991）。
+// 权威来源为已冻结 IA 基线 HY-UX-DES-002 v1.2：数据=dataSources–tags、逻辑=bindings–actionEditor、
+// 运行配置=alarmRules–diagnostics（不得把历史 QML 导航反向提升为批准基线，#2991）。
 const QVector<PageSpec> kPages = {
-    { QStringLiteral("P04"), QStringLiteral("project") },
-    { QStringLiteral("P08"), QStringLiteral("model") },
-    { QStringLiteral("P11"), QStringLiteral("screen") },
-    { QStringLiteral("P15"), QStringLiteral("logic") },
-    { QStringLiteral("P17"), QStringLiteral("run") },
-    { QStringLiteral("P18"), QStringLiteral("run") },
-    { QStringLiteral("P19"), QStringLiteral("run") },
-    { QStringLiteral("P21"), QStringLiteral("run") },
-    { QStringLiteral("P23"), QStringLiteral("publish") },
+    { QStringLiteral("projectOverview"), QStringLiteral("project") },
+    { QStringLiteral("modelDefinition"), QStringLiteral("model") },
+    { QStringLiteral("canvas"), QStringLiteral("screen") },
+    { QStringLiteral("bindings"), QStringLiteral("logic") },
+    { QStringLiteral("alarmRules"), QStringLiteral("run") },
+    { QStringLiteral("historyTrend"), QStringLiteral("run") },
+    { QStringLiteral("validation"), QStringLiteral("run") },
+    { QStringLiteral("diagnostics"), QStringLiteral("run") },
+    { QStringLiteral("publish"), QStringLiteral("publish") },
 };
 
 QString sha256OfFile(const QString& path)
@@ -95,10 +95,10 @@ int main(int argc, char* argv[])
     std::function<void()> driveNext = [&]() {
         if (step >= kPages.size()) {
             // 收尾。
-            const QString p04Path = outDir + QStringLiteral("/at02-P04-1920x1080.png");
-            if (QFile::exists(p04Path)) {
+            const QString overviewPath = outDir + QStringLiteral("/at02-overview-1920x1080.png");
+            if (QFile::exists(overviewPath)) {
                 QFile::remove(primaryOutput);
-                QFile::copy(p04Path, primaryOutput);
+                QFile::copy(overviewPath, primaryOutput);
             }
 
             const QString manifestPath = outDir + QStringLiteral("/at02-visual-evidence.json");

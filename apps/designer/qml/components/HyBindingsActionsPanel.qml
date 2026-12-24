@@ -37,21 +37,11 @@ Rectangle {
     // objectBindings / selectedObjectId / selectedObjectBindableProperties，
     // 并调用 bindTagToSelectedObject / unbindTagFromSelectedObject 持久化绑定。
     property var hostShell: null
-    // 原型自给：壳内无宿主选中项时，默认使用参考泵样例节点，使绑定/动作编辑与
-    // 列表可演示（宿主 HyDesignerWindow 会显式设置 selectedItem 覆盖此默认）。
-    property var selectedItem: ({
-        nodeData: {
-            bindings: {
-                "颜色": { tag: "Belt101.runState", sourcePath: "Belt101.runState / faultState", fallbackValue: "" },
-                "状态文本": { tag: "Belt101.displayName", sourcePath: "Belt101.displayName", fallbackValue: "" }
-            },
-            actions: {
-                "故障": { type: "writeTag", tag: "Belt101.alarmAck", value: "true" }
-            }
-        }
-    })
+    // 实际选中对象由宿主注入，不以演示节点填补缺失工程数据。
+    property var selectedItem: null
+    readonly property bool actionEditingAvailable: !hostShell && !!selectedItem
     property var bindingPropertyOptions: hostShell ? (hostShell.selectedObjectBindableProperties || []) : []
-    property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : (root.hasSelectedObject)
+    property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : false
     property string bindingProperty: ""
     property string bindingTag: ""
     property string bindingSourcePath: ""
@@ -82,17 +72,93 @@ Rectangle {
     // 当前对象上下文：只展示用户可读名称/类型与绑定分布，不把 objectId/sourceRef 当主操作语言。
     property string tagSearch: ""
     property string bindingStatusMessage: ""
+    property var industrialMemberChoices: []
+    property int selectedMemberChoiceIndex: -1
+    property string selectedMemberConnectionId: ""
+    property var currentMemberRefs: []
+    function refreshSelectedMemberRefs() {
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        const oid = root.hostShell ? String(root.hostShell.selectedObjectId || "") : ""
+        root.currentMemberRefs = ctrl && ctrl.hasEditingSession && oid
+            ? (ctrl.editingMemberPresentationRefs() || []).filter(function(r) { return r.widgetId === oid })
+            : []
+    }
+    function resetMemberSelection() {
+        root.selectedMemberConnectionId = ""
+        root.selectedMemberChoiceIndex = -1
+        root.memberLinkFeedback = ""
+        root.refreshSelectedMemberRefs()
+    }
+    property string memberLinkFeedback: ""
+    function reloadMemberChoices() {
+        const ctrl = (typeof projectDocumentController !== "undefined")
+            ? projectDocumentController : null
+        if (!ctrl || !ctrl.hasEditingSession) {
+            root.industrialMemberChoices = []
+            root.resetMemberSelection()
+            return
+        }
+        const connections = ctrl.editingMeasurementConnections() || []
+        const objects = ctrl.editingObjectInstances() || []
+        const types = ctrl.editingObjectTypes() || []
+        const apps = ctrl.editingApplicationInstances() || []
+        const choices = []
+        for (let i = 0; i < connections.length; ++i) {
+            const c = connections[i]
+            const t = c && c.target
+            if (!t || !c.id) continue
+            const obj = objects.find(function(o) { return o.id === t.objectInstanceId })
+            if (!obj) continue
+            const type = types.find(function(d) {
+                return d.id === obj.typeRef.id && d.version === obj.typeRef.version
+            })
+            const m = type && (type.members || []).find(function(x) { return x.id === t.memberId })
+            if (!m) continue
+            const app = apps.find(function(a) { return a.id === c.applicationInstanceId })
+            if (!app || c.direction !== "Read" || c.resolution !== "Unresolved") continue
+            choices.push({ id:c.id, objectId:obj.id, applicationId:app.id,
+                name:app.name + " / " + obj.name + " / " + m.name })
+        }
+        root.industrialMemberChoices = choices
+        root.selectedMemberChoiceIndex = choices.findIndex(function(c) { return c.id === root.selectedMemberConnectionId })
+        if (root.selectedMemberChoiceIndex < 0) root.selectedMemberConnectionId = ""
+        root.refreshSelectedMemberRefs()
+    }
+    function linkSelectedIndustrialMember() {
+        const chosen = root.industrialMemberChoices.find(function(c) { return c.id === root.selectedMemberConnectionId })
+        if (!chosen || !hostShell || !root.bindingProperty) {
+            root.memberLinkFeedback = "请先选择当前组件的显示属性和具体工业对象测量成员"
+            return
+        }
+        const ok = hostShell.linkSelectedWidgetToMemberConnection(chosen.id, root.bindingProperty)
+        root.memberLinkFeedback = ok
+            ? "已建立工程成员引用（设计态）；不代表已有实时值"
+            : (hostShell.statusMessage || "成员引用创建失败")
+        if (ok) root.refreshSelectedMemberRefs()
+    }
+    Connections {
+        target: (typeof projectDocumentController !== "undefined")
+            ? projectDocumentController : null
+        function onEditingDocumentChanged() { root.reloadMemberChoices() }
+    }
     property string newTagName: ""
     property string newTagDataType: "double"
     property string newTagUnit: ""
 
+    // 点位注入有两种形态：宿主用 projectTagNames() 的字符串数组，或 {name} 对象数组。
+    // 统一取点位名称，否则默认值/过滤/选中在字符串数组下恒取到空串。
+    function tagNameOf(entry) {
+        if (entry === null || entry === undefined) return ""
+        if (typeof entry === "object") return String(entry.name || "")
+        return String(entry)
+    }
     readonly property var filteredTags: (function () {
         const all = root.projectTags || []
         const needle = root.tagSearch.trim().toLowerCase()
         const out = []
         for (let i = 0; i < all.length; ++i) {
             const t = all[i]
-            const name = String((t && t.name) || "")
+            const name = root.tagNameOf(t)
             if (!needle || name.toLowerCase().indexOf(needle) >= 0) out.push(t)
         }
         return out
@@ -105,7 +171,8 @@ Rectangle {
     }
 
     readonly property string objectTypeName: {
-        const w = hostShell && hostShell.activeInspectorWidget
+        const w = hostShell && typeof hostShell.bindingItemForEditing === "function"
+            ? hostShell.bindingItemForEditing(hostShell.selectedObjectId) : null
         if (!w) return ""
         if (w.componentType && String(w.componentType).length > 0) return String(w.componentType)
         return w.type ? String(w.type) : ""
@@ -120,9 +187,6 @@ Rectangle {
         }
         const list = root.bindingEntries()
         for (let i = 0; i < list.length; ++i) add(list[i].tag)
-        const w = hostShell && hostShell.activeInspectorWidget
-        const bms = w && w.bindingModels ? w.bindingModels : []
-        for (let j = 0; j < bms.length; ++j) add(bms[j] && bms[j].sourceRef)
         return out
     }
 
@@ -138,18 +202,16 @@ Rectangle {
                     shared.push(String(refs[k]))
             }
         }
-        const obs = hostShell.objectBindings || {}
-        for (const oid in obs) {
-            if (oid === hostShell.selectedObjectId) continue
-            const binds = obs[oid] || []
-            for (let i = 0; i < binds.length; ++i) scan([binds[i] && binds[i].sourceRef])
+        const instances = typeof hostShell.projectModelInstances === "function"
+            ? hostShell.projectModelInstances() : []
+        const counts = Object.create(null)
+        for (const item of instances) {
+            if (item && item.id) counts[item.id] = (counts[item.id] || 0) + 1
         }
-        const widgets = hostShell.lastCanvasWidgets || []
-        for (let i = 0; i < widgets.length; ++i) {
-            const item = widgets[i]
-            if (!item || item.id === hostShell.selectedObjectId) continue
-            const bms = item.bindingModels || []
-            for (let j = 0; j < bms.length; ++j) scan([bms[j] && bms[j].sourceRef])
+        for (const item of instances) {
+            if (!item || !item.id || counts[item.id] !== 1 || item.id === hostShell.selectedObjectId) continue
+            const rows = hostShell.bindingRowsForInstance(item)
+            scan(rows.map(function(b) { return b.tag }))
         }
         return shared
     }
@@ -158,7 +220,7 @@ Rectangle {
 
     function tagIndexInFiltered(name) {
         for (let i = 0; i < root.filteredTags.length; ++i) {
-            if (String((root.filteredTags[i] && root.filteredTags[i].name) || "") === String(name)) return i
+            if (root.tagNameOf(root.filteredTags[i]) === String(name)) return i
         }
         return -1
     }
@@ -223,9 +285,19 @@ Rectangle {
     border.color: borderColor
     implicitHeight: 600
 
-    ColumnLayout {
+    Flickable {
+        id: bindingFlick
         anchors.fill: parent
         anchors.margins: tokens.spaceMd
+        clip: true
+        flickableDirection: Flickable.VerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: width
+        contentHeight: bindingContent.implicitHeight
+
+    ColumnLayout {
+        id: bindingContent
+        width: bindingFlick.width
         spacing: tokens.spaceSm
 
         Label {
@@ -331,6 +403,16 @@ Rectangle {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: tokens.spaceXs
+                    text: "绑定目标"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontXs
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
@@ -401,7 +483,7 @@ Rectangle {
                         currentIndex: Math.max(0, root.tagIndexInFiltered(root.bindingTag))
                         onActivated: {
                             const picked = root.filteredTags[currentIndex]
-                            root.bindingTag = String((picked && picked.name) || currentText)
+                            root.bindingTag = root.tagNameOf(picked) || currentText
                             root.bindingTagChangedByUser(root.bindingTag)
                         }
                         background: Rectangle {
@@ -412,7 +494,17 @@ Rectangle {
                         }
                     }
 
-                    Item { Layout.columnSpan: 2; Layout.preferredHeight: 2 }
+                    // 分组标题（跨两列）：把设置项按语义分段，避免表单无差别纵向堆叠。
+                    Label {
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        Layout.topMargin: tokens.spaceSm
+                        text: "数据源与回退"
+                        color: root.inkColor
+                        font.pixelSize: tokens.fontXs
+                        font.bold: true
+                        font.family: root.headingFontFamily
+                    }
 
                     Button {
                         Layout.columnSpan: 2
@@ -527,6 +619,16 @@ Rectangle {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    Layout.topMargin: tokens.spaceSm
+                    text: "校验与提交"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontXs
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: tokens.spaceSm
@@ -570,6 +672,67 @@ Rectangle {
                     wrapMode: Text.WordWrap
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    text: "关联工业对象测量成员（设计期）"
+                    color: root.inkColor
+                    font.pixelSize: tokens.fontSm
+                    font.family: root.bodyFontFamily
+                    font.bold: true
+                }
+                ComboBox {
+                    Layout.fillWidth: true
+                    enabled: root.hasSelectedObject && root.industrialMemberChoices.length > 0
+                    model: root.industrialMemberChoices.map(function(x) { return x.name })
+                    currentIndex: root.selectedMemberChoiceIndex
+                    displayText: currentIndex < 0 ? "请选择应用、对象及测量成员" : currentText
+                    onActivated: function(index) {
+                        const c = root.industrialMemberChoices[index]
+                        root.selectedMemberConnectionId = c ? c.id : ""
+                        root.selectedMemberChoiceIndex = index
+                    }
+                }
+                Button {
+                    Layout.fillWidth: true
+                    text: "将所选测量成员关联到当前属性"
+                    enabled: root.hasSelectedObject && root.bindingProperty.length > 0
+                        && root.selectedMemberConnectionId.length > 0
+                    onClicked: root.linkSelectedIndustrialMember()
+                }
+                Repeater {
+                    model: root.currentMemberRefs
+                    delegate: RowLayout {
+                        id: memberRefRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        readonly property var memberChoice: root.industrialMemberChoices.find(function(c) {
+                            return c.id === modelData.connectionId
+                        }) || null
+                        Label {
+                            Layout.fillWidth: true
+                            text: modelData.targetProperty + " ← " + (memberRefRow.memberChoice
+                                ? memberRefRow.memberChoice.name : "引用不可用")
+                            color: root.inkColor
+                            wrapMode: Text.WordWrap
+                        }
+                        Button {
+                            text: "定位连接"
+                            enabled: !!memberRefRow.memberChoice && !!root.hostShell
+                            onClicked: {
+                                const c = memberRefRow.memberChoice
+                                if (c) root.hostShell.locateConnectionInData(c.id, c.objectId)
+                            }
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.memberLinkFeedback
+                    visible: root.memberLinkFeedback.length > 0
+                    wrapMode: Text.WordWrap
+                    color: root.mutedInkColor
+                    font.pixelSize: tokens.fontXs
+                }
                 Button {
                     Layout.fillWidth: true
                     text: "在当前对象重新校验"
@@ -596,12 +759,14 @@ Rectangle {
                     visible: root.bindingEntries().length > 0
 
                     delegate: Rectangle {
+                        id: bindingRow
+                        required property var modelData
                         width: bindingList.width
                         implicitHeight: 32
                         radius: tokens.radiusSm
-                        color: root.bindingProperty === modelData.propertyName ? root.panelAltColor : "transparent"
+                        color: root.bindingProperty === bindingRow.modelData.propertyName ? root.panelAltColor : "transparent"
                         border.width: 1
-                        border.color: root.bindingProperty === modelData.propertyName ? root.accentColor : root.borderColor
+                        border.color: root.bindingProperty === bindingRow.modelData.propertyName ? root.accentColor : root.borderColor
 
                         RowLayout {
                             anchors.fill: parent
@@ -612,9 +777,9 @@ Rectangle {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 onClicked: root.loadBindingIntoEditor(
-                                    modelData.propertyName, modelData.tag,
-                                    modelData.sourcePath || "", modelData.fallbackRaw,
-                                    modelData.valueType || "")
+                                    bindingRow.modelData.propertyName, bindingRow.modelData.tag,
+                                    bindingRow.modelData.sourcePath || "", bindingRow.modelData.fallbackRaw,
+                                    bindingRow.modelData.valueType || "")
                             }
 
                             ColumnLayout {
@@ -622,14 +787,14 @@ Rectangle {
                                 spacing: 1
 
                                 Text {
-                                    text: modelData.propertyName
+                                    text: bindingRow.modelData.propertyName + (bindingRow.modelData.legacyBindingModel ? " · 工程既有" : "")
                                     color: root.inkColor
                                     font.pixelSize: tokens.fontXs
                                     font.family: root.bodyFontFamily
                                 }
 
                                 Text {
-                                    text: modelData.tag + (modelData.sourcePath ? " → " + modelData.sourcePath : "")
+                                    text: bindingRow.modelData.tag + (bindingRow.modelData.sourcePath ? " → " + bindingRow.modelData.sourcePath : "")
                                     color: root.accentColor
                                     font.pixelSize: tokens.fontXs - 1
                                     font.family: root.monoFontFamily
@@ -637,13 +802,23 @@ Rectangle {
                             }
 
                             ToolButton {
+                                visible: !bindingRow.modelData.legacyBindingModel
                                 text: "×"
-                                onClicked: root.removeBinding(modelData.propertyName)
+                                onClicked: root.removeBinding(bindingRow.modelData.propertyName)
                             }
                         }
                     }
                 }
             }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: !!root.hostShell
+            text: "当前工作区支持点位绑定；工程动作配置尚未接入，暂不可编辑。"
+            color: root.mutedInkColor
+            font.pixelSize: tokens.fontXs
+            wrapMode: Text.WordWrap
         }
 
         Rectangle {
@@ -652,6 +827,9 @@ Rectangle {
             color: root.panelColor
             border.width: tokens.borderThin
             border.color: root.borderColor
+            objectName: "bindingsActionEditor"
+            visible: root.actionEditingAvailable
+            enabled: root.actionEditingAvailable
             implicitHeight: actionSectionHeight
 
             ColumnLayout {
@@ -913,9 +1091,11 @@ Rectangle {
 
         Item { Layout.fillHeight: true }
     }
+    }
 
-    property int bindingSectionHeight: 340
-    property int actionSectionHeight: 380
+    // 表单区按真实内容尺度设定，不再用过大固定高度制造空白灰块（可滚动容器仍承载完整内容）。
+    property int bindingSectionHeight: 520
+    property int actionSectionHeight: 300
 
     function actionTypeIndex(value) {
         const options = ["writeTag", "setProperty", "switchPage"]
@@ -923,51 +1103,17 @@ Rectangle {
     }
 
     function bindingEntries() {
-        if (!hostShell || !hostShell.objectBindings) return []
-        const oid = hostShell.selectedObjectId
-        const binds = (oid && hostShell.objectBindings[oid]) ? hostShell.objectBindings[oid] : []
-        const entries = []
-        for (const b of binds) {
-            entries.push({
-                propertyName: b && b.targetProperty ? String(b.targetProperty) : "",
-                tag: b && b.sourceRef ? String(b.sourceRef) : "",
-                sourcePath: b && b.sourcePath ? String(b.sourcePath) : "",
-                fallback: b && b.fallbackValue !== undefined ? String(b.fallbackValue) : "",
-                // #3073 R2：保留原始 typed 值与正式类型约束，不得在列表投影里丢类型。
-                fallbackRaw: b ? b.fallbackValue : undefined,
-                valueType: (b && b.options && b.options.valueType !== undefined)
-                    ? String(b.options.valueType) : (b && b.valueType !== undefined ? String(b.valueType) : "")
-            })
-        }
-        return entries
+        return hostShell && typeof hostShell.bindingRowsForItem === "function"
+            ? hostShell.bindingRowsForItem(hostShell.selectedObjectId) : []
     }
 
-    // #3073 R2：从正式 canonical 绑定模型读取 (options.valueType / options.fallback) 作为类型约束，
-    // 而不是凭 UI 文本猜测。P15 只呈现与编辑，类型事实源在画布 widget 的正式 bindingModels。
+    // Read the same live effective binding as the list and save projection.
+    // The last canvas may represent a different page or may not exist at all.
     function resolveFallbackContract(prop) {
-        let vt = ""
-        let orig = undefined
-        const shell = root.hostShell
-        if (!shell || !shell.lastCanvasWidgets) return { valueType: vt, original: orig }
-        const oid = shell.selectedObjectId
-        const ws = shell.lastCanvasWidgets
-        for (let i = 0; i < ws.length; ++i) {
-            const w = ws[i]
-            if (!w || w.id !== oid) continue
-            const bms = w.bindingModels
-            if (!bms || typeof bms.length !== "number") break
-            for (let j = 0; j < bms.length; ++j) {
-                const m = bms[j]
-                if (!m || m.targetProperty !== prop) continue
-                const opts = m.options || {}
-                if (opts.valueType !== undefined) vt = String(opts.valueType)
-                if (opts.fallback !== undefined) orig = opts.fallback
-                else if (opts.fallbackValue !== undefined) orig = opts.fallbackValue
-                break
-            }
-            break
-        }
-        return { valueType: vt, original: orig }
+        const entries = root.bindingEntries()
+        const entry = entries.find(function(b) { return b.propertyName === prop })
+        return entry ? { valueType: entry.valueType, original: entry.fallbackRaw }
+            : { valueType: "", original: undefined }
     }
 
     // #3073 R2：把一条既有绑定回填进编辑器（用户点列表项），三态复位为「未修改」。
@@ -1106,6 +1252,7 @@ Rectangle {
     }
 
     function actionEntries() {
+        if (!root.actionEditingAvailable) return []
         if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.actions) {
             return []
         }
@@ -1142,16 +1289,37 @@ Rectangle {
         root.actionList = root.actionEntries()
     }
 
-    Component.onCompleted: root.refreshLists()
+    function ensureInitialProperty() {
+        if (!root.bindingProperty && root.bindingPropertyOptions.length > 0)
+            root.bindingProperty = String(root.bindingPropertyOptions[0])
+    }
+    // 点位下拉 currentIndex 在 bindingTag 为空时经 Math.max(0,…) 显示首项；
+    // 显示与内部状态保持一致，否则「添加绑定」在看似可选的状态下被禁用（试用实测）。
+    function ensureInitialTag() {
+        if (root.bindingTag.length > 0) return
+        if (!root.hasSelectedObject) return
+        const tags = root.filteredTags
+        if (tags.length > 0) root.bindingTag = root.tagNameOf(tags[0])
+    }
+    onBindingPropertyOptionsChanged: root.ensureInitialProperty()
+    onFilteredTagsChanged: root.ensureInitialTag()
+
+    Component.onCompleted: {
+        root.reloadMemberChoices()
+        root.ensureInitialProperty()
+        root.ensureInitialTag()
+        root.refreshLists()
+    }
     // #1177 阶段 D：选中对象或绑定存储变化时刷新现有绑定列表。
-    onHostShellChanged: root.refreshLists()
+    onHostShellChanged: { root.ensureInitialProperty(); root.ensureInitialTag(); root.refreshLists() }
     Connections {
         target: root.hostShell
-        function onSelectedObjectIdChanged() { root.refreshLists() }
+        function onSelectedObjectIdChanged() { root.resetMemberSelection(); root.ensureInitialProperty(); root.ensureInitialTag(); root.refreshLists() }
+        function onCurrentProjectChanged() { root.resetMemberSelection(); root.reloadMemberChoices() }
         function onObjectBindingsChanged() { root.refreshLists() }
     }
 
-    // #3073 R2：P15 真实提交路径。「更新绑定」按钮 onClicked 直接调用本函数。
+    // #3073 R2：bindings 真实提交路径。「更新绑定」按钮 onClicked 直接调用本函数。
     // 三态由控件编辑动作驱动：0=未修改(undefined，保留既有值/类型)、1=主动清空("")、
     // 2=输入新值(按正式 valueType 解析成 number/bool/string)。非法输入不提交并报错。
     function commitBinding() {
@@ -1189,7 +1357,10 @@ Rectangle {
     }
     function removeBinding(propertyName) {
         if (hostShell) {
-            hostShell.unbindTagFromSelectedObject(propertyName)
+            if (!hostShell.unbindTagFromSelectedObject(propertyName)) {
+                root.bindingFallbackError = hostShell.statusMessage || "解除绑定失败"
+                return
+            }
         } else if (root.selectedItem && root.selectedItem.nodeData && root.selectedItem.nodeData.bindings) {
             delete root.selectedItem.nodeData.bindings[propertyName]
         }
@@ -1197,6 +1368,7 @@ Rectangle {
         root.removeBindingRequested(propertyName)
     }
     function commitAction() {
+        if (!root.actionEditingAvailable) return
         const target = root.selectedItem
         if (!target || !target.nodeData) return
         if (!target.nodeData.actions) target.nodeData.actions = {}
@@ -1211,6 +1383,7 @@ Rectangle {
         root.applyActionRequested()
     }
     function removeAction(triggerName) {
+        if (!root.actionEditingAvailable) return
         const target = root.selectedItem
         if (!target || !target.nodeData || !target.nodeData.actions) return
         delete target.nodeData.actions[triggerName]

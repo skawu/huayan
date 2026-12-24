@@ -3,21 +3,19 @@
         <file alias="apps/designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
         <file alias="apps/designer/qml/shell/DesignerIntents.js">DesignerIntents.js</file>
         <file alias="apps/designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP03ProjectImportPage.qml">../workspaces/HyP03ProjectImportPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP05ProjectStructurePage.qml">../workspaces/HyP05ProjectStructurePage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP07ModelBrowserPage.qml">../workspaces/HyP07ModelBrowserPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyProjectImportPage.qml">../workspaces/HyProjectImportPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyProjectStructurePage.qml">../workspaces/HyProjectStructurePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyModelBrowserPage.qml">../workspaces/HyModelBrowserPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyModelDefinitionEditor.qml">../workspaces/HyModelDefinitionEditor.qml</file>
         <file alias="apps/designer/qml/workspaces/HyModelInstanceExplorer.qml">../workspaces/HyModelInstanceExplorer.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP08ModelDefinitionEditorPage.qml">../workspaces/HyP08ModelDefinitionEditorPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP09ModelInstancePage.qml">../workspaces/HyP09ModelInstancePage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP10PageManagerPage.qml">../workspaces/HyP10PageManagerPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP13DataSourceManagerPage.qml">../workspaces/HyP13DataSourceManagerPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP17AlarmRulesEditorPage.qml">../workspaces/HyP17AlarmRulesEditorPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP18HistoryTrendEditorPage.qml">../workspaces/HyP18HistoryTrendEditorPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP20PreviewSimulationPage.qml">../workspaces/HyP20PreviewSimulationPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP21OnlineDiagnosticsPage.qml">../workspaces/HyP21OnlineDiagnosticsPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP22DeployTargetPage.qml">../workspaces/HyP22DeployTargetPage.qml</file>
-        <file alias="apps/designer/qml/workspaces/HyP23BuildReleasePage.qml">../workspaces/HyP23BuildReleasePage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyScreenManagerPage.qml">../workspaces/HyScreenManagerPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyDataSourceManagerPage.qml">../workspaces/HyDataSourceManagerPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyAlarmRulesEditorPage.qml">../workspaces/HyAlarmRulesEditorPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyHistoryTrendEditorPage.qml">../workspaces/HyHistoryTrendEditorPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyPreviewPage.qml">../workspaces/HyPreviewPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyDiagnosticsPage.qml">../workspaces/HyDiagnosticsPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyDeployTargetPage.qml">../workspaces/HyDeployTargetPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyBuildReleasePage.qml">../workspaces/HyBuildReleasePage.qml</file>
         <file alias="apps/designer/qml/shell/logo.png">../../../../assets/branding/huayan-logo-single.png</file>
     </qresource>
 </RCC>

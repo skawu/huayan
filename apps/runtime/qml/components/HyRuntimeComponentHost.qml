@@ -35,6 +35,7 @@ QtObject {
         }
 
         for (let key in propertyMap) {
+            if (key === "provenance") continue
             try {
                 target[key] = propertyMap[key]
             } catch (error) {
@@ -81,28 +82,34 @@ QtObject {
             widget = Qt.createQmlObject(qmlSource, host.stageHost, itemData.id || itemData.type)
         }
 
-        widget.objectName = itemData.id || ""
-        widget.x = itemData.x || 0
-        widget.y = itemData.y || 0
-        widget.z = itemData.zIndex !== undefined ? itemData.zIndex : 0
-        widget.visible = itemData.visible !== false
-        widget.width = itemData.width || (meta && meta.defaultWidth ? meta.defaultWidth : widget.width)
-        widget.height = itemData.height || (meta && meta.defaultHeight ? meta.defaultHeight : widget.height)
-        if ("theme" in widget && host.themeObject) {
-            widget.theme = host.themeObject
+        const visual = widget as Item
+        if (!visual) {
+            if (widget) widget.destroy()
+            console.warn("HyRuntimeComponentHost widget is not a visual Item", itemData.type)
+            return null
         }
-        applyPropertyMap(widget, resolvedProperties)
+        visual.objectName = itemData.id || ""
+        visual.x = itemData.x || 0
+        visual.y = itemData.y || 0
+        visual.z = itemData.zIndex !== undefined ? itemData.zIndex : 0
+        visual.visible = itemData.visible !== false
+        visual.width = itemData.width || (meta && meta.defaultWidth ? meta.defaultWidth : visual.width)
+        visual.height = itemData.height || (meta && meta.defaultHeight ? meta.defaultHeight : visual.height)
+        if ("theme" in visual && host.themeObject) {
+            applyPropertyMap(visual, {theme: host.themeObject})
+        }
+        applyPropertyMap(visual, resolvedProperties)
 
         if (itemData.id) {
-            host.widgetByIdRef[itemData.id] = widget
+            host.widgetByIdRef[itemData.id] = visual
         }
 
         if (Array.isArray(host.runtimeWidgetsRef)) {
-            host.runtimeWidgetsRef.push(widget)
+            host.runtimeWidgetsRef.push(visual)
         }
 
         return {
-            widget: widget,
+            widget: visual,
             componentMeta: componentMeta,
             widgetMeta: meta
         }

@@ -6,6 +6,8 @@ import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 import "../../../common/qml/theme" as SharedTokens
+import "../app/CanvasGeometry.js" as Geometry
+import "../app/DesignerCatalogs.js" as Catalogs
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
@@ -42,11 +44,55 @@ Rectangle {
     property string selectedItemNodeLabel: selectedItem && selectedItem.nodeLabel ? selectedItem.nodeLabel : ""
     property string currentTool: "select"
     property bool selectedLibraryActive: false
-    property bool bottomPanelVisible: true
+    // 集成工作台已有资源/资产树；默认把中心留给画布。需要时显式打开同一真实构件库。
+    property bool toolboxOpen: !root.shellRoot
+    readonly property bool toolboxCanDock: root.hasProject && root.width >= 620
+    readonly property bool toolboxVisible: root.toolboxCanDock && root.toolboxOpen
+    property var armedAsset: null
+    readonly property var toolboxComponents: {
+        if (root.shellRoot) root.shellRoot.userCatalogVersion
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        const built = ctrl && ctrl.assetCatalog ? (ctrl.assetCatalog().components || []) : []
+        const user = ctrl && ctrl.userComponentCatalog ? (ctrl.userComponentCatalog().components || []) : []
+        return built.concat(user)
+    }
+    readonly property var toolboxKits: {
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        return ctrl && ctrl.assetCatalog ? (ctrl.assetCatalog().kits || []) : []
+    }
+    function armAsset(info) {
+        if (!root.hasProject || !root.pageModel || !root.pageModel.length) {
+            root.showStatus("请先新建或打开画面")
+            return
+        }
+        root.armedAsset = info
+        root.currentTool = "select"
+        root.forceActiveFocus()
+        root.showStatus("点击画布放置 " + (info.displayName || info.kitName || "组件") + "，Esc 取消")
+    }
+    function placeArmedAsset(x, y) {
+        const info = root.armedAsset
+        if (!info) return false
+        const ok = root.insertCanvasComponent(info, Math.round(x), Math.round(y))
+        if (ok) root.armedAsset = null
+        return ok
+    }
+    function insertAtCenter(info) {
+        root.armedAsset = null
+        const size = info.defaultSize || { width: 200, height: 110 }
+        return root.insertCanvasComponent(info,
+            Math.max(0, Math.round((canvasDropZone.width - size.width) / 2)),
+            Math.max(0, Math.round((canvasDropZone.height - size.height) / 2)))
+    }
+    onProjectIdChanged: root.armedAsset = null
+    onCurrentPageIndexChanged: root.armedAsset = null
+    property bool bottomPanelVisible: false
     property string activeBottomPanel: "output"
     property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
     property int canvasZoom: 100
+    // 适应模式：视口变化时重新适应；任何手动缩放/平移都退出该模式。
+    property bool fitMode: true
     property int canvasRulerSize: 22
     property real canvasPanX: 0
     property real canvasPanY: 0
@@ -81,7 +127,7 @@ Rectangle {
     // presentation.pages 真实填充，绝不使用硬编码演示页。
     property var pageModel: []
     // #1177 P0-B/#3：最近一次 load 得到的真实工程页面数组（按工程真实 page.id 索引），
-    // 供切换页面、保存时按真实 id 定位，避免把编辑器页 P11 与用户工程画面 id 混淆。
+    // 供切换页面、保存时按真实 id 定位，避免把编辑器页 canvas 与用户工程画面 id 混淆。
     property var _loadedPages: []
     property var layerModel: []
     property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
@@ -91,13 +137,17 @@ Rectangle {
     // 原型自给：壳内无宿主控制器时，画布控件（增删/选择/移动/层级/缩放）直接操作
     // 本地 widget 模型；宿主存在时不受影响（宿主会接管 selectedItem 与这些信号）。
     property var canvasWidgets: []
+    // 锁定版本资产解析失败时保留可定位原因，不用内置回退冒充原版。
+    property string lastAssetResolutionError: ""
+    // 按 widgetId 记录可定位的资产解析问题，避免单字符串覆盖多图元故障。
+    property var assetResolutionDiagnostics: []
     // 撤销/重做（快照栈）：覆盖画布本地变更（增删/移动/尺寸/属性/颜色/绑定/z 序/再制）。
     // 载入与权威重投影不入栈（由 _resetUndo 清理），避免「撤销把载入也撤掉」。
     property var _undoStack: []
     property var _redoStack: []
-    property bool _undoSuppressed: false
     readonly property bool canUndo: _undoStack.length > 0
     readonly property bool canRedo: _redoStack.length > 0
+    property bool _initialFitDone: false
     // 8 点缩放手柄：归一化锚点（0/0.5/1）与对应光标形状。
     readonly property var _handleNX: [0, 0.5, 1, 1, 1, 0.5, 0, 0]
     readonly property var _handleNY: [0, 0, 0, 0.5, 1, 1, 1, 0.5]
@@ -114,18 +164,17 @@ Rectangle {
     // #1177 GUI 打磨：画布多选 + 批量删除实例（选择集 + 多选模式开关）。
     property bool multiSelect: false
     property var selectedWidgetIds: []
-    // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 P09 跨页阅读）与接收升级指令。
+    // #1177 版本化模板：壳引用，用于把实例快照发布到壳（供 modelInstances 跨页阅读）与接收升级指令。
     property var shellRoot: null
     property var lastCanvasWidgets: []
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
-    // 参与批量操作的图元数量：多选集合优先，否则单选 1，无选择 0。
-    readonly property int selectionCount: (selectedWidgetIds.length > 0)
-        ? selectedWidgetIds.length : (selectedWidgetIndex >= 0 ? 1 : 0)
+    // 参与批量操作的图元数量：始终由统一选择集_selectedIndexes()派生，避免旧路径残留 id。
+    readonly property int selectionCount: root._selectedIndexes().length
     // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
-    // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 P14/15 绑定到同一身份。
+    // selectedObjectId（来自 Shell）反映当前选中对象的稳定身份，供 tags/15 绑定到同一身份。
     property var objectBindings: ({})
     property string selectedObjectId: ""
-    // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮。
+    // #1177 模型创作 UI 打磨：来自 modelDefinition（按类型）/ modelInstances（按实例）的跳转高亮。
     property string highlightedComponentType: ""
     property string highlightedWidgetId: ""
     // #1177 U4：隔离模拟预览开关与 mock 数据源（来自 Shell）。开启时画布值由纯函数 mock 驱动，
@@ -153,8 +202,16 @@ Rectangle {
         // 仅在真实 C++ 权威（暴露编辑会话）下启用；测试替身/旧宿主不订阅不存在的信号。
         enabled: (projectDocumentController && projectDocumentController.hasEditingSession !== undefined)
         function onEditingDocumentChanged() {
-            if (!root._syncingFromController) root.reloadFromEditingDocument()
+            if (!root._syncingFromController) {
+                root.cancelGroupDrag()
+                root.reloadFromEditingDocument()
+            }
         }
+    }
+    // 从 Controller/工程文档重投影画布时必须抑制回写：载入、切页、空页都不是用户编辑。
+    function setCanvasWidgetsSilently(next) {
+        root._syncingFromController = true
+        try { root.canvasWidgets = next } finally { root._syncingFromController = false }
     }
     // 画布本地增删/拖拽结果在检查器编辑前提交给 Controller，避免属性编辑覆盖未提交的几何变更。
     // 提交期间抑制投影重建（syncEditingPageItems 会发信号），不打断当前交互。
@@ -181,25 +238,6 @@ Rectangle {
     }
     // A user deletion that empties the page must be explicit. Never grant
     // empty-page permission to generic load/reprojection events.
-    function allowExplicitEmptyPage(nextWidgets) {
-        if (nextWidgets.length !== 0 || canvasWidgets.length === 0) return true
-        const ctrl = projectDocumentController
-        if (!ctrl || !ctrl.hasEditingSession) return true
-        const page = root._loadedPages[root.currentPageIndex] || {}
-        if (!page.id || typeof ctrl.clearEditingPageItems !== "function") {
-            root.showStatus("删除失败：找不到当前工程画面")
-            return false
-        }
-        root._syncingFromController = true
-        let ok = false
-        try {
-            ok = ctrl.clearEditingPageItems(page.id, ctrl.editingRevision)
-        } finally {
-            root._syncingFromController = false
-        }
-        if (!ok) root.showStatus("删除失败：" + (ctrl.lastError || "工程页面已发生变化"))
-        return ok
-    }
     function reloadFromEditingDocument() {
         if (!projectDocumentController || !projectDocumentController.hasEditingSession) return
         const doc = projectDocumentController.editingDocument
@@ -223,8 +261,7 @@ Rectangle {
                 if (String(root.canvasWidgets[i].id || "") === prevId) { restored = i; break }
             }
         }
-        root.selectedWidgetIndex = restored
-        applyWidgetSelection()
+        root.setWidgetSelection(restored >= 0 ? [root.canvasWidgets[restored].id] : [], false)
     }
     signal toggleToolRequested()
     signal fitCanvasRequested()
@@ -239,8 +276,10 @@ Rectangle {
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
     signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
-    // #1177 U2：选中对象身份变化时上报（P14/15 据此绑定到同一 objectId）。
+    // #1177 U2：选中对象身份变化时上报（tags/15 据此绑定到同一 objectId）。
     signal objectIdentitySelected(string objectId, var bindableProperties, string label)
+    // 图元绑定徽标被点击：请壳选中该对象并切到绑定检查器。
+    signal bindingBadgeClicked(string widgetId)
 
     // One result-bearing insertion boundary for drag/drop and picker.
     // The public signal is kept for existing integrations, but its void
@@ -248,6 +287,10 @@ Rectangle {
     function insertCanvasComponent(widgetInfo, dropX, dropY) {
         if (!root.hasProject) {
             root.showStatus("请先打开或新建工程，再插入组件")
+            return false
+        }
+        if (!root.pageModel || root.currentPageIndex < 0 || root.currentPageIndex >= root.pageModel.length) {
+            root.showStatus("请先新建或打开画面，再插入组件")
             return false
         }
         if (!widgetInfo || typeof widgetInfo !== "object") {
@@ -261,16 +304,15 @@ Rectangle {
             return false
         }
         const label = widgetInfo.label || widgetInfo.displayName || "组件"
-        root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
-        return true
+        return root.addCanvasWidget(label, dropX, dropY, "", widgetInfo)
     }
 
     onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
         root.insertCanvasComponent(widgetInfo, dropX, dropY)
     }
 
-    // #1177 模型创作 UI 打磨：判断某画布实例是否命中 P08（按类型）/ P09（按 id）的跳转高亮。
-    // #1177 GUI 打磨：额外命中壳级 selectedComponentType（P07/P08 选中类型、P09 点击实例），实现类型→实例实时联动。
+    // #1177 模型创作 UI 打磨：判断某画布实例是否命中 modelDefinition（按类型）/ modelInstances（按 id）的跳转高亮。
+    // #1177 GUI 打磨：额外命中壳级 selectedComponentType（modelBrowser/modelDefinition 选中类型、modelInstances 点击实例），实现类型→实例实时联动。
     function isWidgetHighlighted(w) {
         if (!w) return false
         if (root.highlightedWidgetId && w.id === root.highlightedWidgetId) return true
@@ -280,27 +322,78 @@ Rectangle {
     }
 
     // #1177 版本化模板：实例来源类型版本是否落后于类型当前版本（内置资产目录 + 本工程用户类型均纳入）。
+    function componentVersionDecision(w) {
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController)
+            return { state: "blocked", definition: null }
+        const a = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
+        const u = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
+        return Catalogs.resolveComponentVersion(w, a.components, u.components)
+    }
     function isWidgetDrifted(w) {
-        if (!w) return false
-        const key = w.assetId || w.componentType || ""
-        if (typeof projectDocumentController === "undefined" || !projectDocumentController) return false
-        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-        const builtinComps = builtinCat.components || []
-        for (let i = 0; i < builtinComps.length; ++i) {
-            if ((builtinComps[i].id || "") === key) {
-                const cur = builtinComps[i].version || ""
-                return (w.sourceVersion || "") !== cur   // 无版本信息的类型不纳入 drift
-            }
+        return root.componentVersionDecision(w).state === "upgrade"
+    }
+    // C06/R3 数据保护：完整版本迁移尚未证明，任何用户工程事实都不能被类型默认覆盖。
+    // 分别检查 Controller 权威 item、canvas 有效/unknown 投影、Shell overlay 三处，
+    // 任一处出现正式/兼容绑定、成员引用、冻结或异常表示即拒绝；缺权威同样拒绝。
+    // 不再拿待升级目标类型的默认值做"纯继承"比对，避免把继承默认误判为可安全升级。
+    function upgradeBlockReason(w) {
+        if (!w || !w.id) return "图元身份缺失，工程未修改"
+        // 严格空形态：只有 undefined / 空数组（simple 另允许兼容空 map）才算无用户事实。
+        // string/number/null/非空对象一律是异常表示，不能当作"空"。
+        const strictEmpty = function (value, allowEmptyMap) {
+            if (value === undefined) return true
+            if (Array.isArray(value)) return value.length === 0
+            if (allowEmptyMap && value && typeof value === "object" && !Array.isArray(value))
+                return Object.keys(value).length === 0
+            return false
         }
-        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-        const userComps = userCat.components || []
-        for (let i = 0; i < userComps.length; ++i) {
-            if ((userComps[i].id || "") === key) {
-                const cur = userComps[i].version || ""
-                return (w.sourceVersion || "") !== cur
-            }
+        const deny = "当前实例存在无法证明保真的工程事实，暂不支持自动版本升级，工程未修改"
+        if (typeof projectDocumentController === "undefined" || !projectDocumentController
+                || typeof projectDocumentController.editingItem !== "function")
+            return "工程权威不可用，暂不支持自动版本升级，工程未修改"
+        const ctrl = projectDocumentController
+        const doc = ctrl.editingDocument || {}
+        const pages = ((doc.project || {}).pages) || []
+        // 1) 当前页与工程级唯一身份：只接受当前活动页中恰好一个同 id 图元。
+        const page = (root._loadedPages || [])[root.currentPageIndex] || {}
+        const pageId = String(page.id || "")
+        let authorityMatches = 0
+        for (let i = 0; i < pages.length; ++i) {
+            const pg = pages[i]
+            const items = (pg && pg.items) || []
+            for (let j = 0; j < items.length; ++j)
+                if (items[j] && String(items[j].id || "") === String(w.id)) ++authorityMatches
         }
-        return false
+        if (!pageId || authorityMatches !== 1)
+            return "当前页或工程中图元身份不唯一，暂不支持自动版本升级，工程未修改"
+        const authoritative = ctrl.editingItem(String(w.id))
+        if (!authoritative || String(authoritative.id || "") !== String(w.id))
+            return "图元在工程权威中不存在，暂不支持自动版本升级，工程未修改"
+        // 2) Controller 权威：正式绑定/成员/兼容绑定/冻结/异常表示均需严格空。
+        if (authoritative.inherit === false) return deny
+        if (!strictEmpty(authoritative.bindingModels, false)
+                || !strictEmpty(authoritative.bindings, true)
+                || !strictEmpty(authoritative.memberPresentationRefs, false)) return deny
+        // 载入基线投影非空或异常（含字符串/null）说明已有用户编辑历史，拒绝。
+        if (!strictEmpty(authoritative.loadedBindingModels, false)
+                || !strictEmpty(authoritative.loadedBoundTps, false)
+                || !strictEmpty(authoritative._loadedBoundTps, false)) return deny
+        // 3) canvas 有效/unknown 投影：同样严格空形态。
+        if (w.inherit === false
+                || !strictEmpty(w.bindingModels, false)
+                || !strictEmpty(w.bindings, true)
+                || !strictEmpty(w.memberPresentationRefs, false)
+                || !strictEmpty(w.loadedBindingModels, false)
+                || !strictEmpty(w.loadedBoundTps, false)
+                // unknown 是 canvas mapItems 的归一化兜底容器，空对象属正常无事实；
+                // 非空对象（含成员引用/兼容绑定等）才拒绝。
+                || !strictEmpty(w.unknown, true)) return deny
+        // 4) Shell overlay 不可用时不能证明无未保存编辑：拒绝。
+        const shell = root.shellRoot
+        if (!shell || !shell.objectBindings
+                || Object.prototype.hasOwnProperty.call(shell.objectBindings, String(w.id)))
+            return "存在未保存绑定修改或编辑投影不可用，暂不支持自动版本升级，工程未修改"
+        return ""
     }
 
     // #1177 版本化模板：把某实例的继承重置为当前类型默认（升级到最新版本）并记 sourceVersion。
@@ -308,36 +401,59 @@ Rectangle {
     function upgradeWidgetToCurrentType(widgetId) {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
         const arr = canvasWidgets.slice()
+        let blockedReason = ""
         if (widgetId === "__ALL__") {
+            // R9 默认整体提交：先对全部漂移实例预检，任一受阻即零变更，
+            // 不做未批准的隐式部分执行（显式分批是独立产品能力，本批次不实现）。
+            for (let i = 0; i < arr.length; ++i) {
+                if (!root.isWidgetDrifted(arr[i])) continue
+                const reason = root.upgradeBlockReason(arr[i])
+                if (reason) { blockedReason = reason; break }
+            }
+            if (blockedReason) {
+                root.showStatus("批量升级已取消（工程未修改）：" + blockedReason)
+                return
+            }
             for (let i = 0; i < arr.length; ++i)
                 if (root.isWidgetDrifted(arr[i])) arr[i] = root.upgradedWidget(arr[i])
         } else {
-            for (let i = 0; i < arr.length; ++i)
-                if (arr[i].id === widgetId) { arr[i] = root.upgradedWidget(arr[i]); break }
+            for (let i = 0; i < arr.length; ++i) {
+                if (arr[i].id !== widgetId) continue
+                if (root.isWidgetDrifted(arr[i])) {
+                    blockedReason = root.upgradeBlockReason(arr[i])
+                    if (!blockedReason) arr[i] = root.upgradedWidget(arr[i])
+                }
+                break
+            }
+            if (blockedReason) {
+                root.showStatus("升级已取消（工程未修改）：" + blockedReason)
+                return
+            }
         }
-        canvasWidgets = arr
+        if (!arr.some(function (w, i) { return w !== canvasWidgets[i] })) {
+            root.showStatus("无唯一可升级的类型版本，工程未修改")
+            return
+        }
+        if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
     function upgradedWidget(w) {
-        const key = w.assetId || w.componentType || ""
-        const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-        const builtinComps = builtinCat.components || []
-        const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-        const userComps = userCat.components || []
-        const comps = builtinComps.concat(userComps)
-        let typeDef = null
-        for (let j = 0; j < comps.length; ++j) {
-            if ((comps[j].id || "") === key) { typeDef = comps[j]; break }
-        }
-        if (!typeDef) return w
+        const decision = root.componentVersionDecision(w)
+        if (decision.state !== "upgrade" || !decision.definition) return w
+        const typeDef = decision.definition
         const eff = projectDocumentController.materializeComponentInstance(
             typeDef.defaultProperties || {}, typeDef.bindingModels || [], {}, [])
         const newBindings = (eff && eff.bindingModels && eff.bindingModels.length) ? eff.bindingModels
             : (typeDef.bindingModels || [])
         return Object.assign({}, w, {
             bindingModels: newBindings,
-            sourceVersion: typeDef.version || "1.0.0",
+            // 显式升级建立新的继承基线：loadedBindingModels 必须同步到当前类型默认。
+            // 否则 mergeBindingsForSave 仍以旧基线合并，新增 targetProperty 在即时保存中丢失，
+            // 重开后又按类型默认物化出来，形成即时态/重开态不一致。
+            loadedBindingModels: newBindings.slice(),
+            sourceVersion: String(typeDef.version),
+            assetSource: decision.source,
             inherit: true
         })
     }
@@ -346,70 +462,110 @@ Rectangle {
     // 解冻后恢复继承（下次重载按当前目录重算）。冻结时以当前类型版本作钉定基准。
     function setWidgetPinned(widgetId, pinned) {
         if (typeof projectDocumentController === "undefined" || !projectDocumentController) return
-        root._pushUndo()
         const arr = canvasWidgets.slice()
         for (let i = 0; i < arr.length; ++i) {
             if (arr[i].id === widgetId) {
-                const key = arr[i].assetId || arr[i].componentType || ""
-                let ver = arr[i].sourceVersion || ""
-                if (pinned) {
-                    const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-                    const builtinComps = builtinCat.components || []
-                    const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-                    const comps = builtinComps.concat(userCat.components || [])
-                    for (let j = 0; j < comps.length; ++j) if ((comps[j].id || "") === key) { ver = comps[j].version || ver; break }
-                }
+                // 冻结只切换 inherit；不得顺手把 sourceVersion 改成当前定义版本，
+                // 那会让冻结语义偷偷变成升级。版本变化只能由显式升级路径产生。
+                const ver = arr[i].sourceVersion || ""
                 arr[i] = Object.assign({}, arr[i], { inherit: !pinned, sourceVersion: ver })
                 break
             }
         }
-        canvasWidgets = arr
+        if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
     }
 
     // ── 撤销/重做（HY-UX-DES-002「编辑支持撤销重做」）────────────────────────
     // 快照式实现：画布条目均为纯数据（字符串/数字/数组/对象），深拷贝可安全回放。
-    function _snapshotWidgets() {
-        try {
-            return JSON.parse(JSON.stringify(root.canvasWidgets))
-        } catch (e) {
-            return root.canvasWidgets.slice()
-        }
-    }
     function _resetUndo() {
+        root.cancelGroupDrag()
         root._undoStack = []
         root._redoStack = []
     }
-    function _pushUndo() {
-        if (root._undoSuppressed) return
+    // All ordinary user edits use the same canonical history as kit insertion.
+    // No projection or history is advanced before the Controller accepts it.
+    function commitCanvasEdit(next) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!root.hasProject || !ctrl || !ctrl.hasEditingSession || !page.id
+                || typeof ctrl.commitEditingCanvasItems !== "function") {
+            root.showStatus("无法编辑画面：缺少有效工程会话")
+            return false
+        }
         const stack = root._undoStack.slice()
-        stack.push(root._snapshotWidgets())
+        const beforeBindings = root.kitBindingSnapshot()
+        let receipt
+        root._syncingFromController = true
+        try {
+            receipt = ctrl.commitEditingCanvasItems(String(page.id),
+                root.projectItemsForWidgets(next), ctrl.editingRevision)
+        } finally {
+            root._syncingFromController = false
+        }
+        if (!receipt || !receipt.pageId) {
+            root.showStatus("无法编辑画面：" + (ctrl.lastError || "工程修订已变化"))
+            return false
+        }
+        root.setCanvasWidgetsSilently(next)
+        if (receipt.beforeDigest === receipt.afterDigest) return true
+        const afterBindings = root.kitBindingSnapshot()
+        stack.push({ canvasReceipt: receipt, beforeBindings: beforeBindings, afterBindings: afterBindings })
         while (stack.length > 50) stack.shift()
         root._undoStack = stack
-        root._redoStack = []          // 新编辑使重做历史失效
+        root._redoStack = []
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
     }
-    function _restoreSnapshot(snap) {
-        if (!root.allowExplicitEmptyPage(snap)) return false
-        root._undoSuppressed = true
+    function applyCanvasHistory(entry, redo) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        const receipt = entry.canvasReceipt
+        if (!ctrl || !ctrl.hasEditingSession || !receipt || page.id !== receipt.pageId
+                || root.kitBindingSnapshot() !== (redo ? entry.beforeBindings : entry.afterBindings)) {
+            root.showStatus("无法撤销或重做：工程或绑定已变化")
+            return false
+        }
+        const prevIds = (root.selectedWidgetIds || []).slice()
+        const single = root.canvasWidgets[root.selectedWidgetIndex]
+        if (single && prevIds.indexOf(single.id) < 0) prevIds.push(single.id)
+        let ok = false
+        root._syncingFromController = true
         try {
-            root.canvasWidgets = snap
-            root.selectedWidgetIndex = -1
-            root.selectedWidgetIds = []
-            root.applyWidgetSelection()
-            if (root.shellRoot) root.shellRoot.projectDirty = true
+            ok = ctrl.applyEditingCanvasHistory(receipt, redo, ctrl.editingRevision)
         } finally {
-            root._undoSuppressed = false
+            root._syncingFromController = false
+        }
+        if (!ok) {
+            root.showStatus("无法撤销或重做：" + (ctrl.lastError || "工程修订已变化"))
+            return false
+        }
+        // The canonical document has been restored. Reprojection can initialize
+        // absent binding entries; restore the exact history overlay again after it.
+        // Never mutate the receipt, or adjacent undo/redo preconditions diverge.
+        const snapshot = redo ? entry.afterBindings : entry.beforeBindings
+        root.restoreHistoryBindingProjection(snapshot)
+        root.reloadFromEditingDocument()
+        root.restoreHistoryBindingProjection(snapshot)
+        const restored = root.canvasWidgets.filter(function(w) {
+            return w && prevIds.indexOf(w.id) >= 0
+        }).map(function(w) { return w.id })
+        root.setWidgetSelection(restored, restored.length > 1)
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.inspectorRevision += 1
         }
         return true
     }
     function undo() {
         if (root._undoStack.length === 0) return false
         const stack = root._undoStack.slice()
-        const prev = stack.pop()
+        const entry = stack.pop()
         const redoStack = root._redoStack.slice()
-        redoStack.push(root._snapshotWidgets())
-        if (!root._restoreSnapshot(prev)) return false
+        if (!(entry.kitReceipt ? root.applyKitHistory(entry, false)
+                              : root.applyCanvasHistory(entry, false))) return false
+        redoStack.push(entry)
         root._undoStack = stack
         root._redoStack = redoStack
         return true
@@ -417,10 +573,11 @@ Rectangle {
     function redo() {
         if (root._redoStack.length === 0) return false
         const redoStack = root._redoStack.slice()
-        const next = redoStack.pop()
+        const entry = redoStack.pop()
         const stack = root._undoStack.slice()
-        stack.push(root._snapshotWidgets())
-        if (!root._restoreSnapshot(next)) return false
+        if (!(entry.kitReceipt ? root.applyKitHistory(entry, true)
+                              : root.applyCanvasHistory(entry, true))) return false
+        stack.push(entry)
         root._redoStack = redoStack
         root._undoStack = stack
         return true
@@ -430,8 +587,7 @@ Rectangle {
         const i = root.selectedWidgetIndex
         if (i < 0 || i >= root.canvasWidgets.length) return false
         const w = root.canvasWidgets[i]
-        root.updateWidgetPos(i, (w.x || 0) + dx, (w.y || 0) + dy)
-        return true
+        return root.updateWidgetPos(i, (w.x || 0) + dx, (w.y || 0) + dy)
     }
 
     // ── 批量排版：框选、对齐、分布（#1177「组态编辑要能批量排版」）────────────
@@ -440,8 +596,7 @@ Rectangle {
     // 选中与矩形相交的全部图元（框选）。
     function selectWidgetsInRect(rect) {
         if (!rect || rect.w <= 0 || rect.h <= 0) {
-            root.selectedWidgetIds = []
-            root.multiSelect = false
+            root.clearWidgetSelection()
             return
         }
         const ids = []
@@ -453,59 +608,165 @@ Rectangle {
             if (x1 < rect.x + rect.w && x2 > rect.x && y1 < rect.y + rect.h && y2 > rect.y)
                 ids.push(w.id)
         }
-        root.selectedWidgetIds = ids
-        root.multiSelect = ids.length > 1
-        root.selectedWidgetIndex = (ids.length === 1) ? root.canvasWidgets.findIndex(function (w) { return w && w.id === ids[0] }) : -1
+        root.setWidgetSelection(ids, ids.length > 1)
+    }
+
+    // 所有选择入口统一经此函数写入：按当前 canvasWidgets 过滤旧 id，
+    // 同步 multiSelect / selectedWidgetIds / selectedWidgetIndex，再刷新检查器投影。
+    function setWidgetSelection(ids, multiMode) {
+        const valid = root.canvasWidgets.filter(function (w) { return w && (ids || []).indexOf(w.id) >= 0 })
+        root.multiSelect = !!multiMode || valid.length > 1
+        root.selectedWidgetIds = root.multiSelect ? valid.map(function (w) { return w.id }) : []
+        root.selectedWidgetIndex = !root.multiSelect && valid.length === 1
+            ? root.canvasWidgets.indexOf(valid[0]) : -1
         root.applyWidgetSelection()
     }
 
     // 当前参与批量操作的图元索引：多选集合，或单选。
     function _selectedIndexes() {
-        let ids = root.selectedWidgetIds.slice()
-        if (ids.length === 0 && root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
-            ids = [root.canvasWidgets[root.selectedWidgetIndex].id]
+        const ids = root.multiSelect ? (root.selectedWidgetIds || []).slice() : []
         const idx = []
         for (let i = 0; i < root.canvasWidgets.length; ++i) {
             const w = root.canvasWidgets[i]
-            if (w && ids.indexOf(w.id) >= 0) idx.push(i)
+            if (w && (root.multiSelect ? ids.indexOf(w.id) >= 0 : i === root.selectedWidgetIndex))
+                idx.push(i)
         }
         return idx
+    }
+
+    // 工艺连接：用户显式选源→选目标，连接是工程事实（存源 widget.connections），
+    // 经 Controller 页级原子提交（带 revision 校验），不在 QML 造第二事实源。
+    property string connectionSourceId: ""
+    readonly property var allConnections: {
+        const out = []
+        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+            const w = root.canvasWidgets[i]
+            const cs = (w && w.connections) ? w.connections : []
+            for (let k = 0; k < cs.length; ++k) {
+                const c = cs[k] || {}
+                if (!c.fromId || !c.toId) continue
+                out.push({ id: c.id, fromId: c.fromId, toId: c.toId,
+                           fromPort: c.fromPort || "out", toPort: c.toPort || "in",
+                           medium: c.medium || "water", kind: c.kind || "process" })
+            }
+        }
+        return out
+    }
+    function widgetById(widgetId) {
+        for (let i = 0; i < root.canvasWidgets.length; ++i)
+            if (root.canvasWidgets[i] && root.canvasWidgets[i].id === widgetId)
+                return root.canvasWidgets[i]
+        return null
+    }
+    property string connectionSourcePort: "out"
+    function beginConnection(widgetId, portName) {
+        root.connectionSourceId = widgetId ? String(widgetId) : ""
+        root.connectionSourcePort = String(portName || "out")
+        root.showStatus(root.connectionSourceId
+            ? "已选" + Geometry.portLabel(root.connectionSourcePort) + "，请点击目标图元或入口端口（Esc 取消）"
+            : "")
+    }
+    function finishConnection(targetId, portName) {
+        const src = root.connectionSourceId
+        const srcPort = root.connectionSourcePort || "out"
+        const dstPort = String(portName || "in")
+        root.connectionSourceId = ""
+        root.connectionSourcePort = "out"
+        if (!src || !targetId || src === targetId) return false
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession || typeof ctrl.syncEditingPageItems !== "function") {
+            root.showStatus("当前工程不支持连接编辑")
+            return false
+        }
+        const pageId = root.currentPageId ? String(root.currentPageId) : ""
+        if (!pageId) return false
+        const items = root.canvasWidgets.slice()
+        let changed = false
+        for (let i = 0; i < items.length; ++i) {
+            if (items[i].id !== src) continue
+            const cs = root.readList(items[i].connections, "widget.connections").valid
+                ? root.readList(items[i].connections, "widget.connections").value : []
+            const duplicate = cs.some(function (c) {
+                return c && c.toId === targetId && (c.toPort || "in") === dstPort
+            })
+            if (!duplicate) {
+                cs.push({ id: "conn-" + src + "-" + srcPort + "-" + targetId + "-" + dstPort,
+                          fromId: src, toId: targetId, fromPort: srcPort, toPort: dstPort,
+                          medium: "water", kind: "process" })
+                items[i] = Object.assign({}, items[i], { connections: cs })
+                changed = true
+            }
+            break
+        }
+        if (!changed) return false
+        if (!root.commitCanvasEdit(items)) return false
+        root.showStatus("已连接两个图元；可保存重开核对拓扑")
+        return true
+    }
+
+    // 组合：把当前选中的成员标为同一组（稳定 groupId，Kit 落位已用同一契约）。
+    // 组合是工程事实（写进 item 并序列化），不是纯 UI 选择集。
+    function groupSelection() {
+        const idx = root._selectedIndexes()
+        if (idx.length < 2) return false
+        const next = root.canvasWidgets.slice()
+        const groupId = "group-" + root.nextUniqueWidgetId() + "-" + Date.now()
+        for (let k = 0; k < idx.length; ++k) {
+            const w = next[idx[k]]
+            next[idx[k]] = Object.assign({}, w, { groupId: groupId })
+        }
+        if (!root.commitCanvasEdit(next)) return false
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.showStatus("已组合 " + idx.length + " 个图元")
+        return true
+    }
+
+    // 拆分：移除所选成员的组标记；不影响其几何、属性或绑定。
+    function ungroupSelection() {
+        const idx = root._selectedIndexes()
+        if (idx.length === 0) return false
+        const next = root.canvasWidgets.slice()
+        let changed = 0
+        for (let k = 0; k < idx.length; ++k) {
+            const w = next[idx[k]]
+            if (w && w.groupId) {
+                const copy = Object.assign({}, w)
+                delete copy.groupId
+                next[idx[k]] = copy
+                ++changed
+            }
+        }
+        if (changed === 0) return false
+        if (!root.commitCanvasEdit(next)) return false
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.showStatus("已拆散 " + changed + " 个图元的组合")
+        return true
+    }
+
+    // 点选某成员时联动选中同组其他成员（整体选中），让组合在交互上真正是一个单元。
+    function selectGroupOf(widgetId) {
+        const src = root.canvasWidgets.find(function (w) { return w && w.id === widgetId })
+        if (!src || !src.groupId) return false
+        const ids = root.canvasWidgets.filter(function (w) {
+            return w && w.groupId === src.groupId
+        }).map(function (w) { return w.id })
+        if (ids.length < 2) return false
+        root.setWidgetSelection(ids, true)
+        return true
     }
 
     // 对齐：多选时对齐到选区边界，单选时对齐到页面。
     function alignSelected(mode) {
         const idx = root._selectedIndexes()
         if (idx.length === 0) return false
-        root._pushUndo()
         const next = root.canvasWidgets.slice()
-        const multi = idx.length > 1
-        const pageW = root.currentPageWidth || 1920
-        const pageH = root.currentPageHeight || 1080
-        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-        for (let k = 0; k < idx.length; ++k) {
-            const w = next[idx[k]]
-            minX = Math.min(minX, w.x || 0)
-            maxX = Math.max(maxX, (w.x || 0) + (w.w || 0))
-            minY = Math.min(minY, w.y || 0)
-            maxY = Math.max(maxY, (w.y || 0) + (w.h || 0))
+        const positions = Geometry.alignPositions(next, idx, mode,
+            root.currentPageWidth || 1920, root.currentPageHeight || 1080)
+        for (let k = 0; k < positions.length; ++k) {
+            const p = positions[k]
+            next[p.index] = Object.assign({}, next[p.index], { x: p.x, y: p.y })
         }
-        for (let k = 0; k < idx.length; ++k) {
-            const i = idx[k]
-            const w = next[i]
-            const cw = w.w || 0, ch = w.h || 0
-            let nx = w.x || 0, ny = w.y || 0
-            if (mode === "left") nx = multi ? minX : 0
-            else if (mode === "right") nx = multi ? (maxX - cw) : (pageW - cw)
-            else if (mode === "hcenter") nx = multi ? Math.round((minX + maxX) / 2 - cw / 2) : Math.round((pageW - cw) / 2)
-            else if (mode === "top") ny = multi ? minY : 0
-            else if (mode === "bottom") ny = multi ? (maxY - ch) : (pageH - ch)
-            else if (mode === "vcenter") ny = multi ? Math.round((minY + maxY) / 2 - ch / 2) : Math.round((pageH - ch) / 2)
-            const o = Object.assign({}, w)
-            o.x = Math.round(nx)
-            o.y = Math.round(ny)
-            next[i] = o
-        }
-        root.canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
@@ -514,30 +775,14 @@ Rectangle {
     function distributeSelected(axis) {
         const idx = root._selectedIndexes()
         if (idx.length < 3) return false
-        root._pushUndo()
         const next = root.canvasWidgets.slice()
-        const key = (axis === "h") ? "x" : "y"
-        const sizeKey = (axis === "h") ? "w" : "h"
-        const sorted = idx.slice().sort(function (a, b) {
-            return (next[a][key] || 0) - (next[b][key] || 0)
-        })
-        const first = next[sorted[0]]
-        const last = next[sorted[sorted.length - 1]]
-        const spanStart = (first[key] || 0) + (first[sizeKey] || 0)
-        const spanEnd = last[key] || 0
-        let innerSize = 0
-        for (let k = 1; k < sorted.length - 1; ++k)
-            innerSize += (next[sorted[k]][sizeKey] || 0)
-        const gap = (spanEnd - spanStart - innerSize) / (sorted.length - 1)
-        let cursor = spanStart + gap
-        for (let k = 1; k < sorted.length - 1; ++k) {
-            const i = sorted[k]
-            const o = Object.assign({}, next[i])
-            o[key] = Math.round(cursor)
-            next[i] = o
-            cursor += (next[i][sizeKey] || 0) + gap
+        const patches = Geometry.distributePositions(next, idx, axis)
+        for (let k = 0; k < patches.length; ++k) {
+            const p = patches[k]
+            next[p.index] = Object.assign({}, next[p.index])
+            next[p.index][p.key] = p.value
         }
-        root.canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return false
         if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
@@ -546,6 +791,12 @@ Rectangle {
     Keys.onPressed: function (event) {
         const ctrl = (event.modifiers & Qt.ControlModifier) !== 0
         const shift = (event.modifiers & Qt.ShiftModifier) !== 0
+        if (event.key === Qt.Key_Escape && root.connectionSourceId.length > 0) {
+            root.connectionSourceId = ""
+            root.showStatus("已取消连接")
+            event.accepted = true
+            return
+        }
         if (ctrl && event.key === Qt.Key_Z) {
             if (shift) root.redo(); else root.undo()
             event.accepted = true
@@ -565,9 +816,13 @@ Rectangle {
             root.removeSelectedWidgets()
             event.accepted = true
         } else if (event.key === Qt.Key_Escape) {
-            root.selectedWidgetIndex = -1
+            if (root.armedAsset) {
+                root.armedAsset = null
+                root.showStatus("已取消放置")
+                event.accepted = true
+                return
+            }
             root.clearWidgetSelection()
-            root.applyWidgetSelection()
             event.accepted = true
         } else if (event.key === Qt.Key_Left) {
             root.nudgeSelected(shift ? -10 : -1, 0)
@@ -664,14 +919,12 @@ Rectangle {
         }
     }
 
-    // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 P09「删除全部实例」批量操作）。
-    // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 P11 受 _canvasLoadedProjectId 守卫不重载，删除保留。
+    // #1177 GUI 打磨：按类型删除该类型的全部画布实例（来自 modelInstances「删除全部实例」批量操作）。
+    // 仅修改内存本地模型，待 saveCanvasLayout 落盘 .hy；导航回 canvas 受 _canvasLoadedProjectId 守卫不重载，删除保留。
     function removeCanvasWidgetsByType(typeId) {
         if (!typeId) return
         const arr = canvasWidgets.filter(function (w) { return (w.componentType || w.assetId || "") !== typeId })
-        if (!root.allowExplicitEmptyPage(arr)) return
-        root._pushUndo()
-        canvasWidgets = arr
+        if (!root.commitCanvasEdit(arr)) return
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
@@ -680,6 +933,9 @@ Rectangle {
     // #1177 缺陷修复：单调唯一 id 生成，绝不依赖数组长度。删除图元后长度变小，
     // 若按长度生成 "wN" 会与现存 wN 碰撞，破坏 objectId 唯一性（选中与逐对象 Binding 存储依赖此契约）。
     function nextUniqueWidgetId() {
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        if (ctrl && ctrl.hasEditingSession && typeof ctrl.allocateEditingItemId === "function")
+            return ctrl.allocateEditingItemId()
         let maxN = 0
         for (let i = 0; i < root.canvasWidgets.length; ++i) {
             const id = root.canvasWidgets[i] && root.canvasWidgets[i].id
@@ -696,35 +952,35 @@ Rectangle {
     // #1177 GUI 打磨：画布多选 + 批量删除实例的选择集操作。
     function toggleWidgetSelected(id) {
         if (!id) return
-        const arr = root.selectedWidgetIds.slice()
-        const i = arr.indexOf(id)
-        if (i >= 0) arr.splice(i, 1); else arr.push(id)
-        root.selectedWidgetIds = arr
+        const ids = root._selectedIndexes().map(function (i) { return root.canvasWidgets[i].id })
+        const i = ids.indexOf(id)
+        if (i >= 0) ids.splice(i, 1); else ids.push(id)
+        root.setWidgetSelection(ids, true)
     }
     function selectAllWidgets() {
-        root.selectedWidgetIds = root.canvasWidgets.map(function (w) { return w.id })
+        const ids = root.canvasWidgets.filter(function (w) { return w && w.id })
+            .map(function (w) { return w.id })
+        root.setWidgetSelection(ids, ids.length > 1)
     }
-    function clearWidgetSelection() { root.selectedWidgetIds = [] }
+    function clearWidgetSelection() { root.setWidgetSelection([], false) }
     function removeCanvasWidgetsByIds(ids) {
-        if (!ids || !ids.length) return
+        if (!ids || !ids.length) return false
         const set = {}
         for (const id of ids) set[id] = true
+        const before = root.canvasWidgets.length
         const arr = canvasWidgets.filter(function (w) { return !set[w.id] })
-        if (!root.allowExplicitEmptyPage(arr)) return
-        root._pushUndo()
-        canvasWidgets = arr
+        if (arr.length === before) return false
+        if (!root.commitCanvasEdit(arr)) return false
         root.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = arr
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
+        return true
     }
     function removeSelectedWidgets() {
-        const ids = root.selectedWidgetIds.slice()
-        if (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex])
-            ids.push(root.canvasWidgets[root.selectedWidgetIndex].id)
-        root.removeCanvasWidgetsByIds(ids)
-        root.selectedWidgetIds = []
-        root.selectedWidgetIndex = -1
-        root.applyWidgetSelection()
+        const ids = root._selectedIndexes().map(function (i) { return root.canvasWidgets[i].id })
+        if (!root.removeCanvasWidgetsByIds(ids)) return false
+        root.clearWidgetSelection()
+        return true
     }
 
     // #1177 GUI 打磨：画布对齐辅助——拖拽实例时与「其它实例 / 页面中心」的边、中轴线对齐并显示对齐线，
@@ -741,46 +997,104 @@ Rectangle {
     property int alignThreshold: 6
     property int draggingWidgetIndex: -1
     property var alignGuides: []
+    // Group drag is a transient visual offset. Never replace the Repeater
+    // model or advance the canonical document while a pointer grab is active.
+    property var groupDragPreview: null
+    function groupDragOffset(widgetId) {
+        const p = root.groupDragPreview
+        return p && p.ids.indexOf(widgetId) >= 0
+            ? { x: p.dx, y: p.dy } : { x: 0, y: 0 }
+    }
+    function widgetForConnectionPreview(w) {
+        if (!w) return null
+        const offset = root.groupDragOffset(w.id)
+        return Object.assign({}, w, { x: w.x + offset.x, y: w.y + offset.y })
+    }
+    function beginGroupDrag(widgetId) {
+        root.cancelGroupDrag()
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        const source = root.widgetById(widgetId)
+        if (!ctrl || !ctrl.hasEditingSession || !page.id || !source || !source.groupId)
+            return false
+        const ids = root.canvasWidgets.filter(function(w) {
+            return w && w.groupId === source.groupId
+        }).map(function(w) { return w.id })
+        if (ids.length < 2) return false
+        root.setWidgetSelection(ids, true)
+        root.groupDragPreview = { ids: ids, groupId: source.groupId, dx: 0, dy: 0,
+            revision: ctrl.editingRevision, projectId: root.projectId, pageId: page.id }
+        return true
+    }
+    function groupDragContextMatches(p) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        return !!p && !!ctrl && ctrl.hasEditingSession && p.projectId === root.projectId
+            && p.pageId === page.id && p.revision === ctrl.editingRevision
+    }
+    function previewGroupDrag(dx, dy) {
+        const p = root.groupDragPreview
+        if (!root.groupDragContextMatches(p) || !isFinite(dx) || !isFinite(dy)) {
+            root.cancelGroupDrag()
+            return false
+        }
+        root.groupDragPreview = Object.assign({}, p, { dx: Math.round(dx), dy: Math.round(dy) })
+        return true
+    }
+    function cancelGroupDrag() {
+        root.groupDragPreview = null
+    }
+    function finishGroupDrag() {
+        const p = root.groupDragPreview
+        root.cancelGroupDrag()
+        if (!root.groupDragContextMatches(p)) return false
+        if (p.dx === 0 && p.dy === 0) return false
+        const next = root.canvasWidgets.slice()
+        for (let i = 0; i < p.ids.length; ++i) {
+            const idx = root.findWidgetIndexById(p.ids[i])
+            if (idx < 0 || next[idx].groupId !== p.groupId) {
+                root.showStatus("组合已变化，请重新拖动")
+                return false
+            }
+            const w = next[idx]
+            next[idx] = Object.assign({}, w, { x: w.x + p.dx, y: w.y + p.dy })
+        }
+        return root.commitCanvasEdit(next)
+    }
     function computeAlignSnap(idx, x, y, w, h) {
-        const pw = root.currentPageWidth || 0, ph = root.currentPageHeight || 0
-        const vTargets = [pw / 2], hTargets = [ph / 2]
-        for (let i = 0; i < root.canvasWidgets.length; ++i) {
-            if (i === idx) continue
-            const o = root.canvasWidgets[i]
-            const ow = o.w || 0, oh = o.h || 0
-            vTargets.push(o.x, o.x + ow / 2, o.x + ow)
-            hTargets.push(o.y, o.y + oh / 2, o.y + oh)
-        }
-        const dv = [x, x + w / 2, x + w], dh = [y, y + h / 2, y + h]
-        let bestV = null, bestVd = root.alignThreshold
-        for (const a of dv) for (const t of vTargets) { const d = Math.abs(a - t); if (d <= bestVd) { bestVd = d; bestV = t } }
-        let bestH = null, bestHd = root.alignThreshold
-        for (const a of dh) for (const t of hTargets) { const d = Math.abs(a - t); if (d <= bestHd) { bestHd = d; bestH = t } }
-        let gx = x, gy = y
-        const guides = []
-        if (bestV !== null) {
-            let anchor = dv[0]
-            for (const a of dv) if (Math.abs(a - bestV) < Math.abs(anchor - bestV)) anchor = a
-            gx = x + (bestV - anchor)
-            guides.push({ orient: "v", pos: bestV })
-        } else {
-            gx = Math.round(gx / root.canvasGridSize) * root.canvasGridSize
-        }
-        if (bestH !== null) {
-            let anchor = dh[0]
-            for (const a of dh) if (Math.abs(a - bestH) < Math.abs(anchor - bestH)) anchor = a
-            gy = y + (bestH - anchor)
-            guides.push({ orient: "h", pos: bestH })
-        } else {
-            gy = Math.round(gy / root.canvasGridSize) * root.canvasGridSize
-        }
-        return { x: gx, y: gy, guides: guides }
+        return Geometry.snapPosition(root.canvasWidgets, idx, x, y, w, h,
+            root.alignThreshold, root.canvasGridSize,
+            root.currentPageWidth || 0, root.currentPageHeight || 0)
     }
 
     // #1177 阶段 B：widgetInfo 携带资产组件信息（fromAssetCatalog / designerEntryUri / defaultProperties）。
     // 资产组件按 catalog 指定的 designerEntryUri 真实渲染；非资产组件维持既有 4 类型 mock 轮询。
+    // Use the exact package's declared targets, not its optional default bindings.
+    // Unknown or legacy catalogs keep the existing compatibility path.
+    function insertedBindingTargets(info) {
+        const legacy = root.readList(info.bindingModels, "bindingModels").value.filter(function (b) {
+            return b && typeof b.targetProperty === "string"
+        }).map(function (b) { return b.targetProperty })
+        if (!info.fromAssetCatalog || info.catalogSource !== "installed"
+                || !info.id || !info.version
+                || typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog)
+            return legacy
+        const cat = projectDocumentController.assetCatalog() || {}
+        const matches = root.readList(cat.components, "components").value.filter(function (c) {
+            return c && c.id === info.id && c.version === info.version
+                && c.type === info.type && c.designerEntryUri === info.designerEntryUri
+                && c.runtimeEntryUri === info.runtimeEntryUri
+        })
+        if (matches.length !== 1) return legacy
+        const ids = root.readList(matches[0].bindablePropertyIds, "bindablePropertyIds")
+        if (!ids.present || !ids.valid || ids.value.some(function (id, i, all) {
+            return typeof id !== "string" || !id.length || all.indexOf(id) !== i
+        })) return legacy
+        return ids.value
+    }
+
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
-        root._pushUndo()
         const info = widgetInfo || {}
         const isAsset = !!info.fromAssetCatalog
         const size = info.defaultSize || {}
@@ -855,6 +1169,7 @@ Rectangle {
             id: (objectId && objectId.length > 0) ? objectId : root.nextUniqueWidgetId(),
             type: type,
             label: lbl,
+            displayLabel: lbl,
             x: Math.round(x),
             y: Math.round(y),
             w: Math.round(size.width || (isAsset ? 200 : 120)),
@@ -869,108 +1184,120 @@ Rectangle {
             assetId: info.id || info.assetId || "",
             componentType: info.type || "",
             // #1177 版本化模板：记录实例化时的来源类型版本（sourceVersion）+ 是否随类型自动继承（inherit）。
-            // 默认 inherit=true（重载时按当前目录重算继承）；P11 可冻结为 false 以钉定某版本快照。
+            // 默认 inherit=true（重载时按当前目录重算继承）；canvas 可冻结为 false 以钉定某版本快照。
             sourceVersion: info.version || "",
+            assetSource: info.catalogSource || "",
             inherit: true,
+            // Kit 层级：套件落位的成员保留 kitId/groupId，使一组对象在画布上
+            // 仍是同一套件的实例，可作为整体选中/移动/复制（HY-ARCH-MODEL-DESIGN-001 §16.4）。
+            kitId: info.kitId || "",
+            groupId: info.groupId || "",
+            // 对象投影：从模型实例放到画面的图元引用该实例及其成员，
+            // 不再是与工业对象无关的空白卡片（§14.5.2）。
+            // 工艺连接：只存在源图元上，目标以稳定 id 引用，避免两端重复事实源。
+            // 从工程项/拖放载荷恢复时保留已持久化的连接（含 fromPort/toPort）。
+            connections: (info.connections || []).slice(),
+            objectRef: info.objectRef || "",
+            objectName: info.objectName || "",
+            objectTypeId: info.objectTypeId || "",
+            memberRefs: info.memberRefs || [],
             componentProperties: mergedProps,
             bindingModels: effectiveBindings,
-            bindableProperties: (info.bindingModels || []).map(function (b) { return b.targetProperty })
+            bindableProperties: root.insertedBindingTargets(info)
         })
-        canvasWidgets = next
-        selectedWidgetIndex = next.length - 1
-        applyWidgetSelection()
-        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：画布变更标记未保存
+        if (!root.commitCanvasEdit(next)) return false
+        root.setWidgetSelection([next[next.length - 1].id], false)
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        return true
     }
 
-    // #1177 阶段 B（套件）：从规范资产目录按 componentIds 解析组件，供 addCanvasKit 展开。
-    function resolveKitComponentInfo(componentId) {
-        const cat = (typeof projectDocumentController !== "undefined" && projectDocumentController && projectDocumentController.assetCatalog)
-            ? (projectDocumentController.assetCatalog() || {}) : {}
-        const comps = cat.components || []
-        for (let i = 0; i < comps.length; ++i) {
-            if ((comps[i].id || "") === componentId) {
-                const c = comps[i]
-                return {
-                    id: c.id, assetId: c.id,
-                    type: c.type || c.id,
-                    displayName: c.name || c.id,
-                    category: c.category || "工业资产",
-                    description: c.description || "",
-                    runtimeEntryUri: c.runtimeEntryUri || "",
-                    designerEntryUri: c.designerEntryUri || "",
-                    defaultSize: { width: c.defaultWidth || 200, height: c.defaultHeight || 110 },
-                    defaultProperties: {},
-                    // #1177 模型驱动复用：套件展开的资产组件同样继承类型默认 bindingModels。
-                    bindingModels: c.bindingModels || [],
-                    fromAssetCatalog: true
-                }
-            }
-        }
-        return null
-    }
-
-    // #1177 阶段 B（套件）：把 kit 展开为一组资产组件，按网格偏移逐一真实渲染。
+    property var pendingKitRequest: null
     function addCanvasKit(kitInfo, baseX, baseY) {
-        // The authoritative catalog originates in C++ QVariantList. QML can
-        // expose it as an array-like object for which Array.isArray is false.
-        // Use the same readList boundary as canonical project pages/items.
-        const ids = root.readList(kitInfo ? kitInfo.componentIds : undefined,
-                                  "kit.componentIds")
-        if (!ids.valid || ids.value.length === 0) {
-            root.showStatus("无法插入套件：缺少有效组件清单")
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!ctrl || !ctrl.hasEditingSession || typeof ctrl.insertEditingAssetKit !== "function"
+                || !page.id || !kitInfo || !kitInfo.id || !kitInfo.version) {
+            root.showStatus("无法插入套件：缺少有效工程、画面或资产版本")
             return false
         }
-        // A kit must insert fully or not at all. Resolve every canonical
-        // asset BEFORE changing canvas state or pushing an undo snapshot.
-        const components = []
-        for (let i = 0; i < ids.value.length; ++i) {
-            const componentId = ids.value[i]
-            if (typeof componentId !== "string" || componentId.length === 0) {
-                root.showStatus("无法插入套件：组件标识无效")
-                return false
-            }
-            const info = root.resolveKitComponentInfo(componentId)
-            if (!info) {
-                root.showStatus("无法插入套件：组件资产不存在（" + componentId + "）")
-                return false
-            }
-            components.push(info)
+        // The drag payload is not an authority for the kit's contents.
+        const catalog = ctrl.assetCatalog() || {}
+        const matches = root.readList(catalog.kits, "kits").value.filter(function (kit) {
+            return kit && kit.id === kitInfo.id && kit.version === kitInfo.version
+        })
+        if (matches.length !== 1) {
+            root.showStatus("无法插入套件：资产标识或精确版本不可用")
+            return false
         }
-        // Variable-size industrial devices must not overlap: calculate
-        // column and row extents from the complete resolved kit, not each
-        // component's own width/height (which gave inconsistent offsets).
-        const gap = 24
-        const cols = 2
-        const columnWidths = [0, 0]
-        const rowHeights = []
-        for (let i = 0; i < components.length; ++i) {
-            const col = i % cols
-            const row = Math.floor(i / cols)
-            const size = components[i].defaultSize || {}
-            const width = Math.max(8, Number(size.width) || 160)
-            const height = Math.max(8, Number(size.height) || 100)
-            columnWidths[col] = Math.max(columnWidths[col], width)
-            rowHeights[row] = Math.max(rowHeights[row] || 0, height)
+        const kit = matches[0]
+        root.pendingKitRequest = { kit: kit, pageId: page.id, projectId: root.projectId,
+            revision: ctrl.editingRevision, x: Math.round(baseX), y: Math.round(baseY) }
+        kitInstanceName.text = String(kit.name || kit.id || "设备套件")
+        kitInsertDialog.open()
+        // Opening a preview does not constitute an insertion.
+        return false
+    }
+    function kitBindingSnapshot() {
+        const store = root.shellRoot && root.shellRoot.objectBindings
+            ? root.shellRoot.objectBindings : root.objectBindings
+        // Map key ordering is not binding semantics; absence and [] are.
+        const ordered = Object.create(null)
+        for (const key of Object.keys(store || {}).sort()) ordered[key] = store[key]
+        return JSON.stringify(ordered)
+    }
+    function restoreHistoryBindingProjection(snapshot) {
+        const restored = JSON.parse(snapshot)
+        if (root.shellRoot && root.shellRoot.objectBindings !== undefined)
+            root.shellRoot.objectBindings = restored
+        else
+            root.objectBindings = restored
+    }
+    function commitCanvasKit() {
+        const request = root.pendingKitRequest
+        root.pendingKitRequest = null
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!request || !ctrl || root.projectId !== request.projectId
+                || page.id !== request.pageId || ctrl.editingRevision !== request.revision) {
+            root.showStatus("无法插入套件：工程或画面已变化")
+            return
         }
-        const columnX = [baseX, baseX + columnWidths[0] + gap]
-        const rowY = []
-        let nextY = baseY
-        for (let row = 0; row < rowHeights.length; ++row) {
-            rowY[row] = nextY
-            nextY += rowHeights[row] + gap
+        const beforeBindings = root.kitBindingSnapshot()
+        const receipt = ctrl.insertEditingAssetKit(request.pageId, request.kit.id, request.kit.version,
+            kitInstanceName.text, request.x, request.y, request.revision)
+        if (!receipt || !receipt.groupId) {
+            root.showStatus("无法插入套件：" + (ctrl.lastError || "资产或点位配置无效"))
+            return
         }
-        root._pushUndo()
-        const previousSuppression = root._undoSuppressed
-        root._undoSuppressed = true
-        try {
-            for (let i = 0; i < components.length; ++i) {
-                const info = components[i]
-                root.addCanvasWidget(info.displayName,
-                    columnX[i % cols], rowY[Math.floor(i / cols)], "", info)
-            }
-        } finally {
-            root._undoSuppressed = previousSuppression
+        root.reloadFromEditingDocument()
+        const ids = root.readList(receipt.items, "kit.items").value.map(function (item) { return item.id })
+        const stack = root._undoStack.slice()
+        stack.push({ kitReceipt: receipt, beforeBindings: beforeBindings, afterBindings: root.kitBindingSnapshot() })
+        while (stack.length > 50) stack.shift()
+        root._undoStack = stack
+        root._redoStack = []
+        root.setWidgetSelection(ids, ids.length > 1)
+        root.armedAsset = null
+        libraryOverlay.visible = false
+        if (root.shellRoot) root.shellRoot.projectDirty = true
+        root.showStatus("已插入套件及独立点位；请配置数据来源与绑定")
+    }
+    function applyKitHistory(entry, redo) {
+        const ctrl = projectDocumentController
+        const page = root._loadedPages[root.currentPageIndex] || {}
+        if (!ctrl || !ctrl.hasEditingSession || page.id !== entry.kitReceipt.pageId
+                || root.kitBindingSnapshot() !== (redo ? entry.beforeBindings : entry.afterBindings)
+                || !ctrl.applyEditingAssetKitHistory(entry.kitReceipt, redo, ctrl.editingRevision)) {
+            root.showStatus("无法撤销或重做套件：工程或点位引用已变化")
+            return false
         }
+        const ids = root.readList(entry.kitReceipt.items, "kit.items").value.map(function (item) { return item.id })
+        const snapshot = redo ? entry.afterBindings : entry.beforeBindings
+        root.restoreHistoryBindingProjection(snapshot)
+        root.reloadFromEditingDocument()
+        root.restoreHistoryBindingProjection(snapshot)
+        root.setWidgetSelection(redo ? ids : [], redo && ids.length > 1)
+        if (root.shellRoot) root.shellRoot.projectDirty = true
         return true
     }
 
@@ -986,19 +1313,63 @@ Rectangle {
     // 关键不变量：写回必须以稳定 w.id 定位，绝不能以 proxy 创建时、或迟到提交时的
     // selectedWidgetIndex 定位——否则“选中A→编辑A→切到B/重排/删除→A 的迟到提交”会把
     // A 的编辑误写到 B。对象已删除/不存在时拒绝写入（过期代理 fail-closed）。
+    function bindingTargetsForWidget(w) {
+        const old = root.readList(w.bindableProperties, "bindableProperties")
+        const legacy = old.valid ? old.value : []
+        // 历史内置资产只读编辑投影，不修改锁定版本或工程自定义类型。
+        if (w.fromAssetCatalog || w.sourceVersion || w.assetSource
+                || !w.assetId || root.isProjectComponent(w))
+            return legacy
+        const builtins = {
+            "component.industrial.pump": "IndustrialPump",
+            "component.industrial.tank": "IndustrialTank",
+            "component.industrial.valve": "IndustrialValve",
+            "component.industrial.pipe": "IndustrialPipe",
+            "component.industrial.metric-card": "IndustrialMetricCard",
+            "component.industrial.labeled-value": "IndustrialLabeledValue",
+            "component.industrial.status-light": "IndustrialStatusLight"
+        }
+        const id = String(w.assetId)
+        const type = builtins[id]
+        if (typeof type !== "string" || type !== w.type || typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.assetCatalog
+                || !projectDocumentController.componentSchemaFor)
+            return legacy
+        const catalog = projectDocumentController.assetCatalog() || {}
+        const matches = root.readList(catalog.components, "components").value.filter(function (c) {
+            return c && String(c.id || "") === id
+        })
+        if (matches.length !== 1 || matches[0].type !== type
+                || String(matches[0].version || "") !== "0.1.0"
+                || !matches[0].designerEntryUri || !matches[0].runtimeEntryUri)
+            return legacy
+        const schema = projectDocumentController.componentSchemaFor(type) || {}
+        if (schema.type !== type) return legacy
+        const props = root.readList(schema.properties, "componentSchema.properties")
+        if (!props.valid || !props.present) return legacy
+        const targets = []
+        for (let i = 0; i < props.value.length; ++i) {
+            const p = props.value[i]
+            if (!p || p.kind !== "bindable" || typeof p.id !== "string" || !p.id.length) continue
+            if (targets.indexOf(p.id) < 0) targets.push(p.id)
+        }
+        return targets.length > 0 ? targets : legacy
+    }
+
     function applyWidgetSelection() {
         if (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) {
             const w = canvasWidgets[selectedWidgetIndex]
             const stableId = w.id
+            const bindingTargets = root.bindingTargetsForWidget(w)
             // 只给用户可读名称：不拼 undefined，不暴露内部 type/id。
             const displayLabel = (w.displayLabel && String(w.displayLabel).length > 0)
-                ? String(w.displayLabel) : "未命名图元"
+                ? String(w.displayLabel) : String(w.label || "未命名图元")
             const proxy = {
                 nodeId: stableId,
                 nodeKind: w.componentType || "widget",
                 nodeLabel: displayLabel,
                 editableProperties: w.editableProperties || {},
-                bindableProperties: w.bindableProperties || {},
+                bindableProperties: bindingTargets,
                 actions: w.actions || [],
                 actionModels: w.actionModels || [],
                 nodeData: {
@@ -1022,8 +1393,8 @@ Rectangle {
             root.selectedItem = proxy
             // 透传给外壳，供 Inspector 编辑（与已有 legacy 节点选中路径同构）。
             root.selectCanvasItem(proxy, "selected widget " + displayLabel)
-            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 P15 绑定到同一 objectId。
-            root.objectIdentitySelected(stableId, w.bindableProperties || [], w.label)
+            // #1177 U2 + 阶段 D：上报当前选中对象的稳定身份与可绑属性，供 bindings 绑定到同一 objectId。
+            root.objectIdentitySelected(stableId, bindingTargets, displayLabel)
         } else {
             root.selectedItem = null
             root.objectIdentitySelected("", [], "")
@@ -1031,10 +1402,9 @@ Rectangle {
     }
     function renameSelectedWidget(newLabel) {
         if (selectedWidgetIndex < 0 || !newLabel) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[selectedWidgetIndex] = Object.assign({}, next[selectedWidgetIndex], { label: newLabel })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         applyWidgetSelection()
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
@@ -1042,41 +1412,40 @@ Rectangle {
         if (selectedWidgetIndex < 0) return
         const next = canvasWidgets.slice()
         next.splice(selectedWidgetIndex, 1)
-        if (!root.allowExplicitEmptyPage(next)) return
-        root._pushUndo()
-        canvasWidgets = next
-        selectedWidgetIndex = -1
-        applyWidgetSelection()
+        if (!root.commitCanvasEdit(next)) return
+        root.clearWidgetSelection()
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function duplicateSelectedWidget() {
         if (selectedWidgetIndex < 0) return
-        root._pushUndo()
         const w = canvasWidgets[selectedWidgetIndex]
         const next = canvasWidgets.slice()
         const copy = Object.assign({}, w, { id: root.nextUniqueWidgetId(), x: w.x + 24, y: w.y + 24 })
         next.push(copy)
-        canvasWidgets = next
-        selectedWidgetIndex = next.length - 1
-        applyWidgetSelection()
+        if (!root.commitCanvasEdit(next)) return
+        root.setWidgetSelection([copy.id], false)
         if (root.shellRoot) {
             root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
             root.shellRoot.guideDuplicatedWidget(copy.id)
         }
     }
     function updateWidgetPos(index, x, y) {
-        if (index < 0 || index >= canvasWidgets.length) return
+        if (index < 0 || index >= canvasWidgets.length) return false
         // #1177 GUI 打磨：落盘位置吸附到网格，与拖拽对齐辅助一致。
         const gx = Math.round(x / root.canvasGridSize) * root.canvasGridSize
         const gy = Math.round(y / root.canvasGridSize) * root.canvasGridSize
         const cur = root.canvasWidgets[index]
         // 位置未变化（点击/多选误触发）时不产生变更，也不压栈，避免污染撤销历史。
-        if (cur && cur.x === gx && cur.y === gy) return
-        root._pushUndo()
+        if (cur && cur.x === gx && cur.y === gy) return false
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy })
-        canvasWidgets = next
-        if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+        if (!root.commitCanvasEdit(next)) return false
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true   // #1177 P0-B Task1：移动标记未保存
+            // 试用 F-07：拖动提交后检查器几何必须即时同步，否则画布浮层与检查器坐标矛盾。
+            root.shellRoot.inspectorRevision += 1
+        }
+        return true
     }
     // 一次手势提交几何（位置+尺寸）：只压一次撤销栈，避免拖动手柄产生两条历史。
     function applyWidgetGeometry(index, x, y, w, h) {
@@ -1087,40 +1456,42 @@ Rectangle {
         const gh = Math.max(16, Math.round(h))
         const cur = root.canvasWidgets[index]
         if (cur && cur.x === gx && cur.y === gy && cur.w === gw && cur.h === gh) return false
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { x: gx, y: gy, w: gw, h: gh })
-        canvasWidgets = next
-        if (root.shellRoot) root.shellRoot.projectDirty = true
+        if (!root.commitCanvasEdit(next)) return false
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.inspectorRevision += 1   // 试用 F-07：缩放提交后检查器几何同步
+        }
         return true
     }
 
     // #1177 P0-B Task1：缩放（尺寸变更）标记未保存。
     function resizeWidget(index, w, h) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { w: w, h: h })
-        canvasWidgets = next
-        if (root.shellRoot) root.shellRoot.projectDirty = true
+        if (!root.commitCanvasEdit(next)) return
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.inspectorRevision += 1   // 试用 F-07：检查器几何同步
+        }
     }
-    // #1177 P0-B Task1：属性修改标记未保存（P14/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
+    // #1177 P0-B Task1：属性修改标记未保存（tags/属性面板经此写入，避免直接改 canvasWidgets 漏标 dirty）。
     function updateWidgetProperties(index, props) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         const merged = Object.assign({}, next[index].componentProperties || {}, props || {})
         next[index] = Object.assign({}, next[index], { componentProperties: merged })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     // #1177 展示闭环：右侧检查器改颜色（非资产 mock 图元的填充色），立即重绘并标记未保存。
     function setWidgetColor(index, color) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { color: String(color) })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     // #1177 工作台：统计画布上已真正加载（Loader.Ready）的工业构件数，用于无头回归断言
@@ -1144,44 +1515,63 @@ Rectangle {
     // #1177 P0-B Task1：Binding 修改标记未保存。
     function updateWidgetBindings(index, bindings) {
         if (index < 0 || index >= canvasWidgets.length) return
-        root._pushUndo()
         const next = canvasWidgets.slice()
         next[index] = Object.assign({}, next[index], { bindingModels: bindings || [] })
-        canvasWidgets = next
+        if (!root.commitCanvasEdit(next)) return
         if (root.shellRoot) root.shellRoot.projectDirty = true
     }
     function bringToFront() {
         if (selectedWidgetIndex < 0) return
-        root._pushUndo()
+        const stableId = canvasWidgets[selectedWidgetIndex].id
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.push(w)
-        canvasWidgets = next
-        selectedWidgetIndex = next.length - 1
-        applyWidgetSelection()
+        if (!root.commitCanvasEdit(next)) return
+        root.setWidgetSelection([stableId], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
     function sendToBack() {
         if (selectedWidgetIndex < 0) return
-        root._pushUndo()
+        const stableId = canvasWidgets[selectedWidgetIndex].id
         const next = canvasWidgets.slice()
         const w = next.splice(selectedWidgetIndex, 1)[0]
         next.unshift(w)
-        canvasWidgets = next
-        selectedWidgetIndex = 0
-        applyWidgetSelection()
+        if (!root.commitCanvasEdit(next)) return
+        root.setWidgetSelection([stableId], false)
         if (root.shellRoot) root.shellRoot.projectDirty = true   // #1177 P0-B：画布变更标记未保存
     }
+    function autoFitOnce() {
+        if (root._initialFitDone || !canvasViewport || canvasViewport.width < 100) return
+        // 首次载入即完成一次 fit 语义；空白页不缩放但也不再等待内容触发，
+        // 否则首次放置图元会让视图突然从 100% 跳到自适应比例，图元落点偏离点击位置。
+        root._initialFitDone = true
+        if (!root.pageModel || root.pageModel.length === 0) return
+        Qt.callLater(root.refitIfNeeded)
+    }
     function fitCanvas() {
-        const vw = canvasViewport.width || 1
-        const vh = canvasViewport.height || 1
-        const zx = (vw - 40) / currentPageWidth
-        const zy = (vh - 40) / currentPageHeight
-        canvasZoom = Math.max(25, Math.min(300, Math.round(Math.min(zx, zy) * 100)))
+        const vw = canvasViewport.width - canvasRulerSize
+        const vh = canvasViewport.height - canvasRulerSize
+        if (vw <= 16 || vh <= 16 || currentPageWidth <= 0 || currentPageHeight <= 0) return false
+        const ratio = Math.min((vw - 16) / currentPageWidth, (vh - 16) / currentPageHeight)
+        const zoom = Math.min(300, Math.floor(ratio * 100))
+        if (zoom < 1) return false
+        root.fitMode = true
+        canvasZoom = zoom
         canvasPanX = 0
         canvasPanY = 0
+        return true
+    }
+    function refitIfNeeded() { if (root.fitMode) root.fitCanvas() }
+    function viewportChanged() {
+        if (!root._initialFitDone) root.autoFitOnce()
+        else if (root.fitMode) Qt.callLater(root.refitIfNeeded)
+    }
+    function manualZoom(delta) {
+        root.fitMode = false
+        canvasZoom = Math.max(1, Math.min(300, canvasZoom + delta))
     }
     function resetCanvas() {
+        root.fitMode = false
         canvasZoom = 100
         canvasPanX = 0
         canvasPanY = 0
@@ -1208,6 +1598,9 @@ Rectangle {
     // #1177 P0-B/#3：把当前画布 widgets 序列化为工程页面 items（与 load 映射对应）。
     // 不发明 page.id：保存时由调用方按当前编辑的真实工程页面 id 包裹。
     function buildItemsFromCanvas() {
+        return root.projectItemsForWidgets(root.canvasWidgets)
+    }
+    function projectItemsForWidgets(widgets) {
         // 画布内部模型使用 w/h/componentProperties；写入 canonical 工程文档时映射回
         // width/height/properties（与 load 边界对称）。
         // #1177 ENG-P0：用户绑定编辑投影位于 Shell（root.shellRoot.objectBindings），由 Shell 的
@@ -1216,7 +1609,7 @@ Rectangle {
         const obSrc = (shell && shell.objectBindings) ? shell.objectBindings : root.objectBindings
         const mergeFn = (shell && typeof shell.mergeBindingsForSave === "function")
             ? shell.mergeBindingsForSave : null
-        return canvasWidgets.map(function (w) {
+        return widgets.map(function (w) {
             const merged = mergeFn ? mergeFn(w, obSrc) : (w.bindingModels || [])
             const item = {
                 id: w.id, type: w.type, label: w.label, x: w.x, y: w.y,
@@ -1231,12 +1624,20 @@ Rectangle {
                 // reads these fields and insert/pin operations update them;
                 // omitting them here silently resets inherit=false on reopen.
                 sourceVersion: w.sourceVersion || "",
+                assetSource: w.assetSource || "",
                 inherit: w.inherit !== false,
+                kitId: w.kitId || "",
+                groupId: w.groupId || "",
+                connections: w.connections || [],
+                objectRef: w.objectRef || "",
+                objectName: w.objectName || "",
+                objectTypeId: w.objectTypeId || "",
+                memberRefs: w.memberRefs || [],
                 properties: w.componentProperties || {},
                 bindingModels: merged,
                 loadedBoundTps: w.loadedBoundTps
             }
-            // #1177 ENG-P0/Fix-B：始终把 P15 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
+            // #1177 ENG-P0/Fix-B：始终把 bindings 经壳写入的编辑投影 objectBindings 作为简单 bindings 落盘
             // （含空数组）。若仅在非空时写，解绑(空投影)时 canonical 陈旧 bindings 会被 C++ 折回 bindingModels，
             // 导致解绑复活。与 C++ foldItemSimpleBindingsIntoBindingModels 对称。
             const rawOb = (obSrc && obSrc[w.id]) ? obSrc[w.id] : []
@@ -1257,6 +1658,19 @@ Rectangle {
         if (!projectDocumentController || !savePath) {
             root.showStatus("保存失败：无工程会话或路径")
             return
+        }
+        // All real shell saves enumerate the same live authoritative pages as
+        // validation. A canvas-only save must not omit cross-page binding edits.
+        if (root.shellRoot && projectDocumentController.hasEditingSession
+                && typeof root.shellRoot.commitProject === "function") {
+            const ok = root.shellRoot.commitProject(savePath)
+            if (ok) {
+                const project = (projectDocumentController.editingDocument || {}).project || {}
+                root._loadedPages = root.readList(project.pages, "pages").value
+                root.lastCanvasWidgets = root.canvasWidgets
+                root.shellRoot.lastCanvasWidgets = root.canvasWidgets
+            }
+            return ok
         }
         const items = buildItemsFromCanvas()
         const curIdx = (root.currentPageIndex >= 0 && root.currentPageIndex < root._loadedPages.length)
@@ -1370,14 +1784,14 @@ Rectangle {
         console.warn("readList: 字段 " + (fieldName || "?") + " 不是数组（类型错误），已忽略")
         return { present: true, valid: false, value: [] }                                        // 错误字段类型
     }
-    // #3073 R2 BLOCKER 3：P11 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
+    // #3073 R2 BLOCKER 3：canvas 预览实际使用的合并（用户绑定优先于类型默认/实例基线）。
     // delegate 与 C++ 测试共用这一份逻辑，避免「测试另算一套」的假证据。
     function previewBindingModels(widget) {
         const base = (widget.bindingModels || []).map(function (b) {
             return { sourceRef: b.sourceRef, targetProperty: b.targetProperty,
                      sourcePath: b.sourcePath, options: b.options, id: b.id }
         })
-        // P15 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
+        // bindings 用户编辑投影的权威在 Shell；画布属性只是其绑定投影。
         const bindingsStore = (root.shellRoot && root.shellRoot.objectBindings)
             ? root.shellRoot.objectBindings : root.objectBindings
         const ob = (bindingsStore && bindingsStore[widget.id]) ? bindingsStore[widget.id] : []
@@ -1406,10 +1820,108 @@ Rectangle {
     // #1177 工作台：按资产目录把 item 的 assetId/type 解析为真实 designerEntryUri/runtimeEntryUri。
     // 参考泵 .hy 仅携带 assetId/type、不含 designerEntryUri，必须在此解析，否则 HyComponentHost
     // 收到空 URI 退化为占位矩形。目录未随附时回退到 resources.qrc 中真实存在的工业预览/运行态 QML。
-    function resolveAssetEntry(w) {
+    function isProjectComponent(w) {
+        const source = String(w.assetSource || "")
+        if (source === "project") return true
+        if (source === "installed") return false
+        // 历史实例没有来源字段：若工程内用户类型存在同 id/version，按工程内类型处理，
+        // 不误套安装资产的锁定语义。
+        if (typeof projectDocumentController === "undefined"
+                || !projectDocumentController || !projectDocumentController.userComponentCatalog) return false
+        const user = (projectDocumentController.userComponentCatalog().components) || []
+        for (let i = 0; i < user.length; ++i) {
+            const c = user[i] || {}
+            if (String(c.id || "") === String(w.assetId || "")
+                    && String(c.version || "") === String(w.sourceVersion || "")) return true
+        }
+        return false
+    }
+    function clearAssetDiagnostic(w) {
+        const key = String(w.id || w.assetId || "")
+        root.assetResolutionDiagnostics = (root.assetResolutionDiagnostics || []).filter(function (d) {
+            return String(d.widgetId || "") !== key
+        })
+    }
+    function recordAssetDiagnostic(w, message) {
+        root.lastAssetResolutionError = message
+        const key = String(w.id || w.assetId || "")
+        const next = (root.assetResolutionDiagnostics || []).filter(function (d) {
+            return String(d.widgetId || "") !== key
+        })
+        next.push({ widgetId: key, message: message })
+        root.assetResolutionDiagnostics = next
+    }
+    // 唯一解析结果：渲染入口、默认绑定继承与诊断都从这里取，不再按 type/首个 ID 另取定义。
+    function resolveAssetInstance(w) {
         const empty = { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
                         isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
-                        componentType: w.componentType || "" }
+                        componentType: w.componentType || "",
+                        component: null, version: String(w.sourceVersion || ""), error: "" }
+        const sourceVersion = String(w.sourceVersion || "")
+        if (w.fromAssetCatalog === true && sourceVersion.length > 0
+                && !root.isProjectComponent(w)) {
+            // 安装/外部锁定资产按 assetId + sourceVersion 精确解析；工程内用户类型
+            // 仍走既有继承/冻结流程，不套此锁定语义。ID 或 version 歧义不得回退 type。
+            if (typeof projectDocumentController !== "undefined"
+                    && projectDocumentController && projectDocumentController.assetCatalog) {
+                const comps = (projectDocumentController.assetCatalog().components) || []
+                const matches = comps.filter(function (c) {
+                    return c && String(c.id || "") === String(w.assetId || "")
+                        && String(c.version || "") === sourceVersion
+                })
+                if (matches.length === 1 && matches[0].designerEntryUri && matches[0].runtimeEntryUri) {
+                    const c = matches[0]
+                    root.clearAssetDiagnostic(w)
+                    return { designer: String(c.designerEntryUri),
+                             runtime: String(c.runtimeEntryUri),
+                             isAsset: true, assetId: String(c.id || ""),
+                             componentType: String(c.type || ""),
+                             resolvedVersion: sourceVersion,
+                             component: c, version: sourceVersion, error: "" }
+                }
+                const reason = matches.length === 0
+                    ? ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 不可解析")
+                    : (matches.length > 1
+                        ? ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 存在歧义")
+                        : ("资产 " + String(w.assetId || "") + " 版本 " + sourceVersion + " 缺少 designer/runtime 入口"))
+                root.recordAssetDiagnostic(w, reason)
+                return { designer: "", runtime: "", isAsset: true,
+                         assetId: empty.assetId, componentType: empty.componentType,
+                         component: null, version: sourceVersion, error: reason }
+            }
+            const reason = "资产目录不可用，无法解析 " + String(w.assetId || "")
+                + " 版本 " + sourceVersion
+            root.recordAssetDiagnostic(w, reason)
+            return { designer: "", runtime: "", isAsset: true,
+                     assetId: empty.assetId, componentType: empty.componentType,
+                     component: null, version: sourceVersion, error: reason }
+        }
+        if (root.isProjectComponent(w) && sourceVersion.length > 0
+                && typeof projectDocumentController !== "undefined"
+                && projectDocumentController && projectDocumentController.userComponentCatalog) {
+            // 工程内用户类型只从本工程目录按 id+version 精确解析，不借用安装目录。
+            const user = (projectDocumentController.userComponentCatalog().components) || []
+            const matches = user.filter(function (c) {
+                return c && String(c.id || "") === String(w.assetId || "")
+                    && String(c.version || "") === sourceVersion
+            })
+            if (matches.length === 1) {
+                const c = matches[0]
+                root.clearAssetDiagnostic(w)
+                return { designer: String(c.designerEntryUri || empty.designer),
+                         runtime: String(c.runtimeEntryUri || empty.runtime),
+                         isAsset: true, assetId: String(c.id || w.assetId || ""),
+                         componentType: String(c.type || w.componentType || ""),
+                         resolvedVersion: sourceVersion,
+                         component: c, version: sourceVersion, error: "" }
+            }
+            if (matches.length > 1) {
+                const reason = "工程内组件 " + String(w.assetId || "") + " 版本 "
+                    + sourceVersion + " 存在歧义"
+                root.recordAssetDiagnostic(w, reason)
+                return Object.assign({}, empty, { component: null, error: reason })
+            }
+        }
         if (empty.designer.length > 0) {
             empty.isAsset = true
             return empty
@@ -1458,6 +1970,13 @@ Rectangle {
                  runtime: "qrc:/huayan/runtime/components/Hy" + kind + "Runtime.qml",
                  isAsset: true, assetId: w.assetId || "", componentType: kind }
     }
+    function resolveAssetEntry(w) {
+        const r = root.resolveAssetInstance(w)
+        return { designer: String(r.designer || ""), runtime: String(r.runtime || ""),
+                 isAsset: !!r.isAsset, assetId: String(r.assetId || ""),
+                 componentType: String(r.componentType || ""),
+                 resolvedVersion: String(r.version || ""), error: String(r.error || "") }
+    }
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
@@ -1466,21 +1985,23 @@ Rectangle {
             // 资产入口解析：仅用于解析真实 designerEntryUri/runtimeEntryUri（渲染所需）；
             // fromAssetCatalog / assetId / componentType 仍取原 item 字段，避免把非资产实例误判为资产
             // 实例而触发绑定重继承（会丢失 options.fallback 等用户编辑）。
-            const asset = (typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(w)
-                                                                      : { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
-                                                                          isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
-                                                                          componentType: w.componentType || "" }
+            const asset = (typeof root.resolveAssetInstance === "function") ? root.resolveAssetInstance(w)
+                                                                         : { designer: w.designerEntryUri || "", runtime: w.runtimeEntryUri || "",
+                                                                             isAsset: !!w.fromAssetCatalog, assetId: w.assetId || "",
+                                                                             componentType: w.componentType || "", component: null,
+                                                                             version: w.sourceVersion || "", error: "" }
             // #1177 P0-B Task3：搬运 item 级未知扩展字段，首次保存（无 canonical 基线）时也不丢。
             const knownItemKeys = ["id","type","label","x","y","width","height","properties","color",
                 "bindingModels","fromAssetCatalog","designerEntryUri","runtimeEntryUri",
-                "assetId","componentType","sourceVersion","inherit","bindings"]
+                "assetId","componentType","sourceVersion","assetSource","inherit","bindings",
+                "kitId","groupId","objectRef","objectName","objectTypeId","memberRefs","connections"]
             const unkn = {}
             for (const k in w) { if (knownItemKeys.indexOf(k) < 0) unkn[k] = w[k] }
             // #1177 U2：把每个 widget 的绑定恢复进共享 objectBindings（按 objectId 索引），
             // 并记录载入时即属用户绑定的 targetProperty 集合，供保存时识别「解除」操作。
             const loadedBindings = readList(w.bindings, "bindings")
             // #1177 ENG-P0：loadedBoundTps 标识「载入时即属用户编辑投影(objectBindings)的绑定 tp」，
-            // 供保存识别「解除」——仅统计 w.bindings（P15 编辑投影恢复项），不统计 w.bindingModels
+            // 供保存识别「解除」——仅统计 w.bindings（bindings 编辑投影恢复项），不统计 w.bindingModels
             // （非资产 widget 的 bindingModels 含历史正式绑定，误计入会导致未编辑的既有绑定被当作可解除项删除）。
             const loadedTps = loadedBindings.valid
                 ? loadedBindings.value.filter(function (x) { return x && x.targetProperty }).map(function (x) { return x.targetProperty })
@@ -1494,51 +2015,38 @@ Rectangle {
             // 使"类型变更"能传播到所有实例；若该实例被「冻结」（inherit===false）则保留落位快照。
             const bm = readList(w.bindingModels, "bindingModels")
             let effBindings = bm.valid ? bm.value : []
-            const canReinherit = (!w.fromAssetCatalog) ? false : (w.inherit !== false)
-            let currentVersion = w.sourceVersion || ""
-            if (canReinherit && w.assetId && typeof projectDocumentController !== "undefined"
-                && projectDocumentController && projectDocumentController.materializeComponentInstance) {
-                const builtinCat = (projectDocumentController.assetCatalog && projectDocumentController.assetCatalog()) || {}
-                const builtinComps = builtinCat.components || []
-                const userCat = (projectDocumentController.userComponentCatalog && projectDocumentController.userComponentCatalog()) || {}
-                const userComps = userCat.components || []
-                const comps = builtinComps.concat(userComps)
-                for (let i = 0; i < comps.length; ++i) {
-                    if ((comps[i].id || "") === w.assetId) {
-                        const eff = projectDocumentController.materializeComponentInstance(
-                            comps[i].defaultProperties || {}, comps[i].bindingModels || [], {}, [])
-                        const defaults = readList(eff.bindingModels, "catalogBindingModels").value
-                        // #3073 R2 BLOCKER 3：类型默认不得整体替换磁盘实例 bindingModels。
-                        // materializeComponentInstance 只返回 {sourceRef,targetProperty}，直接替换会
-                        // 丢掉实例的 sourceRef 覆盖、稳定 id、options.fallback/valueType 与未知扩展。
-                        // 磁盘实例数组原样保序保留（不按 tp 去重、不丢重复/无 tp 项）；
-                        // 类型默认只补「实例完全缺失的 tp」，并补齐正式模型必需的 id/sourceType/
-                        // sourcePath/enabled，避免写出没有 id 的 canonical bindingModel。
-                        const seenTp = {}
-                        const merged = []
-                        for (let k = 0; k < effBindings.length; ++k) {
-                            const m = effBindings[k]
-                            if (m && m.targetProperty) seenTp[m.targetProperty] = true
-                            merged.push(m)
-                        }
-                        for (let k = 0; k < defaults.length; ++k) {
-                            const d = defaults[k]
-                            if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
-                            seenTp[d.targetProperty] = true
-                            merged.push({
-                                id: w.id + "-default-binding-" + d.targetProperty,
-                                sourceType: "tag",
-                                sourceRef: d.sourceRef,
-                                sourcePath: "value",
-                                targetProperty: d.targetProperty,
-                                enabled: true
-                            })
-                        }
-                        effBindings = merged
-                        currentVersion = comps[i].version || currentVersion
-                        break
-                    }
+            // 默认绑定只从同一份精确解析结果补齐；歧义、缺入口、跨版本或不存在的
+            // 定义一律不加默认绑定，也不从另一目录借定义。显式升级走独立入口。
+            let currentVersion = String(asset.version || w.sourceVersion || "")
+            if (w.fromAssetCatalog && w.inherit !== false && asset.component
+                    && !asset.error && typeof projectDocumentController !== "undefined"
+                    && projectDocumentController && projectDocumentController.materializeComponentInstance) {
+                const eff = projectDocumentController.materializeComponentInstance(
+                    asset.component.defaultProperties || {}, asset.component.bindingModels || [], {}, [])
+                const defaults = readList(eff.bindingModels, "catalogBindingModels").value
+                // 实例数组原样保序保留；类型默认只补完全缺失的 targetProperty，
+                // 并补齐稳定 id/sourceType/sourcePath/enabled。
+                const seenTp = {}
+                const merged = []
+                for (let k = 0; k < effBindings.length; ++k) {
+                    const m = effBindings[k]
+                    if (m && m.targetProperty) seenTp[m.targetProperty] = true
+                    merged.push(m)
                 }
+                for (let k = 0; k < defaults.length; ++k) {
+                    const d = defaults[k]
+                    if (!d || !d.targetProperty || seenTp[d.targetProperty]) continue
+                    seenTp[d.targetProperty] = true
+                    merged.push({
+                        id: w.id + "-default-binding-" + d.targetProperty,
+                        sourceType: "tag",
+                        sourceRef: d.sourceRef,
+                        sourcePath: "value",
+                        targetProperty: d.targetProperty,
+                        enabled: true
+                    })
+                }
+                effBindings = merged
             }
             // 画布内部模型固定使用 w/h/componentProperties（渲染与本地编辑一致），
             // 而在工程 canonical 文档中尺寸/属性分别命名为 width/height/properties，此处做边界映射。
@@ -1565,6 +2073,7 @@ Rectangle {
                 assetId: w.assetId || "",
                 componentType: w.componentType || "",
                 sourceVersion: currentVersion,
+                assetSource: w.assetSource || "",
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
                 bindableProperties: w.bindableProperties || [],
@@ -1572,6 +2081,17 @@ Rectangle {
                 // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
                 loadedBindingModels: effBindings.slice(),
                 loadedBoundTps: loadedTps,
+                // 层级/拓扑/对象投影是工程事实，必须从 canonical item 回填画布模型；
+                // 它们已在 knownItemKeys 中，不能靠 unknown 兜底，否则保存重开即丢失。
+                kitId: w.kitId || "",
+                groupId: w.groupId || "",
+                objectRef: w.objectRef || "",
+                objectName: w.objectName || "",
+                objectTypeId: w.objectTypeId || "",
+                memberRefs: readList(w.memberRefs, "memberRefs").valid
+                    ? readList(w.memberRefs, "memberRefs").value : [],
+                connections: readList(w.connections, "connections").valid
+                    ? readList(w.connections, "connections").value : [],
                 unknown: unkn
             }
         })
@@ -1598,9 +2118,7 @@ Rectangle {
             const page = pages[root.currentPageIndex] || {}
             const list = root.readList(page.items, "items")
             root.canvasWidgets = list.valid ? root.mapItems(list.value) : []
-            root.selectedWidgetIndex = -1
-            root.selectedWidgetIds = []
-            root.applyWidgetSelection()
+            root.clearWidgetSelection()
             root._resetUndo()
             root.lastCanvasWidgets = root.canvasWidgets
             if (root.shellRoot) {
@@ -1632,23 +2150,90 @@ Rectangle {
         root.showStatus("已新增画面：" + title)
         return true
     }
-    function deleteCanvasPage() {
+    // 待删画面请求：由 Shell 传入并绑定工程身份 / 目标画面 id / 预期修订。
+    // 确认与落盘前均重新校验，防止上下文切换后删除错误对象（#1177 负责人复核）。
+    property var pendingDeleteRequest: ({})
+
+    function _resolvePendingDeletePage() {
+        const req = root.pendingDeleteRequest || {}
         const ctrl = projectDocumentController
         const pages = root._loadedPages || []
-        const index = root.currentPageIndex
+        const targetId = String(req.pageId || "")
+        const requestProjectId = String(req.projectId || "")
+        if (!targetId) return { ok: false, reason: "缺少目标画面身份" }
+        // 完整身份校验（#1177 复核）：缺工程 id / 缺修订 / 类型错误一律拒绝，不能跳过。
+        if (!requestProjectId) return { ok: false, reason: "删除请求缺少工程身份" }
+        if (typeof req.revision !== "number" || !isFinite(req.revision)
+                || req.revision < 0 || Math.floor(req.revision) !== req.revision) {
+            return { ok: false, reason: "删除请求缺少有效预期修订" }
+        }
         if (!root.hasProject || !ctrl || !ctrl.hasEditingSession
-                || typeof ctrl.removeEditingPage !== "function"
-                || pages.length <= 1 || index < 0 || index >= pages.length) {
-            root.showStatus("无法删除画面：必须保留至少一个工程画面")
+                || typeof ctrl.removeEditingPage !== "function") {
+            return { ok: false, reason: "工程编辑会话不可用" }
+        }
+        if (pages.length <= 1) return { ok: false, reason: "必须保留至少一个工程画面" }
+        // 工程身份不符 → 切换工程后的过期请求，必须拒绝
+        if (requestProjectId !== String(root.projectId || "")) {
+            return { ok: false, reason: "目标工程已变化，已取消删除" }
+        }
+        // 修订过期 → 期间发生了其它编辑，不能用旧身份删除
+        if (req.revision !== ctrl.editingRevision) {
+            return { ok: false, reason: "工程在确认期间已变更，已取消删除" }
+        }
+        let idx = -1
+        let page = null
+        for (let i = 0; i < pages.length; ++i) {
+            if (String(pages[i].id || "") === targetId) { idx = i; page = pages[i]; break }
+        }
+        if (!page || idx < 0) return { ok: false, reason: "目标画面已不存在，已取消删除" }
+        // 目标必须是当前页签，避免确认期间用户切到另一画面后误删
+        if (idx !== root.currentPageIndex) {
+            return { ok: false, reason: "当前画面已切换，已取消删除" }
+        }
+        return { ok: true, index: idx, page: page, expectedRevision: req.revision }
+    }
+
+    function deleteCanvasPage() {
+        const resolved = root._resolvePendingDeletePage()
+        if (!resolved.ok) {
+            root.showStatus("删除画面失败：" + resolved.reason)
+            root.pendingDeleteRequest = ({})
             return false
         }
-        const page = pages[index]
-        if (!ctrl.removeEditingPage(page.id, ctrl.editingRevision)) {
+        const ctrl = projectDocumentController
+        const page = resolved.page
+        // 使用请求捕获的预期修订，而不是当前修订：确保确认期间的并发编辑会使命令失败。
+        if (!ctrl.removeEditingPage(page.id, resolved.expectedRevision)) {
             root.showStatus("删除画面失败：" + (ctrl.lastError || "工程拒绝修改"))
+            root.pendingDeleteRequest = ({})
             return false
         }
-        if (!root.adoptEditingPages(Math.min(index, pages.length - 2))) return false
+        if (!root.adoptEditingPages(Math.min(resolved.index, (root._loadedPages || []).length - 2))) {
+            root.pendingDeleteRequest = ({})
+            return false
+        }
         root.showStatus("已删除画面：" + (page.title || page.id))
+        root.pendingDeleteRequest = ({})
+        return true
+    }
+
+    // request：{ projectId, pageId, label, revision }，来自 Shell 的资源树删除入口。
+    function requestDeleteCanvasPage(request) {
+        root.pendingDeleteRequest = (request && typeof request === "object") ? request : ({})
+        const resolved = root._resolvePendingDeletePage()
+        if (!resolved.ok) {
+            root.showStatus("删除画面失败：" + resolved.reason)
+            root.pendingDeleteRequest = ({})
+            return false
+        }
+        const page = resolved.page
+        const items = page.items
+        const count = items && typeof items.length === "number" ? items.length : 0
+        deletePageConfirmLabel.text =
+            "确定删除画面「" + (page.title || root.pendingDeleteRequest.label || page.id) +
+            "」及其 " + count + " 个对象？\n" +
+            "删除后立即更新当前工程；保存前不会写入磁盘，且不能通过画布撤销恢复该页面。"
+        deletePageConfirm.open()
         return true
     }
 
@@ -1678,24 +2263,30 @@ Rectangle {
         const page = root._loadedPages[i] || {}
         const items = page.items
         // 以 length 判定（同 loadCanvasLayout：QJSValue 类数组 Array.isArray 为 false）。
-        if (!items || items.length === 0) {
-            canvasWidgets = []
-            selectedWidgetIndex = -1
-            selectedWidgetIds = []
-            applyWidgetSelection()
+        const hasItems = !!(items && items.length > 0)
+        // 页切换只是投影既有工程事实，不是用户编辑；必须与 loadCanvasLayout 一样
+        // 抑制 onCanvasWidgetsChanged 回写，否则仅切页就会推进 Controller 修订。
+        root._syncingFromController = true
+        try {
+            canvasWidgets = hasItems ? mapItems(items) : []
+        } finally {
+            root._syncingFromController = false
+        }
+        if (!hasItems) {
+            root.clearWidgetSelection()
             // Other workspaces must see this EMPTY page, not the previous
             // page's cached objects after the user changes tabs.
             root.lastCanvasWidgets = []
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
             root.showStatus("画布为空：" + (page.title || page.id || "页面"))
+            root.switchPage(i)
             return
         }
-        canvasWidgets = mapItems(items)
-        selectedWidgetIndex = -1
-        applyWidgetSelection()
+        root.clearWidgetSelection()
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
         root.showStatus("已切换至：" + (page.title || page.id || "页面"))
+        root.switchPage(i)
     }
     function loadCanvasLayout() {
         if (!projectDocumentController) {
@@ -1709,8 +2300,8 @@ Rectangle {
             root.showStatus("载入失败：无工程路径")
             return false
         }
-        // Re-entering P11 must project the current editing authority, not
-        // reload an older disk snapshot. P14/P15 or an earlier canvas visit may
+        // Re-entering canvas must project the current editing authority, not
+        // reload an older disk snapshot. tags/bindings or an earlier canvas visit may
         // have unsaved changes. An explicit open (including the same project ID)
         // always reads its requested file instead.
         const editing = projectDocumentController.hasEditingSession
@@ -1722,9 +2313,8 @@ Rectangle {
         const doc = reuseEditing ? editing : projectDocumentController.loadProject(src)
         if (!doc || !doc.project) {
             // #1177 P0-B Task2：文件缺失/损坏时清空画布与页面（如新建工程尚无 .hy），避免残留上一工程内容。
-            canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.setCanvasWidgetsSilently([])
+            root.clearWidgetSelection()
             root._loadedPages = []
             root.pageModel = []
             const le = projectDocumentController.lastError
@@ -1745,7 +2335,7 @@ Rectangle {
             try { projectDocumentController.beginEditing(doc) } finally { root._syncingFromController = false }
         }
         // #1177 闭环/#3：画面页签真正来自工程 presentation.pages（真实页面 id，如 page-pump-station），
-        // 绝不用编辑器页编号 P11 充当工程画面 id。
+        // 绝不用编辑器页编号 canvas 充当工程画面 id。
         root.pageModel = pages.map(function (pg) {
             return { pageName: (pg && (pg.title || pg.id)) ? (pg.title || pg.id) : "未命名页",
                      templateName: (pg && pg.id) ? pg.id : "" }
@@ -1769,9 +2359,8 @@ Rectangle {
         if (pages.length === 0) {
             // #1177 #4：工程没有画面（presentation 无 pages）——真实状态，非失败。
             root.currentPageIndex = 0
-            canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.setCanvasWidgetsSilently([])
+            root.clearWidgetSelection()
             root.showStatus("工程没有画面（presentation 无 pages）")
             return true
         }
@@ -1783,40 +2372,47 @@ Rectangle {
         const itemsRes = readList(target.items, "items")
         if (!itemsRes.valid) {
             root.showStatus("载入失败：页面 " + (target.title || target.id || "?") + " 的 items 字段类型错误（非数组）")
-            canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.setCanvasWidgetsSilently([])
+            root.clearWidgetSelection()
             return false   // #1177 P0-B #3：类型错误必须失败关闭，不得标记成功
         }
         if (itemsRes.value.length === 0) {
             // #1177 #4：画面存在但为空——真实空画布，非加载失败。
-            canvasWidgets = []
-            selectedWidgetIndex = -1
-            applyWidgetSelection()
+            root.setCanvasWidgetsSilently([])
+            root.clearWidgetSelection()
             root.lastCanvasWidgets = []
             if (root.shellRoot) root.shellRoot.lastCanvasWidgets = []
             root.showStatus("画布为空：" + (target.title || target.id || "页面"))
             return true
         }
-        canvasWidgets = mapItems(itemsRes.value)
-        selectedWidgetIndex = -1
-        applyWidgetSelection()
-        // #1177 模型实例与影响（P09）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
+        // 载入期同样必须抑制投影回写：否则本次重投影会经 onCanvasWidgetsChanged
+        // 调 syncEditingPageItems，用刚重建的页面内容反向推进 revision，随后
+        // editingDocumentChanged 再重投影，可能把尚未注入的图元覆盖为空页。
+        root._syncingFromController = true
+        try {
+            canvasWidgets = mapItems(itemsRes.value)
+        } finally {
+            root._syncingFromController = false
+        }
+        root.clearWidgetSelection()
+        // #1177 模型实例与影响（modelInstances）：发布实例快照（含继承的类型默认绑定）供跨页阅读。
         root.lastCanvasWidgets = canvasWidgets
         if (root.shellRoot) root.shellRoot.lastCanvasWidgets = canvasWidgets
-        // #1177 版本化模板：若 P09 触发了「升级某实例到类型当前定义」，在载入后应用。
+        // #1177 版本化模板：若 modelInstances 触发了「升级某实例到类型当前定义」，在载入后应用。
         if (root.shellRoot && root.shellRoot.pendingUpgradeWidgetId) {
             const pid = root.shellRoot.pendingUpgradeWidgetId
             root.shellRoot.pendingUpgradeWidgetId = ""
             root.upgradeWidgetToCurrentType(pid)
         }
-        // #1177 GUI 打磨：若 P09 触发了「删除某类型的全部实例」，在载入后应用（内存删除，待保存落盘）。
+        // #1177 GUI 打磨：若 modelInstances 触发了「删除某类型的全部实例」，在载入后应用（内存删除，待保存落盘）。
         if (root.shellRoot && root.shellRoot.pendingDeleteType) {
             const dt = root.shellRoot.pendingDeleteType
             root.shellRoot.pendingDeleteType = ""
             root.removeCanvasWidgetsByType(dt)
         }
         root.showStatus("已打开 " + (root.projectName || root.projectId))
+        // 首次载入完成后即尝试适应画布；不再只依赖 viewport 尺寸变化（尺寸可能已稳定）。
+        root.autoFitOnce()
         return true
     }
 
@@ -1830,31 +2426,68 @@ Rectangle {
         spacing: 10
 
         Rectangle {
+            // 单画面已经由全局编辑会话/资源树标识，不重复占用一整行。
+            visible: !root.shellRoot || root.pageModel.length !== 1
             Layout.fillWidth: true
-            radius: 10
-            color: panel
-            border.width: 1
-            border.color: border
-            implicitHeight: 44
+            radius: HyTokens.radiusSm
+            color: root.panel
+            border.width: HyTokens.borderWidthDefault
+            border.color: root.border
+            implicitHeight: 38
 
-            RowLayout {
+            Flickable {
+                id: canvasPageTabs
                 anchors.fill: parent
-                anchors.margins: 6
-                spacing: 6
+                anchors.margins: HyTokens.spaceXs
+                contentWidth: pageTabRow.implicitWidth
+                contentHeight: height
+                clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.horizontal: ScrollBar {}
+                function ensureVisible(tab) {
+                    if (!tab) return
+                    const left = tab.x
+                    const right = left + tab.width
+                    if (left < contentX) contentX = left
+                    else if (right > contentX + width)
+                        contentX = Math.min(right - width, Math.max(0, contentWidth - width))
+                }
+                Connections {
+                    target: root
+                    function onCurrentPageIndexChanged() {
+                        Qt.callLater(function() { canvasPageTabs.ensureVisible(canvasPageRepeater.itemAt(root.currentPageIndex)) })
+                    }
+                }
+                RowLayout {
+                id: pageTabRow
+                height: canvasPageTabs.height
+                spacing: HyTokens.spaceXs
 
                 Repeater {
+                    id: canvasPageRepeater
                     model: pageModel
 
                     delegate: Rectangle {
+                        id: canvasPageTab
+                        objectName: "canvasPageTab-" + index
                         required property int index
                         required property string pageName
                         required property string templateName
                         implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
                         implicitHeight: 30
-                        radius: 8
-                        color: index === currentPageIndex ? panelAlt : "transparent"
-                        border.width: 1
-                        border.color: index === currentPageIndex ? accent : "transparent"
+                        radius: HyTokens.radiusSm
+                        color: index === currentPageIndex ? root.panelAlt : "transparent"
+                        border.width: activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                        border.color: activeFocus || index === currentPageIndex ? root.accent : "transparent"
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: pageName
+                        Accessible.checkable: true
+                        Accessible.checked: index === root.currentPageIndex
+                        onActiveFocusChanged: if (activeFocus) canvasPageTabs.ensureVisible(canvasPageTab)
+                        Keys.onReturnPressed: root.applyPageIndex(index)
+                        Keys.onSpacePressed: root.applyPageIndex(index)
 
                         Text {
                             id: pageTabLabel
@@ -1901,52 +2534,7 @@ Rectangle {
                 // editors are reached through their actual workspace navigation;
                 // do not display decorative, non-functional editor tabs.
 
-                Item { Layout.fillWidth: true }
-                CanvasButton {
-                    text: "新增页面"
-                    enabled: root.hasProject
-                    onClicked: root.createCanvasPage()
                 }
-                CanvasButton {
-                    text: "删除页面"
-                    enabled: root.hasProject && root._loadedPages.length > 1
-                    onClicked: deletePageConfirm.open()
-                }
-            }
-        }
-
-        // #1177 GUI 打磨：画布多选 + 批量删除实例工具条（选择集 + 多选模式开关）。
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            CanvasButton {
-                text: root.multiSelect ? "退出多选" : "多选"
-                onClicked: {
-                    root.multiSelect = !root.multiSelect
-                    if (!root.multiSelect) root.selectedWidgetIds = []
-                }
-            }
-            CanvasButton {
-                text: "全选"
-                enabled: root.multiSelect && root.canvasWidgets.length > 0
-                onClicked: root.selectAllWidgets()
-            }
-            CanvasButton {
-                text: "清空选择"
-                enabled: root.multiSelect && root.selectedWidgetIds.length > 0
-                onClicked: root.clearWidgetSelection()
-            }
-            CanvasButton {
-                text: "删除选中 (" + root.selectedWidgetIds.length + ")"
-                enabled: (root.multiSelect && root.selectedWidgetIds.length > 0) || (!root.multiSelect && root.selectedWidgetIndex >= 0)
-                onClicked: root.removeSelectedWidgets()
-            }
-            Item { Layout.fillWidth: true }
-            Text {
-                text: root.multiSelect ? "多选模式：点击实例切换选中" : "单选模式：点击实例编辑其属性"
-                color: root.mutedInk
-                font.pixelSize: 10
-                font.family: root.bodyFont
             }
         }
 
@@ -1958,6 +2546,9 @@ Rectangle {
             selectedItemNodeLabel: root.selectedItemNodeLabel
             currentTool: root.currentTool
             selectedLibraryActive: true
+            dockAvailable: root.toolboxCanDock
+            dockOpen: root.toolboxVisible
+            onToggleDockRequested: root.toolboxOpen = !root.toolboxOpen
             bottomPanelVisible: root.bottomPanelVisible
             canvasZoom: root.canvasZoom
             panelColor: root.panel
@@ -1969,41 +2560,110 @@ Rectangle {
             headingFontFamily: root.headingFont
             bodyFontFamily: root.bodyFont
             monoFontFamily: root.monoFont
-            onInsertRequested: libraryOverlay.visible = true
+            onInsertRequested: {
+                // Insert 是明确的「打开构件库选择器」命令；宽窗口下旧行为只切换侧栏开关，
+                // 用户看不到任何反馈。统一打开同一个 libraryOverlay，不建第二资产库。
+                libraryOverlay.visible = true
+            }
             onToggleToolRequested: root.currentTool = (root.currentTool === "select" ? "pan" : "select")
             onFitCanvasRequested: root.fitCanvas()
             onResetCanvasRequested: root.resetCanvas()
             onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
-            onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 10)
-            onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 10)
+            onZoomOutRequested: root.manualZoom(-10)
+            onZoomInRequested: root.manualZoom(10)
             selectionCount: root.selectionCount
+            selectableCount: (canvasWidgets || []).length
+            multiSelect: root.multiSelect
+            canUndo: root.canUndo
+            canRedo: root.canRedo
+            canDeleteSelection: root.selectionCount > 0
             onAlignRequested: function (mode) { root.alignSelected(mode) }
             onDistributeRequested: function (axis) { root.distributeSelected(axis) }
             onBringToFrontRequested: root.bringToFront()
             onSendToBackRequested: root.sendToBack()
             onDuplicateRequested: root.duplicateSelectedWidget()
-            onDeleteRequested: root.removeSelectedWidget()
+            onDeleteRequested: root.removeSelectedWidgets()
+            onUndoRequested: root.undo()
+            onRedoRequested: root.redo()
+            onToggleMultiSelectRequested: {
+                if (root.multiSelect) {
+                    const ids = root.selectedWidgetIds.slice()
+                    root.setWidgetSelection(ids.length === 1 ? ids : [], false)
+                } else {
+                    const ids = root._selectedIndexes().map(function (i) { return root.canvasWidgets[i].id })
+                    root.setWidgetSelection(ids, true)
+                }
+            }
+            onSelectAllRequested: root.selectAllWidgets()
+            onClearSelectionRequested: root.clearWidgetSelection()
+            onDeleteSelectedRequested: root.removeSelectedWidgets()
+            onGroupRequested: root.groupSelection()
+            onUngroupRequested: root.ungroupSelection()
+            onConnectRequested: {
+                const sel = root.selectedWidgetIds.length === 1 ? root.selectedWidgetIds[0]
+                    : (root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex]
+                       ? String(root.canvasWidgets[root.selectedWidgetIndex].id || "") : "")
+                root.beginConnection(sel)
+            }
         }
 
 
 
-        Rectangle {
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 6
+
+            Rectangle {
+                id: assetToolbox
+                objectName: "canvasAssetToolbox"
+                visible: root.toolboxVisible
+                Layout.preferredWidth: 208
+                Layout.fillHeight: true
+                color: HyTokens.surfacePanel
+                border.color: HyTokens.borderSubtle
+                border.width: 1
+                clip: true
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Label { text: "资产工具箱"; font.bold: true; Layout.fillWidth: true }
+                        ToolButton { text: "‹"; onClicked: root.toolboxOpen = false }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.armedAsset ? "点击画布放置 · Esc 取消" : "单击选择后放置，或拖入画布"
+                        color: HyTokens.textSecondary
+                        wrapMode: Text.WordWrap
+                    }
+                    DesignerComponents.HyComponentLibraryPanel {
+                        objectName: "canvasDockedLibrary"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        compact: true
+                        assetComponents: root.toolboxComponents
+                        assetKits: root.toolboxKits
+                        onPlacementRequested: function(info) { root.armAsset(info) }
+                        onDoubleClicked: function(widgetType, displayName, widgetInfo) { root.insertAtCenter(widgetInfo) }
+                        onKitDoubleClicked: function(kitInfo) { root.insertAtCenter(kitInfo) }
+                    }
+                }
+            }
+            Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             id: canvasViewport
-            radius: 14
-            color: canvasTone
-            border.width: 1
-            border.color: canvasFrame
+            radius: HyTokens.radiusXs
+            color: root.canvasTone
+            border.width: HyTokens.borderWidthDefault
+            border.color: root.canvasFrame
             clip: true
+            onWidthChanged: root.viewportChanged()
+            onHeightChanged: root.viewportChanged()
 
-            Rectangle {
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: Qt.lighter(canvasTone, 1.05) }
-                    GradientStop { position: 1.0; color: Qt.darker(canvasTone, 1.06) }
-                }
-            }
 
             // 画布标尺（rulers）：顶部水平 + 左侧垂直，随缩放/平移更新刻度
             Item {
@@ -2165,6 +2825,10 @@ Rectangle {
 
             Item {
                 id: canvasDropZone
+                objectName: "canvasDropZone"
+                // A child z cannot lift it above a later sibling of its parent.
+                // Stack the whole page above the viewport background hit area.
+                z: 1
                 width: currentPageWidth
                 height: currentPageHeight
                 scale: canvasZoom / 100.0
@@ -2210,37 +2874,100 @@ Rectangle {
                 // （禁止伪装为用户工程）。该场景保留为明确标记的参考资产（DesignerOverviewReplica 组件），
                 // 仅可在独立的「参考资产」视图中显式呈现，不在此作为 canvas 内容渲染。
 
+                // 工艺连接线：绘制在工程事实 allConnections 上，位于图元层之下。
+                Canvas {
+                    id: connectionCanvas
+                    anchors.fill: parent
+                    z: 2
+                    antialiasing: true
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        const cs = root.allConnections
+                        for (let i = 0; i < cs.length; ++i) {
+                            const c = cs[i]
+                            const a = root.widgetForConnectionPreview(root.widgetById(c.fromId))
+                            const b = root.widgetForConnectionPreview(root.widgetById(c.toId))
+                            if (!a || !b) continue
+                            const p1 = Geometry.portPoint(a, c.fromPort || "out")
+                            const p2 = Geometry.portPoint(b, c.toPort || "in")
+                            const color = c.medium === "air" ? root.tokens.chartSeries2
+                                : c.medium === "oil" ? root.tokens.pageWarningAmber : root.tokens.chartSeries1
+                            const bend = Math.max(24, Math.abs(p2.x - p1.x) * 0.45)
+                            ctx.beginPath()
+                            ctx.moveTo(p1.x, p1.y)
+                            ctx.bezierCurveTo(p1.x + bend, p1.y, p2.x - bend, p2.y, p2.x, p2.y)
+                            ctx.lineWidth = 3
+                            ctx.strokeStyle = color
+                            ctx.stroke()
+                            ctx.beginPath()
+                            ctx.arc(p1.x, p1.y, 5, 0, Math.PI * 2)
+                            ctx.arc(p2.x, p2.y, 5, 0, Math.PI * 2)
+                            ctx.fillStyle = color
+                            ctx.fill()
+                        }
+                        // 未连接的端口也可见：让“可组态”在画面上被看出来。
+                        for (let i = 0; i < root.canvasWidgets.length; ++i) {
+                            const w = root.widgetForConnectionPreview(root.canvasWidgets[i])
+                            if (!w) continue
+                            const ports = [
+                                { name: "in", p: Geometry.portPoint(w, "in") },
+                                { name: "out", p: Geometry.portPoint(w, "out") }
+                            ]
+                            for (let k = 0; k < ports.length; ++k) {
+                                const pp = ports[k].p
+                                ctx.beginPath()
+                                ctx.arc(pp.x, pp.y, 4, 0, Math.PI * 2)
+                                ctx.fillStyle = HyTokens.surfacePanel
+                                ctx.fill()
+                                ctx.lineWidth = 1.5
+                                ctx.strokeStyle = HyTokens.textSecondary
+                                ctx.stroke()
+                            }
+                        }
+                    }
+                    Connections {
+                        target: root
+                        function onCanvasWidgetsChanged() { connectionCanvas.requestPaint() }
+                        function onGroupDragPreviewChanged() { connectionCanvas.requestPaint() }
+                    }
+                }
+
                 Item {
                     id: canvasItemsLayer
                     anchors.fill: parent
                     z: 3
 
-                    MouseArea {
-                        anchors.fill: parent
-                        enabled: root.currentTool === "select"
-                        onClicked: {
-                            root.selectedWidgetIndex = -1
-                            root.applyWidgetSelection()
-                        }
-                    }
-
+                    // Unoccupied pixels fall through to viewport pan/deselect/marquee.
                     Repeater {
                         id: widgetRepeater
                         model: root.canvasWidgets
                         delegate: Rectangle {
                             id: widgetCard
+                            objectName: "canvasWidget_" + String(modelData.id || "")
+                            // 审计 P0-5：画布图元有可合成的可访问名称与选中态，读屏可定位。
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.ListItem
+                            Accessible.name: String(modelData.displayLabel || modelData.typeLabel || modelData.id || "图元")
+                            Accessible.description: "画布图元；绑定目标见信息条"
+                            Accessible.checkable: true
+                            Accessible.checked: (root.selectedWidgetIds || []).indexOf(String(modelData.id || "")) >= 0
+                                                || (root.selectedWidgetIndex === index && root.selectedWidgetIds.length === 0)
+                            Accessible.focusable: true
                             // 捕获外层委托索引：嵌套 Repeater（手柄）会遮蔽 index。
                             readonly property int cardIndex: index
                             required property var modelData
                             required property int index
-                            // #1177 稳健化：无论 widget 经哪条路径填充画布（mapItems 解析 / shell 缓存直推），
-                            // 入口缺失时在此按 catalog 现场解析，确保资产预览一定渲染；资产身份以「是否已解析出入口」为准。
-                            readonly property string resolvedDesigner: (modelData.designerEntryUri && modelData.designerEntryUri.length > 0)
-                                ? modelData.designerEntryUri
-                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).designer : "")
-                            readonly property string resolvedRuntime: (modelData.runtimeEntryUri && modelData.runtimeEntryUri.length > 0)
-                                ? modelData.runtimeEntryUri
-                                : ((typeof root.resolveAssetEntry === "function") ? root.resolveAssetEntry(modelData).runtime : "")
+                            // 资产入口统一走同一解析结果：缓存直推也不得绕过锁定版本校验。
+                            // resolveAssetEntry 对非锁定资产/工程内用户类型仍会返回原缓存 URI。
+                            readonly property var assetEntry: (typeof root.resolveAssetEntry === "function")
+                                ? root.resolveAssetEntry(modelData)
+                                : { designer: modelData.designerEntryUri || "",
+                                    runtime: modelData.runtimeEntryUri || "" }
+                            readonly property string resolvedDesigner: modelData.fromAssetCatalog
+                                ? String(assetEntry.designer || "") : String(modelData.designerEntryUri || "")
+                            readonly property string resolvedRuntime: modelData.fromAssetCatalog
+                                ? String(assetEntry.runtime || "") : String(modelData.runtimeEntryUri || "")
                             readonly property bool effectiveAsset: modelData.fromAssetCatalog || resolvedDesigner.length > 0
                             // #1177 C6：正式工业图元类型中文名，供编辑器统一绘制的信息层使用。
                             readonly property string typeLabel: {
@@ -2258,6 +2985,10 @@ Rectangle {
                             }
                             x: modelData.x
                             y: modelData.y
+                            transform: Translate {
+                                x: root.groupDragOffset(modelData.id).x
+                                y: root.groupDragOffset(modelData.id).y
+                            }
                             width: modelData.w
                             height: modelData.h
                             // #1177 GUI 打磨：拖拽时实时对齐吸附 + 显示对齐线（仅被拖拽实例计算）。
@@ -2283,9 +3014,8 @@ Rectangle {
                                 id: designerHost
                                 anchors.fill: parent
                                 objectName: "industrialComponentHost"   // 供无头回归断言 Loader 真正 Ready（非 fallback）
-                                // #1177 阶段 C：REAL（真实接入）模式下加载 live-tag 运行态变体；
-                                // simulationPreviewEnabled 已由壳同步到画布（!simulationPreviewEnabled = live）。
-                                livePreview: !root.simulationPreviewEnabled
+                                // Offline read-only is not a real data connection.
+                                offlinePreview: !root.simulationPreviewEnabled
                                 // #1177 C6：资产实例一律让 host 可见。此前用 host 自身
                                 // `designerEntry` 判断会把解析失败的图元整块隐藏成纯白卡；
                                 // 现在由 host 的「预览未加载」错误态明确告知，不再留白冒充组件。
@@ -2293,7 +3023,7 @@ Rectangle {
                                 componentMetadata: ({
                                     designerEntryUri: resolvedDesigner,
                                     runtimeEntryUri: resolvedRuntime,
-                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 P15 写入的
+                                    // #1177 阶段 D：合并资产默认 bindingModels 与用户在 bindings 写入的
                                     // objectBindings（按 targetProperty 去重，用户绑定覆盖默认），
                                     // 使画布 live 组件按用户绑定显示真实标签值。
                                     bindingModels: root.previewBindingModels(modelData),
@@ -2305,6 +3035,44 @@ Rectangle {
                                 // 不再用空值覆盖，否则预览组件标题会被抹成空白。
                                 componentProperties: modelData.componentProperties || {}
                                 selected: root.selectedWidgetIndex >= 0 && root.canvasWidgets[root.selectedWidgetIndex] && root.canvasWidgets[root.selectedWidgetIndex].id === modelData.id
+                                onBindingBadgeClicked: root.bindingBadgeClicked(String(modelData.id || ""))
+                            }
+
+                            // 端口命中区：点击入口/出口即可开始或完成带端口的工艺连接。
+                            // 可见圆点由底层 connectionCanvas 绘制；这里只承担命中与可发现性。
+                            Rectangle {
+                                z: 35
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12; height: 12; radius: 6
+                                color: "transparent"
+                                border.width: 1; border.color: HyTokens.textSecondary
+                                ToolTip.visible: !!maIn.hovered
+                                ToolTip.text: "入口端口 · 点击可连接或作为目标"
+                                MouseArea {
+                                    id: maIn; anchors.fill: parent; cursorShape: Qt.CrossCursor; hoverEnabled: true
+                                    onClicked: {
+                                        if (root.connectionSourceId) root.finishConnection(String(modelData.id || ""), "in")
+                                        else root.beginConnection(String(modelData.id || ""), "in")
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                z: 35
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 12; height: 12; radius: 6
+                                color: "transparent"
+                                border.width: 1; border.color: root.tokens.chartSeries1
+                                ToolTip.visible: !!maOut.hovered
+                                ToolTip.text: "出口端口 · 点击可作为连接起点"
+                                MouseArea {
+                                    id: maOut; anchors.fill: parent; cursorShape: Qt.CrossCursor; hoverEnabled: true
+                                    onClicked: {
+                                        if (root.connectionSourceId) root.finishConnection(String(modelData.id || ""), "out")
+                                        else root.beginConnection(String(modelData.id || ""), "out")
+                                    }
+                                }
                             }
 
                             // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。
@@ -2329,19 +3097,19 @@ Rectangle {
                                     spacing: 8
                                     Text {
                                         text: "X " + Math.round(widgetCard.x)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                     Text {
                                         text: "Y " + Math.round(widgetCard.y)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                     Text {
                                         text: "W " + Math.round(widgetCard.width)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                     Text {
                                         text: "H " + Math.round(widgetCard.height)
-                                        color: "#FFFFFF"; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
+                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
                                     }
                                 }
                             }
@@ -2414,15 +3182,10 @@ Rectangle {
                                     }
                                     Text {
                                         id: nameLine
-                                        text: "未命名图元"
-                                        Component.onCompleted: {
-                                            const cp = modelData.componentProperties || {}
-                                            let s = String(modelData.displayLabel && String(modelData.displayLabel).length > 0
-                                                           ? modelData.displayLabel : "未命名图元")
-                                            if (cp.value !== undefined && cp.value !== null && String(cp.value).length > 0)
-                                                s += "  " + cp.value + (cp.unit ? " " + cp.unit : "")
-                                            nameLine.text = s
-                                        }
+                                        // 数值只在图元组件内部渲染一次；信息条不再追加 componentProperties.value，
+                                        // 否则会出现 1.3（工程静态值）与 1.28（组件内真实值）并存（审计报告 P0-7）。
+                                        text: String(modelData.displayLabel && String(modelData.displayLabel).length > 0
+                                                     ? modelData.displayLabel : "未命名图元")
                                         color: HyTokens.textPrimary
                                         font.pixelSize: 11
                                         font.bold: true
@@ -2430,11 +3193,23 @@ Rectangle {
                                         elide: Text.ElideRight
                                         Layout.fillWidth: true
                                     }
+                                    Text {
+                                        id: bindingLine
+                                        // 固定槽显示绑定目标标识符，不显示内部类型名或绑定条数。
+                                        property var bindings: (root.previewBindingModels && modelData)
+                                                               ? (root.previewBindingModels(modelData) || []) : []
+                                        text: bindings.length > 0
+                                              ? "← " + String((bindings[0] || {}).sourceRef || (bindings[0] || {}).source || "")
+                                              : "未绑定点位"
+                                        color: bindings.length > 0 ? HyTokens.textSecondary : HyTokens.textDisabled
+                                        font.pixelSize: 9
+                                        font.family: HyTokens.fontCodeFamily
+                                        elide: Text.ElideRight
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
 
-                            // 内部类型名 / 绑定条数属于模型细节，不再直接画在画布图元上；
-                            // 用户需要时可在检查器的「绑定」页查看。
 
                             // #1177 版本化模板：实例来源类型升级后，钉定快照的实例标记「待升级」并可在此升级。
                             Text {
@@ -2445,7 +3220,7 @@ Rectangle {
                                 font.pixelSize: 9
                                 font.family: root.bodyFont
                             }
-                            // #1177 GUI 打磨：冻结态在画布与 P09 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
+                            // #1177 GUI 打磨：冻结态在画布与 modelInstances 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
                             Rectangle {
                                 anchors { left: parent.left; top: parent.top; leftMargin: 4; topMargin: 2 }
                                 visible: (modelData.inherit === false)
@@ -2535,7 +3310,7 @@ Rectangle {
                             }
                             // 图元上的 MOCK 调试角标已移除：数据来源由顶栏统一说明。
 
-                            // #1177 模型创作 UI 打磨：来自 P08（按类型）/ P09（按实例）的跳转高亮环。
+                            // #1177 模型创作 UI 打磨：来自 modelDefinition（按类型）/ modelInstances（按实例）的跳转高亮环。
                             Rectangle {
                                 anchors.fill: parent
                                 radius: 8
@@ -2609,14 +3384,26 @@ Rectangle {
                                                 if (nx === 0) x = startX + (startW - w)
                                                 if (ny === 0) y = startY + (startH - h)
                                             }
-                                            widgetCard.width = Math.max(24, w)
-                                            widgetCard.height = Math.max(16, h)
+                                            w = Math.max(24, w)
+                                            h = Math.max(16, h)
+                                            if (nx === 0) x = startX + startW - w
+                                            if (ny === 0) y = startY + startH - h
+                                            widgetCard.width = w
+                                            widgetCard.height = h
                                             widgetCard.x = x
                                             widgetCard.y = y
                                         }
                                         onReleased: {
-                                            root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
-                                                                     widgetCard.width, widgetCard.height)
+                                            if (widgetCard.x !== startX || widgetCard.y !== startY
+                                                    || widgetCard.width !== startW || widgetCard.height !== startH)
+                                                root.applyWidgetGeometry(widgetCard.cardIndex, widgetCard.x, widgetCard.y,
+                                                                         widgetCard.width, widgetCard.height)
+                                        }
+                                        onCanceled: {
+                                            widgetCard.x = startX
+                                            widgetCard.y = startY
+                                            widgetCard.width = startW
+                                            widgetCard.height = startH
                                         }
                                     }
                                 }
@@ -2631,8 +3418,7 @@ Rectangle {
                                 z: 25
                                 onPressed: function (mouse) {
                                     root.forceActiveFocus()
-                                    root.selectedWidgetIndex = index
-                                    root.applyWidgetSelection()
+                                    root.setWidgetSelection([modelData.id], false)
                                     canvasContextMenu.popup()
                                     mouse.accepted = true
                                 }
@@ -2641,31 +3427,70 @@ Rectangle {
                             MouseArea {
                                 anchors.fill: parent
                                 objectName: "widgetHitArea"
-                                drag.target: parent
+                                enabled: root.currentTool === "select" && !root.armedAsset
+                                drag.target: root.multiSelect || groupGesture ? null : widgetCard
+                                property real startX: 0
+                                property real startY: 0
+                                property real groupPressMouseX: 0
+                                property real groupPressMouseY: 0
+                                property bool groupGesture: false
                                 onPressed: function (mouse) {
-                                    root.forceActiveFocus()   // 画布键盘操作（撤销/删除/微调）需要焦点
-                                    if (mouse.modifiers & Qt.ShiftModifier) {
-                                        // Shift+点选：直接加入/移出多选集合（无需先开多选模式）
-                                        root.multiSelect = true
-                                        root.selectedWidgetIndex = -1
-                                        root.toggleWidgetSelected(modelData.id)
-                                        root.applyWidgetSelection()
+                                    startX = widgetCard.x
+                                    startY = widgetCard.y
+                                    root.forceActiveFocus()
+                                    root.cancelGroupDrag()
+                                    groupGesture = false
+                                    // Connection and Shift selection are not movement gestures.
+                                    if (root.connectionSourceId.length > 0) {
+                                        root.finishConnection(String(modelData.id || ""))
                                         return
                                     }
-                                    if (root.multiSelect) {
+                                    if (mouse.modifiers & Qt.ShiftModifier) {
+                                        root.toggleWidgetSelected(modelData.id)
+                                        return
+                                    }
+                                    // A normal press on a group selects and moves it as one unit.
+                                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                    if (root.beginGroupDrag(modelData.id)) {
+                                        groupGesture = true
+                                        groupPressMouseX = p.x
+                                        groupPressMouseY = p.y
+                                        root.draggingWidgetIndex = -1
+                                    } else if (root.multiSelect) {
                                         root.toggleWidgetSelected(modelData.id)
                                     } else {
-                                        root.selectedWidgetIndex = index
-                                        root.applyWidgetSelection()
+                                        root.setWidgetSelection([modelData.id], false)
                                         root.draggingWidgetIndex = index
                                     }
                                 }
+                                onPositionChanged: function (mouse) {
+                                    if (!groupGesture) return
+                                    // Use a fixed canvas coordinate system, not coordinates
+                                    // relative to the delegate that is itself being translated.
+                                    const p = mapToItem(root.canvasItemsLayerItem, mouse.x, mouse.y)
+                                    root.previewGroupDrag(p.x - groupPressMouseX, p.y - groupPressMouseY)
+                                }
                                 onReleased: {
-                                    // 多选模式下的点选仅切换选择集，不得移动图元（原缺陷）。
-                                    if (!root.multiSelect)
-                                        root.updateWidgetPos(index, parent.x, parent.y)
                                     root.draggingWidgetIndex = -1
                                     root.alignGuides = []
+                                    if (groupGesture) {
+                                        groupGesture = false
+                                        root.finishGroupDrag()
+                                        return
+                                    }
+                                    if (!root.multiSelect && (widgetCard.x !== startX || widgetCard.y !== startY))
+                                        root.updateWidgetPos(index, widgetCard.x, widgetCard.y)
+                                }
+                                onCanceled: {
+                                    root.draggingWidgetIndex = -1
+                                    root.alignGuides = []
+                                    if (groupGesture) {
+                                        groupGesture = false
+                                        root.cancelGroupDrag()
+                                        return
+                                    }
+                                    widgetCard.x = startX
+                                    widgetCard.y = startY
                                 }
                             }
                         }
@@ -2695,8 +3520,10 @@ Rectangle {
                                     }
                                     const dropX = Math.max(0, Math.round(dropEvent.x))
                                     const dropY = Math.max(0, Math.round(dropEvent.y))
-                                    if (root.insertCanvasComponent(widgetInfo, dropX, dropY))
+                                    if (root.insertCanvasComponent(widgetInfo, dropX, dropY)) {
+                                        root.armedAsset = null
                                         dropEvent.accept()
+                                    }
                                 } catch (error) {
                                     root.showStatus("无法插入：组件数据解析失败")
                                     console.warn("Canvas component drag payload rejected:", error)
@@ -2706,12 +3533,18 @@ Rectangle {
                     }
                 }
 
+                // Explicit placement mode is above existing widgets so the
+                // click is an insertion, not an accidental selection or drag.
                 MouseArea {
                     anchors.fill: parent
+                    z: 20
+                    visible: !!root.armedAsset
                     acceptedButtons: Qt.LeftButton
-                    z: 0
-                    enabled: currentTool === "select"
-                    onPressed: {}
+                    cursorShape: Qt.CrossCursor
+                    onClicked: function(mouse) {
+                        root.placeArmedAsset(mouse.x, mouse.y)
+                        root.forceActiveFocus()
+                    }
                 }
 
                 // #1177 GUI 打磨：拖拽对齐辅助——与其它实例 / 页面中心对齐时显示对齐线（画布局部坐标，随缩放）。
@@ -2733,10 +3566,10 @@ Rectangle {
             Rectangle {
                 objectName: "canvasMarquee"
                 visible: root.marqueeRect !== null
-                x: root.marqueeRect ? root.marqueeRect.x : 0
-                y: root.marqueeRect ? root.marqueeRect.y : 0
-                width: root.marqueeRect ? root.marqueeRect.w : 0
-                height: root.marqueeRect ? root.marqueeRect.h : 0
+                x: root.marqueeRect ? canvasDropZone.x + root.marqueeRect.x * canvasDropZone.scale : 0
+                y: root.marqueeRect ? canvasDropZone.y + root.marqueeRect.y * canvasDropZone.scale : 0
+                width: root.marqueeRect ? root.marqueeRect.w * canvasDropZone.scale : 0
+                height: root.marqueeRect ? root.marqueeRect.h * canvasDropZone.scale : 0
                 color: Qt.rgba(tokens.pageAccentPrimary.r, tokens.pageAccentPrimary.g,
                                tokens.pageAccentPrimary.b, 0.12)
                 border.width: 1
@@ -2745,10 +3578,11 @@ Rectangle {
             }
 
             // 空白区域交互：平移（平移工具或中键）或框选（左键拖拽）。
-            // 图元层 z:3 高于本层，图元点击优先；此处只接空白处事件。
+            // canvasDropZone 整体 z:1 高于本层，图元与放置层优先；此处处理空白区。
             MouseArea {
                 anchors.fill: parent
                 objectName: "canvasBlankArea"
+                z: 0
                 acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                 hoverEnabled: true
                 cursorShape: root.currentTool === "pan" ? Qt.OpenHandCursor : Qt.CrossCursor
@@ -2763,6 +3597,7 @@ Rectangle {
                     root.forceActiveFocus()   // 点击画布空白也把键盘焦点交还画布
                     if (root.currentTool === "pan" || mouse.button === Qt.MiddleButton) {
                         panning = true
+                        root.fitMode = false
                         lastX = mouse.x
                         lastY = mouse.y
                         return
@@ -2813,11 +3648,8 @@ Rectangle {
             WheelHandler {
                 target: null
                 onWheel: function(event) {
-                    if (event.angleDelta.y > 0) {
-                        canvasZoom = Math.min(300, canvasZoom + 10)
-                    } else if (event.angleDelta.y < 0) {
-                        canvasZoom = Math.max(25, canvasZoom - 10)
-                    }
+                    if (event.angleDelta.y > 0) root.manualZoom(10)
+                    else if (event.angleDelta.y < 0) root.manualZoom(-10)
                 }
             }
 
@@ -2857,9 +3689,10 @@ Rectangle {
             Item { id: propertiesCard; visible: false }
         }
 
+        } // canvas and docked asset toolbox
+
         DesignerComponents.HyBottomPanel {
             Layout.fillWidth: true
-            Layout.preferredHeight: 156
             bottomPanelVisible: root.bottomPanelVisible
             activeBottomPanel: "logs"
             bottomPanelTitle: "日志"
@@ -3095,24 +3928,73 @@ Rectangle {
     }
 
     Dialog {
+        id: kitInsertDialog
+        objectName: "canvasKitInsertDialog"
+        title: "插入资产套件"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(460, Math.max(280, root.width - 40))
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: root.pendingKitRequest ? String(root.pendingKitRequest.kit.name || "") : ""
+                font.bold: true
+                wrapMode: Text.WordWrap
+            }
+            Label { text: "实例名称（独立点位前缀）" }
+            TextField {
+                id: kitInstanceName
+                objectName: "canvasKitInstanceName"
+                Layout.fillWidth: true
+                selectByMouse: true
+                maximumLength: 80
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: {
+                    const kit = root.pendingKitRequest ? root.pendingKitRequest.kit : {}
+                    const components = root.readList(kit.componentIds, "kit.componentIds").value
+                    const tags = root.readList(kit.tagTemplates, "kit.tagTemplates").value
+                    return components.length + " 个组件，" + tags.length + " 个独立待配置点位\n"
+                        + tags.map(function(t) { return String(t.id || "") + "  " + String(t.unit || "") }).join("\n")
+                }
+                color: HyTokens.textSecondary
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "不会自动复用同名点位或接通现场数据。含未明确映射的绑定、告警或趋势模板的套件暂不开放整组插入。"
+                color: HyTokens.textSecondary
+            }
+        }
+        onAccepted: root.commitCanvasKit()
+        onRejected: root.pendingKitRequest = null
+    }
+
+    Dialog {
         id: deletePageConfirm
         title: "删除工程画面"
         modal: true
         anchors.centerIn: parent
         standardButtons: Dialog.Yes | Dialog.No
         contentItem: Label {
+            id: deletePageConfirmLabel
             text: "确定删除当前画面及其全部对象？删除后将立即更新当前工程；保存前不会写入磁盘，且不能通过画布撤销恢复该页面。"
             wrapMode: Text.WordWrap
             color: HyTokens.textPrimary
             font.family: HyTokens.fontFamily
         }
+        onRejected: root.pendingDeleteRequest = ({})
         onAccepted: root.deleteCanvasPage()
     }
 
     // #1177 资产复用垂直打通：画布「Insert」打开构件库选择器（复用 HyComponentLibraryPanel，
     // 数据源回退到 widgetFactory.availableWidgets() 真实构件目录），双击构件即按真实 widgetInfo
-    // 插入画布——把 P12 构件库与 P11 画布在产品中连成「浏览→挑选→落位」的闭环
-    // （此前 P12 与 P11 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
+    // 插入画布——把 library 构件库与 canvas 画布在产品中连成「浏览→挑选→落位」的闭环
+    // （此前 library 与 canvas 互斥页面，跨页拖拽不可行，构件库被孤立；此选择器是落点）。
     // 注：用普通 Item 模态遮罩 + 居中面板，而非 Popup——qmllint 对 Popup 显式 x/y/width/height
     // 会判 Quick.layout-positioning，且 Popup.CloseOnOutsideClick 等枚举值会误报 missing-property；
     // 该覆盖层置于 root 直接子项（与 ColumnLayout 同级），避免被误判为布局托管。
@@ -3141,6 +4023,13 @@ Rectangle {
                 DesignerComponents.HyComponentLibraryPanel {
                     objectName: "libraryPanelContent"
                     anchors.fill: parent
+                    compact: root.width < 620
+                    onPlacementRequested: function(info) {
+                        libraryOverlay.visible = false
+                        root.armAsset(info)
+                    }
+                    assetComponents: root.toolboxComponents
+                    assetKits: root.toolboxKits
                     onDoubleClicked: function(widgetType, displayName, widgetInfo) {
                         if (!root.hasProject) {
                             root.showStatus("请先打开或新建工程，再插入组件")
@@ -3160,7 +4049,7 @@ Rectangle {
                         const cy = Math.max(0, Math.round(canvasDropZone.height / 2 - 100))
                         // Keep the library visible on missing/invalid kit
                         // dependencies so the user can choose another asset.
-                        if (root.addCanvasKit(kitInfo, cx, cy))
+                        if (root.insertCanvasComponent(kitInfo, cx, cy))
                             libraryOverlay.visible = false
                     }
                 }

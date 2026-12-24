@@ -35,7 +35,8 @@
 
 namespace {
 
-// 生成单页 canonical JSON（含一个 definition 用于验证 Controller 内部状态恢复）。
+// 生成合法 canonical 1.0.0 单页夹具（含一个 definition 验证 Controller 内部状态恢复）。
+// 必填 revision 字段与 schemas/project-document.schema.json 一致；不能绕过真实 Reader。
 QString canonicalJson(const QString& id, const QString& defId, const QStringList& itemIds)
 {
     QString itemsJson;
@@ -54,8 +55,10 @@ QString canonicalJson(const QString& id, const QString& defId, const QStringList
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
-        "  \"metadata\": { \"id\": \"%1\", \"name\": \"P0B-Session-%1\" },\n"
-        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
+        "  \"metadata\": { \"id\": \"%1\", \"name\": \"session-%1\" },\n"
+        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null,\n"
+        "    \"committedAt\": \"2026-12-22T00:00:00Z\", \"committedBy\": \"project-session-test\",\n"
+        "    \"changeSummary\": \"ProjectSession fixture\" },\n"
         "  \"content\": {\n"
         "    \"definitions\": { \"componentTypes\": [ { \"id\": \"%3\", \"name\": \"def-of-%1\" } ] },\n"
         "    \"presentation\": {\n"
@@ -66,14 +69,16 @@ QString canonicalJson(const QString& id, const QString& defId, const QStringList
         "}\n").arg(id).arg(QUuid::createUuid().toString(QUuid::WithoutBraces)).arg(defId).arg(itemsJson);
 }
 
-// 生成 items 类型错误的文件（Controller 解析成功、但画布装载失败 → 回滚路径二）。
+// 仅使 items 类型错误：metadata ID 和 revision 仍合法，确保不是在 envelope 校验处提前失败。
 QString badItemsJson(const QString& id)
 {
     return QStringLiteral(
         "{\n"
         "  \"schemaVersion\": \"1.0.0\",\n"
         "  \"metadata\": { \"id\": \"%1\", \"name\": \"bad-items\" },\n"
-        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null },\n"
+        "  \"revision\": { \"revisionId\": \"%2\", \"sequence\": 0, \"parentRevision\": null,\n"
+        "    \"committedAt\": \"2026-12-22T00:00:00Z\", \"committedBy\": \"project-session-test\",\n"
+        "    \"changeSummary\": \"ProjectSession fixture\" },\n"
         "  \"content\": {\n"
         "    \"presentation\": { \"entryPageId\": \"page-1\",\n"
         "      \"pages\": [ { \"id\": \"page-1\", \"title\": \"画面\", \"items\": \"THIS-IS-NOT-AN-ARRAY\" } ] }\n"
@@ -129,8 +134,7 @@ int main(int argc, char* argv[])
     for (int i = 0; i < 3; ++i) bItems << QStringLiteral("b-%1").arg(i);
     if (!writeFile(aPath, canonicalJson(aId, QStringLiteral("def-A"), aItems))
             || !writeFile(bPath, canonicalJson(bId, QStringLiteral("def-B"), bItems))
-            || !writeFile(bPath, canonicalJson(bId, QStringLiteral("def-B"), bItems))
-            || !writeFile(badItemsPath, badItemsJson(QStringLiteral("bad-items-id")))
+            || !writeFile(badItemsPath, badItemsJson(QUuid::createUuid().toString(QUuid::WithoutBraces)))
             || !writeFile(corruptPath, corruptJson(QStringLiteral("corrupt-id")))) {
         std::printf("FAIL: fixture creation\n");
         return 1;
@@ -179,10 +183,13 @@ int main(int argc, char* argv[])
             }
             if (!hasPressureValue) formalBindingsIntact = false;
         }
-        eng::check(curId == aId && n == 6 && keysAreExactlyA && noResidualB && formalBindingsIntact,
+        const bool openedA = curId == aId && n == 6 && keysAreExactlyA && noResidualB && formalBindingsIntact;
+        eng::check(openedA,
             QStringLiteral("open A: projectId=%1 widgets=%2 bindings=%3 exactAKeys=%4 noResidualB=%5 formalBindingsIntact=%6")
                 .arg(curId).arg(n).arg(binds.size()).arg(keysAreExactlyA).arg(noResidualB).arg(formalBindingsIntact)
                 .toLocal8Bit().constData());
+        // 先决场景失败时保留该失败，不继续对空画布执行 at(0) 或产生误导性级联结果。
+        if (!openedA) return 1;
     }
 
     // ── B. 真实画布编辑自动标记未保存（不注入 projectDirty）──
@@ -246,6 +253,8 @@ int main(int argc, char* argv[])
         const bool confirmActive = window->property("openConfirm").value<QVariantMap>().value(QStringLiteral("active")).toBool();
         eng::invokeVoid0(window, "confirmOpenDiscard");
         QTest::qWait(60);
+        // confirmOpenDiscard 打开 A 后按设计落 projectOverview；须显式进入 canvas 才会载入画布。
+        eng::activateP11(window);
         eng::invokeVoid0(window, "ensureCanvasLoaded");
         QTest::qWait(200);
         const QString cur = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
@@ -256,13 +265,19 @@ int main(int argc, char* argv[])
     // 保存成功：A 产生真实未保存修改后选择「保存」→ 保存成功并打开 B。
     {
         QObject* p11 = eng::canvasItem(window);
-        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << 120 << 120);
+        // 相对当前位置产生变更：固定坐标可能恰好等于当前吸附位置而被 updateWidgetPos
+        // 当作 no-op（位置不变不标脏是正确产品行为），导致测试假失败。
+        const QVariantList wsA = eng::canvasWidgets(window);
+        const double curX = wsA.isEmpty() ? 96.0
+            : wsA.at(0).toMap().value(QStringLiteral("x")).toDouble();
+        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << (curX + 37) << 120);
         QTest::qWait(50);
         const bool deferred = !eng::invokeBool(window, "openProjectAt", QVariant(bPath));
         QTest::qWait(60);
         const bool confirmActive = window->property("openConfirm").value<QVariantMap>().value(QStringLiteral("active")).toBool();
         eng::invokeVoid0(window, "confirmOpenSave");
         QTest::qWait(60);
+        eng::activateP11(window);
         eng::invokeVoid0(window, "ensureCanvasLoaded");
         QTest::qWait(200);
         const QString cur = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
@@ -273,7 +288,10 @@ int main(int argc, char* argv[])
     // 保存失败：B 产生真实未保存修改后选择「保存」，但当前工程源路径不可写 → 保存失败 → 保留 B。
     {
         QObject* p11 = eng::canvasItem(window);
-        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << 150 << 150);
+        const QVariantList wsB1 = eng::canvasWidgets(window);
+        const double curX2 = wsB1.isEmpty() ? 96.0
+            : wsB1.at(0).toMap().value(QStringLiteral("x")).toDouble();
+        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << (curX2 + 37) << 150);
         QTest::qWait(50);
         const bool deferred = !eng::invokeBool(window, "openProjectAt", QVariant(aPath));
         QTest::qWait(60);
@@ -298,14 +316,22 @@ int main(int argc, char* argv[])
     // ── F. 两种打开失败路径（分别验证，不混为一谈）──
     // 路径一：Controller 首次读取工程即失败（损坏文件）→ 旧工程（含未保存编辑）完全未被修改。
     {
-        // B 产生真实未保存修改。
+        // B 产生真实未保存修改（相对位移，避免固定坐标恰好等于吸附位置而被当 no-op）。
         QObject* p11 = eng::canvasItem(window);
-        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << 160 << 160);
+        const QVariantList wsB2 = eng::canvasWidgets(window);
+        const double curX3 = wsB2.isEmpty() ? 96.0
+            : wsB2.at(0).toMap().value(QStringLiteral("x")).toDouble();
+        eng::invokeVoidArgs(p11, "updateWidgetPos", QVariantList() << 0 << (curX3 + 37) << 160);
         QTest::qWait(50);
         const bool dirtyBefore = window->property("projectDirty").toBool();
         const int nBefore = eng::canvasWidgets(window).size();
         // 直接调用 _doOpen（绕过确认），模拟 Controller 读取失败。
-        const bool opened = eng::invokeBool(window, "_doOpen", QVariant(corruptPath));
+        QVariant openResult;
+        const bool invoked = QMetaObject::invokeMethod(window, "_doOpen", Qt::DirectConnection,
+            Q_RETURN_ARG(QVariant, openResult), Q_ARG(QVariant, QVariant(corruptPath)),
+            Q_ARG(QVariant, QVariant(false)));
+        eng::check(invoked, "F-path1 actual open transaction was invoked");
+        const bool opened = openResult.toBool();
         QTest::qWait(60);
         const QVariantMap m = window->property("currentProject").toMap();
         const QString curId = m.value(QStringLiteral("projectId")).toString();
@@ -326,7 +352,9 @@ int main(int argc, char* argv[])
     // 路径二：Controller 已解析目标工程，但画布装载失败 → 恢复旧工程 B 的完整编辑态与 Controller 状态。
     {
         const bool dirtyBefore = window->property("projectDirty").toBool();
-        eng::openAndLoad(window, badItemsPath);
+        // 失败路径只需 _doOpen 解析/装载失败并回滚，不进入 canvas（进入会触发额外画布行为）。
+        eng::invokeBool(window, "openProjectAt", QVariant(badItemsPath));
+        QTest::qWait(250);
         const QVariantMap m = window->property("currentProject").toMap();
         const QString curId = m.value(QStringLiteral("projectId")).toString();
         const int n = eng::canvasWidgets(window).size();
@@ -372,7 +400,7 @@ int main(int argc, char* argv[])
         const bool dirtyG = window->property("projectDirty").toBool();
 
         // 新建保护：dirty 时 requestNewProject 不得直接创建（openConfirm 拦截，action=new）。
-        eng::invokeVoidArgs(window, "requestNewProject", QVariantList() << QVariant(QStringLiteral("P0B-新建保护")));
+        eng::invokeVoidArgs(window, "requestNewProject", QVariantList() << QVariant(QStringLiteral("session-newguard")));
         QTest::qWait(50);
         const QVariantMap nc = window->property("openConfirm").toMap();
         const QString curAfterNewReq = window->property("currentProject").value<QVariantMap>().value(QStringLiteral("projectId")).toString();
@@ -451,7 +479,12 @@ int main(int argc, char* argv[])
         const QString r1 = controller.urlToLocalFile(QStringLiteral("file:///C:/a/b.hy"));
         const QString r2 = controller.urlToLocalFile(QStringLiteral("file:///Users/me/b.hy"));
         const QString r3 = controller.urlToLocalFile(QStringLiteral("C:/a/b.hy"));
-        eng::check(r1 == QStringLiteral("C:/a/b.hy") && r2 == QStringLiteral("/Users/me/b.hy") && r3 == QStringLiteral("C:/a/b.hy"),
+#ifdef Q_OS_WIN
+        const QString driveFile = QStringLiteral("C:/a/b.hy");
+#else
+        const QString driveFile = QStringLiteral("/C:/a/b.hy");
+#endif
+        eng::check(r1 == driveFile && r2 == QStringLiteral("/Users/me/b.hy") && r3 == QStringLiteral("C:/a/b.hy"),
             QStringLiteral("P1 urlToLocalFile: r1=%1 r2=%2 r3=%3").arg(r1).arg(r2).arg(r3).toLocal8Bit().constData());
     }
 

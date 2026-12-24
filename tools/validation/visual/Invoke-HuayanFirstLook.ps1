@@ -57,11 +57,11 @@ $binaryDigests = [ordered]@{
     runtime = (Get-FileHash -LiteralPath $runtime -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 $cases = @(
-    [pscustomobject]@{ id = "designer-p01"; title = "Designer · 工程入口"; exe = $designer; extra = ""; mode = "prototype-navigation"; baseline = "ux_welcome.png" }
-    [pscustomobject]@{ id = "designer-p04"; title = "Designer · 项目驾驶舱"; exe = $designer; extra = ('--open "{0}" --open-page P04' -f $project); mode = "sample-project"; baseline = "ux_P04.png" }
-    [pscustomobject]@{ id = "designer-p11"; title = "Designer · 工业画布与检查器"; exe = $designer; extra = ('--open "{0}" --open-page P11 --select-widget pump-01' -f $project); mode = "sample-project"; baseline = "ux_P11_selected.png" }
-    [pscustomobject]@{ id = "designer-p19"; title = "Designer · 校验问题中心"; exe = $designer; extra = ('--open "{0}" --open-page P19 --run-validation' -f $project); mode = "sample-project"; baseline = "ux_P19.png" }
-    [pscustomobject]@{ id = "designer-p23"; title = "Designer · 发布界面"; exe = $designer; extra = ('--open "{0}" --open-page P23' -f $project); mode = "sample-project-not-published"; baseline = "ux_P23.png" }
+    [pscustomobject]@{ id = "designer-welcome"; title = "Designer · 工程入口"; exe = $designer; extra = ""; mode = "prototype-navigation"; baseline = "ux_welcome.png" }
+    [pscustomobject]@{ id = "designer-projectOverview"; title = "Designer · 项目驾驶舱"; exe = $designer; extra = ('--open "{0}" --open-page projectOverview' -f $project); mode = "sample-project"; baseline = "ux_projectOverview.png" }
+    [pscustomobject]@{ id = "designer-canvas"; title = "Designer · 工业画布与检查器"; exe = $designer; extra = ('--open "{0}" --open-page canvas --select-widget pump-01' -f $project); mode = "sample-project"; baseline = "ux_P11_selected.png" }
+    [pscustomobject]@{ id = "designer-validation"; title = "Designer · 校验问题中心"; exe = $designer; extra = ('--open "{0}" --open-page validation --run-validation' -f $project); mode = "sample-project"; baseline = "ux_validation.png" }
+    [pscustomobject]@{ id = "designer-publish"; title = "Designer · 发布界面"; exe = $designer; extra = ('--open "{0}" --open-page publish' -f $project); mode = "sample-project-not-published"; baseline = "ux_publish.png" }
 )
 if ($formal) {
     $runtimeArguments = '--package-dir "{0}"' -f $formal
@@ -109,15 +109,15 @@ try {
         $png = Join-Path $out ($case.id + ".png")
         $stdoutPath = Join-Path $out ($case.id + ".stdout.log")
         $stderrPath = Join-Path $out ($case.id + ".stderr.log")
-        # The Designer screenshot timer starts on launch, but P11 widget
-        # selection begins at 1.5 s and P19 real validation at 2.0 s.
+        # The Designer screenshot timer starts on launch, but canvas widget
+        # selection begins at 1.5 s and validation runs at 2.0 s.
         # Taking every page after the default 1.2 s would produce convincing
         # yet semantically WRONG evidence (empty Inspector / no validation).
         $caseDelayMs = $ScreenshotDelayMs
         switch ($case.id) {
-            "designer-p11" { $caseDelayMs = [Math]::Max($caseDelayMs, 4500) }
-            "designer-p19" { $caseDelayMs = [Math]::Max($caseDelayMs, 3500) }
-            { $_ -in @("designer-p04", "designer-p23") } {
+            "designer-canvas" { $caseDelayMs = [Math]::Max($caseDelayMs, 4500) }
+            "designer-validation" { $caseDelayMs = [Math]::Max($caseDelayMs, 3500) }
+            { $_ -in @("designer-projectOverview", "designer-publish") } {
                 $caseDelayMs = [Math]::Max($caseDelayMs, 2500)
             }
         }
@@ -174,7 +174,7 @@ try {
                 $entry.height = $img.Height
                 # A genuinely blank framebuffer is a single dominant colour across
                 # (essentially) the whole surface. Counting only distinct colours
-                # misjudged legitimately sparse pages: the P19 problem centre is a
+                # misjudged legitimately sparse pages: the validation problem centre is a
                 # real, correct screen whose content area is almost all white, and
                 # it was rejected with "sampled unique colors=6". Measure the
                 # dominant-colour coverage instead, which is what "blank" means.

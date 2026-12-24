@@ -1,6 +1,7 @@
 #include "PackageServiceImpl.h"
 
 #include <huayan/infrastructure/engineering/PackageRepository.h>
+#include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 #include <huayan/foundation/config/ServiceConfig.h>
 
 #include <atomic>
@@ -21,6 +22,7 @@
 #include "runtime_native/ReleaseAuthorityCrypto.h"
 #include "runtime_native/ReleaseRevisionSequence.h"
 #include "runtime_native/RuntimePackageAdmission.h"
+#include "runtime_native/FormalRuntimeProjection.h"
 #include <rapidjson/document.h>
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
@@ -118,6 +120,31 @@ void printConfig(const ServiceConfig& config)
 
 int main(int argc, char** argv)
 {
+    // Independent read-only check for the approver/signer. The displayed
+    // source digest uses the same authority as the actual approval signature.
+    // This command cannot be combined with a signing or publication command.
+    if (hasCommand(argc, argv, "--check-release-source")) {
+        if (argc != 4 || std::string_view(argv[1]) != "--check-release-source"
+            || std::string_view(argv[2]) != "--project" || std::string_view(argv[3]).empty()) {
+            std::cerr << "--check-release-source requires exactly --project <p.hy>\n";
+            return 2;
+        }
+        const std::string source = readFileText(argv[3]);
+        huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+        if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+            std::cerr << "release-source-check rejected: " << projection.errorCode
+                      << ": " << projection.errorMessage << '\n';
+            return 3;
+        }
+        std::cout << "projectId=" << projection.checkedProjectId << '\n'
+                  << "revisionId=" << projection.checkedRevisionId << '\n'
+                  << "revisionSequence=" << projection.checkedRevisionSequence << '\n'
+                  << "sourceDigest="
+                  << huayan::service::engineeringpackage::ReleaseAuthority::canonicalSourceDigest(source)
+                  << "\nprojection=compatible; approval/signature/package=not-issued\n";
+        return 0;
+    }
+
     // B1 (P0-G): TRUSTED APPROVAL SOURCE (step 1 of the positive publish flow).
     // The approver is a separate off-line principal holding the APPROVER private key
     // (--key, never embedded). It signs the approval facts for ONE exact project
@@ -155,6 +182,12 @@ int main(int argc, char** argv)
             std::cerr << "issue-approval rejected: cannot derive project identity from source\n";
             return 3;
         }
+        huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+        if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+            std::cerr << "issue-approval rejected: " << projection.errorCode
+                      << ": " << projection.errorMessage << '\n';
+            return 3;
+        }
         using huayan::infrastructure::runtime::ecdsaSignSha256;
         using huayan::infrastructure::runtime::releaseApprovalTicketFactString;
         using huayan::service::engineeringpackage::ReleaseAuthority;
@@ -180,8 +213,15 @@ int main(int argc, char** argv)
         rapidjson::StringBuffer buf;
         rapidjson::Writer<rapidjson::StringBuffer> w(buf);
         out.Accept(w);
-        std::ofstream outFile(outPath, std::ios::binary | std::ios::trunc);
-        outFile << buf.GetString();
+        const auto committed = huayan::infrastructure::storage::commitFileAtomically(
+            std::filesystem::path(outPath), std::string(buf.GetString(), buf.GetSize()));
+        if (!committed.committed()) {
+            const bool unknown = committed.status == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
+            std::cerr << "issue-approval rejected: "
+                      << (unknown ? "OUTPUT_COMMIT_UNKNOWN: " : "OUTPUT_COMMIT_FAILED: ")
+                      << committed.detail << '\n';
+            return 3;
+        }
         std::cout << "issue-approval ok: signed approval ticket written to " << outPath << '\n';
         return 0;
     }
@@ -255,6 +295,12 @@ int main(int argc, char** argv)
                              "signature is invalid or absent\n";
                 return 3;
             }
+            huayan::infrastructure::runtime::RuntimeFormalProjectionResult projection;
+            if (!huayan::infrastructure::runtime::checkFormalRuntimeProjection(source, projection)) {
+                std::cerr << "sign-release rejected: " << projection.errorCode
+                          << ": " << projection.errorMessage << '\n';
+                return 3;
+            }
             if (!huayan::service::engineeringpackage::ReleaseAuthority::loadSigningKey(
                     readFileText(keyPath))) {
                 std::cerr << "sign-release rejected: cannot load release signing key\n";
@@ -295,8 +341,15 @@ int main(int argc, char** argv)
             rapidjson::StringBuffer buf;
             rapidjson::Writer<rapidjson::StringBuffer> w(buf);
             out.Accept(w);
-            std::ofstream outFile(outPath, std::ios::binary | std::ios::trunc);
-            outFile << buf.GetString();
+            const auto committed = huayan::infrastructure::storage::commitFileAtomically(
+                std::filesystem::path(outPath), std::string(buf.GetString(), buf.GetSize()));
+            if (!committed.committed()) {
+                const bool unknown = committed.status == huayan::infrastructure::storage::PhysicalCommitStatus::OutcomeUnknownRecoveryRequired;
+                std::cerr << "sign-release rejected: "
+                          << (unknown ? "OUTPUT_COMMIT_UNKNOWN: " : "OUTPUT_COMMIT_FAILED: ")
+                          << committed.detail << '\n';
+                return 3;
+            }
             std::cout << "sign-release ok: signed release bundle written to " << outPath << '\n';
             return 0;
         }

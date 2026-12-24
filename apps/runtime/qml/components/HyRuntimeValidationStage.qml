@@ -91,8 +91,9 @@ Item {
         active: root.showingValidationLayout
         sourceComponent: root.validationTemplate
         onLoaded: {
-            if (item && root.themeObject) {
-                item.theme = root.themeObject
+            const themeProperty = "theme"
+            if (item && root.themeObject && (themeProperty in item)) {
+                item[themeProperty] = root.themeObject
             }
         }
     }

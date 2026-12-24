@@ -1,19 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
-import "qrc:/apps/common/qml/theme" as SharedTokens
 
 // 设计态预览：只展示**设计态示例值**，实时值由运行态经 tagManager 绑定。
 // 结构与 HyIndustrialPumpPreview 一致（Column + Text），避免 Layout 在资产 Loader
 // 上下文里宽度坍塌导致整卡空白。
 Item {
     id: root
-    property var tokens: SharedTokens.HySharedDesignTokens
+    property bool offlinePreview: false
     property string assetId: ""
     property string title: "标签数值"
     property string label: ""
     property var value: null
     property string unit: ""
+    property bool emphasis: false
     property string status: "normal"
 
     readonly property bool compact: root.height > 0 && root.height < 120
@@ -27,8 +27,9 @@ Item {
         if (u.indexOf("%") >= 0) return "78.0"
         return "0.00"
     }
-    readonly property string shownValue: root.hasValue ? String(root.value) : root.designSample
-    readonly property color statusColor: root.status === "alarm" ? HyTokens.stateCritical
+    readonly property string shownValue: root.offlinePreview ? "—" : (root.hasValue ? String(root.value) : root.designSample)
+    readonly property color statusColor: root.offlinePreview ? HyTokens.textDisabled
+        : root.status === "alarm" ? HyTokens.stateCritical
         : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
 
     Rectangle {
@@ -36,7 +37,8 @@ Item {
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.status === "alarm" ? HyTokens.stateCritical
+        border.color: root.offlinePreview ? HyTokens.borderSubtle
+                     : root.status === "alarm" ? HyTokens.stateCritical
                      : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
 
         Column {
@@ -67,13 +69,14 @@ Item {
             Text {
                 text: root.shownValue + (root.unit ? " " + root.unit : "")
                 color: HyTokens.brandPrimary
-                font.pixelSize: root.compact ? 18 : 20
+                font.pixelSize: (root.compact ? 18 : 20) + (root.emphasis ? 2 : 0)
                 font.bold: true
             }
 
             Text {
                 visible: !root.compact
-                text: (root.hasValue ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
+                text: root.offlinePreview ? "离线只读 · 无观测数据"
+                    : (root.hasValue ? "设计配置值" : "设计态示例") + " · 未连接实时数据"
                 color: HyTokens.textSecondary
                 font.pixelSize: 10
             }

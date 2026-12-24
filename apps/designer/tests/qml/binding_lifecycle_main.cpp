@@ -1,4 +1,4 @@
-// #1177 P15 Binding 生命周期回归：以生产 ProjectDocumentController 与真实画布验证
+// #1177 bindings Binding 生命周期回归：以生产 ProjectDocumentController 与真实画布验证
 // 新增/修改/解除的落盘与重开、跨页保存、类型保真、资产继承优先级与缓存归属守卫。
 //
 // 设计意图：断言集中在「磁盘 canonical 事实」而非内存态，避免内存投影变化造成假 PASS；
@@ -19,6 +19,7 @@
 #include <QMetaType>
 #include <QTest>
 #include <QStandardPaths>
+#include <QSet>
 #include <QFile>
 #include <QDir>
 #include <QJsonDocument>
@@ -53,13 +54,13 @@ QObject* findCanvas(QObject* root)
     }
     return it;
 }
-// 确保 P11 激活且画布真正载入（重开 / 停留 P15 后画布可能未激活、canvasWidgets 为空）。
-// 仿 engineering_helpers.h::openAndLoad + canvasItem：activatePage("P11") → ensureCanvasLoaded →
+// 确保 canvas 激活且画布真正载入（重开 / 停留 bindings 后画布可能未激活、canvasWidgets 为空）。
+// 仿 engineering_helpers.h::openAndLoad + canvasItem：activatePage("canvas") → ensureCanvasLoaded →
 // 循环等待 canvasWidgets 非空（最长 ~4s），消除「列表空」假阳性。
 void ensureCanvasLoaded(QObject* root)
 {
     if (!root) return;
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     for (int i = 0; i < 80; ++i) {
         QMetaObject::invokeMethod(root, "ensureCanvasLoaded");
         QTest::qWait(50);
@@ -118,7 +119,7 @@ void unbind(QObject* root, const QString& oid, const QString& tp)
         Q_ARG(QVariant, QVariant(tp)));
 }
 
-// P0-2：从 P15 实际编辑路径（bindTagToSelectedObject）验证「仅改 sourceRef 保留数值 fallback」
+// P0-2：从 bindings 实际编辑路径（bindTagToSelectedObject）验证「仅改 sourceRef 保留数值 fallback」
 // 三种情况（未修改/明确清空/设新值），并落盘往返确认。
 // 说明：直接调用真实 QML 函数、读写真实 root.objectBindings 属性（非构造 QVariant 参数），
 // 避免 QVariant→JS 复杂嵌套对象传参的 marshaling 不确定性。
@@ -214,6 +215,37 @@ QJsonObject readCanonicalFromDisk(const QString& path, bool* ok = nullptr)
     return d.object();
 }
 
+// 绑定写入现在要求 sourceRef 必须是当前工程的真实点位（fail-closed）。
+// 历史夹具使用这些稳定点位名作为测试输入，必须在 canonical data.tags 中显式存在；
+// 这是补真实工程事实，不是放宽产品绑定规则。
+void ensureBindingTestTags(QJsonObject &seed)
+{
+    static const char* names[] = {
+        "motor.status", "motor.vibration", "valve.position", "pump.temperature", "tank.level", "flow.rate",
+        "extra.src", "p1.extra", "p2.edited", "pump.current", "p1.tag", "p2.tag",
+        "user.edit.tag", "frozen.tag", "instance.tag", "preview.tag", "quality.tag",
+        "user.override.tag", "bm.pressure"
+    };
+    QJsonObject content = seed.value(QStringLiteral("content")).toObject();
+    QJsonObject data = content.value(QStringLiteral("data")).toObject();
+    QJsonArray tags = data.value(QStringLiteral("tags")).toArray();
+    QSet<QString> existing;
+    for (const QJsonValue &v : tags)
+        existing.insert(v.toObject().value(QStringLiteral("name")).toString());
+    for (const char* name : names) {
+        if (existing.contains(QString::fromLatin1(name))) continue;
+        QJsonObject tag;
+        tag[QStringLiteral("name")] = QString::fromLatin1(name);
+        tag[QStringLiteral("dataType")] = QStringLiteral("double");
+        tag[QStringLiteral("value")] = 0.0;
+        tag[QStringLiteral("unit")] = QStringLiteral("");
+        tags.append(tag);
+    }
+    data[QStringLiteral("tags")] = tags;
+    content[QStringLiteral("data")] = data;
+    seed[QStringLiteral("content")] = content;
+}
+
 // 正式 canonical 的页面在 content.presentation.pages（不是顶层 pages）。
 struct CanonicalAudit {
     int pageCount = 0;
@@ -267,7 +299,7 @@ QJsonObject canonicalBindingModel(const QJsonObject& item, const QString& tp)
     return QJsonObject();
 }
 
-// 在 objectBindings 中预置一条用户绑定投影（用于 P15 编辑前的基线）。
+// 在 objectBindings 中预置一条用户绑定投影（用于 bindings 编辑前的基线）。
 void seedObjectBinding(QObject* root, const QString& oid, const QString& tp,
                        const QString& srcRef, const QVariant& fallback)
 {
@@ -293,7 +325,7 @@ QVariant fallbackOf(QObject* root, const QString& oid, const QString& tp)
     return QVariant();
 }
 
-// P15 面板经 Loader 异步实例化；找到含真实控件的面板对象。
+// bindings 面板经 Loader 异步实例化；找到含真实控件的面板对象。
 QObject* findP15Panel(QObject* root)
 {
     QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
@@ -385,15 +417,15 @@ void testP04InheritancePriority(QObject* root)
         Q_RETURN_ARG(QVariant, res1),
         Q_ARG(QVariant, QVariant(baseJson)), Q_ARG(QVariant, QVariant(QStringLiteral("{}"))));
     const QJsonArray out1 = QJsonDocument::fromJson(res1.toString().toUtf8()).array();
-    bool p4a = false;
+    bool stageA = false;
     for (const QJsonValue& v : out1) {
         const QJsonObject m = v.toObject();
         if (m[QStringLiteral("targetProperty")].toString() == QStringLiteral("value")
                 && m[QStringLiteral("sourceRef")].toString() == QStringLiteral("instance.tag")
                 && m[QStringLiteral("id")].toString() == QStringLiteral("inst"))
-            p4a = true;
+            stageA = true;
     }
-    check(p4a, "P0-4(A): 同 tp 下实例绑定优先于类型默认（无用户编辑时实例胜出）");
+    check(stageA, "P0-4(A): 同 tp 下实例绑定优先于类型默认（无用户编辑时实例胜出）");
 
     // 情况 2：用户实例编辑 → 用户编辑覆盖实例。
     const QString obJson = QStringLiteral(
@@ -403,35 +435,35 @@ void testP04InheritancePriority(QObject* root)
         Q_RETURN_ARG(QVariant, res2),
         Q_ARG(QVariant, QVariant(baseJson)), Q_ARG(QVariant, QVariant(obJson)));
     const QJsonArray out2 = QJsonDocument::fromJson(res2.toString().toUtf8()).array();
-    bool p4b = false;
+    bool stageB = false;
     for (const QJsonValue& v : out2) {
         const QJsonObject m = v.toObject();
         if (m[QStringLiteral("targetProperty")].toString() == QStringLiteral("value")
                 && m[QStringLiteral("sourceRef")].toString() == QStringLiteral("user.edit.tag"))
-            p4b = true;
+            stageB = true;
     }
-    check(p4b, "P0-4(B): 同 tp 下用户实例编辑优先于类型默认/实例基线");
+    check(stageB, "P0-4(B): 同 tp 下用户实例编辑优先于类型默认/实例基线");
 }
 
 // ============================================================================
-// #3073 R2 BLOCKER 1：经 P15 真实控件提交路径验证「未修改 / 主动清空 / 输入新值」
+// #3073 R2 BLOCKER 1：经 bindings 真实控件提交路径验证「未修改 / 主动清空 / 输入新值」
 // 与回退值正式数据类型（number / bool / string / 零值 / 非法输入）的落盘保真。
 // 不再直接调用 Shell 的 bindTagToSelectedObject；一律设置真实 TextField.text、
 // 点击真实 Button.clicked，走 HyBindingsActionsPanel.commitBinding()。
 // ============================================================================
 void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
 {
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(120);
     QObject* panel = findP15Panel(root);
-    check(panel != nullptr, "R2-P15: real P15 panel instantiated (not a stub)");
+    check(panel != nullptr, "R2-bindings: real bindings panel instantiated (not a stub)");
     if (!panel) return;
     QObject* field = panel->findChild<QObject*>(QStringLiteral("bindingFallbackField"));
     QObject* apply = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
     QObject* clearFb = panel->findChild<QObject*>(QStringLiteral("clearFallbackButton"));
     QObject* typeCombo = panel->findChild<QObject*>(QStringLiteral("bindingFallbackTypeCombo"));
     check(field && apply && clearFb && typeCombo,
-          "R2-P15: real fallback field / apply button / clear button / type combo found");
+          "R2-bindings: real fallback field / apply button / clear button / type combo found");
 
     const QString oid = QStringLiteral("metric-pressure");
     const QString tp = QStringLiteral("value");
@@ -456,10 +488,10 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
         panel->setProperty("bindingFallbackValueType", valueType);
         // F1 反例：真实控件的可见文本必须被程序化回填（否则声明式绑定被用户键入解除后失效）。
         check(field->property("text").toString() == QStringLiteral("12"),
-              "R2-P15(回填): real TextField text is backfilled by loadBindingIntoEditor");
+              "R2-bindings(回填): real TextField text is backfilled by loadBindingIntoEditor");
         QObject* spField = panel->findChild<QObject*>(QStringLiteral("bindingSourcePathField"));
         check(spField && spField->property("text").toString() == QStringLiteral("value"),
-              "R2-P15(回填): real SourcePath TextField text is backfilled");
+              "R2-bindings(回填): real SourcePath TextField text is backfilled");
     };
     auto sourceRefOf = [&]() -> QString {
         const QVariantMap ob = root->property("objectBindings").toMap();
@@ -475,26 +507,26 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     // 同时断言 sourceRef 真的变成提交值，证明 commitBinding 确实执行（否则断言会空跑）。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
-    check(submitViaUi(), "R2-P15(未修改): apply button clicked");
+    check(submitViaUi(), "R2-bindings(未修改): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.toDouble() == 12.0 && fb.typeId() != QMetaType::QString,
-              "R2-P15(未修改): numeric fallback 12 preserved with JSON number type");
+              "R2-bindings(未修改): numeric fallback 12 preserved with JSON number type");
         check(sourceRefOf() == QStringLiteral("pump.current"),
-              "R2-P15(未修改): sourceRef changed by real commitBinding (no no-op PASS)");
+              "R2-bindings(未修改): sourceRef changed by real commitBinding (no no-op PASS)");
     }
 
     // 场景 2：主动清空 —— 点击真实「清空默认值」按钮 → 明确写入空串。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
-    check(clickQmlButton(clearFb), "R2-P15(主动清空): clear-fallback button clicked");
+    check(clickQmlButton(clearFb), "R2-bindings(主动清空): clear-fallback button clicked");
     check(panel->property("bindingFallbackEditState").toInt() == 1,
-          "R2-P15(主动清空): UI state = explicit clear, distinct from unmodified");
-    check(submitViaUi(), "R2-P15(主动清空): apply button clicked");
+          "R2-bindings(主动清空): UI state = explicit clear, distinct from unmodified");
+    check(submitViaUi(), "R2-bindings(主动清空): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() == QMetaType::QString && fb.toString().isEmpty(),
-              "R2-P15(主动清空): fallback explicitly cleared to empty string");
+              "R2-bindings(主动清空): fallback explicitly cleared to empty string");
     }
 
     // 场景 3：输入新数值（double 约束）→ 落盘必须是 JSON number，不是字符串 "5"。
@@ -503,18 +535,18 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     panel->setProperty("bindingFallbackValueType", QStringLiteral("double"));
     field->setProperty("text", QStringLiteral("5"));
     check(panel->property("bindingFallbackEditState").toInt() == 2,
-          "R2-P15(新值): UI state = typed new value");
-    check(submitViaUi(), "R2-P15(新值): apply button clicked");
+          "R2-bindings(新值): UI state = typed new value");
+    check(submitViaUi(), "R2-bindings(新值): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.toDouble() == 5.0 && fb.typeId() != QMetaType::QString,
-              "R2-P15(新值): new numeric input 5 stored as JSON number (not string \"5\")");
+              "R2-bindings(新值): new numeric input 5 stored as JSON number (not string \"5\")");
     }
     // 磁盘 canonical 断言：options.fallback 是 JSON number 5。
-    // 停留在 P15：saveActivePage 走 commitProject（不切页，不销毁面板）。
+    // 停留在 bindings：saveActivePage 走 commitProject（不切页，不销毁面板）。
     root->setProperty("projectSourcePath", tmpPath);
     root->setProperty("currentProjectFilePath", tmpPath);
-    check(saveActivePage(root), "R2-P15(新值): saveActivePage(P15 commitProject) returned true");
+    check(saveActivePage(root), "R2-bindings(新值): saveActivePage(bindings commitProject) returned true");
     QTest::qWait(60);
     {
         bool ok = false;
@@ -523,7 +555,7 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
         const QJsonObject model = canonicalBindingModel(item, tp);
         const QJsonValue fb = model.value(QStringLiteral("options")).toObject().value(QStringLiteral("fallback"));
         check(ok && !model.isEmpty() && fb.isDouble() && fb.toDouble() == 5.0,
-              "R2-P15(新值): disk canonical options.fallback is JSON number 5");
+              "R2-bindings(新值): disk canonical options.fallback is JSON number 5");
     }
 
     // 场景 4：零值 "0" 必须是合法数值 0，不能被当成空值/未修改。
@@ -531,21 +563,21 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("double"));
     field->setProperty("text", QStringLiteral("0"));
-    check(submitViaUi(), "R2-P15(零值): apply button clicked");
+    check(submitViaUi(), "R2-bindings(零值): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.toDouble() == 0.0 && fb.typeId() != QMetaType::QString,
-              "R2-P15(零值): fallback 0 stored as JSON number (not dropped/empty)");
+              "R2-bindings(零值): fallback 0 stored as JSON number (not dropped/empty)");
     }
     // 场景 4b：浮点 3.5 保持数值（必须同时排除字符串 "3.5"，其 toDouble() 也是 3.5）。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
     field->setProperty("text", QStringLiteral("3.5"));
-    check(submitViaUi(), "R2-P15(浮点): apply button clicked");
+    check(submitViaUi(), "R2-bindings(浮点): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 3.5,
-              "R2-P15(浮点): fallback 3.5 stored as JSON number (not string \"3.5\")");
+              "R2-bindings(浮点): fallback 3.5 stored as JSON number (not string \"3.5\")");
     }
 
     // 场景 5：布尔值（bool 约束）true / false → JSON bool。
@@ -553,32 +585,32 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("bool"));
     field->setProperty("text", QStringLiteral("true"));
-    check(submitViaUi(), "R2-P15(布尔): apply button clicked");
+    check(submitViaUi(), "R2-bindings(布尔): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() == QMetaType::Bool && fb.toBool(),
-              "R2-P15(布尔): fallback true stored as JSON bool");
+              "R2-bindings(布尔): fallback true stored as JSON bool");
     }
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("bool"));
     field->setProperty("text", QStringLiteral("false"));
-    check(submitViaUi(), "R2-P15(布尔 false): apply button clicked");
+    check(submitViaUi(), "R2-bindings(布尔 false): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() == QMetaType::Bool && !fb.toBool(),
-              "R2-P15(布尔 false): fallback false stored as JSON bool");
+              "R2-bindings(布尔 false): fallback false stored as JSON bool");
     }
     // 场景 5b：bool 约束下非法输入被拒绝，不覆盖既有值。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("bool"));
     field->setProperty("text", QStringLiteral("maybe"));
-    check(submitViaUi(), "R2-P15(非法布尔): apply button clicked");
+    check(submitViaUi(), "R2-bindings(非法布尔): apply button clicked");
     check(!panel->property("bindingFallbackError").toString().isEmpty(),
-          "R2-P15(非法布尔): invalid input rejected with visible error");
+          "R2-bindings(非法布尔): invalid input rejected with visible error");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 12.0,
-              "R2-P15(非法布尔): existing numeric fallback 12 preserved after rejected input");
+              "R2-bindings(非法布尔): existing numeric fallback 12 preserved after rejected input");
     }
 
     // 场景 6：字符串约束下 "5" 与 "good" 必须保持合法字符串，不能被误转数值。
@@ -586,11 +618,11 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("string"));
     field->setProperty("text", QStringLiteral("5"));
-    check(submitViaUi(), "R2-P15(字符串): apply button clicked");
+    check(submitViaUi(), "R2-bindings(字符串): apply button clicked");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() == QMetaType::QString && fb.toString() == QStringLiteral("5"),
-              "R2-P15(字符串): legal string \"5\" NOT coerced into number");
+              "R2-bindings(字符串): legal string \"5\" NOT coerced into number");
     }
     // 场景 6b（#3073 R3 正式契约）：正式 valueType=double 的绑定上，用户经真实类型下拉
     // 选择「文本」属于类型不兼容，必须被拒绝并给出可见错误；且不得落盘
@@ -602,19 +634,19 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     const bool comboActivated =
         QMetaObject::invokeMethod(typeCombo, "activated", Q_ARG(int, 3))
         || QMetaObject::invokeMethod(typeCombo, "activated", Q_ARG(QVariant, QVariant(3)));
-    check(comboActivated, "R3-P15(double/文本下拉): real type ComboBox onActivated fired");
+    check(comboActivated, "R3-bindings(double/文本下拉): real type ComboBox onActivated fired");
     check(panel->property("bindingFallbackTypeMode").toString() == QStringLiteral("string"),
-          "R3-P15(double/文本下拉): type mode actually switched to string");
+          "R3-bindings(double/文本下拉): type mode actually switched to string");
     field->setProperty("text", QStringLiteral("5"));
-    check(submitViaUi(), "R3-P15(double/文本下拉): apply button clicked");
+    check(submitViaUi(), "R3-bindings(double/文本下拉): apply button clicked");
     check(!panel->property("bindingFallbackError").toString().isEmpty(),
-          "R3-P15(double/文本下拉): incompatible type rejected with visible error");
+          "R3-bindings(double/文本下拉): incompatible type rejected with visible error");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 12.0,
-              "R3-P15(double/文本下拉): existing numeric fallback 12 preserved after rejection");
+              "R3-bindings(double/文本下拉): existing numeric fallback 12 preserved after rejection");
     }
-    check(saveActivePage(root), "R3-P15(double/文本下拉): saveActivePage returned true");
+    check(saveActivePage(root), "R3-bindings(double/文本下拉): saveActivePage returned true");
     QTest::qWait(60);
     {
         bool ok = false;
@@ -633,7 +665,7 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
             || itemText.contains(QStringLiteral("\"fallbackValue\":\"5\""));
         check(ok && audit.pageCount > 0 && audit.itemCount > 0 && !item.isEmpty()
                   && hasBindingContainer && !rejectedStringLeaked,
-              QStringLiteral("R3-P15(double/文本下拉/disk): rejected incompatible string \"5\" NOT persisted (pages=%1 items=%2 container=%3 leaked=%4)")
+              QStringLiteral("R3-bindings(double/文本下拉/disk): rejected incompatible string \"5\" NOT persisted (pages=%1 items=%2 container=%3 leaked=%4)")
                   .arg(audit.pageCount).arg(audit.itemCount).arg(hasBindingContainer).arg(rejectedStringLeaked));
     }
     typeCombo->setProperty("currentIndex", 0);
@@ -653,13 +685,13 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
             Q_ARG(QVariant, QVariant(QString())));   // 显式不传类型
         const QString resolved = panel->property("bindingFallbackValueType").toString();
         check(resolved == QStringLiteral("double"),
-              QStringLiteral("R2-P15(正式类型源): resolveFallbackContract read valueType from canonical model (got '%1')")
+              QStringLiteral("R2-bindings(正式类型源): resolveFallbackContract read valueType from canonical model (got '%1')")
                   .arg(resolved));
         field->setProperty("text", QStringLiteral("6"));
-        check(submitViaUi(), "R2-P15(正式类型源): apply button clicked");
+        check(submitViaUi(), "R2-bindings(正式类型源): apply button clicked");
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 6.0,
-              "R2-P15(正式类型源): new value typed by real canonical valueType, not C++ injection");
+              "R2-bindings(正式类型源): new value typed by real canonical valueType, not C++ injection");
     }
     // 场景 6c-2：显式选「数值」模式 + 无正式 valueType → 仍必须严格校验（F6 反例）。
     {
@@ -670,19 +702,19 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
         const bool numActivated =
             QMetaObject::invokeMethod(typeCombo, "activated", Q_ARG(int, 1))
             || QMetaObject::invokeMethod(typeCombo, "activated", Q_ARG(QVariant, QVariant(1)));
-        check(numActivated, "R2-P15(显式数值模式): real ComboBox onActivated(1) fired");
+        check(numActivated, "R2-bindings(显式数值模式): real ComboBox onActivated(1) fired");
         check(panel->property("bindingFallbackTypeMode").toString() == QStringLiteral("number"),
-              "R2-P15(显式数值模式): type mode switched to number without formal valueType");
+              "R2-bindings(显式数值模式): type mode switched to number without formal valueType");
         field->setProperty("text", QStringLiteral("abc"));
-        check(submitViaUi(), "R2-P15(显式数值模式): apply button clicked");
+        check(submitViaUi(), "R2-bindings(显式数值模式): apply button clicked");
         check(!panel->property("bindingFallbackError").toString().isEmpty(),
-              "R2-P15(显式数值模式): invalid text rejected even without formal valueType");
+              "R2-bindings(显式数值模式): invalid text rejected even without formal valueType");
         // 同一模式下合法数值仍应解析成 number。
         field->setProperty("text", QStringLiteral("7"));
-        check(submitViaUi(), "R2-P15(显式数值模式): valid numeric apply clicked");
+        check(submitViaUi(), "R2-bindings(显式数值模式): valid numeric apply clicked");
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 7.0,
-              "R2-P15(显式数值模式): valid 7 stored as JSON number without formal valueType");
+              "R2-bindings(显式数值模式): valid 7 stored as JSON number without formal valueType");
         typeCombo->setProperty("currentIndex", 0);
         panel->setProperty("bindingFallbackTypeMode", QStringLiteral("auto"));
     }
@@ -698,12 +730,12 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
             Q_ARG(QVariant, QVariant(QString())));
         panel->setProperty("bindingFallbackValueType", QString());   // 无正式类型
         field->setProperty("text", QStringLiteral("good"));
-        check(submitViaUi(), "R2-P15(auto 弱推断): apply button clicked");
+        check(submitViaUi(), "R2-bindings(auto 弱推断): apply button clicked");
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() == QMetaType::QString && fb.toString() == QStringLiteral("good"),
-              "R2-P15(auto 弱推断): legal string not rejected/coerced when no formal valueType");
+              "R2-bindings(auto 弱推断): legal string not rejected/coerced when no formal valueType");
         check(panel->property("bindingFallbackError").toString().isEmpty(),
-              "R2-P15(auto 弱推断): no false validation error");
+              "R2-bindings(auto 弱推断): no false validation error");
     }
 
     // 场景 7：double 约束下非法输入 "abc" 被拒绝。
@@ -711,56 +743,64 @@ void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("double"));
     field->setProperty("text", QStringLiteral("abc"));
-    check(submitViaUi(), "R2-P15(非法数值): apply button clicked");
+    check(submitViaUi(), "R2-bindings(非法数值): apply button clicked");
     check(!panel->property("bindingFallbackError").toString().isEmpty(),
-          "R2-P15(非法数值): invalid numeric input rejected with visible error");
+          "R2-bindings(非法数值): invalid numeric input rejected with visible error");
     {
         const QVariant fb = fallbackOf(root, oid, tp);
         check(fb.isValid() && fb.typeId() != QMetaType::QString && fb.toDouble() == 12.0,
-              "R2-P15(非法数值): existing numeric fallback 12 preserved after rejection");
+              "R2-bindings(非法数值): existing numeric fallback 12 preserved after rejection");
     }
 
-    // 场景 8：磁盘 canonical 的 boolean 类型保真（bool 输入 → 保存）。
+    // 场景 8：正式 valueType=double 的对象上，绕过式 bool fallback 必须被持久化层拒绝，
+    // 磁盘保留原数值 fallback，不落盘「double + bool」矛盾 canonical。
+    // 真实 UI 路径下 ComboBox 选择不兼容类型同样被 parseFallbackValue 拒绝（见 R3-TYPE 阶段1）；
+    // 这里用 setProperty 绕过 UI 直接构造矛盾态，验证保存层这道防线仍成立。
     seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("bool"));
     field->setProperty("text", QStringLiteral("true"));
-    check(submitViaUi(), "R2-P15(磁盘布尔): apply button clicked");
-    check(saveActivePage(root), "R2-P15(磁盘布尔): saveActivePage returned true");
+    check(submitViaUi(), "R2-bindings(磁盘布尔): apply button clicked");
+    check(saveActivePage(root), "R2-bindings(磁盘布尔): saveActivePage returned true");
     QTest::qWait(60);
     {
         bool ok = false;
         const QJsonObject doc = readCanonicalFromDisk(tmpPath, &ok);
         const QJsonObject model = canonicalBindingModel(findCanonicalItem(doc, oid), tp);
-        const QJsonValue fb = model.value(QStringLiteral("options")).toObject().value(QStringLiteral("fallback"));
-        check(ok && !model.isEmpty() && fb.isBool() && fb.toBool(),
-              "R2-P15(磁盘布尔): disk canonical options.fallback is JSON bool true");
+        const QJsonObject opts = model.value(QStringLiteral("options")).toObject();
+        const QJsonValue fb = opts.value(QStringLiteral("fallback"));
+        check(ok && !model.isEmpty() && opts.value(QStringLiteral("valueType")).toString() == QStringLiteral("double")
+              && fb.isDouble() && fb.toDouble() == 12.0,
+              "R2-bindings(磁盘布尔): inconsistent bool fallback rejected, disk keeps double fallback 12");
     }
-    // 场景 9：磁盘 canonical 的 string 类型保真（合法字符串不被改写）。
-    seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), QStringLiteral("normal"));
+    // 场景 9：同样地，正式 valueType=double 的对象上绕过式 string fallback 被拒绝，
+    // 磁盘保留原数值 fallback；合法字符串类型的磁盘保真由 R3-TYPE 阶段2 用真实下拉覆盖。
+    seedObjectBinding(root, oid, tp, QStringLiteral("motor.status"), 12);
     resetEditor(QStringLiteral("double"));
     panel->setProperty("bindingFallbackValueType", QStringLiteral("string"));
     field->setProperty("text", QStringLiteral("normal"));
-    check(submitViaUi(), "R2-P15(磁盘字符串): apply button clicked");
-    check(saveActivePage(root), "R2-P15(磁盘字符串): saveActivePage returned true");
+    check(submitViaUi(), "R2-bindings(磁盘字符串): apply button clicked");
+    check(saveActivePage(root), "R2-bindings(磁盘字符串): saveActivePage returned true");
     QTest::qWait(60);
     {
         bool ok = false;
         const QJsonObject doc = readCanonicalFromDisk(tmpPath, &ok);
         const QJsonObject model = canonicalBindingModel(findCanonicalItem(doc, oid), tp);
-        const QJsonValue fb = model.value(QStringLiteral("options")).toObject().value(QStringLiteral("fallback"));
-        check(ok && !model.isEmpty() && fb.isString() && fb.toString() == QStringLiteral("normal"),
-              "R2-P15(磁盘字符串): disk canonical options.fallback stays JSON string \"normal\"");
+        const QJsonObject opts = model.value(QStringLiteral("options")).toObject();
+        const QJsonValue fb = opts.value(QStringLiteral("fallback"));
+        check(ok && !model.isEmpty() && opts.value(QStringLiteral("valueType")).toString() == QStringLiteral("double")
+              && fb.isDouble() && fb.toDouble() == 12.0,
+              "R2-bindings(磁盘字符串): inconsistent string fallback rejected, disk keeps double fallback 12");
     }
     // 清理本函数注入的类型状态，避免污染后续 canonical 审计/资产场景。
     panel->setProperty("bindingFallbackValueType", QString());
     panel->setProperty("bindingFallbackTypeMode", QStringLiteral("auto"));
 
-    // 完整 save+reopen 一次（补齐保存/打开结果检查），再回到 P11。
-    check(saveAndReopen(root, tmpPath), "R2-P15(saveAndReopen): full save+reopen roundtrip checks passed");
+    // 完整 save+reopen 一次（补齐保存/打开结果检查），再回到 canvas。
+    check(saveAndReopen(root, tmpPath), "R2-bindings(saveAndReopen): full save+reopen roundtrip checks passed");
 
-    // 回到 P11，避免影响后续测试。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    // 回到 canvas，避免影响后续测试。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(80);
     ensureCanvasLoaded(root);
 }
@@ -831,7 +871,7 @@ void testCanonicalDiskAudit(QObject* root, const QString& tmpPath)
 
 // ============================================================================
 // #3073 R2 BLOCKER 3：真实可复用资产实例，走 loadCanvasLayout → mapItems 重新物化
-// → P11 预览 → P15 编辑 → 保存 → 重开，验证优先级与对象身份一致。
+// → canvas 预览 → bindings 编辑 → 保存 → 重开，验证优先级与对象身份一致。
 // ============================================================================
 void writeAssetScenario(const QString& path)
 {
@@ -939,6 +979,7 @@ void writeAssetScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1027,8 +1068,8 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
         check(frozenOk, "R2-ASSET(load): frozen instance (inherit=false) keeps frozen.tag");
     }
 
-    // 2) P11 预览优先级：用户绑定必须优于类型默认/实例基线。
-    // 预览注入 preview.tag；第 3 步 P15 会改成 user.edit.tag，从而证明 P15 步骤确实生效（不空跑）。
+    // 2) canvas 预览优先级：用户绑定必须优于类型默认/实例基线。
+    // 预览注入 preview.tag；第 3 步 bindings 会改成 user.edit.tag，从而证明 bindings 步骤确实生效（不空跑）。
     QVariant previewJson;
     {
         root->setProperty("selectedObjectId", instId);
@@ -1050,14 +1091,14 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
                 break;
             }
         }
-        check(userFirst, "R2-ASSET(preview): user override wins over type default in P11 preview");
+        check(userFirst, "R2-ASSET(preview): user override wins over type default in canvas preview");
     }
 
-    // 3) 真正激活 P15，经真实控件提交用户覆盖（不是直调 Shell 函数）→ 保存 → 重开。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    // 3) 真正激活 bindings，经真实控件提交用户覆盖（不是直调 Shell 函数）→ 保存 → 重开。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(120);
     QObject* assetPanel = findP15Panel(root);
-    check(assetPanel != nullptr, "R2-ASSET(P15): real P15 panel instantiated for asset edit");
+    check(assetPanel != nullptr, "R2-ASSET(bindings): real bindings panel instantiated for asset edit");
     if (!assetPanel) return;
     root->setProperty("selectedObjectId", instId);
     // 经真实「点列表项回填」把编辑器复位到「未修改」，再只改 tag。
@@ -1068,21 +1109,21 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
         Q_ARG(QVariant, QVariant(7.5)),
         Q_ARG(QVariant, QVariant(QStringLiteral("double"))));
     check(assetPanel->property("bindingFallbackEditState").toInt() == 0,
-          "R2-ASSET(P15): editor reset to unmodified by real list-item backfill");
+          "R2-ASSET(bindings): editor reset to unmodified by real list-item backfill");
     QObject* assetApply = assetPanel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
-    check(clickQmlButton(assetApply), "R2-ASSET(P15): real apply button clicked (commitBinding)");
+    check(clickQmlButton(assetApply), "R2-ASSET(bindings): real apply button clicked (commitBinding)");
     {
         const QVariantMap ob = root->property("objectBindings").toMap();
-        bool p15Wrote = false;
+        bool bindingsWrote = false;
         for (const QVariant& b : ob.value(instId).toList()) {
             const QVariantMap m = b.toMap();
             if (m.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
                     && m.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("user.edit.tag"))
-                p15Wrote = true;
+                bindingsWrote = true;
         }
-        check(p15Wrote, "R2-ASSET(P15): commitBinding actually changed preview.tag -> user.edit.tag");
+        check(bindingsWrote, "R2-ASSET(bindings): commitBinding actually changed preview.tag -> user.edit.tag");
     }
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(80);
     root->setProperty("projectSourcePath", assetPath);
     root->setProperty("currentProjectFilePath", assetPath);
@@ -1137,7 +1178,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
 // #3073 R3 BLOCKER A：正式 options.valueType 与用户下拉类型的一致性。
 // 三类正式绑定（数值/布尔/文本）各验证：不兼容下拉输入被拒绝、磁盘 valueType 与
 // fallback 类型始终一致、兼容输入被接受、保存与重开后仍一致。
-// 类型事实源由 P15 的 resolveFallbackContract 从真实画布正式模型读取，不注入假类型。
+// 类型事实源由 bindings 的 resolveFallbackContract 从真实画布正式模型读取，不注入假类型。
 // ============================================================================
 void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
 {
@@ -1150,10 +1191,10 @@ void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
     QTest::qWait(80);
     ensureCanvasLoaded(root);
     check(saveAndReopen(root, typePath), "R3-TYPE: typed-value project roundtrip established lastCanvasWidgets");
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(120);
     QObject* panel = findP15Panel(root);
-    check(panel != nullptr, "R3-TYPE: real P15 panel instantiated");
+    check(panel != nullptr, "R3-TYPE: real bindings panel instantiated");
     if (!panel) return;
     QObject* field = panel->findChild<QObject*>(QStringLiteral("bindingFallbackField"));
     QObject* apply = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
@@ -1404,6 +1445,7 @@ void writePureInheritanceScenario(const QString& path)
     content[QStringLiteral("presentation")] = presentation;
     content[QStringLiteral("data")] = QJsonObject({{QStringLiteral("tags"), QJsonArray()}});
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
@@ -1444,11 +1486,11 @@ void testAssetUnbindOverrideConsistency(QObject* root, const QString& path)
         check(hasFormalType, "R3-ASSET-UNBIND(load): formal options.valueType=double present before unbind");
     }
 
-    // 2) 用户覆盖 → 真实 P15 控件提交 → 保存。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    // 2) 用户覆盖 → 真实 bindings 控件提交 → 保存。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(120);
     QObject* panel = findP15Panel(root);
-    check(panel != nullptr, "R3-ASSET-UNBIND(P15): real P15 panel instantiated");
+    check(panel != nullptr, "R3-ASSET-UNBIND(bindings): real bindings panel instantiated");
     if (!panel) return;
     root->setProperty("selectedObjectId", instId);
     QMetaObject::invokeMethod(panel, "loadBindingIntoEditor",
@@ -1458,15 +1500,15 @@ void testAssetUnbindOverrideConsistency(QObject* root, const QString& path)
         Q_ARG(QVariant, QVariant(0.0)),
         Q_ARG(QVariant, QVariant(QStringLiteral("double"))));
     QObject* apply = panel->findChild<QObject*>(QStringLiteral("applyBindingButton"));
-    check(clickQmlButton(apply), "R3-ASSET-UNBIND(P15): real apply button clicked (user override)");
+    check(clickQmlButton(apply), "R3-ASSET-UNBIND(bindings): real apply button clicked (user override)");
     {
         bool wrote = false;
         const QVariantMap ob = root->property("objectBindings").toMap();
         for (const QVariant& b : ob.value(instId).toList())
             if (b.toMap().value(QStringLiteral("sourceRef")).toString() == userRef) wrote = true;
-        check(wrote, "R3-ASSET-UNBIND(P15): user override actually entered edit projection");
+        check(wrote, "R3-ASSET-UNBIND(bindings): user override actually entered edit projection");
     }
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(80);
     root->setProperty("projectSourcePath", path);
     root->setProperty("currentProjectFilePath", path);
@@ -1575,8 +1617,8 @@ void testAssetUnbindOverrideConsistency(QObject* root, const QString& path)
 
 // ============================================================================
 // #3073 云端 Owner 合并前数据安全整改：两个独立反例。
-// 任务一：跨页 Binding 保真——P15 保存时不得把未访问页面 / 未初始化编辑投影误当显式解绑。
-// 任务二：同会话解绑不复活——P11 新增 Binding 后缓存与已载入目标索引同步，P15 解绑后不得复活。
+// 任务一：跨页 Binding 保真——bindings 保存时不得把未访问页面 / 未初始化编辑投影误当显式解绑。
+// 任务二：同会话解绑不复活——canvas 新增 Binding 后缓存与已载入目标索引同步，bindings 解绑后不得复活。
 // ============================================================================
 
 // openProjectAt 在 QML 壳上是方法，C++ 侧须经 QMetaObject 调用；这里包一层便于反例复用。
@@ -1679,13 +1721,14 @@ static void writeTwoPageScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
 }
 
-// 反例一：编辑 page1 → 经 commitProject（P15 激活路径，重合并全部页面）→ 重开，
+// 反例一：编辑 page1 → 经 commitProject（bindings 激活路径，重合并全部页面）→ 重开，
 // page2（未访问）的 Binding 之 id / sourceRef / options / 未知字段必须原样不变。
 static void testCrossPageBindingFidelity(QObject* root, const QString& path)
 {
@@ -1694,13 +1737,13 @@ static void testCrossPageBindingFidelity(QObject* root, const QString& path)
     QTest::qWait(60);
     ensureCanvasLoaded(root);
     QTest::qWait(60);
-    // 编辑 page1：给 page1-widget 新增一个 tp（P11 新增），触发跨页保存。
+    // 编辑 page1：给 page1-widget 新增一个 tp（canvas 新增），触发跨页保存。
     root->setProperty("selectedObjectId", QStringLiteral("page1-widget"));
     bind(root, QStringLiteral("page1-widget"), QStringLiteral("p1.extra"), QStringLiteral("extra"));
     QTest::qWait(20);
-    // 切到 P15 并以 commitProject 直接保存：该路径重合并全部 _loadedPages，
+    // 切到 bindings 并以 commitProject 直接保存：该路径重合并全部 _loadedPages，
     // 未访问页面的既有 binding 不得被误判为解绑。
-    root->setProperty("currentPage", QStringLiteral("P15"));
+    root->setProperty("currentPage", QStringLiteral("bindings"));
     QTest::qWait(20);
     QVariant r;
     QMetaObject::invokeMethod(root, "commitProject",
@@ -1733,14 +1776,14 @@ static void testCrossPageBindingFidelity(QObject* root, const QString& path)
 }
 
 // 单页 + 一个可继承资产卡（fromAssetCatalog=true）；其类型默认绑定 value<-pressure。
-// 用于验证 P11 新增一个「无类型默认」的 tp 后，同会话解绑不得复活，且资产回退语义不退化。
+// 用于验证 canvas 新增一个「无类型默认」的 tp 后，同会话解绑不得复活，且资产回退语义不退化。
 static void writeP11AddScenario(const QString& path)
 {
     QJsonObject doc;
     doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
     QJsonObject meta;
     meta[QStringLiteral("id")] = QStringLiteral("e5f6a7b8-0000-4000-8000-000000000020");
-    meta[QStringLiteral("name")] = QStringLiteral("P11 新增解绑工程");
+    meta[QStringLiteral("name")] = QStringLiteral("canvas 新增解绑工程");
     doc[QStringLiteral("metadata")] = meta;
     QJsonObject rev;
     rev[QStringLiteral("revisionId")] = QStringLiteral("e5f6a7b8-0000-4000-8000-000000000021");
@@ -1798,7 +1841,7 @@ static void writeP11AddScenario(const QString& path)
     QJsonArray items; items << card(QStringLiteral("p11-card"), bms, bindings);
     QJsonObject page;
     page[QStringLiteral("id")] = QStringLiteral("page-p11");
-    page[QStringLiteral("title")] = QStringLiteral("P11 页");
+    page[QStringLiteral("title")] = QStringLiteral("canvas 页");
     page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
     QJsonObject bg; bg[QStringLiteral("color")] = QStringLiteral("#0b1220");
     page[QStringLiteral("background")] = bg;
@@ -1812,53 +1855,54 @@ static void writeP11AddScenario(const QString& path)
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
 }
 
-// 反例二：P11 新增 Binding → 保存 → P15 解绑 → 保存 → 重开，绑定不得复活；
+// 反例二：canvas 新增 Binding → 保存 → bindings 解绑 → 保存 → 重开，绑定不得复活；
 // 既有资产继承回退语义不得退化。
 static void testP11AddThenP15UnbindNoRevive(QObject* root, const QString& path)
 {
-    check(QFile::exists(path), "P11N: scenario written");
-    if (!reopenProject(root, path)) { check(false, "P11N: open failed"); return; }
+    check(QFile::exists(path), "canvasNeg: scenario written");
+    if (!reopenProject(root, path)) { check(false, "canvasNeg: open failed"); return; }
     QTest::qWait(60);
     ensureCanvasLoaded(root);
     QTest::qWait(60);
-    // P11 新增一个「无类型默认」的 tp（extra），模拟在画布上新增 Binding。
+    // canvas 新增一个「无类型默认」的 tp（extra），模拟在画布上新增 Binding。
     root->setProperty("selectedObjectId", QStringLiteral("p11-card"));
     bind(root, QStringLiteral("p11-card"), QStringLiteral("extra.src"), QStringLiteral("extra"));
     QTest::qWait(20);
-    // 第一次保存（P11 激活 → 经画布同步到 _loadedPages）。
-    check(saveActivePage(root), "P11N: first save (P11 add) succeeded");
+    // 第一次保存（canvas 激活 → 经画布同步到 _loadedPages）。
+    check(saveActivePage(root), "canvasNeg: first save (canvas add) succeeded");
     QTest::qWait(60);
-    // P15 解绑：移除 extra。
-    root->setProperty("currentPage", QStringLiteral("P15"));
+    // bindings 解绑：移除 extra。
+    root->setProperty("currentPage", QStringLiteral("bindings"));
     QTest::qWait(20);
     unbind(root, QStringLiteral("p11-card"), QStringLiteral("extra"));
     QTest::qWait(20);
-    // 第二次保存（P15 激活 → commitProject，重合并 _loadedPages）。
-    check(saveActivePage(root), "P11N: second save (P15 unbind) succeeded");
+    // 第二次保存（bindings 激活 → commitProject，重合并 _loadedPages）。
+    check(saveActivePage(root), "canvasNeg: second save (bindings unbind) succeeded");
     QTest::qWait(60);
     // 重开核对：extra 不得复活；既有 value<-pressure 类型默认回退语义保持。
     reopenProject(root, path);
     QTest::qWait(60);
     bool ok = false;
     const QJsonObject doc = readCanonicalFromDisk(path, &ok);
-    check(ok, "P11N: reopened document parsed");
+    check(ok, "canvasNeg: reopened document parsed");
     const QJsonObject it = findCanonicalItem(doc, QStringLiteral("p11-card"));
-    check(!it.isEmpty(), "P11N: p11-card present after reopen");
+    check(!it.isEmpty(), "canvasNeg: p11-card present after reopen");
     const QJsonObject extraBm = canonicalBindingModel(it, QStringLiteral("extra"));
-    check(extraBm.isEmpty(), "P11N: P11-added binding NOT revived after P15 unbind + reopen");
+    check(extraBm.isEmpty(), "canvasNeg: canvas-added binding NOT revived after bindings unbind + reopen");
     const QJsonObject valBm = canonicalBindingModel(it, QStringLiteral("value"));
-    check(!valBm.isEmpty(), "P11N: canonical value binding still present after reopen");
+    check(!valBm.isEmpty(), "canvasNeg: canonical value binding still present after reopen");
     check(valBm.value(QStringLiteral("id")).toString() == QStringLiteral("bm.pressure"),
-          "P11N: inherited binding stable id preserved");
+          "canvasNeg: inherited binding stable id preserved");
     check(valBm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure")
               && valBm.value(QStringLiteral("options")).toObject().value(QStringLiteral("valueType")).toString() == QStringLiteral("double"),
-          "P11N: inherited binding sourceRef/valueType preserved (rollback semantics intact)");
+          "canvasNeg: inherited binding sourceRef/valueType preserved (rollback semantics intact)");
 }
 
 // 任务一红→绿反例（函数级，原生数组精确复现审查点触发条件）：编辑投影未初始化(u0===undefined)
@@ -1892,7 +1936,7 @@ static void testCrossPageBindingFidelityMerge(QObject* root)
     check(found, "XPG-MERGE: bm.p2.value present in merged result");
 }
 
-// 单页 + 一个可继承资产卡（fromAssetCatalog=true，value<-pressure）；用于 P15 独立新增反例。
+// 单页 + 一个可继承资产卡（fromAssetCatalog=true，value<-pressure）；用于 bindings 独立新增反例。
 // metadata.id / revisionId 必须为合法 RFC9562 UUIDv4 CanonicalId，否则 saveProject 在 pre-commit 校验失败。
 static void writeP15AddScenario(const QString& path)
 {
@@ -1900,7 +1944,7 @@ static void writeP15AddScenario(const QString& path)
     doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
     QJsonObject meta;
     meta[QStringLiteral("id")] = QStringLiteral("f1a2b3c4-0000-4000-8000-000000000030");
-    meta[QStringLiteral("name")] = QStringLiteral("P15 独立新增工程");
+    meta[QStringLiteral("name")] = QStringLiteral("bindings 独立新增工程");
     doc[QStringLiteral("metadata")] = meta;
     QJsonObject rev;
     rev[QStringLiteral("revisionId")] = QStringLiteral("f1a2b3c4-0000-4000-8000-000000000031");
@@ -1908,7 +1952,7 @@ static void writeP15AddScenario(const QString& path)
     rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
     rev[QStringLiteral("committedAt")] = QStringLiteral("2026-11-05T00:00:00Z");
     rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
-    rev[QStringLiteral("changeSummary")] = QStringLiteral("p15 independent add");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("bindingsPage independent add");
     doc[QStringLiteral("revision")] = rev;
 
     auto model = [](const QString& id, const QString& src, const QString& tpName,
@@ -1953,96 +1997,97 @@ static void writeP15AddScenario(const QString& path)
     bindings << QJsonObject{{QStringLiteral("targetProperty"), QStringLiteral("value")},
                             {QStringLiteral("sourceRef"), QStringLiteral("pressure")},
                             {QStringLiteral("sourcePath"), QStringLiteral("value")}};
-    QJsonArray items; items << card(QStringLiteral("p15-card"), bms, bindings);
+    QJsonArray items; items << card(QStringLiteral("bindingsPage-card"), bms, bindings);
     QJsonObject page;
-    page[QStringLiteral("id")] = QStringLiteral("page-p15");
-    page[QStringLiteral("title")] = QStringLiteral("P15 页");
+    page[QStringLiteral("id")] = QStringLiteral("page-bindingsPage");
+    page[QStringLiteral("title")] = QStringLiteral("bindings 页");
     page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
     QJsonObject bg; bg[QStringLiteral("color")] = QStringLiteral("#0b1220");
     page[QStringLiteral("background")] = bg;
     page[QStringLiteral("items")] = items;
     QJsonArray pages; pages << page;
     QJsonObject presentation;
-    presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-p15");
+    presentation[QStringLiteral("entryPageId")] = QStringLiteral("page-bindingsPage");
     presentation[QStringLiteral("pages")] = pages;
     QJsonObject content;
     content[QStringLiteral("presentation")] = presentation;
     QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
     content[QStringLiteral("data")] = data;
     doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
 
     QFile f(path);
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
 }
 
-// 任务二反例（真实工作区切换卸载 P11 画布）：进入 P11 并载入画布 → 真实切到 P15（Loader 销毁 P11 画布）
-// → 以 P15 路径独立新增 Binding → 保存 → 同会话 P15 解绑 → 再保存 → 重开。
-// 重点：切到 P15 后画布被真实销毁（pageHost.item 不再是画布 widget，无 canvasWidgets），
+// 任务二反例（真实工作区切换卸载 canvas 画布）：进入 canvas 并载入画布 → 真实切到 bindings（Loader 销毁 canvas 画布）
+// → 以 bindings 路径独立新增 Binding → 保存 → 同会话 bindings 解绑 → 再保存 → 重开。
+// 重点：切到 bindings 后画布被真实销毁（pageHost.item 不再是画布 widget，无 canvasWidgets），
 // bindTagToSelectedObject 的 Fix C 走 _loadedPages 缓存分支；该分支须正确处理 Qt 嵌套 QVariantList 的
 // array-like 结构（旧版 Array.isArray 对 array-like 返回 false 会跳过项），把本次 tp 同步进 loadedBoundTps，
-// 否则同会话解绑后该绑定会被误判复活。这是 reviewer 要求的「真实工作区切换卸载 P11 画布」反例，
+// 否则同会话解绑后该绑定会被误判复活。这是 reviewer 要求的「真实工作区切换卸载 canvas 画布」反例，
 // 直接验证 Qt 类数组缓存分支是否实际执行，而非仅模拟画布未激活态。
 static void testP15IndependentAddThenUnbind(QObject* root, const QString& path)
 {
-    check(QFile::exists(path), "P15A: scenario written");
-    if (!reopenProject(root, path)) { check(false, "P15A: open failed"); return; }
+    check(QFile::exists(path), "bindingsAffirm: scenario written");
+    if (!reopenProject(root, path)) { check(false, "bindingsAffirm: open failed"); return; }
     QTest::qWait(60);
-    // 真实工作区切换：进入 P11 并载入画布（_loadedPages 由画布 mapItems 初始化，items 为 Qt array-like）。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P11"))));
+    // 真实工作区切换：进入 canvas 并载入画布（_loadedPages 由画布 mapItems 初始化，items 为 Qt array-like）。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
     QTest::qWait(60);
     ensureCanvasLoaded(root);
     QTest::qWait(60);
-    // 真实工作区切换：切到 P15 —— Loader 销毁 P11 画布（pageHost.item 换成 P15 面板，无 canvasWidgets）。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    // 真实工作区切换：切到 bindings —— Loader 销毁 canvas 画布（pageHost.item 换成 bindings 面板，无 canvasWidgets）。
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(150);
     QObject* ph = root->findChild<QObject*>(QStringLiteral("pageHost"));
     QObject* after = ph ? ph->property("item").value<QObject*>() : nullptr;
     const bool canvasDestroyed = (after != nullptr)
         && after->property("canvasWidgets").value<QVariantList>().isEmpty();
-    check(canvasDestroyed, "P15A: real workspace switch unloaded P11 canvas (pageHost.item no longer canvas widget)");
-    // 以 P15 路径独立新增一个 tp（extra）：Fix C 走 _loadedPages 缓存分支（画布已真实销毁）。
-    root->setProperty("selectedObjectId", QStringLiteral("p15-card"));
-    bind(root, QStringLiteral("p15-card"), QStringLiteral("extra.src"), QStringLiteral("extra"));
+    check(canvasDestroyed, "bindingsAffirm: real workspace switch unloaded canvas canvas (pageHost.item no longer canvas widget)");
+    // 以 bindings 路径独立新增一个 tp（extra）：Fix C 走 _loadedPages 缓存分支（画布已真实销毁）。
+    root->setProperty("selectedObjectId", QStringLiteral("bindingsPage-card"));
+    bind(root, QStringLiteral("bindingsPage-card"), QStringLiteral("extra.src"), QStringLiteral("extra"));
     QTest::qWait(20);
-    // 核实 Qt 类数组缓存分支实际执行：绑定后 _loadedPages 中 p15-card 的 loadedBoundTps 必须包含 extra。
+    // 核实 Qt 类数组缓存分支实际执行：绑定后 _loadedPages 中 bindingsPage-card 的 loadedBoundTps 必须包含 extra。
     // 旧版 Array.isArray(items[j].loadedBoundTps) 对 Qt array-like 返回 false → 跳过 → 不同步（红→绿）。
-    QVariant p15ltVar;
+    QVariant bindingsPageltVar;
     const bool gotLt = QMetaObject::invokeMethod(root, "loadedBoundTpsForItem",
-        Q_RETURN_ARG(QVariant, p15ltVar), Q_ARG(QVariant, QVariant(QStringLiteral("p15-card"))));
-    const QVariantList p15lt = (gotLt ? p15ltVar : QVariant()).toList();
+        Q_RETURN_ARG(QVariant, bindingsPageltVar), Q_ARG(QVariant, QVariant(QStringLiteral("bindingsPage-card"))));
+    const QVariantList bindingsPagelt = (gotLt ? bindingsPageltVar : QVariant()).toList();
     bool synced = false;
-    for (const QVariant& t : p15lt) if (t.toString() == QStringLiteral("extra")) synced = true;
-    check(synced, "P15A: Fix C _loadedPages array-like branch synced loadedBoundTps on real canvas-unload (old version FAILS)");
-    // 第一次保存（P15 激活 → commitProject）。
-    check(saveActivePage(root), "P15A: first save (P15 add) succeeded");
+    for (const QVariant& t : bindingsPagelt) if (t.toString() == QStringLiteral("extra")) synced = true;
+    check(synced, "bindingsAffirm: Fix C _loadedPages array-like branch synced loadedBoundTps on real canvas-unload (old version FAILS)");
+    // 第一次保存（bindings 激活 → commitProject）。
+    check(saveActivePage(root), "bindingsAffirm: first save (bindings add) succeeded");
     QTest::qWait(60);
-    // 同会话解绑 extra（P15）。
-    unbind(root, QStringLiteral("p15-card"), QStringLiteral("extra"));
+    // 同会话解绑 extra（bindings）。
+    unbind(root, QStringLiteral("bindingsPage-card"), QStringLiteral("extra"));
     QTest::qWait(20);
-    // 第二次保存（P15 激活 → commitProject）。
-    check(saveActivePage(root), "P15A: second save (P15 unbind) succeeded");
+    // 第二次保存（bindings 激活 → commitProject）。
+    check(saveActivePage(root), "bindingsAffirm: second save (bindings unbind) succeeded");
     QTest::qWait(60);
     // 重开核对：extra 不得复活；既有 value<-pressure 类型默认回退语义保持。
     reopenProject(root, path);
     QTest::qWait(60);
     bool ok = false;
     const QJsonObject doc = readCanonicalFromDisk(path, &ok);
-    check(ok, "P15A: reopened document parsed");
-    const QJsonObject it = findCanonicalItem(doc, QStringLiteral("p15-card"));
-    check(!it.isEmpty(), "P15A: p15-card present after reopen");
+    check(ok, "bindingsAffirm: reopened document parsed");
+    const QJsonObject it = findCanonicalItem(doc, QStringLiteral("bindingsPage-card"));
+    check(!it.isEmpty(), "bindingsAffirm: bindingsPage-card present after reopen");
     const QJsonObject extraBm = canonicalBindingModel(it, QStringLiteral("extra"));
-    check(extraBm.isEmpty(), "P15A: P15-added binding NOT revived after unbind + reopen (reopen disk assertion)");
+    check(extraBm.isEmpty(), "bindingsAffirm: bindings-added binding NOT revived after unbind + reopen (reopen disk assertion)");
     const QJsonObject valBm = canonicalBindingModel(it, QStringLiteral("value"));
-    check(!valBm.isEmpty(), "P15A: canonical value binding still present after reopen");
+    check(!valBm.isEmpty(), "bindingsAffirm: canonical value binding still present after reopen");
     check(valBm.value(QStringLiteral("id")).toString() == QStringLiteral("bm.pressure")
               && valBm.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure")
               && valBm.value(QStringLiteral("options")).toObject().value(QStringLiteral("valueType")).toString() == QStringLiteral("double"),
-          "P15A: inherited value binding (rollback semantics) preserved");
+          "bindingsAffirm: inherited value binding (rollback semantics) preserved");
 }
 
 // 任务一：未访问页面投影保真——commitProject 不得将未访问/未编辑对象保存成 bindings:[]；
-// 须同时保留正式 bindingModels 与简单 bindings，且重新访问该页时 P15 可显示/编辑/解除原绑定。
+// 须同时保留正式 bindingModels 与简单 bindings，且重新访问该页时 bindings 可显示/编辑/解除原绑定。
 static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& path)
 {
     check(QFile::exists(path), "UPPF: scenario written");
@@ -2050,11 +2095,11 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     QTest::qWait(60);
     ensureCanvasLoaded(root);
     QTest::qWait(60);
-    // 编辑 page1（新增 extra），切 P15 以 commitProject 保存全部页面（含未访问的 page2）。
+    // 编辑 page1（新增 extra），切 bindings 以 commitProject 保存全部页面（含未访问的 page2）。
     root->setProperty("selectedObjectId", QStringLiteral("page1-widget"));
     bind(root, QStringLiteral("page1-widget"), QStringLiteral("p1.extra"), QStringLiteral("extra"));
     QTest::qWait(20);
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(120);
     QVariant r;
     QMetaObject::invokeMethod(root, "commitProject", Q_RETURN_ARG(QVariant, r), Q_ARG(QVariant, QVariant(path)));
@@ -2084,7 +2129,38 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     check(hasValue, "UPPF: page2 simple bindings retains original value binding");
     check(it.contains(QStringLiteral("x-review-opaque")) && it.value(QStringLiteral("x-review-opaque")).toString() == QStringLiteral("keep-item"),
           "UPPF: page2 unknown item field preserved");
-    // 重新访问 page2：切到 P11 画布并切到 page2 索引，验证 P15 可显示原绑定（objectBindings 被填充）。
+    // Without visiting page2, resolve its real bindings in the binding workspace.
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    QTest::qWait(120);
+    root->setProperty("selectedObjectId", QStringLiteral("page2-widget"));
+    QVariant rows;
+    check(QMetaObject::invokeMethod(root, "bindingRowsForItem", Q_RETURN_ARG(QVariant, rows),
+        Q_ARG(QVariant, QVariant(QStringLiteral("page2-widget")))), "UPPF: live cross-page binding rows available");
+    bool unvisitedVisible = false;
+    for (const QVariant& v : rows.toList()) {
+        const auto row = v.toMap();
+        if (row.value(QStringLiteral("propertyName")).toString() == QStringLiteral("value") &&
+            row.value(QStringLiteral("tag")).toString() == QStringLiteral("p2.tag"))
+            unvisitedVisible = true;
+    }
+    check(unvisitedVisible, "UPPF: unvisited page2 binding is visible without canvas hydration");
+    bind(root, QStringLiteral("page2-widget"), QStringLiteral("p2.edited"), QStringLiteral("value"));
+    check(saveActivePage(root), "UPPF: direct edit on unvisited page saves");
+    reopenProject(root, path);
+    QTest::qWait(60);
+    bool directOk = false;
+    const QJsonObject directDoc = readCanonicalFromDisk(path, &directOk);
+    check(directOk && canonicalBindingModel(findCanonicalItem(directDoc, QStringLiteral("page2-widget")),
+        QStringLiteral("value")).value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.edited"),
+        "UPPF: unvisited page edit is persisted");
+    // Restore the original source before running the existing revisit checks.
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    QTest::qWait(120);
+    bind(root, QStringLiteral("page2-widget"), QStringLiteral("p2.tag"), QStringLiteral("value"));
+    check(saveActivePage(root), "UPPF: restore original page2 binding");
+    reopenProject(root, path);
+    QTest::qWait(60);
+    // 重新访问 page2：切到 canvas 画布并切到 page2 索引，验证 bindings 可显示原绑定（objectBindings 被填充）。
     ensureCanvasLoaded(root);
     QObject* canvas = findCanvas(root);
     check(canvas != nullptr, "UPPF: canvas present for revisit");
@@ -2101,8 +2177,8 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
         if (o.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value")
                 && o.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.tag")) displayOk = true;
     }
-    check(displayOk, "UPPF: P15 displays original page2 binding after revisiting");
-    // 编辑：经 P15 修改 value 的 sourceRef，保存重开后应持久化。
+    check(displayOk, "UPPF: bindings displays original page2 binding after revisiting");
+    // 编辑：经 bindings 修改 value 的 sourceRef，保存重开后应持久化。
     root->setProperty("selectedObjectId", QStringLiteral("page2-widget"));
     bind(root, QStringLiteral("page2-widget"), QStringLiteral("p2.edited"), QStringLiteral("value"));
     QTest::qWait(20);
@@ -2116,7 +2192,7 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     const QJsonObject bm2 = canonicalBindingModel(it2, QStringLiteral("value"));
     check(bm2.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("p2.edited"), "UPPF: page2 binding edit persisted after reopen");
     // 解除原绑定：重新访问 page2 并解绑 value，保存重开后绑定应消失。
-    root->setProperty("currentPage", QStringLiteral("P11"));
+    root->setProperty("currentPage", QStringLiteral("canvas"));
     QTest::qWait(30);
     ensureCanvasLoaded(root);
     QObject* canvas2 = findCanvas(root);
@@ -2135,6 +2211,168 @@ static void testUnvisitedPageProjectionFidelity(QObject* root, const QString& pa
     const QJsonObject it3 = findCanonicalItem(doc3, QStringLiteral("page2-widget"));
     const QJsonObject bm3 = canonicalBindingModel(it3, QStringLiteral("value"));
     check(bm3.isEmpty(), "UPPF: page2 binding removed after unbind + reopen (P15解除原绑定)");
+}
+
+// #3109 云端 2026-12-04 数据一致性反例：画布「升级」按钮真实可达。升级把 bindingModels
+// 换成当前类型默认，但 mergeBindingsForSave 以 loadedBindingModels 为基线；若基线未同步，
+// 新增 targetProperty 不会进入即时保存投影，重开却又按类型默认物化出来。
+static void writeExplicitUpgradeScenario(const QString& path)
+{
+    QJsonObject doc;
+    doc[QStringLiteral("schemaVersion")] = QStringLiteral("1.0.0");
+    QJsonObject meta;
+    meta[QStringLiteral("id")] = QStringLiteral("b2c3d4e5-0000-4000-8000-000000000009");
+    meta[QStringLiteral("name")] = QStringLiteral("显式升级基线工程");
+    meta[QStringLiteral("description")] = QStringLiteral("版本升级后即时态与重开态绑定一致性");
+    meta[QStringLiteral("industry")] = QStringLiteral("water-treatment");
+    meta[QStringLiteral("scenario")] = QStringLiteral("asset-upgrade");
+    doc[QStringLiteral("metadata")] = meta;
+    QJsonObject rev;
+    rev[QStringLiteral("revisionId")] = QStringLiteral("a1b2c3d4-0000-4000-8000-000000000009");
+    rev[QStringLiteral("sequence")] = 0;
+    rev[QStringLiteral("parentRevision")] = QJsonValue::Null;
+    rev[QStringLiteral("committedAt")] = QStringLiteral("2026-12-04T00:00:00Z");
+    rev[QStringLiteral("committedBy")] = QStringLiteral("huayan-test");
+    rev[QStringLiteral("changeSummary")] = QStringLiteral("asset upgrade baseline scenario");
+    doc[QStringLiteral("revision")] = rev;
+
+    const QString entry = QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml");
+    QJsonObject bm;
+    bm[QStringLiteral("id")] = QStringLiteral("bm.upgrade.value");
+    bm[QStringLiteral("sourceType")] = QStringLiteral("tag");
+    bm[QStringLiteral("sourceRef")] = QStringLiteral("pressure");
+    bm[QStringLiteral("sourcePath")] = QStringLiteral("value");
+    bm[QStringLiteral("targetProperty")] = QStringLiteral("value");
+    bm[QStringLiteral("enabled")] = true;
+    QJsonObject opts;
+    opts[QStringLiteral("valueType")] = QStringLiteral("double");
+    opts[QStringLiteral("fallback")] = 5;
+    bm[QStringLiteral("options")] = opts;
+
+    QJsonObject it;
+    it[QStringLiteral("id")] = QStringLiteral("upgrade-metric");
+    it[QStringLiteral("type")] = QStringLiteral("IndustrialMetricCard");
+    it[QStringLiteral("label")] = QStringLiteral("升级指标");
+    it[QStringLiteral("x")] = 10; it[QStringLiteral("y")] = 10;
+    it[QStringLiteral("width")] = 240; it[QStringLiteral("height")] = 120;
+    QJsonObject props; props[QStringLiteral("title")] = QStringLiteral("压力");
+    it[QStringLiteral("properties")] = props;
+    it[QStringLiteral("assetId")] = QStringLiteral("component.industrial.metric-card");
+    it[QStringLiteral("componentType")] = QStringLiteral("IndustrialMetricCard");
+    it[QStringLiteral("fromAssetCatalog")] = true;
+    it[QStringLiteral("inherit")] = true;
+    // 未解析的旧版本：升级按钮可见，载入态只携带 value 绑定。
+    it[QStringLiteral("sourceVersion")] = QStringLiteral("0.0.0");
+    it[QStringLiteral("designerEntryUri")] = entry;
+    it[QStringLiteral("runtimeEntryUri")] = entry;
+    QJsonArray bms; bms << bm;
+    it[QStringLiteral("bindingModels")] = bms;
+    // 显式空投影：u0=[]，命中 mergeBindingsForSave 以 loadedBindingModels 为基线的分支。
+    it[QStringLiteral("bindings")] = QJsonArray();
+
+    QJsonArray items; items << it;
+    QJsonObject page;
+    page[QStringLiteral("id")] = QStringLiteral("page-upgrade");
+    page[QStringLiteral("title")] = QStringLiteral("升级基线页");
+    page[QStringLiteral("width")] = 1920; page[QStringLiteral("height")] = 1080;
+    page[QStringLiteral("items")] = items;
+    QJsonArray pages; pages << page;
+    QJsonObject pres;
+    pres[QStringLiteral("entryPageId")] = QStringLiteral("page-upgrade");
+    pres[QStringLiteral("pages")] = pages;
+    QJsonObject content;
+    content[QStringLiteral("presentation")] = pres;
+    QJsonObject data; data[QStringLiteral("tags")] = QJsonArray();
+    content[QStringLiteral("data")] = data;
+    doc[QStringLiteral("content")] = content;
+    ensureBindingTestTags(doc);
+
+    QFile f(path);
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        f.write(QJsonDocument(doc).toJson(QJsonDocument::Indented));
+}
+
+static QStringList upgradeTargetProps(const QVariant& bindings)
+{
+    QStringList out;
+    for (const QVariant& b : bindings.toList()) {
+        const QString tp = b.toMap().value(QStringLiteral("targetProperty")).toString();
+        if (!tp.isEmpty()) out << tp;
+    }
+    out.sort();
+    return out;
+}
+
+static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
+{
+    QVariant openRet;
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, openRet),
+        Q_ARG(QVariant, QVariant(path)));
+    check(openRet.toBool(), "UPG(pre): drifted asset project opened through real openProjectAt");
+    ensureCanvasLoaded(root);
+    QObject* canvas = findCanvas(root);
+    check(canvas != nullptr, "UPG(pre): canvas loaded");
+    const QVariantMap before = findWidget(canvas, QStringLiteral("upgrade-metric"));
+    const QStringList beforeProps = upgradeTargetProps(before.value(QStringLiteral("bindingModels")));
+    check(before.value(QStringLiteral("sourceVersion")).toString() == QStringLiteral("0.0.0")
+          && beforeProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(pre): drifted instance carries only value binding (%1)")
+              .arg(beforeProps.join(QLatin1Char(','))));
+
+    // C06 数据保护（#3109/7608333404）：该旧实例带有用户显式 value 绑定覆盖
+    // （sourceRef=pressure，与当前类型默认不同），无法证明保真时升级必须保守拒绝，
+    // 保留原版本与原绑定；完整迁移属 WP03/04，不在当前批次隐式执行。
+    QVariant upgRet;
+    const bool invoked = QMetaObject::invokeMethod(canvas, "upgradeWidgetToCurrentType",
+        Q_RETURN_ARG(QVariant, upgRet), Q_ARG(QVariant, QVariant(QStringLiteral("upgrade-metric"))));
+    QTest::qWait(200);
+    QCoreApplication::processEvents();
+    const QVariantMap after = findWidget(canvas, QStringLiteral("upgrade-metric"));
+    const QStringList immediateProps = upgradeTargetProps(after.value(QStringLiteral("bindingModels")));
+    Q_UNUSED(upgRet)
+    check(invoked && after.value(QStringLiteral("sourceVersion")).toString() == QStringLiteral("0.0.0")
+          && immediateProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(immediate): user-overridden upgrade is refused, original binding kept (%1)")
+              .arg(immediateProps.join(QLatin1Char(','))));
+    const QStringList baselineProps = upgradeTargetProps(after.value(QStringLiteral("loadedBindingModels")));
+    check(baselineProps.isEmpty() || baselineProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(baseline): refused upgrade leaves save baseline unchanged (%1)")
+              .arg(baselineProps.join(QLatin1Char(','))));
+
+    check(saveActivePage(root), "UPG(save): saveActivePage succeeded after refused upgrade");
+    QTest::qWait(80);
+    bool diskOk = false;
+    const QJsonObject disk = readCanonicalFromDisk(path, &diskOk);
+    const QJsonArray items = disk.value(QStringLiteral("content")).toObject()
+        .value(QStringLiteral("presentation")).toObject().value(QStringLiteral("pages")).toArray()
+        .at(0).toObject().value(QStringLiteral("items")).toArray();
+    QStringList diskProps;
+    QString diskVersion;
+    for (const QJsonValue& v : items) {
+        const QJsonObject io = v.toObject();
+        if (io.value(QStringLiteral("id")).toString() != QStringLiteral("upgrade-metric")) continue;
+        diskVersion = io.value(QStringLiteral("sourceVersion")).toString();
+        for (const QJsonValue& b : io.value(QStringLiteral("bindingModels")).toArray())
+            diskProps << b.toObject().value(QStringLiteral("targetProperty")).toString();
+    }
+    diskProps.sort();
+    check(diskOk && diskVersion == QStringLiteral("0.0.0")
+          && diskProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(disk): refused upgrade persists original binding, no type-default overwrite (ver=%1 props=%2)")
+              .arg(diskVersion, diskProps.join(QLatin1Char(','))));
+
+    QVariant reopenRet;
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, reopenRet),
+        Q_ARG(QVariant, QVariant(path)));
+    ensureCanvasLoaded(root);
+    const QStringList reopenProps = upgradeTargetProps(
+        findWidget(findCanvas(root), QStringLiteral("upgrade-metric")).value(QStringLiteral("bindingModels")));
+    check(reopenRet.toBool() && reopenProps == QStringList(QStringLiteral("value")),
+          QStringLiteral("UPG(reopen): reopened canvas keeps original binding after refused upgrade (%1)")
+              .arg(reopenProps.join(QLatin1Char(','))));
+    check(diskProps == reopenProps,
+          QStringLiteral("UPG(consistency): saved bindings equal reopened bindings (disk=%1 reopen=%2)")
+              .arg(diskProps.join(QLatin1Char(',')), reopenProps.join(QLatin1Char(','))));
 }
 
 int main(int argc, char** argv)
@@ -2165,6 +2403,18 @@ int main(int argc, char** argv)
               "R3-QA: independent formal-value-type .hy seeded from pristine sample");
     }
 
+    // 正式类型夹具同样需要测试点位，否则新的 fail-closed 绑定规则会先于类型断言拒绝写入。
+    {
+        bool typedOk = false;
+        QJsonObject typed = readCanonicalFromDisk(typedPath, &typedOk);
+        check(typedOk, "R3-QA: formal-value-type fixture readable");
+        ensureBindingTestTags(typed);
+        QFile typedFile(typedPath);
+        check(typedFile.open(QIODevice::WriteOnly | QIODevice::Truncate),
+              "R3-QA: formal-value-type fixture writable");
+        typedFile.write(QJsonDocument(typed).toJson(QJsonDocument::Indented));
+    }
+
     // 以真实样例为基线预置 tmpPath，并注入契约内 extensions opaque 与项级未知扩展。
     // 注意：canonical 根级只允许 7 个 envelope，任意根键会被 fail-closed 拒绝；
     // 未知扩展必须走 namespaced extensions 槽（opaque-preserve 契约）。
@@ -2192,6 +2442,7 @@ int main(int argc, char** argv)
         pres[QStringLiteral("pages")] = pages;
         content[QStringLiteral("presentation")] = pres;
         seed[QStringLiteral("content")] = content;
+        ensureBindingTestTags(seed);
         QFile sf(tmpPath);
         check(sf.open(QIODevice::WriteOnly | QIODevice::Truncate), "R2-QA: seeded temp .hy writable");
         sf.write(QJsonDocument(seed).toJson(QJsonDocument::Indented));
@@ -2210,7 +2461,8 @@ int main(int argc, char** argv)
 
     // 载入现存 canonical 工程（metric-pressure 既有 bm.pressure，targetProperty="value"）。
     check(QFile::exists(hyPath), "canonical .hy exists");
-    QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(hyPath)));
+    // 打开注入真实测试点位的副本；原始样例保持只读，不改产品仓库资产。
+    QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
     QTest::qWait(60);
     ensureCanvasLoaded(root);
 
@@ -2231,9 +2483,9 @@ int main(int argc, char** argv)
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
         check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("motor.status")),
-              "P15 add: in-memory binding present (alarmState<-motor.status)");
-        check(root->property("projectDirty").toBool(), "P15 add marks projectDirty");
-        check(hasBinding(bms, QStringLiteral("value"), QString()), "P15 add: pre-existing value binding intact in memory");
+              "bindings add: in-memory binding present (alarmState<-motor.status)");
+        check(root->property("projectDirty").toBool(), "bindings add marks projectDirty");
+        check(hasBinding(bms, QStringLiteral("value"), QString()), "bindings add: pre-existing value binding intact in memory");
     }
     saveAndReopen(root, tmpPath);
     {
@@ -2271,18 +2523,18 @@ int main(int argc, char** argv)
               "unbind: other binding (value) intact");
     }
 
-    // 4) 停留在 P15 时主工具栏保存也能持久化（跨页保存，#5）
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("P15"))));
+    // 4) 停留在 bindings 时主工具栏保存也能持久化（跨页保存，#5）
+    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
     QTest::qWait(120);
     bind(root, QStringLiteral("metric-pressure"), QStringLiteral("pump.temperature"), QStringLiteral("alarmState"));
     QTest::qWait(20);
-    check(root->property("projectDirty").toBool(), "P15 bind marks projectDirty while on P15");
+    check(root->property("projectDirty").toBool(), "bindings bind marks projectDirty while on bindings");
     saveAndReopen(root, tmpPath);
     {
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
         check(hasBinding(bms, QStringLiteral("alarmState"), QStringLiteral("pump.temperature")),
-              "P15-stay save->reopen: binding from P15 persisted (alarmState<-pump.temperature)");
+              "bindings-stay save->reopen: binding from bindings persisted (alarmState<-pump.temperature)");
     }
     unbind(root, QStringLiteral("metric-pressure"), QStringLiteral("alarmState"));
     QTest::qWait(20);
@@ -2291,7 +2543,7 @@ int main(int argc, char** argv)
         QObject* canvas = findCanvas(root);
         const QVariantList bms = bindingsOf(canvas, QStringLiteral("metric-pressure"));
         check(!hasBinding(bms, QStringLiteral("alarmState"), QString()),
-              "P15-stay unbind->reopen: still not resurrected");
+              "bindings-stay unbind->reopen: still not resurrected");
     }
 
     // 5) 两个对象分别绑定同一 targetProperty（value），互不串台
@@ -2377,7 +2629,7 @@ int main(int argc, char** argv)
         QVariantMap ob = root->property("objectBindings").toMap();
         ob[QStringLiteral("metric-pressure")] = list;
         root->setProperty("objectBindings", ob);
-        // P15 仅改 sourceRef（不传 fallback → 保留）
+        // bindings 仅改 sourceRef（不传 fallback → 保留）
         bind(root, QStringLiteral("metric-pressure"), QStringLiteral("tank.level"), QStringLiteral("value"));
         saveAndReopen(root, tmpPath);
         QObject* canvas = findCanvas(root);
@@ -2397,18 +2649,18 @@ int main(int argc, char** argv)
         check(rbFb, "P0-2(reopen): numeric fallbackValue (12) preserved after save+reopen");
     }
 
-    // P0-1 / P0-3：工程身份保真（P15 commitProject 路径 + P11 画布路径）+ 内部字段不进入 canonical
+    // P0-1 / P0-3：工程身份保真（bindings commitProject 路径 + canvas 画布路径）+ 内部字段不进入 canonical
     {
-        // P0-1：工程身份保真（P15 commitProject 路径 + P11 画布路径）。
+        // P0-1：工程身份保真（bindings commitProject 路径 + canvas 画布路径）。
         // 不使用注入身份：验证修复后保存写出「当前已加载工程」的真实身份（修复前误用未定义的 root.projectId）。
         const QString curPid = root->property("currentProject").toMap().value(QStringLiteral("projectId")).toString();
-        // P15 路径：commitProject 用 currentProject 身份写出
+        // bindings 路径：commitProject 用 currentProject 身份写出
         QVariant vret;
         QMetaObject::invokeMethod(root, "commitProject",
             Q_RETURN_ARG(QVariant, vret), Q_ARG(QVariant, QVariant(tmpPath)));
         check(vret.toBool(), "P0-1: commitProject saved with currentProject identity");
         QTest::qWait(40);
-        // P11 路径：主工具栏保存（当前停留在画布页）也写出正确身份
+        // canvas 路径：主工具栏保存（当前停留在画布页）也写出正确身份
         saveActivePage(root);
         QTest::qWait(60);
         // #3073 R2 BLOCKER 2：旧版读取顶层 pages，正式 shape 是
@@ -2431,7 +2683,7 @@ int main(int argc, char** argv)
     }
 
     // ===== #3073 R2：云端 Owner Review 的三个功能/覆盖缺口 =====
-    // 1) P15 真实控件提交路径 + 回退值类型保真
+    // 1) bindings 真实控件提交路径 + 回退值类型保真
     testP15FallbackUserPaths(root, tmpPath);
     // 2) 真实 canonical 形状审计（before/after、修订与未知字段）
     testCanonicalDiskAudit(root, tmpPath);
@@ -2494,10 +2746,32 @@ int main(int argc, char** argv)
     }
 
     // ===== #3073 R3：云端 Owner 审查决定的两个剩余反例 =====
-    // A) 正式 valueType 与下拉类型一致性（真实 P15 控件 → 保存 → 磁盘 → 重开）。
+    // A) 正式 valueType 与下拉类型一致性（真实 bindings 控件 → 保存 → 磁盘 → 重开）。
     testFormalValueTypeConsistency(root, typedPath);
     // A') 绕过 UI 的 QML 保存层守卫独立反例（直接注入矛盾 valueType/fallback 对）。
     testQmlMergeTypeGuard(root);
+    // Ordinary Tag path semantics: absence preserves a formal quality path;
+    // an explicit empty editor path means the actual value, not an invalid /1 path.
+    {
+        const QString base = QStringLiteral(
+            "[{\"id\":\"bm.path\","
+            "\"targetProperty\":\"value\",\"sourceType\":\"tag\",\"sourceRef\":\"pressure\","
+            "\"sourcePath\":\"quality\",\"enabled\":true}]");
+        const auto checkPath = [&](const QString& overlay, const QString& expected) {
+            QVariant returned;
+            const bool invoked = QMetaObject::invokeMethod(root, "mergeBindingsForSaveFromJson",
+                Q_RETURN_ARG(QVariant, returned), Q_ARG(QVariant, QVariant(base)),
+                Q_ARG(QVariant, QVariant(overlay)));
+            const QVariantList models = QJsonDocument::fromJson(returned.toString().toUtf8()).array().toVariantList();
+            check(invoked && models.size() == 1
+                && models.first().toMap().value(QStringLiteral("sourcePath")).toString() == expected,
+                "binding merge preserves omitted path and normalizes explicit value-path selection");
+        };
+        checkPath(QStringLiteral("{\"obj-p4\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\"}]}"),
+                  QStringLiteral("quality"));
+        checkPath(QStringLiteral("{\"obj-p4\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\",\"sourcePath\":\"\"}]}"),
+                  QStringLiteral("value"));
+    }
     // B) 纯继承资产：解除覆盖后即时态与重开态一致（独立工程，不扰动 R2 场景）。
     writePureInheritanceScenario(pureAssetPath);
     testAssetUnbindOverrideConsistency(root, pureAssetPath);
@@ -2510,13 +2784,17 @@ int main(int argc, char** argv)
     testP11AddThenP15UnbindNoRevive(root, p11AddPath);
     // #3073 任务一红→绿：函数级精确复现审查点触发条件（原生 persisted bindings + 未初始化投影）。
     testCrossPageBindingFidelityMerge(root);
-    // #3073 最新整改（未访问页投影保真 + P15 独立新增，红→绿）。
+    // #3109 显式升级入口的即时保存/重开一致性（云端 2026-12-04 数据保护反例）。
+    const QString upgradePath = testDir.filePath(QStringLiteral("asset-explicit-upgrade.hy"));
+    writeExplicitUpgradeScenario(upgradePath);
+    testExplicitUpgradeBaseline(root, upgradePath);
+    // #3073 最新整改（未访问页投影保真 + bindings 独立新增，红→绿）。
     const QString uppfPath = testDir.filePath(QStringLiteral("uppf-twopage.hy"));
     writeTwoPageScenario(uppfPath);
     testUnvisitedPageProjectionFidelity(root, uppfPath);
-    const QString p15AddPath = testDir.filePath(QStringLiteral("p15-add-unbind.hy"));
-    writeP15AddScenario(p15AddPath);
-    testP15IndependentAddThenUnbind(root, p15AddPath);
+    const QString bindingsPageAddPath = testDir.filePath(QStringLiteral("bindingsPage-add-unbind.hy"));
+    writeP15AddScenario(bindingsPageAddPath);
+    testP15IndependentAddThenUnbind(root, bindingsPageAddPath);
 
     if (g_failures == 0)
         std::printf("BINDING-LIFECYCLE PASS\n");

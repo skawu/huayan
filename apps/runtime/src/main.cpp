@@ -28,6 +28,7 @@
 #include <QtGui/QWindow>
 #include <QFontDatabase>
 #include <QFont>
+#include <cstdio>
 
 #include "core/services/itagservice.h"
 #include "core/services/runtimedatabridge.h"
@@ -368,7 +369,31 @@ int main(int argc, char *argv[])
         QStringLiteral("--package-selftest timeout in milliseconds."), QStringLiteral("ms"),
         QStringLiteral("15000")));
     parser.process(app);
+
+    // Reject ambiguous launch intent before opening a project or mutating
+    // the durable runtime store. --switch only modifies --package-dir.
+    const bool formalDir = parser.isSet(QStringLiteral("package-dir"));
+    const int selectionCount = static_cast<int>(parser.isSet(QStringLiteral("project")))
+        + static_cast<int>(parser.isSet(QStringLiteral("package")))
+        + static_cast<int>(formalDir)
+        + static_cast<int>(parser.isSet(QStringLiteral("rollback")))
+        + static_cast<int>(parser.isSet(QStringLiteral("recover-stored")));
+    if (selectionCount > 1
+        || (parser.isSet(QStringLiteral("switch")) && !formalDir)) {
+        std::fputs("RUNTIME_SELECTION_CONFLICT: choose one project/package/recovery entry;"
+                   " --switch requires --package-dir\n", stderr);
+        return 2;
+    }
     
+    // Explicit activation-changing commands must not silently degrade to an
+    // inactive candidate preview. Reject before touching the durable store.
+    if ((parser.isSet(QStringLiteral("rollback"))
+         || parser.isSet(QStringLiteral("switch")))
+        && parser.value(QStringLiteral("broker")).trimmed().isEmpty()) {
+        std::fputs("RUNTIME_ACTIVATION_REQUIRED: --rollback and --switch require an authorized broker\n", stderr);
+        return 2;
+    }
+
     // ????QML??
     QQmlApplicationEngine engine;
 
@@ -546,10 +571,16 @@ int main(int argc, char *argv[])
         // selecting package bytes. Qt project/tag consumption below uses only the
         // re-admitted retained copy, never the mutable distribution directory.
         const QString configuredStore = parser.value(QStringLiteral("runtime-store"));
+        const QString defaultStoreBase = QStandardPaths::writableLocation(
+            QStandardPaths::AppLocalDataLocation);
+        if (configuredStore.isEmpty() && defaultStoreBase.isEmpty()) {
+            qCritical() << "Runtime store location unavailable; specify --runtime-store";
+            appendStartupLog(QStringLiteral("runtime store location unavailable"));
+            return 1;
+        }
         const std::filesystem::path storeRoot = !configuredStore.isEmpty()
             ? filesystemPathFromQString(configuredStore)
-            : filesystemPathFromQString(QStandardPaths::writableLocation(
-                  QStandardPaths::AppLocalDataLocation)) / "runtime-state";
+            : filesystemPathFromQString(defaultStoreBase) / "runtime-state";
         runtimeStoreLock.emplace(storeRoot);
         if (!runtimeStoreLock->locked()) {
             const QString message = QStringLiteral("Runtime store root is not exclusively owned: %1")
@@ -851,7 +882,8 @@ int main(int argc, char *argv[])
                 // environment requirements; resolution failure fails closed (no broker).
                 huayan::infrastructure::runtime::EnvironmentBindingResolver resolver;
                 const auto resolution = resolver.resolveFile(
-                    admittedPackage.environmentRequirements, std::filesystem::path(bindingSetPath), expectedProfile);
+                    admittedPackage.environmentRequirements,
+                    filesystemPathFromQString(parser.value(QStringLiteral("binding-set"))), expectedProfile);
                 if (!resolution.resolved || !resolution.bindingSet) {
                     for (const auto &d : resolution.diagnostics) {
                         qCritical().noquote() << QStringLiteral("BINDING RESOLUTION: ")
@@ -889,7 +921,7 @@ int main(int argc, char *argv[])
                 if (!persisted.active
                     || persisted.active->packageId != candidate.packageId
                     || persisted.active->packageDigest != candidate.packageDigest
-                    || (persisted.environment && *persisted.environment != selection)) {
+                    || !persisted.environment || *persisted.environment != selection) {
                     qCritical().noquote() << QStringLiteral(
                         "Runtime activation recovery: persisted identity/binding drift");
                     appendStartupLog(QStringLiteral("runtime activation: RecoveryRequired (identity/binding drift)"));

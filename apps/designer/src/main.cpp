@@ -1,10 +1,14 @@
 #include <QCoreApplication>
 #include <QCommandLineOption>
+#include <QDateTime>
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QScreen>
+#include <QRect>
+#include <QTranslator>
 #include <QDebug>
 #include <QIcon>
 #include <QQuickWindow>
@@ -13,6 +17,7 @@
 #include <QFontDatabase>
 #include <QFont>
 #include <QQmlApplicationEngine>
+#include "hylocaldiagnosticmodel.h"
 #include <QQmlError>
 #include <QQmlContext>
 #include <QTimer>
@@ -42,7 +47,7 @@
 #include "online/MqttConnectionManager.h"
 #include "online/OnlineConfigManager.h"
 
-// #1177 工作台：P01「样例」安全复制只读安装样例到用户可写工程目录；用户对副本编辑保存，
+// #1177 工作台：welcome「样例」安全复制只读安装样例到用户可写工程目录；用户对副本编辑保存，
 // 绝不写回安装文件（避免覆盖只应作为只读模板的原始样例，保证安装样例 SHA 不变）。
 class SampleHelper : public QObject {
     Q_OBJECT
@@ -61,6 +66,24 @@ public:
         return userCopy;
     }
 };
+
+// CLI --open-page 的外部旧值（P01–P23）只在 DesignerIntents.js 单点归一化。
+// C++ 不复制别名表：需要语义键时调用 Shell 暴露的 normalizePageId 代理，
+// 否则会形成第二份事实源（与 AGENTS.md 路由语义键规则冲突）。
+static QString normalizedPageId(QObject *shell, const QString &value)
+{
+    QVariant out(value);
+    if (shell) {
+        // QML 函数是动态类型：用 QVariant 往返，避免 QString 返回签名不匹配
+        // 导致 invokeMethod 静默失败、把旧编号原样带到截图断言。
+        if (QMetaObject::invokeMethod(shell, "normalizePageId", Q_RETURN_ARG(QVariant, out),
+                                      Q_ARG(QVariant, QVariant(value)))) {
+            const QString normalized = out.toString();
+            if (!normalized.isEmpty()) return normalized;
+        }
+    }
+    return value;
+}
 
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -82,6 +105,29 @@ int main(int argc, char *argv[]) {
         QSurfaceFormat::setDefaultFormat(fmt);
     }
     QGuiApplication app(argc, argv);
+
+    // i18n 样板：HUAYAN_LANG 显式指定时装载应用自带的 .qm（不猜测系统语言）。
+    // 只有工程改动过的文案进入 huayan_designer_zh.qm；缺省中文为源语言，无需翻译。
+    {
+        const QByteArray requested = qgetenv("HUAYAN_LANG");
+        if (!requested.isEmpty()) {
+            const QString locale = QString::fromLatin1(requested.constData());
+            const QDir exeDir(QCoreApplication::applicationDirPath());
+            const QString qm = exeDir.filePath(QStringLiteral("translations/huayan_designer_%1.qm")).arg(locale);
+            if (QFile::exists(qm)) {
+                auto *translator = new QTranslator(&app);
+                if (translator->load(qm)) {
+                    app.installTranslator(translator);
+                    qInfo() << "Designer translator loaded:" << qm;
+                } else {
+                    qWarning() << "Designer translator failed to load:" << qm;
+                    delete translator;
+                }
+            } else {
+                qWarning() << "Designer translator file missing:" << qm;
+            }
+        }
+    }
 
     // Portable Windows deployment must validate against schemas shipped NEXT TO
     // HuayanDesigner.exe, not only the absolute build-machine CMAKE_SOURCE_DIR.
@@ -112,7 +158,9 @@ int main(int argc, char *argv[]) {
         QFile file(startupLogPath);
         if (file.open(QIODevice::Append | QIODevice::Text)) {
             QTextStream stream(&file);
-            stream << message << Qt::endl;
+            // 冷启动取证需要可证时钟点：designer startup → designer window shown。
+            stream << QDateTime::currentDateTime().toString(
+                          QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")) << " " << message << Qt::endl;
         }
     };
     QFile::remove(startupLogPath);
@@ -249,15 +297,13 @@ int main(int argc, char *argv[]) {
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("export-runtime-package"),
-        QStringLiteral("Export a RuntimePackage artifact (JSON carrying the frozen canonical "
-                      "project document as modelBundleJson) for the given open project, then exit. "
-                      "Completes the Designer publish half of ProjectDocument -> RuntimePackage; "
-                      "pair with `HuayanRuntime --package <file>`. Requires --open."),
+        QStringLiteral("Export a compatibility trial JSON package for the given project, then exit. "
+                      "Not a formal RuntimePackage release or activation. Requires --open."),
         QStringLiteral("file")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("open-page"),
-        QStringLiteral("Open the given workspace page (e.g. P01..P23) on startup. "
+        QStringLiteral("Open the given workspace page (e.g. welcome..publish) on startup. "
                       "Evidence-capture aid: routes the shell to a specific page before a "
                       "--screenshot-path grab. Hidden, no product behavior change."),
         QStringLiteral("page")
@@ -265,7 +311,7 @@ int main(int argc, char *argv[]) {
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("open-sample"),
         QStringLiteral("Open the bundled reference-pump project via the same safe user-copy "
-                      "path as the P01 '样例' button (copies the read-only install sample to a "
+                      "path as the welcome '样例' button (copies the read-only install sample to a "
                       "user-writable project dir, then opens the copy). Evidence-capture aid for "
                       "verifying the sample-open flow headlessly. Hidden, no product behavior change."),
         QStringLiteral("bool"),
@@ -278,8 +324,8 @@ int main(int argc, char *argv[]) {
         QStringLiteral("WxH")
     ));
     parser.addOption(QCommandLineOption(
-        QStringList() << QStringLiteral("scroll-p06-y"),
-        QStringLiteral("Evidence-capture aid: scroll the P06 settings page by the given pixels "
+        QStringList() << QStringLiteral("scroll-settings-y"),
+        QStringLiteral("Evidence-capture aid: scroll the projectSettings settings page by the given pixels "
                       "before the screenshot, to prove small-screen content is reachable. "
                       "Hidden, no product behavior change."),
         QStringLiteral("px"),
@@ -287,14 +333,14 @@ int main(int argc, char *argv[]) {
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("select-widget"),
-        QStringLiteral("Select the given widget id on the P11 canvas at startup (mirrors a real "
+        QStringLiteral("Select the given widget id on the canvas canvas at startup (mirrors a real "
                       "mouse click). Evidence-capture aid to show the populated right-side inspector "
                       "in a screenshot. Hidden, no product behavior change."),
         QStringLiteral("id")
     ));
     parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("run-validation"),
-        QStringLiteral("Run the production validation command after project load so the P19 "
+        QStringLiteral("Run the production validation command after project load so the validation "
                        "problem center shows real graded results in an evidence screenshot. "
                        "Hidden, no product behavior change.")
     ));
@@ -359,7 +405,7 @@ int main(int argc, char *argv[]) {
     DeviceModelEditorController deviceModelEditorController(&app);
     CanvasController fbCanvasController(&app);
 
-    // #1177 纵向贯通（Designer 发布半程）：从已打开工程导出一个 RuntimePackage 制品。
+    // #1177：从已打开工程导出兼容试验 JSON 包，不是正式发布。
     // modelBundleJson 承载冻结的 canonical 工程文档（与 .hy 同结构），供 Runtime --package 经同一
     // canonical 摄取链消费。用 QJsonDocument 序列化（UTF-8，无 BOM，Qt 原生往返一致）。
     if (parser.isSet(QStringLiteral("export-runtime-package"))) {
@@ -375,27 +421,14 @@ int main(int argc, char *argv[]) {
             qCritical() << "Export failed to load project:" << projectDocumentController.lastError();
             return 1;
         }
-        // modelBundleJson 承载冻结的 canonical 工程文档原文（与 Runtime --project 摄取的内容
-        // 完全一致）。源 .hy 即 Runtime canonical 加载器接受的 canonical 文档；不经由
-        // loadProject() 的 legacy 包装，也不取 canonicalContent.data 内层载荷（Runtime 判为
-        // not-a-canonical-project）。冻结原文经 buildRuntimePackage 严格解析校验后 Compact
-        // 重序列化（确定性字节，用于内容寻址哈希 contentHash）；JSON 序列化本身会正确转义
-        // 字符串内换行，外层包与内层 modelBundle 都是合法 JSON，"裸换行导致非法 JSON" 不成立。
-        QFile src(sourcePath);
-        if (!src.open(QIODevice::ReadOnly)) {
-            qCritical() << "Cannot read project source:" << sourcePath;
+        const QVariantMap pr = projectDocumentController.exportRuntimePackage(sourcePath, outPath);
+        if (!pr.value(QStringLiteral("ok")).toBool()) {
+            qCritical().noquote() << QStringLiteral("Export failed: ") << pr.value(QStringLiteral("error")).toString();
             return 1;
         }
-        const QByteArray rawSource = src.readAll();
-        src.close();
-        // 共用导出助手：CLI 与 P23 发布 UI 产出逐字节一致的 huayan-runtime-package/1.0 制品。
-        const auto pr = huayan::designer::buildRuntimePackage(rawSource, outPath);
-        if (!pr.ok) {
-            qCritical().noquote() << QStringLiteral("Export failed: ") << pr.error;
-            return 1;
-        }
-        qInfo().noquote() << QStringLiteral("RuntimePackage exported to %1 (bytes=%2, contentHash=%3)")
-                                 .arg(outPath).arg(pr.size).arg(pr.contentHash);
+        qInfo().noquote() << QStringLiteral("Trial package exported to %1 (bytes=%2, contentHash=%3)")
+                                 .arg(outPath).arg(pr.value(QStringLiteral("size")).toLongLong())
+                                 .arg(pr.value(QStringLiteral("contentHash")).toString());
         appendStartupLog(QStringLiteral("export-runtime-package ok: ") + outPath);
         return 0;
     }
@@ -593,7 +626,9 @@ int main(int argc, char *argv[]) {
         return 0;
     }
 
+    HyLocalDiagnosticModel localDiagnosticModel(&app);
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("localDiagnosticModel", &localDiagnosticModel);
     QVariantMap designerAutomation;
     if (parser.isSet(QStringLiteral("automation-save"))) {
         designerAutomation.insert(QStringLiteral("savePath"), parser.value(QStringLiteral("automation-save")));
@@ -667,8 +702,8 @@ int main(int argc, char *argv[]) {
     appendStartupLog(QStringLiteral("engine load begin: %1").arg(url.toString()));
 
     // #1177 B：随程序安装的只读参考工程。安装树为 bin/../examples，开发者构建树
-    // （build/<preset>/bin）需逐级上溯到仓库根；逐级定位避免 dev 构建下 P01「样例」
-    // 与 P02 模板入口静默失效。样例原件只读，SampleHelper 一律复制为用户可写副本。
+    // （build/<preset>/bin）需逐级上溯到仓库根；逐级定位避免 dev 构建下 welcome「样例」
+    // 与 projectNew 模板入口静默失效。样例原件只读，SampleHelper 一律复制为用户可写副本。
     const auto locateSample = [&appDir](const QString &fileName) -> QString {
         const QDir dir(appDir);
         const QString rel = QStringLiteral("examples/projects/") + fileName;
@@ -689,16 +724,23 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty(
         QStringLiteral("bundledSampleProjectPath"), bundledSamplePath);
 
-    // P02 新建工程向导的模板源：仅暴露真实存在、随程序提供的只读样例，不凭空造模板。
+    // projectNew 新建工程向导的模板源：仅暴露真实存在、随程序提供的只读样例，不凭空造模板。
     QStringList templatePaths;
     QStringList templateLabels;
     if (!bundledSamplePath.isEmpty()) {
         templatePaths << bundledSamplePath;
-        templateLabels << QStringLiteral("泵站监控样例");
+        templateLabels << QStringLiteral("泵站监控工程模板");
     }
     if (!tankSamplePath.isEmpty()) {
         templatePaths << tankSamplePath;
-        templateLabels << QStringLiteral("储罐液位样例");
+        templateLabels << QStringLiteral("储罐液位工程模板");
+    }
+    // 双泵工程包含真实工业对象类型/两实例/监控应用与独立测量连接，作为模型复用模板。
+    const QString dualPumpPath =
+        locateSample(QStringLiteral("dual-pump-monitoring-canonical.hy"));
+    if (!dualPumpPath.isEmpty()) {
+        templatePaths << dualPumpPath;
+        templateLabels << QStringLiteral("双泵站监控模板（工业对象复用）");
     }
     engine.rootContext()->setContextProperty(QStringLiteral("bundledTemplatePaths"), templatePaths);
     engine.rootContext()->setContextProperty(QStringLiteral("bundledTemplateLabels"), templateLabels);
@@ -768,9 +810,51 @@ int main(int argc, char *argv[]) {
                     const int gh = gparts.at(1).toInt(&okH);
                     if (okW && okH && gw > 0 && gh > 0) {
                         window->setVisibility(QWindow::Windowed);
+                        // 取证几何允许低于设计稿最小尺寸：下限按请求与物理底线取较大值，
+                        // 使 1280x720 物理屏 150% 等小逻辑工作区可被真实验证。
+                        window->setMinimumSize(QSize(qMax(640, gw), qMax(480, gh)));
                         window->resize(gw, gh);
+                        // QML 侧不再把 width/height 绑定为常量；这里同步逻辑尺寸，
+                        // 使 root.width < 1500 的窄屏适配与原生窗口尺寸一致，顶栏不被裁切。
+                        if (rootObject) {
+                            rootObject->setProperty("width", gw);
+                            rootObject->setProperty("height", gh);
+                        }
+                        appendStartupLog(QStringLiteral("window geometry set to %1x%2 (qml %3x%4)")
+                                             .arg(gw).arg(gh)
+                                             .arg(rootObject ? rootObject->property("width").toInt() : -1)
+                                             .arg(rootObject ? rootObject->property("height").toInt() : -1));
                         qInfo() << "Window geometry set to" << gw << "x" << gh;
                     }
+                }
+            } else {
+                // Keep the native frame inside the available logical work area.
+                // The preferred design minimum is not a hard minimum on high-DPI/small displays.
+                QScreen *screen = window->screen() ? window->screen() : QGuiApplication::primaryScreen();
+                if (screen) {
+                    const QRect avail = screen->availableGeometry();
+                    window->setVisibility(QWindow::Windowed);
+                    const auto frame = window->frameMargins();
+                    const int frameW = qMax(0, frame.left()) + qMax(0, frame.right());
+                    const int frameH = qMax(0, frame.top()) + qMax(0, frame.bottom());
+                    const int maxW = qMax(1, avail.width() - frameW);
+                    const int maxH = qMax(1, avail.height() - frameH);
+                    const int minW = qMin(1280, maxW);
+                    const int minH = qMin(720, maxH);
+                    const int w = qMin(1920, qMax(minW, maxW - 64));
+                    const int h = qMin(1080, qMax(minH, maxH - 64));
+                    window->setMinimumSize(QSize(minW, minH));
+                    window->resize(w, h);
+                    if (rootObject) {
+                        rootObject->setProperty("width", w);
+                        rootObject->setProperty("height", h);
+                    }
+                    window->setFramePosition(QPoint(avail.x() + qMax(0, (avail.width() - w - frameW) / 2),
+                                                    avail.y() + qMax(0, (avail.height() - h - frameH) / 2)));
+                    appendStartupLog(QStringLiteral("default geometry adapted to available screen %1x%2 -> %3x%4")
+                                         .arg(avail.width()).arg(avail.height()).arg(w).arg(h));
+                    qInfo() << "Default window geometry adapted:" << w << "x" << h
+                            << "from available" << avail.width() << "x" << avail.height();
                 }
             }
 
@@ -784,16 +868,17 @@ int main(int argc, char *argv[]) {
                     // A valid PNG on the WRONG page is not real product
                     // evidence. Assert the live QML state before the grab:
                     // page identity, authoritative project readiness, selected
-                    // Inspector widget, and requested P19 validation.
-                    const QString expectedPage = parser.value(QStringLiteral("open-page"));
+                    // Inspector widget, and requested validation validation.
+                    const QString expectedPage = normalizedPageId(
+                        rootObject, parser.value(QStringLiteral("open-page")));
                     const QString expectedWidget = parser.value(QStringLiteral("select-widget"));
                     const bool requireProject = parser.isSet(QStringLiteral("open"))
                                              || parser.isSet(QStringLiteral("open-sample"));
                     const bool requireValidation = parser.isSet(QStringLiteral("run-validation"));
-                    const int p06ScrollY = parser.value(QStringLiteral("scroll-p06-y")).toInt();
+                    const int settingsScrollY = parser.value(QStringLiteral("scroll-settings-y")).toInt();
                     QTimer::singleShot(delayMs, qw,
                         [qw, rootObject, screenshotPath, expectedPage, expectedWidget,
-                         requireProject, requireValidation, p06ScrollY, &app]() {
+                         requireProject, requireValidation, settingsScrollY, &app]() {
                         const QString actualPage =
                             rootObject->property("activePageId").toString();
                         if (!expectedPage.isEmpty() && actualPage != expectedPage) {
@@ -821,19 +906,19 @@ int main(int argc, char *argv[]) {
                         }
                         if (requireValidation
                             && !rootObject->property("validationRan").toBool()) {
-                            qCritical() << "Screenshot failed: requested P19 validation not completed";
+                            qCritical() << "Screenshot failed: requested validation validation not completed";
                             app.exit(3);
                             return;
                         }
-                        if (p06ScrollY > 0) {
+                        if (settingsScrollY > 0) {
                             QQuickItem *flick = rootObject->findChild<QQuickItem*>(
                                 QStringLiteral("projectSettingsFlickable"));
                             if (!flick) {
-                                qCritical() << "Screenshot failed: P06 scroll view not found";
+                                qCritical() << "Screenshot failed: projectSettings scroll view not found";
                                 app.exit(3);
                                 return;
                             }
-                            flick->setProperty("contentY", p06ScrollY);
+                            flick->setProperty("contentY", settingsScrollY);
                         }
                         // Actual Qt pixels are evidence only if the image was
                         // captured AND successfully written. Never exit 0 on a
@@ -931,7 +1016,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // 证据采集辅助：启动后把 shell 路由到指定页面（如 P01..P23），再经 --screenshot-path 抓图。
+    // 证据采集辅助：启动后把 shell 路由到指定页面（如 welcome..publish），再经 --screenshot-path 抓图。
     // 隐藏参数，不影响正常产品行为；与既有 --open / --screenshot-path 同属取证工具链。
     if (parser.isSet(QStringLiteral("open-sample"))) {
         if (rootObject) {
@@ -944,11 +1029,12 @@ int main(int argc, char *argv[]) {
         }
     }
     if (parser.isSet(QStringLiteral("open-page"))) {
-        const QString pageId = parser.value(QStringLiteral("open-page"));
         if (rootObject) {
-            // The --open action initially activates P11 to load the canonical
-            // engineering document. Routing immediately to P04/P19/P23 from
-            // another 0-ms timer may destroy P11 before its first onLoaded,
+            const QString pageId = normalizedPageId(
+                rootObject, parser.value(QStringLiteral("open-page")));
+            // The --open action initially activates canvas to load the canonical
+            // engineering document. Routing immediately to projectOverview/validation/publish from
+            // another 0-ms timer may destroy canvas before its first onLoaded,
             // leaving the real project unready while the page looks populated.
             // For screenshots, route only after actual project readiness.
             const bool waitForProject = parser.isSet(QStringLiteral("open"))
@@ -985,7 +1071,7 @@ int main(int argc, char *argv[]) {
             routeTimer->start(100);
         }
     }
-    // 证据采集辅助：启动后于 P11 画布真实选中指定 id 的图元（等同鼠标点选），
+    // 证据采集辅助：启动后于 canvas 画布真实选中指定 id 的图元（等同鼠标点选），
     // 使右侧检查器渲染出属性/Binding 控件。
     if (parser.isSet(QStringLiteral("select-widget"))) {
         const QString wid = parser.value(QStringLiteral("select-widget"));
@@ -1012,7 +1098,7 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    // 证据采集辅助：启动后执行真实「校验」命令，使 P19 呈现分级结果（阻断/警告/摘要）。
+    // 证据采集辅助：启动后执行真实「校验」命令，使 validation 呈现分级结果（阻断/警告/摘要）。
     if (parser.isSet(QStringLiteral("run-validation")) && rootObject) {
         QTimer::singleShot(2000, rootObject, [rootObject, &appendStartupLog]() {
             const bool invoked = QMetaObject::invokeMethod(rootObject, "runValidation");

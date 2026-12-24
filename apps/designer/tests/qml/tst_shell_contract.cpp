@@ -53,6 +53,34 @@ QString snapshotVariant(const QVariant& value)
         QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
 }
 
+QString invokeObjectTabKey(QObject* root, const QString& kind,
+                           const QString& objectId, const QString& pageId)
+{
+    QVariant result;
+    const bool ok = QMetaObject::invokeMethod(
+        root, "objectTabKey", Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, QVariant{kind}), Q_ARG(QVariant, QVariant{objectId}),
+        Q_ARG(QVariant, QVariant{pageId}), Q_ARG(QVariant, QVariant{QString{}}));
+    return ok ? result.toString() : QString{};
+}
+
+bool invokeActivateObjectTab(QObject* root, const QString& kind,
+                             const QString& objectId, const QString& pageId,
+                             const QString& title)
+{
+    return QMetaObject::invokeMethod(
+        root, "activateObjectTab",
+        Q_ARG(QVariant, QVariant{kind}), Q_ARG(QVariant, QVariant{objectId}),
+        Q_ARG(QVariant, QVariant{pageId}), Q_ARG(QVariant, QVariant{title}),
+        Q_ARG(QVariant, QVariant{QString{}}));
+}
+
+bool invokeCloseObjectTab(QObject* root, const QString& key)
+{
+    return QMetaObject::invokeMethod(
+        root, "closeObjectTab", Q_ARG(QVariant, QVariant{key}));
+}
+
 }  // namespace
 
 int main(int argc, char* argv[])
@@ -108,8 +136,11 @@ int main(int argc, char* argv[])
         }
     }
 
-    for (int number = 1; number <= 23; ++number) {
-        const QString pageId = QStringLiteral("P%1").arg(number, 2, 10, QLatin1Char('0'));
+    // 遍历生产壳的语义 pageIds()（不再动态拼接原型编号）。
+    const QStringList allSemanticPages = invokeStringList(root, "pageIds");
+    if (!require(allSemanticPages.size() == 23,
+                 "semantic pageIds() must expose 23 official pages")) return 1;
+    for (const QString& pageId : allSemanticPages) {
         if (!require(invokeBool(root, "activatePage", pageId),
                      "page route is not reachable")) {
             return 1;
@@ -121,9 +152,9 @@ int main(int argc, char* argv[])
     }
 
     // Context preservation: each workspace must restore its most recently active page.
-    // 上面的 P01~P23 遍历结束后，项目工作区最近打开的页面是它的最后一页 P06，
-    // 模型工作区是 P09；随后显式激活 P08 使模型工作区的最近页变为 P08。
-    if (!require(invokeBool(root, "activatePage", QStringLiteral("P08")),
+    // 上面的 welcome~publish 遍历结束后，项目工作区最近打开的页面是它的最后一页 projectSettings，
+    // 模型工作区是 modelInstances；随后显式激活 modelDefinition 使模型工作区的最近页变为 modelDefinition。
+    if (!require(invokeBool(root, "activatePage", QStringLiteral("modelDefinition")),
                  "failed to activate model page")) {
         return 1;
     }
@@ -131,21 +162,21 @@ int main(int argc, char* argv[])
                  "failed to return to project workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P06"),
-                 "project workspace did not restore its most recent page P06")) {
+    if (!require(root->property("activePageId").toString() == QStringLiteral("projectSettings"),
+                 "project workspace did not restore its most recent page projectSettings")) {
         return 1;
     }
     if (!require(invokeBool(root, "activateWorkspace", QStringLiteral("model")),
                  "failed to restore model workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P08"),
-                 "model workspace did not restore P08")) {
+    if (!require(root->property("activePageId").toString() == QStringLiteral("modelDefinition"),
+                 "model workspace did not restore modelDefinition")) {
         return 1;
     }
 
     // 页签路由：直接跳到其它工作区的页面时，被离开工作区的上下文不得丢失。
-    if (!require(invokeBool(root, "activatePage", QStringLiteral("P02")),
+    if (!require(invokeBool(root, "activatePage", QStringLiteral("projectNew")),
                  "failed to jump to a project page from the model workspace")) {
         return 1;
     }
@@ -157,7 +188,7 @@ int main(int argc, char* argv[])
                  "failed to switch back to the model workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P08"),
+    if (!require(root->property("activePageId").toString() == QStringLiteral("modelDefinition"),
                  "model workspace lost its context after a cross-workspace page jump")) {
         return 1;
     }
@@ -165,20 +196,20 @@ int main(int argc, char* argv[])
                  "failed to switch back to the project workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P02"),
+    if (!require(root->property("activePageId").toString() == QStringLiteral("projectNew"),
                  "project workspace did not restore the page opened via tab routing")) {
         return 1;
     }
 
-    // ---- P00 fallback 契约：P00 只是无有效页面时的 UI fallback，不是正式路由。----
+    // ---- unassigned fallback 契约：仅无有效页面时的 UI 占位，不是正式路由。----
     // 运行时验证，不得用源码字符串搜索代替。
     const QStringList officialPages = invokeStringList(root, "pageIds");
     if (!require(officialPages.size() == 23,
                  "pageIds() must return exactly 23 official pages")) {
         return 1;
     }
-    if (!require(!officialPages.contains(QStringLiteral("P00")),
-                 "pageIds() must not contain the P00 fallback")) {
+    if (!require(!officialPages.contains(QStringLiteral("unassigned")),
+                 "pageIds() must not contain the unassigned fallback")) {
         return 1;
     }
 
@@ -187,20 +218,20 @@ int main(int argc, char* argv[])
         const QString beforePage = root->property("activePageId").toString();
         const QString beforeTabs = snapshotVariant(root->property("openTabs"));
 
-        if (!require(!invokeBool(root, "activatePage", QStringLiteral("P00")),
-                     "activatePage(\"P00\") must return false")) {
+        if (!require(!invokeBool(root, "activatePage", QStringLiteral("unassigned")),
+                     "activatePage(\"unassigned\") must return false")) {
             return 1;
         }
         if (!require(root->property("activeWorkspaceId").toString() == beforeWorkspace,
-                     "activatePage(\"P00\") must not change activeWorkspaceId")) {
+                     "activatePage(\"unassigned\") must not change activeWorkspaceId")) {
             return 1;
         }
         if (!require(root->property("activePageId").toString() == beforePage,
-                     "activatePage(\"P00\") must not change activePageId")) {
+                     "activatePage(\"unassigned\") must not change activePageId")) {
             return 1;
         }
         if (!require(snapshotVariant(root->property("openTabs")) == beforeTabs,
-                     "activatePage(\"P00\") must not add a P00 tab")) {
+                     "activatePage(\"unassigned\") must not add a fallback tab")) {
             return 1;
         }
     }
@@ -236,6 +267,78 @@ int main(int argc, char* argv[])
                      "activatePage(\"P99\") must not mutate any routing state")) {
             return 1;
         }
+    }
+
+    // ---- 对象编辑会话：同名异类消歧、唯一活动身份、关闭后继 ----
+    {
+        const QString kindObject = QStringLiteral("industrialObject");
+        const QString kindApp = QStringLiteral("industrialApp");
+        const QString sameId = QStringLiteral("session-dual-identity");
+        const QString page = QStringLiteral("modelInstances");
+
+        const QString keyObject = invokeObjectTabKey(root, kindObject, sameId, page);
+        const QString keyApp = invokeObjectTabKey(root, kindApp, sameId, page);
+        if (!require(keyObject != keyApp,
+                     "same ID across kinds must produce distinct object tab keys")) return 1;
+
+        if (!require(invokeActivateObjectTab(root, kindObject, sameId, page,
+                                             QStringLiteral("对象实例")),
+                     "activate first object tab")) return 1;
+        if (!require(invokeActivateObjectTab(root, kindApp, sameId, page,
+                                             QStringLiteral("应用实例")),
+                     "activate second object tab")) return 1;
+
+        const QVariantList tabs = root->property("objectTabs").toList();
+        if (!require(tabs.size() == 2,
+                     "same ID across kinds must open two distinct object tabs")) return 1;
+
+        const QString activeKey = root->property("activeSessionKey").toString();
+        if (!require(activeKey == keyApp,
+                     "exactly one active editor session identity must be exposed")) return 1;
+        if (!require(root->property("duplicateEditorSessionCount").toInt() == 0,
+                     "one page must not show both collection and object sessions")) return 1;
+
+        if (!require(invokeCloseObjectTab(root, keyApp),
+                     "close active object tab")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == keyObject,
+                     "closing active tab must activate the unique successor")) return 1;
+        if (!require(root->property("duplicateEditorSessionCount").toInt() == 0,
+                     "successor must keep only one visible session per page")) return 1;
+        if (!require(invokeCloseObjectTab(root, keyObject),
+                     "close remaining object tab")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == "page|" + page,
+                     "closing last object tab must return to the collection session")) return 1;
+
+        // A/B 双对象：集合导航与跨页返回必须保持可见活动页签指向同一对象会话。
+        const QString objectA = QStringLiteral("object-A");
+        const QString objectB = QStringLiteral("object-B");
+        const QString keyA = invokeObjectTabKey(root, kindObject, objectA, page);
+        const QString keyB = invokeObjectTabKey(root, kindObject, objectB, page);
+        if (!require(keyA != keyB, "distinct object ids must have distinct session keys")) return 1;
+        if (!require(invokeActivateObjectTab(root, kindObject, objectA, page,
+                                             QStringLiteral("A")),
+                     "open object A session")) return 1;
+        if (!require(invokeActivateObjectTab(root, kindObject, objectB, page,
+                                             QStringLiteral("B")),
+                     "open object B session")) return 1;
+        if (!require(root->property("activeSessionKey").toString() == keyB &&
+                         root->property("activeSessionVisible").toBool() &&
+                         root->property("activeSessionMatchesSelection").toBool(),
+                     "active tab must be the visible B session matching the edited object")) return 1;
+        if (!require(invokeBool(root, "activatePage", page),
+                     "same-page collection navigation")) return 1;
+        if (!require(root->property("activeSessionVisible").toBool() &&
+                         root->property("activeSessionKey").toString() == keyB &&
+                         root->property("activeSessionMatchesSelection").toBool(),
+                     "same-page collection navigation must keep B tab and B object in sync")) return 1;
+        if (!require(invokeBool(root, "activatePage", QStringLiteral("dataSources")),
+                     "navigate to another page")) return 1;
+        if (!require(invokeBool(root, "activatePage", page),
+                     "cross-page return")) return 1;
+        if (!require(root->property("activeSessionVisible").toBool() &&
+                         root->property("activeSessionKey").toString() == keyB &&
+                         root->property("activeSessionMatchesSelection").toBool(),
+                     "cross-page return must restore B tab and B object in sync")) return 1;
     }
 
     return 0;

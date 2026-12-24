@@ -9,6 +9,9 @@
         <file alias="apps/designer/qml/app/HyTreeNode.qml">apps/designer/qml/app/HyTreeNode.qml</file>
         <file alias="apps/designer/qml/app/HyTemplateMarketPage.qml">apps/designer/qml/app/HyTemplateMarketPage.qml</file>
         <file alias="apps/designer/qml/app/DesignerCatalogs.js">apps/designer/qml/app/DesignerCatalogs.js</file>
+        <file alias="apps/designer/qml/app/DesignerRecentProjects.js">apps/designer/qml/app/DesignerRecentProjects.js</file>
+        <file alias="apps/designer/qml/app/CanvasGeometry.js">apps/designer/qml/app/CanvasGeometry.js</file>
+        <file alias="apps/designer/qml/app/DesignerWorkbench.js">apps/designer/qml/app/DesignerWorkbench.js</file>
         <file alias="apps/designer/qml/app/DesignerMetadata.js">apps/designer/qml/app/DesignerMetadata.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="apps/designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
@@ -41,6 +44,10 @@
         <file alias="apps/designer/qml/components/HyLeftPanel.qml">apps/designer/qml/components/HyLeftPanel.qml</file>
         <file alias="apps/designer/qml/components/HyLibraryPanel.qml">apps/designer/qml/components/HyLibraryPanel.qml</file>
         <file alias="apps/designer/qml/components/HyProjectPanel.qml">apps/designer/qml/components/HyProjectPanel.qml</file>
+        <file alias="apps/designer/qml/components/HySectionCard.qml">apps/designer/qml/components/HySectionCard.qml</file>
+        <file alias="apps/designer/qml/components/HyWorkspaceFrame.qml">apps/designer/qml/components/HyWorkspaceFrame.qml</file>
+        <file alias="apps/designer/qml/components/HyMemberConnectionEditor.qml">apps/designer/qml/components/HyMemberConnectionEditor.qml</file>
+        <file alias="apps/designer/qml/components/HyCapabilityUnavailablePage.qml">apps/designer/qml/components/HyCapabilityUnavailablePage.qml</file>
         <file alias="apps/designer/qml/components/HyPropertiesPanel.qml">apps/designer/qml/components/HyPropertiesPanel.qml</file>
         <file alias="apps/designer/qml/components/HySideNavPanel.qml">apps/designer/qml/components/HySideNavPanel.qml</file>
         <file alias="apps/designer/qml/components/HyStyledComboBox.qml">apps/designer/qml/components/HyStyledComboBox.qml</file>
@@ -51,7 +58,7 @@
         <file alias="apps/designer/qml/components/HyWorkspacePane.qml">apps/designer/qml/components/HyWorkspacePane.qml</file>
         <file alias="apps/designer/qml/components/HyWelcomePage.qml">apps/designer/qml/components/HyWelcomePage.qml</file>
         <file alias="apps/designer/qml/components/HyDeviceModelPrototype.qml">apps/designer/qml/components/HyDeviceModelPrototype.qml</file>
-        <file alias="apps/designer/qml/components/HyPointImportPrototype.qml">apps/designer/qml/components/HyPointImportPrototype.qml</file>
+        <file alias="apps/designer/qml/components/HyPointManagerPage.qml">apps/designer/qml/components/HyPointManagerPage.qml</file>
         <file alias="apps/designer/qml/components/HyBindingActionPrototype.qml">apps/designer/qml/components/HyBindingActionPrototype.qml</file>
         <file alias="apps/designer/qml/components/HyOverviewScene.qml">apps/designer/qml/components/HyOverviewScene.qml</file>
         <file alias="apps/designer/qml/components/HyOverviewStatusPanel.qml">apps/designer/qml/components/HyOverviewStatusPanel.qml</file>
@@ -81,6 +88,8 @@
         <file alias="apps/designer/qml/components/qmldir">apps/designer/qml/components/qmldir</file>
         <!-- prototype theme (componentized refactoring) -->
         <file alias="apps/designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>
+        <file alias="apps/designer/qml/prototype/HyDesignerPageTheme.qml">apps/designer/qml/prototype/HyDesignerPageTheme.qml</file>
+        <file alias="apps/designer/qml/components/HyDesignerPageTheme.qml">apps/designer/qml/components/HyDesignerPageTheme.qml</file>
         <file alias="apps/designer/qml/prototype/qmldir">apps/designer/qml/prototype/qmldir</file>
         <file alias="apps/designer/qml/prototype/components/HySideNavigation.qml">apps/designer/qml/prototype/components/HySideNavigation.qml</file>
         <!-- runtime prototype components -->
@@ -94,38 +103,38 @@
         <file alias="apps/runtime/qml/prototype/runtime-components/HyRuntimeEventLogPanel.qml">apps/runtime/qml/prototype/runtime-components/HyRuntimeEventLogPanel.qml</file>
         <file alias="apps/runtime/qml/prototype/runtime-components/qmldir">apps/runtime/qml/prototype/runtime-components/qmldir</file>
         <!-- point-import prototype components -->
-        <file alias="apps/designer/qml/prototype/point-import/components/HyImportHeaderBar.qml">apps/designer/qml/prototype/point-import/components/HyImportHeaderBar.qml</file>
-        <file alias="apps/designer/qml/prototype/point-import/components/HyPointPreviewTable.qml">apps/designer/qml/prototype/point-import/components/HyPointPreviewTable.qml</file>
-        <file alias="apps/designer/qml/prototype/point-import/components/HyPointPreviewRow.qml">apps/designer/qml/prototype/point-import/components/HyPointPreviewRow.qml</file>
-        <file alias="apps/designer/qml/prototype/point-import/components/HyFieldMappingPanel.qml">apps/designer/qml/prototype/point-import/components/HyFieldMappingPanel.qml</file>
-        <file alias="apps/designer/qml/prototype/point-import/components/HyFieldRecognitionPanel.qml">apps/designer/qml/prototype/point-import/components/HyFieldRecognitionPanel.qml</file>
-        <file alias="apps/designer/qml/prototype/point-import/components/HyStatCardRow.qml">apps/designer/qml/prototype/point-import/components/HyStatCardRow.qml</file>
-        <file alias="apps/designer/qml/prototype/point-import/components/qmldir">apps/designer/qml/prototype/point-import/components/qmldir</file>
+        <file alias="apps/designer/qml/components/point-import/HyImportHeaderBar.qml">apps/designer/qml/components/point-import/HyImportHeaderBar.qml</file>
+        <file alias="apps/designer/qml/components/point-import/HyPointPreviewTable.qml">apps/designer/qml/components/point-import/HyPointPreviewTable.qml</file>
+        <file alias="apps/designer/qml/components/point-import/HyPointPreviewRow.qml">apps/designer/qml/components/point-import/HyPointPreviewRow.qml</file>
+        <file alias="apps/designer/qml/components/point-import/HyFieldMappingPanel.qml">apps/designer/qml/components/point-import/HyFieldMappingPanel.qml</file>
+        <file alias="apps/designer/qml/components/point-import/HyFieldRecognitionPanel.qml">apps/designer/qml/components/point-import/HyFieldRecognitionPanel.qml</file>
+        <file alias="apps/designer/qml/components/point-import/HyStatCardRow.qml">apps/designer/qml/components/point-import/HyStatCardRow.qml</file>
+        <file alias="apps/designer/qml/components/point-import/qmldir">apps/designer/qml/components/point-import/qmldir</file>
         <!-- overview prototype components -->
-        <file alias="apps/designer/qml/prototype/overview/components/HyDesignCanvas.qml">apps/designer/qml/prototype/overview/components/HyDesignCanvas.qml</file>
-        <file alias="apps/designer/qml/prototype/overview/components/HyPropertyPanel.qml">apps/designer/qml/prototype/overview/components/HyPropertyPanel.qml</file>
-        <file alias="apps/designer/qml/prototype/overview/components/qmldir">apps/designer/qml/prototype/overview/components/qmldir</file>
+        <file alias="apps/designer/qml/components/overview/HyDesignCanvas.qml">apps/designer/qml/components/overview/HyDesignCanvas.qml</file>
+        <file alias="apps/designer/qml/components/overview/HyPropertyPanel.qml">apps/designer/qml/components/overview/HyPropertyPanel.qml</file>
+        <file alias="apps/designer/qml/components/overview/qmldir">apps/designer/qml/components/overview/qmldir</file>
         <!-- binding-action prototype components -->
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyBindingHeaderBar.qml">apps/designer/qml/prototype/binding-action/components/HyBindingHeaderBar.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyBindingRulesRow.qml">apps/designer/qml/prototype/binding-action/components/HyBindingRulesRow.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyActionChainCard.qml">apps/designer/qml/prototype/binding-action/components/HyActionChainCard.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyEventListPanel.qml">apps/designer/qml/prototype/binding-action/components/HyEventListPanel.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyActionConfigForm.qml">apps/designer/qml/prototype/binding-action/components/HyActionConfigForm.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyActionChainPanel.qml">apps/designer/qml/prototype/binding-action/components/HyActionChainPanel.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyBindingRulesTable.qml">apps/designer/qml/prototype/binding-action/components/HyBindingRulesTable.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyObjectTreePanel.qml">apps/designer/qml/prototype/binding-action/components/HyObjectTreePanel.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/HyRuleInspectorPanel.qml">apps/designer/qml/prototype/binding-action/components/HyRuleInspectorPanel.qml</file>
-        <file alias="apps/designer/qml/prototype/binding-action/components/qmldir">apps/designer/qml/prototype/binding-action/components/qmldir</file>
+        <file alias="apps/designer/qml/components/binding-action/HyBindingHeaderBar.qml">apps/designer/qml/components/binding-action/HyBindingHeaderBar.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyBindingRulesRow.qml">apps/designer/qml/components/binding-action/HyBindingRulesRow.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyActionChainCard.qml">apps/designer/qml/components/binding-action/HyActionChainCard.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyEventListPanel.qml">apps/designer/qml/components/binding-action/HyEventListPanel.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyActionConfigForm.qml">apps/designer/qml/components/binding-action/HyActionConfigForm.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyActionChainPanel.qml">apps/designer/qml/components/binding-action/HyActionChainPanel.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyBindingRulesTable.qml">apps/designer/qml/components/binding-action/HyBindingRulesTable.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyObjectTreePanel.qml">apps/designer/qml/components/binding-action/HyObjectTreePanel.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/HyRuleInspectorPanel.qml">apps/designer/qml/components/binding-action/HyRuleInspectorPanel.qml</file>
+        <file alias="apps/designer/qml/components/binding-action/qmldir">apps/designer/qml/components/binding-action/qmldir</file>
         <!-- template-market prototype components -->
-        <file alias="apps/designer/qml/prototype/template-market/components/HyTemplateCard.qml">apps/designer/qml/prototype/template-market/components/HyTemplateCard.qml</file>
-        <file alias="apps/designer/qml/prototype/template-market/components/qmldir">apps/designer/qml/prototype/template-market/components/qmldir</file>
+        <file alias="apps/designer/qml/components/template-market/HyTemplateCard.qml">apps/designer/qml/components/template-market/HyTemplateCard.qml</file>
+        <file alias="apps/designer/qml/components/template-market/qmldir">apps/designer/qml/components/template-market/qmldir</file>
         <!-- overview prototype components -->
-        <file alias="apps/designer/qml/prototype/overview/components/HyComponentPanel.qml">apps/designer/qml/prototype/overview/components/HyComponentPanel.qml</file>
+        <file alias="apps/designer/qml/components/overview/HyComponentPanel.qml">apps/designer/qml/components/overview/HyComponentPanel.qml</file>
         <file alias="apps/designer/qml/prototype/overview/qmldir">apps/designer/qml/prototype/overview/qmldir</file>
         <!-- device-library prototype components -->
-        <file alias="apps/designer/qml/prototype/device-library/components/HyDeviceCard.qml">apps/designer/qml/prototype/device-library/components/HyDeviceCard.qml</file>
-        <file alias="apps/designer/qml/prototype/device-library/components/HyDeviceCategoryTree.qml">apps/designer/qml/prototype/device-library/components/HyDeviceCategoryTree.qml</file>
-        <file alias="apps/designer/qml/prototype/device-library/components/qmldir">apps/designer/qml/prototype/device-library/components/qmldir</file>
+        <file alias="apps/designer/qml/components/device-library/HyDeviceCard.qml">apps/designer/qml/components/device-library/HyDeviceCard.qml</file>
+        <file alias="apps/designer/qml/components/device-library/HyDeviceCategoryTree.qml">apps/designer/qml/components/device-library/HyDeviceCategoryTree.qml</file>
+        <file alias="apps/designer/qml/components/device-library/qmldir">apps/designer/qml/components/device-library/qmldir</file>
         <file alias="apps/designer/qml/app/HyDeviceLibraryPage.qml">apps/designer/qml/app/HyDeviceLibraryPage.qml</file>
         <!-- online mode panels (V0.4.3.0) -->
         <!-- ai service config panel (V0.7.0.0) -->
@@ -291,6 +300,14 @@
         <file>apps/common/qml/components/equipment/HyPump.qml</file>
         <file>apps/common/qml/components/equipment/HyValve.qml</file>
         <file>apps/common/qml/components/equipment/HyMotor.qml</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialReadOnlyDevice.qml</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialMotor.qml</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-motor.json</file>
+        <file>apps/common/qml/components/equipment/HyIndustrialBeltConveyor.qml</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-belt-conveyor.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.conveyor.monitoring-readonly.json</file>
+        <file>assets/primitives/devices/drive/device-motor-industrial-neutral.svg</file>
+        <file>assets/primitives/devices/material/device-belt-conveyor-industrial-neutral.svg</file>
         <file>apps/common/qml/components/equipment/HyTank.qml</file>
         <file>apps/common/qml/components/equipment/HyFan.qml</file>
         <file>apps/common/qml/components/equipment/HyCompressor.qml</file>
@@ -361,8 +378,15 @@
         <file>assets/primitives/industrial-assets/components/component.industrial-tank.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-valve.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-pipe.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-status-light.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-labeled-value.json</file>
         <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.conveyor.monitoring.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.video.linkage.json</file>
         <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.industrial.overview-p0.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.industrial.process-p0.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.industrial.video-p0.json</file>
 
         <!-- primitives/ - connected SVG asset system -->
         <file>assets/primitives/alarm/alarm-ack-badge.svg</file>
@@ -396,6 +420,14 @@
         <file>assets/primitives/devices/fluid/device-pipe-connector.svg</file>
         <file>assets/primitives/devices/fluid/device-pneumatic-actuator.svg</file>
         <file>assets/primitives/devices/fluid/device-pump-generic.svg</file>
+        <file>assets/primitives/devices/fluid/device-pump-industrial.svg</file>
+        <file>assets/primitives/devices/fluid/device-tank-neutral.svg</file>
+        <file>assets/primitives/devices/fluid/device-valve-industrial.svg</file>
+        <file>assets/primitives/devices/fluid/device-valve-industrial-neutral-candidate.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/pipe.svg">assets/primitives/industrial-thumbnails/pipe.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/metric-card.svg">assets/primitives/industrial-thumbnails/metric-card.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/labeled-value.svg">assets/primitives/industrial-thumbnails/labeled-value.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/status-light.svg">assets/primitives/industrial-thumbnails/status-light.svg</file>
         <file>assets/primitives/devices/fluid/device-reducer.svg</file>
         <file>assets/primitives/devices/fluid/device-solenoid-valve.svg</file>
         <file>assets/primitives/devices/fluid/device-tank.svg</file>
@@ -411,6 +443,7 @@
         <file>assets/primitives/devices/measure/device-flow-meter.svg</file>
         <file>assets/primitives/devices/measure/device-level-sensor.svg</file>
         <file>assets/primitives/devices/measure/device-pressure-gauge.svg</file>
+        <file>assets/primitives/devices/measure/device-pressure-gauge-neutral.svg</file>
         <file>assets/primitives/devices/measure/device-sensor-generic.svg</file>
         <file>assets/primitives/devices/measure/device-temperature-sensor.svg</file>
         <file>assets/primitives/devices/measure/device-vibration-sensor.svg</file>
@@ -515,11 +548,6 @@
         <file>assets/primitives/icons/wizard/wizard-select-file.svg</file>
         <file>assets/primitives/icons/wizard/wizard-validation.svg</file>
         <file>assets/primitives/industrial-assets/README.md</file>
-        <file>assets/primitives/industrial-assets/catalog.json</file>
-        <file>assets/primitives/industrial-assets/components/component.industrial-metric-card.json</file>
-        <file>assets/primitives/industrial-assets/components/component.industrial-pump.json</file>
-        <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
-        <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
         <file>assets/primitives/overlay/overlay-camera-link.svg</file>
         <file>assets/primitives/overlay/overlay-data-tag.svg</file>
         <file>assets/primitives/overlay/overlay-device-selected.svg</file>

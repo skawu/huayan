@@ -55,6 +55,16 @@ QtObject {
     readonly property color stateStale: "#8A6A16"
     readonly property color stateSimulated: "#0E7490"
 
+    // ── 兼容别名 ──
+    // 历史页面引用了这些旧名称；统一映射到当前语义令牌，禁止页面自行定义第二套值。
+    readonly property color surfacePanelSoft: surfacePanelAlt
+    readonly property color surfaceCanvaser: surfaceCanvas
+    readonly property color surfacePanelLight: surfacePanel
+    readonly property color borderSubtleLight: borderSubtle
+    readonly property color brandPrimaryDark: brandPrimaryPressed
+    readonly property color fillReadOnlyBg: fillReadOnly
+    readonly property color stateCriticalRed: stateCritical
+
     // ── 边框 ──
     // 细分隔线/边框，实现映射（批准原型用浅灰描边）。
     readonly property color borderSubtle: "#E2E8F0"
@@ -81,7 +91,7 @@ QtObject {
             if (available.indexOf(candidates[i]) !== -1)
                 return candidates[i]
         }
-        return Qt.application.font.family
+        return Qt.font({pixelSize: 12}).family
     }
 
     // ── 字号（像素，G2 冻结字体层级）──

@@ -1,0 +1,152 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+import Huayan.DesignSystem 1.0
+
+import "../../../../common/qml/theme" as SharedTokens
+Rectangle {
+    property var tokens: SharedTokens.HySharedDesignTokens
+    id: card
+
+    // ── Public properties ──
+    property string templateTitle: ""
+    property string templateDesc: ""
+    property string templateCategory: ""
+    property color previewColor: HyTokens.brandPrimary
+    property string previewIcon: "◉"
+
+    implicitWidth: 260
+    implicitHeight: 280
+    radius: HyTokens.radiusLg
+    color: hoverHandler.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
+    border.width: 1
+    border.color: hoverHandler.hovered ? HyTokens.brandPrimaryHover : HyTokens.borderSubtle
+
+    scale: hoverHandler.hovered ? 1.03 : 1.0
+    Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    Behavior on border.color { ColorAnimation { duration: 150 } }
+    Behavior on color { ColorAnimation { duration: 150 } }
+
+    HoverHandler { id: hoverHandler }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        // ── Preview area ──
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 150
+            radius: HyTokens.radiusLg
+            color: Qt.darker(previewColor, 1.5)
+
+            // Bottom corners flat to merge with card body
+            Rectangle {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                height: HyTokens.radiusLg
+                color: parent.color
+            }
+
+            // Placeholder preview icon
+            Text {
+                anchors.centerIn: parent
+                text: previewIcon
+                color: previewColor
+                font.pixelSize: 48
+                font.family: HyTokens.fontFamily
+                opacity: 0.7
+            }
+
+            // Category badge
+            Rectangle {
+                anchors { top: parent.top; left: parent.left; margins: 8 }
+                implicitWidth: catLabel.implicitWidth + 16
+                implicitHeight: 22
+                radius: 4
+                color: "#1a000000"
+                border.width: 1
+                border.color: Qt.alpha(previewColor, 0.4)
+
+                Text {
+                    id: catLabel
+                    anchors.centerIn: parent
+                    text: card.templateCategory
+                    color: previewColor
+                    font.pixelSize: 10
+                    font.family: HyTokens.fontFamily
+                }
+            }
+        }
+
+        // ── Info area ──
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: 12
+            spacing: 4
+
+            Text {
+                Layout.fillWidth: true
+                text: card.templateTitle
+                color: HyTokens.textPrimary
+                font.pixelSize: 15
+                font.bold: true
+                font.family: HyTokens.fontFamily
+                elide: Text.ElideRight
+            }
+
+            Text {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                text: card.templateDesc
+                color: HyTokens.textSecondary
+                font.pixelSize: 12
+                font.family: HyTokens.fontFamily
+                wrapMode: Text.WordWrap
+                elide: Text.ElideRight
+                maximumLineCount: 2
+            }
+
+            Item { Layout.preferredHeight: 4 }
+
+            // ── Install button ──
+            Rectangle {
+                id: installBtn
+                Layout.fillWidth: true
+                implicitHeight: 34
+                radius: 6
+                color: btnHover.hovered ? tokens.colorAccent : HyTokens.brandPrimaryHover
+
+                Behavior on color { ColorAnimation { duration: 120 } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "安装"
+                    color: HyTokens.textOnAccent
+                    font.pixelSize: 13
+                    font.bold: true
+                    font.family: HyTokens.fontFamily
+                }
+
+                HoverHandler { id: btnHover }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: card.installClicked()
+                }
+            }
+        }
+    }
+
+    // ── Card click → detail ──
+    signal cardClicked()
+    signal installClicked()
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: card.cardClicked()
+        z: -1
+    }
+}

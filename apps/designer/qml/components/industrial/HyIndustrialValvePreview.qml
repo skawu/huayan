@@ -6,22 +6,32 @@ import Huayan.DesignSystem 1.0
 // 经 tagManager 绑定，不冒充实时工况。属性名对齐资产 bindableProperties。
 Item {
     id: root
+    property bool offlinePreview: false
     property string title: "阀门"
     property bool hasAlarm: false
+    readonly property bool observedAlarm: !root.offlinePreview && root.hasAlarm
     property var openPercent: null    // 开度 0~100
     property var medium: ""
 
-    readonly property bool hasOpen: root.openPercent !== undefined && root.openPercent !== null && String(root.openPercent) !== ""
-    readonly property real openPct: root.hasOpen ? Math.max(0, Math.min(100, parseFloat(root.openPercent))) : 50
-    readonly property color statusColor: root.hasAlarm ? HyTokens.stateCritical
-        : (root.openPct > 0 ? HyTokens.stateGood : HyTokens.textDisabled)
+    // 正式 descriptor 的开度是 double；只接受真正的 number 与有限范围。
+    // 数字文本/布尔/数组一律不在这里用 Number 猜测，避免 "0x10"、false、[42.5] 冒充有效开度。
+    readonly property bool openProvided: !root.offlinePreview && root.openPercent !== undefined
+        && root.openPercent !== null && String(root.openPercent).trim() !== ""
+    readonly property bool hasOpen: !root.offlinePreview && typeof root.openPercent === "number"
+        && isFinite(root.openPercent) && root.openPercent >= 0 && root.openPercent <= 100
+    readonly property bool openInvalid: root.openProvided && !root.hasOpen
+    readonly property real openPct: root.hasOpen ? root.openPercent : 0
+    readonly property color statusColor: root.observedAlarm ? HyTokens.stateCritical
+        : root.openInvalid ? HyTokens.textDisabled
+        : !root.hasOpen ? HyTokens.textDisabled
+        : (root.openPct > 0 ? HyTokens.stateGood : HyTokens.textSecondary)
 
     Rectangle {
         anchors.fill: parent
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -29,53 +39,78 @@ Item {
             anchors.right: parent.right
             anchors.margins: 8
             spacing: 4
-            visible: !root.hasOpen
-            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            visible: true
+            Rectangle {
+                width: 6; height: 6; radius: 3
+                color: root.observedAlarm ? HyTokens.stateCritical
+                    : root.openInvalid ? HyTokens.stateWarning
+                    : root.hasOpen ? HyTokens.stateGood : HyTokens.textDisabled
+                anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+                objectName: "valveSourceBadge"
+                text: root.hasOpen ? "设计/模拟 · 非现场"
+                    : root.observedAlarm ? "报警 · 开度未知"
+                    : root.openInvalid ? "无效开度"
+                    : "未接入 / 无数据"
+                color: HyTokens.textSecondary; font.pixelSize: 9
+            }
         }
 
-        Column {
+        Row {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 6
-            Row {
-                width: parent.width
-                spacing: 6
-                Rectangle { width: 8; height: 8; radius: 4; color: root.statusColor; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
-            }
-            // 阀体示意：菱形 + 开度条
+            anchors.margins: 10
+            spacing: 10
+
+            // 工艺本体：中性阀门 SVG，不带固定开度或运行色；开度/状态在右侧表现层。
             Item {
-                width: parent.width
-                height: Math.max(48, parent.height - 70)
-                Rectangle {
+                id: valveGraphicBox
+                width: Math.max(48, Math.min(parent.width * 0.44, parent.height * 1.625))
+                height: width / 1.625
+                anchors.verticalCenter: parent.verticalCenter
+                clip: true
+                Image {
+                    id: valveGraphic
+                    width: 260
+                    height: 160
                     anchors.centerIn: parent
-                    width: Math.min(parent.width, parent.height) * 0.7
-                    height: width
-                    rotation: 45
-                    radius: 6
-                    color: "transparent"
-                    border.width: 2
-                    border.color: root.statusColor
+                    scale: Math.min(valveGraphicBox.width / 260, valveGraphicBox.height / 160)
+                    transformOrigin: Item.Center
+                    source: "qrc:/assets/primitives/devices/fluid/device-valve-industrial-neutral-candidate.svg"
+                    fillMode: Image.PreserveAspectFit
+                    mipmap: true
+                }
+            }
+
+            Column {
+                width: parent.width - valveGraphicBox.width - parent.spacing
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                Row {
+                    width: parent.width
+                    spacing: 6
+                    Rectangle { width: 8; height: 8; radius: 4; color: root.statusColor; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
-                    anchors.centerIn: parent
-                    text: (root.hasOpen ? root.openPercent : "示例 50") + "%"
+                    objectName: "valveOpeningText"
+                    text: root.hasOpen ? ("开度 " + root.openPct + " %")
+                        : root.openInvalid ? "开度 — · 无效值" : "开度 —"
                     color: root.hasOpen ? HyTokens.textPrimary : HyTokens.textDisabled
-                    font.pixelSize: 13
-                    font.bold: true
+                    font.pixelSize: 12
                 }
-            }
-            Text {
-                text: (root.openPct > 0 ? "开启" : "关闭") + (root.hasAlarm ? " · 故障" : "")
-                color: root.hasAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
-                font.pixelSize: 11
-            }
-            Text {
-                visible: !root.hasOpen
-                text: "未连接实时数据（设计态示例）"
-                color: HyTokens.textSecondary
-                font.pixelSize: 10
+                Text {
+                    objectName: "valveStatusText"
+                    text: root.observedAlarm
+                        ? ("报警：故障 · " + (root.hasOpen
+                            ? (root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%")
+                            : "开度未知"))
+                        : root.hasOpen
+                            ? (root.openPct > 0 ? "开启 " + root.openPct + " %" : "关闭 0%")
+                            : root.openInvalid ? "无效开度，请修正输入" : "未接入 / 无数据"
+                    color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.textSecondary
+                    font.pixelSize: 11
+                }
             }
         }
     }

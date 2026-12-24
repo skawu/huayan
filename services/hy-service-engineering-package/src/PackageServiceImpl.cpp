@@ -2,13 +2,19 @@
 
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
+#include "runtime_native/ReleaseRevisionSequence.h"
+#include "runtime_native/RuntimePackageAdmission.h"
+
+#include <rapidjson/document.h>
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 namespace huayan::service::engineeringpackage {
 
@@ -53,6 +59,108 @@ std::string readTextFile(const std::filesystem::path& p)
     std::ostringstream ss;
     ss << in.rdbuf();
     return ss.str();
+}
+
+std::filesystem::path pathFromUtf8(std::string_view value)
+{
+    if (value.empty()) return {};
+    const auto* begin = reinterpret_cast<const char8_t*>(value.data());
+    return std::filesystem::path(std::u8string(begin, begin + value.size()));
+}
+
+std::string pathToUtf8(const std::filesystem::path& path)
+{
+    const auto value = path.u8string();
+    return std::string(reinterpret_cast<const char*>(value.data()), value.size());
+}
+
+bool manifestMatchesRecord(const std::string& manifest,
+                           const domain::engineering::RuntimePackage& record)
+{
+    namespace rt = huayan::infrastructure::runtime;
+    rapidjson::Document doc;
+    doc.Parse(manifest.data(), manifest.size());
+    if (doc.HasParseError() || !doc.IsObject()) return false;
+    const auto sourceIt = doc.FindMember("source");
+    if (sourceIt == doc.MemberEnd() || !sourceIt->value.IsObject()) return false;
+    const auto& source = sourceIt->value;
+    const auto matches = [&source](const char* key, const std::string& expected) {
+        const auto it = source.FindMember(key);
+        return it != source.MemberEnd() && it->value.IsString()
+            && std::string_view(it->value.GetString(), it->value.GetStringLength()) == expected;
+    };
+    const auto sequence = rt::readRevisionSequence(source, "projectRevision");
+    return matches("projectId", record.projectId)
+        && matches("releaseBaselineId", record.releaseBaselineId)
+        && record.projectRevision > 0 && sequence
+        && *sequence == static_cast<std::uint64_t>(record.projectRevision);
+}
+
+domain::engineering::PackageValidationResult validateFormalRecord(
+    const domain::engineering::RuntimePackage& pkg,
+    const std::filesystem::path& directory)
+{
+    namespace rt = huayan::infrastructure::runtime;
+    domain::engineering::PackageValidationResult result;
+    result.packageId = pkg.packageId;
+    result.passed = false;
+    const auto reject = [&result, &pkg](std::string code, std::string message) {
+        result.items.push_back({"error", std::move(code), std::move(message), pkg.packageId});
+    };
+
+    if (pkg.formalPackageDir.empty()) {
+        reject("PACKAGE_FORMAL_ADMISSION_UNAVAILABLE", "legacy summary is not a formal RuntimePackage");
+        result.summary = "failed";
+        return result;
+    }
+    if (directory.empty() || pkg.packageId.empty() || pkg.packageVersion.empty()
+        || pkg.projectId.empty() || pkg.projectRevision <= 0 || pkg.snapshotId.empty()
+        || pkg.releaseBaselineId.empty() || pkg.manifestJson.empty()
+        || pkg.packageDigest.size() != 64 || pkg.contentHash != pkg.packageDigest) {
+        reject("PACKAGE_FORMAL_RECORD_INVALID", "formal package record has missing or inconsistent identity");
+        result.summary = "failed";
+        return result;
+    }
+    for (const auto& ref : pkg.assetRefs) {
+        if (ref.status == "missing") reject("PACKAGE_ASSET_MISSING", "asset missing: " + ref.assetId);
+        if (ref.status == "version_conflict") {
+            reject("PACKAGE_ASSET_VERSION_CONFLICT", "asset version mismatch: " + ref.assetId);
+        }
+    }
+    if (!result.items.empty()) {
+        result.summary = "failed";
+        return result;
+    }
+
+    try {
+        const rt::RuntimePackageAdmission native;
+        const auto admitted = native.admit(directory);
+        if (!admitted.admitted || !admitted.package) {
+            reject("PACKAGE_FORMAL_ADMISSION_FAILED", "native RuntimePackage admission refused the directory");
+            for (const auto& d : admitted.diagnostics) {
+                result.items.push_back({"error", d.code, d.message, d.path});
+            }
+            result.summary = "failed";
+            return result;
+        }
+        const auto& actual = *admitted.package;
+        if (actual.packageId != pkg.packageId || actual.packageVersion != pkg.packageVersion
+            || actual.snapshotId != pkg.snapshotId || actual.packageDigest != pkg.packageDigest
+            || actual.manifestJson != pkg.manifestJson
+            || !manifestMatchesRecord(actual.manifestJson, pkg)) {
+            reject("PACKAGE_FORMAL_RECORD_MISMATCH", "verified package identity differs from repository record");
+            result.summary = "failed";
+            return result;
+        }
+    } catch (const std::exception& e) {
+        reject("PACKAGE_FORMAL_ADMISSION_FAILED", e.what());
+        result.summary = "failed";
+        return result;
+    }
+
+    result.passed = true;
+    result.summary = "passed";
+    return result;
 }
 
 }  // namespace
@@ -353,6 +461,15 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
         return result;
     }
 
+    std::error_code canonicalEc;
+    const auto formalDir = std::filesystem::canonical(pathFromUtf8(r.packageDir), canonicalEc);
+    if (canonicalEc) {
+        result.status = "failed";
+        result.errorCode = "PACKAGE_FORMAL_BUILD_FAILED";
+        result.errorMessage = "cannot resolve formal package directory: " + canonicalEc.message();
+        return result;
+    }
+
     // Persist a RuntimePackage record so the release flow (get/validate/export) can
     // find it by the native packageId and carry the verifiable packageDigest forward.
     // E2: snapshotId / projectRevision / releaseBaselineId / formalPackageDir are
@@ -367,9 +484,9 @@ domain::engineering::PackageBuildResult PackageServiceImpl::buildFormalRuntimePa
     pkg.snapshotId = r.snapshotId;
     pkg.packageDigest = r.packageDigest;
     pkg.releaseBaselineId = r.releaseBaselineId;
-    pkg.formalPackageDir = r.packageDir;
+    pkg.formalPackageDir = pathToUtf8(formalDir);
     pkg.contentHash = r.packageDigest;  // native integrity digest is the package content hash
-    pkg.manifestJson = readTextFile(std::filesystem::path(r.manifestPath));
+    pkg.manifestJson = readTextFile(pathFromUtf8(r.manifestPath));
     // B1 (P0-G): the release author is the approver bound into the SIGNED bundle,
     // not a free parameter supplied by the caller.
     pkg.createdBy = bundle.approval.approver;
@@ -416,9 +533,15 @@ domain::engineering::PackageValidationResult PackageServiceImpl::validateRuntime
 domain::engineering::PackageValidationResult PackageServiceImpl::runValidation(
     const domain::engineering::RuntimePackage& pkg) const
 {
+    if (!pkg.formalPackageDir.empty()) {
+        return validateFormalRecord(pkg, pathFromUtf8(pkg.formalPackageDir));
+    }
+
     domain::engineering::PackageValidationResult result;
     result.packageId = pkg.packageId;
-    result.passed = true;
+    result.passed = false;
+    result.items.push_back({"error", "PACKAGE_FORMAL_ADMISSION_UNAVAILABLE",
+        "legacy summary is not a formal RuntimePackage", pkg.packageId});
 
     if (pkg.packageId.empty()) {
         result.passed = false;
@@ -492,27 +615,17 @@ domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackag
 
     bool ok = false;
     if (!pkg->formalPackageDir.empty()) {
-        // E2: export the EXACT formal directory package (manifest + runtime-snapshot +
-        // resources) so an independent Runtime can re-admit it. Atomic: staging -> rename.
-        std::error_code ec;
-        if (std::filesystem::exists(normalized, ec)) {
-            throw std::runtime_error("PACKAGE_EXPORT_FAILED: export path exists");
+        const auto validation = runValidation(*pkg);
+        if (!validation.passed) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: formal package validation failed");
         }
-        auto staging = normalized;
-        staging += ".staging";
-        std::filesystem::remove_all(staging, ec);
-        std::filesystem::copy(std::filesystem::path(pkg->formalPackageDir), staging,
-                              std::filesystem::copy_options::recursive, ec);
-        if (ec) {
-            std::filesystem::remove_all(staging, ec);
-            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot copy formal package");
+        ok = m_repository->exportFormalDirectoryTo(
+            *pkg, normalized, [&pkg](const std::filesystem::path& staged) {
+                return validateFormalRecord(*pkg, staged).passed;
+            });
+        if (!ok) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot publish formal package");
         }
-        std::filesystem::rename(staging, normalized, ec);
-        if (ec) {
-            std::filesystem::remove_all(staging, ec);
-            throw std::runtime_error("PACKAGE_EXPORT_FAILED: cannot publish exported package");
-        }
-        ok = true;
     } else {
         ok = m_repository->exportPackageTo(*pkg, normalized);
     }

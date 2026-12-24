@@ -90,6 +90,9 @@ void checkMetricDisplay(QQmlEngine& engine)
               && !w->property("__statusVisible").toBool(),
           "metric display: stale retains historical value (marked 历史) but not NORMAL");
     w->setProperty("tagFreshness", QStringLiteral("fresh"));
+    check(!w->property("__statusVisible").toBool(),
+          "metric display: unknown connection cannot present Fresh Good as normal");
+    w->setProperty("tagConnectivity", QStringLiteral("connected"));
     check(w->property("__displayValue").toString() == QStringLiteral("0")
               && w->property("__statusVisible").toBool(),
           "metric display: fresh Good zero may show NORMAL");
@@ -132,6 +135,9 @@ void checkIndustrialComponentState(QQmlEngine& engine)
                   && labeled->property("__qualityLabel").toString() == QString::fromUtf8("陈旧·历史"),
               "labeled value: stale keeps historical value (marked) but not normal status");
         labeled->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(!labeled->property("__statusVisible").toBool(),
+              "labeled value: unknown connection cannot present Fresh Good as normal");
+        labeled->setProperty("tagConnectivity", QStringLiteral("connected"));
         check(labeled->property("__displayValue").toString() == QStringLiteral("86.5")
                   && labeled->property("__statusVisible").toBool(),
               "labeled value: fresh Good restores value and status");
@@ -219,6 +225,10 @@ void checkIndustrialComponentState(QQmlEngine& engine)
               "pump: never-observed is offline and not running");
 
         pump->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h · 连接未知")
+                  && !pump->property("__effectiveIsRunning").toBool(),
+              "pump: unknown connection retains explicitly marked historical value");
+        pump->setProperty("tagConnectivity", QStringLiteral("connected"));
         check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h · 陈旧")
                   && pumpText("pumpRpmValue") == QString::fromUtf8("—")
                   && pump->property("__effectiveCurrentState").toInt() == 3
