@@ -719,9 +719,8 @@ int main(int argc, char* argv[])
     }
 
     // ── 7. 面板主交互自给验证（bindings 绑定提交写回本地模型）──────────────────
-    // bindings/actionEditor 原为宿主驱动面板：壳内 selectedItem 为空 → 列表恒空、Apply 无效。
-    // 现默认样例节点且 commit 写回本地 nodeData；此处真实调用 commitBinding 并
-    // 断言 bindingList 增长，证明无宿主时面板可演示。
+    // 正式 Shell 必须使用工程权威数据；不允许演示节点或未接入的动作编辑。
+    // 调用 commitBinding 并校验保存后的实际 canonical 工程文件。
     {
         QVariantMap tagDef;
         tagDef.insert(QStringLiteral("name"), QStringLiteral("Belt101.runHours"));
@@ -749,6 +748,12 @@ int main(int argc, char* argv[])
     {
         QObject* bindingsPage = currentPageItem(window);
         const bool hasItem = bindingsPage != nullptr;
+        QObject* actionEditor = hasItem ? bindingsPage->findChild<QObject*>(QStringLiteral("bindingsActionEditor")) : nullptr;
+        check(hasItem && actionEditor && !actionEditor->property("visible").toBool()
+            && !actionEditor->property("enabled").toBool()
+            && !bindingsPage->property("actionEditingAvailable").toBool()
+            && bindingsPage->property("actionList").toList().isEmpty(),
+            "formal bindings never exposes unconnected or demo action editor");
         const int before = hasItem ? bindingsPage->property("bindingList").value<QVariantList>().size() : -1;
         if (hasItem) {
             bindingsPage->setProperty("bindingProperty", QVariant(QStringLiteral("value")));
@@ -781,6 +786,20 @@ int main(int argc, char* argv[])
         }
         check(hasItem && matches && after == before,
               QStringLiteral("bindings.commitBinding replaces exact existing value in authority: before=%1 after=%2 match=%3").arg(before).arg(after).arg(matches));
+    }
+
+    // 工程结构只投影真实起始画面，跳转权威画面管理器，不维护第二套导航编辑数据。
+    invokeBool(window, "activatePage", QVariant(QStringLiteral("projectStructure")));
+    QTest::qWait(60);
+    {
+        QObject* structure = currentPageItem(window);
+        QObject* openManager = structure ? structure->findChild<QObject*>(QStringLiteral("projectStructureOpenPageManager")) : nullptr;
+        check(structure && structure->property("startPageId").toString() == window->property("overviewEntryPageId").toString()
+            && !structure->property("navTargets").isValid() && openManager,
+            "project structure uses authoritative entry and has no synthetic navigation model");
+        if (openManager) emitSignal0(openManager, "clicked");
+        QTest::qWait(60);
+        expectPage(QStringLiteral("projectStructure"), "openPageManager", currentPageItem(window), QStringLiteral("pageManager"));
     }
 
     // ── 8. canvas 画布交互自给验证（Insert 写回本地 widget 模型）────────────────
