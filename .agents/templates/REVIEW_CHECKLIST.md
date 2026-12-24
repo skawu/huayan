@@ -4,7 +4,7 @@
 
 ## 可审查性
 
-- [ ] PR、linked Issue、base SHA 和 head SHA 已记录
+- [ ] PR、关联禅道研发需求/任务或Bug、base SHA 和 head SHA 已记录
 - [ ] changed-file count 与完整 patch 可读取
 - [ ] Atomic Gate、Owner Gate、依赖和开放冲突状态明确
 - [ ] Review 基于当前 head；head 变化后已重新审查
@@ -27,7 +27,7 @@
 
 仅在 changed files 或风险触发时勾选：
 
-- [ ] QML/UI：resource、qmldir、import、状态、启动和视觉证据
+- [ ] QML/UI：resource、qmldir、import、状态、启动和视觉证据；涉及 Designer 产品任务、布局/交互及实际用户体验时，必须按 [Designer 产品级设计与实机体验自审 Checklist](DESIGNER_PRODUCT_REVIEW_CHECKLIST.md) 独立判定设计、功能与体验，不以技术门禁代替。
 - [ ] CMake/build/package：target、source、resource、dependency、Scope、install、test
 - [ ] Dependency：来源、版本、SPDX/许可证、离线性、供应链、Owner Gate
 - [ ] Workflow：permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate
