@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Huayan.DesignSystem
 
 // HyToolButton —— 工具按钮原语（图标 + 可选文字）。
@@ -26,6 +27,11 @@ Item {
 
     property string text: ""
     property url iconSource: ""
+    // 工具栏可选择结构化浅色描边或主操作强调；默认保持既有原语行为。
+    property bool outlined: false
+    property bool accent: false
+    // 可选 16×16 单色矢量轮廓；颜色跟随控件状态，不引入不同风格/位图。
+    property string glyphPath: ""
     property string tooltipText: ""
     property bool checkable: false
     property bool checked: false
@@ -64,6 +70,8 @@ Item {
 
     readonly property color resolvedFill: {
         if (!root.enabled) return HyTheme.controlDisabledFill
+        if (root.accent) return root.effectivePressed ? HyTokens.brandPrimaryPressed
+            : ma.containsMouse ? HyTokens.brandPrimaryHover : HyTokens.brandPrimary
         if (root.effectivePressed) return HyTheme.controlFillPressed
         if (root._selected) return HyTheme.controlSelectedFill
         if (ma.containsMouse) return HyTheme.controlFillHover
@@ -71,13 +79,15 @@ Item {
     }
     readonly property color resolvedText: {
         if (!root.enabled) return HyTheme.controlDisabledText
+        if (root.accent) return HyTokens.textOnAccent
         if (root._selected) return HyTheme.controlSelectedText
         return HyTheme.controlText
     }
     readonly property color resolvedBorder: {
         if (!root.enabled) return HyTheme.controlDisabledBorder
+        if (root.accent) return HyTokens.brandPrimary
         if (root._selected) return HyTheme.controlSelectedBorder
-        return "transparent"
+        return root.outlined ? HyTokens.borderStrong : "transparent"
     }
 
     readonly property string controlState: {
@@ -119,8 +129,22 @@ Item {
         spacing: HyTokens.controlGap
         layoutDirection: Qt.LeftToRight
 
+        Shape {
+            visible: root.glyphPath.length > 0
+            Layout.preferredWidth: HyTokens.iconSizeSm
+            Layout.preferredHeight: HyTokens.iconSizeSm
+            ShapePath {
+                strokeColor: root.resolvedText
+                strokeWidth: 1.35
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: root.glyphPath }
+            }
+        }
+
         Image {
-            visible: root.iconSource !== ""
+            visible: root.glyphPath.length === 0 && root.iconSource !== ""
             source: root.iconSource
             Layout.preferredWidth: HyTokens.iconSizeSm
             Layout.preferredHeight: HyTokens.iconSizeSm

@@ -38,21 +38,24 @@ ApplicationWindow {
 
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
-    // 窄窗适配（审计 P0-9）：<1440 收为 48px 图标条；入口态/工程态共用同一表达式，几何守恒不变。
-    readonly property int activityBarWidth: root.width < 1440 ? 48 : 76
-    readonly property int activityButtonSize: root.width < 1440 ? 40 : 64
+    // 工作台布局：中央编辑优先；资源和检查器均有最小可用宽度，窄屏切换而非挤成细条。
+    readonly property int activityBarWidth: root.width < 1000 ? 56 : 72
+    readonly property int activityButtonSize: root.width < 1000 ? 48 : 60
+    readonly property int activityRowHeight: root.height < 620 ? 46 : 58
+    readonly property bool compactHeader: root.width < 1160
     property int contextTreeWidth: 248
     property int inspectorWidth: 320
-    // 工作台宽度预算：中央编辑器优先（至少 480 逻辑像素），左右栏按用户期望宽度在
-    // 实际余量内收敛；窄窗不把中央挤到不可操作，宽窗恢复用户期望宽度（期望值不被改写）。
-    readonly property int centerMinWidth: 480
+    property bool contextPanelExpanded: true
+    readonly property int centerMinWidth: root.width < 1000 ? 320 : 480
     readonly property int sideBudget: Math.max(0, root.width - root.activityBarWidth - root.centerMinWidth)
-    readonly property int effectiveContextWidth: root.workbench.shell.contextPanel.visible
-        ? Math.max(0, Math.min(root.contextTreeWidth, Math.floor(root.sideBudget / 2))) : 0
-    readonly property int effectiveInspectorWidth: root.inspectorExpanded
-        ? Math.max(0, Math.min(root.inspectorWidth,
-            Math.max(0, root.sideBudget - root.effectiveContextWidth))) : 0
-    readonly property int problemsHeight: 156
+    readonly property bool inspectorRequested: root.workbench.shell.inspector.visible && root.sideBudget >= 240
+    readonly property bool contextRequested: root.workbench.shell.contextPanel.visible && root.contextPanelExpanded
+    readonly property int effectiveContextWidth: contextRequested && root.sideBudget >= 180
+        && (!inspectorRequested || root.sideBudget >= 460)
+        ? Math.min(root.contextTreeWidth, root.sideBudget - (inspectorRequested ? 280 : 0)) : 0
+    readonly property int effectiveInspectorWidth: inspectorRequested
+        ? Math.min(root.inspectorWidth, root.sideBudget - root.effectiveContextWidth) : 0
+    readonly property int problemsHeight: Math.max(120, Math.min(220, Math.floor(root.height * 0.24)))
     // 业务语义判断集中在此，避免界面层继续散落原型路由号。
     readonly property string canvasPageKey: Intents.PAGES.canvas
     readonly property string validationPageKey: Intents.PAGES.validation
@@ -198,7 +201,7 @@ ApplicationWindow {
     }
 
     // Follow actual width until the engineer explicitly toggles the inspector.
-    property bool inspectorExpanded: width >= 1500
+    property bool inspectorExpanded: width >= 1240
     property string activeWorkspaceId: "project"
     // 画面工作区子模式：browse / presentationDefinition / presentationInstances。
     property string libraryMode: "browse"
@@ -3509,23 +3512,29 @@ ApplicationWindow {
 
     header: Rectangle {
         objectName: "appHeaderUnit"
-        implicitHeight: 56
+        implicitHeight: root.compactHeader ? 88 : 56
         color: HyTokens.surfacePanel
         border.color: HyTokens.borderSubtle
         border.width: HyTokens.borderWidthDefault
 
-        RowLayout {
+        GridLayout {
             anchors.fill: parent
-            anchors.leftMargin: root.width < 1500 ? HyTokens.spaceSm : HyTokens.spaceLg
-            anchors.rightMargin: root.width < 1500 ? HyTokens.spaceSm : HyTokens.spaceLg
-            spacing: root.width < 1500 ? HyTokens.spaceXs : HyTokens.spaceMd
+            anchors.margins: HyTokens.spaceSm
+            columns: root.compactHeader ? 1 : 2
+            columnSpacing: HyTokens.spaceLg
+            rowSpacing: HyTokens.spaceXs
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: HyTokens.spaceSm
 
             // 工程身份是页面内唯一产品状态标识；产品品牌由系统标题栏表达，不在应用页头重复。
             Rectangle {
                 objectName: "shellProjectIdentity"
                 Layout.preferredHeight: 32
+                Layout.minimumWidth: 112
+                Layout.preferredWidth: Math.min(220, projectIdentityText.implicitWidth + 34)
                 Layout.maximumWidth: 220
-                implicitWidth: Math.min(220, projectIdentityText.implicitWidth + 34)
                 radius: HyTokens.radiusSm
                 color: HyTokens.surfacePanelAlt
                 border.width: HyTokens.borderWidthDefault
@@ -3637,53 +3646,35 @@ ApplicationWindow {
                 }
             }
 
-            Item { Layout.fillWidth: true }
+                Item { Layout.fillWidth: true }
+            }
+            RowLayout {
+                Layout.fillWidth: root.compactHeader
+                Layout.fillHeight: true
+                Layout.alignment: root.compactHeader ? Qt.AlignLeft : Qt.AlignRight
+                spacing: root.compactHeader ? HyTokens.spaceXs : HyTokens.spaceSm
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
             // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（canvas）预览态。
-            Rectangle {
-                // 只在真正展示/预览工程数据的页面出现，避免启动、设置、发布等页的无关状态噪音。
+            HyToolButton {
+                objectName: "topbar-simulationMode"
+                outlined: true
+                glyphPath: "M1.5 9 H4 L6 4 L9 12 L11 7 H14.5"
                 visible: root.workbench.shell.appHeader.modeBoundary.visible
-                Layout.leftMargin: HyTokens.spaceMd
-                radius: 12
-                Layout.preferredHeight: 22
-                width: modeLabel.width + 18
-                // 统一浅色语义色：演示数据用警告浅底，未连接用中性浅底。
-                color: HyTokens.surfacePanelAlt
-                border.color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.borderStrong
-                border.width: 1
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
-                }
-
-                Text {
-                    id: modeLabel
-                    anchors.centerIn: parent
-                    // 诚实说明数据来源：模拟预览开启=演示数据；关闭≠已接入真实数据源，
-                    // 仅表示离线只读，绝不冒充“真实模式/REAL 现场接入”（#1177 U4 边界）。
-                    // 窄屏用短标签，完整边界说明放 ToolTip，避免挤掉右侧工程命令。
-                    text: root.width < 1500
-                          ? (root.simulationPreviewEnabled ? "模拟预览" : "离线只读")
-                          : (root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源")
-                    color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.textSecondary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: 11
-                    font.weight: Font.Bold
-                }
-                ToolTip {
-                    visible: modeHover.hovered
-                    text: root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源"
-                    delay: 400
-                }
-                HoverHandler { id: modeHover }
+                text: root.simulationPreviewEnabled ? "模拟预览" : "离线只读"
+                checkable: false
+                tooltipText: root.simulationPreviewEnabled
+                    ? "当前为模拟数据，未连接实时数据源；切换至离线只读"
+                    : "当前离线只读，未连接实时数据源；切换至模拟预览"
+                Accessible.description: tooltipText
+                onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
             }
 
             // 顶栏是全局命令单元；每个按钮的可见性来自 shell 单元契约，不再按页面临时判断。
             HyToolButton {
                 objectName: "topbar-new"
+                outlined: true
+                glyphPath: "M3 1.5 H10 L14 5.5 V14.5 H3 Z M10 1.5 V5.5 H14 M6 9 H11 M8.5 6.5 V11.5"
                 text: "新建"
                 visible: root.workbench.shell.appHeader.entryCommands.visible
                 tooltipText: "创建新的空白工程 (Ctrl+N)"
@@ -3691,6 +3682,8 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-openFile"
+                outlined: true
+                glyphPath: "M1.5 4 H6 L8 2.5 H14 V6 M1.5 4 V13.5 H13 L15.2 6.5 H5 L1.5 13.5"
                 text: "打开"
                 visible: root.workbench.shell.appHeader.entryCommands.visible
                 tooltipText: "打开已有工程文件 (Ctrl+O)"
@@ -3704,6 +3697,9 @@ ApplicationWindow {
 
             HyToolButton {
                 objectName: "topbar-save"
+                outlined: true
+                accent: root.projectDirty
+                glyphPath: "M2 2 H11 L14 5 V14 H2 Z M5 2 V6 H11 V2 M5 14 V10 H11 V14"
                 text: "保存"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSave
@@ -3712,6 +3708,8 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-saveAs"
+                outlined: true
+                glyphPath: "M2 2 H11 L14 5 V10 M2 2 V14 H8 M5 2 V6 H11 V2 M9 12 H15 M12 9 V15"
                 text: root.width < 1500 ? "另存" : "另存为"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSaveAs
@@ -3725,6 +3723,8 @@ ApplicationWindow {
 
             HyToolButton {
                 objectName: "topbar-validate"
+                outlined: true
+                glyphPath: "M2 2 H14 V14 H2 Z M4.5 8 L7 10.5 L11.5 5.5"
                 text: "校验"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canValidate
@@ -3735,6 +3735,8 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-preview"
+                outlined: true
+                glyphPath: "M4 2 L13 8 L4 14 Z"
                 text: "预览"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPreview
@@ -3743,11 +3745,15 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-publish"
+                outlined: true
+                glyphPath: "M8 2 V10 M4.5 5.5 L8 2 L11.5 5.5 M2 10 V14 H14 V10"
                 text: root.width < 1500 ? "发布" : "发布准备"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPublish
                 tooltipText: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
                 onClicked: root.executeLifecycleAction("publish")
+            }
+                Item { Layout.fillWidth: true; visible: root.compactHeader }
             }
         }
     }
@@ -3777,6 +3783,7 @@ ApplicationWindow {
                 // 工程文件位置是环境事实，放在状态栏而非重复工程身份；完整路径见顶栏工程身份 ToolTip。
                 visible: root.workbench.identity.hasProject
                 text: String(root.workbench.identity.projectFileName || "")
+                Layout.maximumWidth: Math.min(260, root.width * 0.22)
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontCodeFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -3826,15 +3833,15 @@ ApplicationWindow {
             visible: root.workbench.shell.workspaceNav.visible
             Layout.preferredWidth: root.activityBarWidth
             Layout.fillHeight: true
-            color: HyTokens.surfacePanel
-            border.color: HyTokens.borderSubtle
+            color: HyTokens.surfacePanelAlt
+            border.color: HyTokens.borderStrong
             border.width: HyTokens.borderWidthDefault
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.topMargin: HyTokens.spaceSm
                 anchors.bottomMargin: HyTokens.spaceSm
-                spacing: HyTokens.spaceSm
+                spacing: root.height < 620 ? HyTokens.spaceXs : HyTokens.spaceSm
 
                 Repeater {
                     model: root.workspaceCatalog
@@ -3842,10 +3849,10 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.activityButtonSize + 6
+                        Layout.preferredHeight: root.activityRowHeight
                         // 审计 P0-4：七工作区进键盘焦点链；checked 表达当前工作区（单选语义）。
                         objectName: "activity-" + modelData.id
-                        activeFocusOnTab: true
+                        activeFocusOnTab: root.workbench.shell.workspaceNav.interactive || modelData.id === "project"
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData.label
                         Accessible.description: modelData.id !== "project" && !root.workbench.shell.workspaceNav.interactive
@@ -3853,30 +3860,37 @@ ApplicationWindow {
                         Accessible.checkable: true
                         Accessible.checked: root.activeWorkspaceId === modelData.id
                         Accessible.focusable: true
-                        Keys.onReturnPressed: root.activateWorkspace(modelData.id)
-                        Keys.onSpacePressed: root.activateWorkspace(modelData.id)
+                        Keys.onReturnPressed: { if (activeFocusOnTab) root.activateWorkspace(modelData.id) }
+                        Keys.onSpacePressed: { if (activeFocusOnTab) root.activateWorkspace(modelData.id) }
 
                         Rectangle {
                             id: activityButton
                             anchors.centerIn: parent
                             width: root.activityButtonSize
-                            height: root.activityButtonSize - 6
+                            height: root.activityRowHeight - 4
                             radius: HyTokens.radiusMd
                             color: root.activeWorkspaceId === parent.modelData.id
                                    ? HyTokens.selectionBackground
                                    : activityHover.hovered
                                      ? HyTokens.surfacePanelAlt
                                      : "transparent"
-                            border.color: root.activeWorkspaceId === parent.modelData.id
-                                          ? HyTokens.brandPrimary
-                                          : "transparent"
-                            border.width: HyTokens.borderWidthDefault
+                            border.color: parent.activeFocus || root.activeWorkspaceId === parent.modelData.id
+                                          ? HyTokens.brandPrimary : "transparent"
+                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: HyTokens.selectionBarWidth
+                                color: HyTokens.brandPrimary
+                                visible: root.activeWorkspaceId === activityButton.parent.modelData.id
+                            }
 
                             // 工作区矢量图标
                             Shape {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.top: parent.top
-                                anchors.topMargin: 7
+                                anchors.topMargin: root.height < 620 ? 2 : 6
                                 width: 24
                                 height: 24
                                 layer.enabled: true
@@ -3913,10 +3927,9 @@ ApplicationWindow {
                             }
 
                             Text {
-                                visible: root.width >= 1440
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 5
+                                anchors.bottomMargin: 3
                                 text: activityButton.parent.modelData.label
                                 color: root.activeWorkspaceId === activityButton.parent.modelData.id
                                        ? HyTokens.brandPrimary
@@ -3952,8 +3965,11 @@ ApplicationWindow {
 
         Rectangle {
             objectName: "contextPanelUnit"
-            visible: root.workbench.shell.contextPanel.visible
+            visible: root.workbench.shell.contextPanel.visible && root.effectiveContextWidth > 0
+            clip: true
             Layout.preferredWidth: root.effectiveContextWidth
+            Layout.minimumWidth: root.effectiveContextWidth
+            Layout.maximumWidth: root.effectiveContextWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
@@ -4076,7 +4092,7 @@ ApplicationWindow {
                 objectName: "editorTabBar"
                 visible: root.workbench.shell.editorTabs.visible
                 Layout.fillWidth: true
-                implicitHeight: root.workbench.shell.editorTabs.visible ? 34 : 0
+                implicitHeight: root.workbench.shell.editorTabs.visible ? 38 : 0
                 color: HyTokens.surfacePanel
                 border.width: root.workbench.shell.editorTabs.visible ? 1 : 0
                 border.color: HyTokens.borderSubtle
@@ -4115,14 +4131,25 @@ ApplicationWindow {
                                     readonly property bool isActiveTab: root.activeSessionKey === modelData.key
                                     readonly property bool isObjectTab: modelData.type === "object"
 
-                                    Layout.preferredHeight: 26
+                                    Layout.preferredHeight: 30
                                     Layout.alignment: Qt.AlignVCenter
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: editorSessionTab.modelData.title
+                                    Accessible.checkable: true
+                                    Accessible.checked: editorSessionTab.isActiveTab
                                     Layout.maximumWidth: 240
                                     Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 46 : 26))
                                     radius: 4
                                     color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
-                                    border.width: isActiveTab ? 1 : 0
-                                    border.color: HyTokens.borderSubtle
+                                    border.width: activeFocus ? HyTokens.focusRingWidth : (isActiveTab ? 1 : 0)
+                                    border.color: activeFocus ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                                    Rectangle {
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        height: HyTokens.selectionBarThickness
+                                        color: HyTokens.brandPrimary
+                                        visible: editorSessionTab.isActiveTab
+                                    }
 
                                     Text {
                                         id: tabText
@@ -4151,8 +4178,7 @@ ApplicationWindow {
                                         TapHandler { onTapped: root.closeObjectTab(editorSessionTab.modelData.key) }
                                     }
 
-                                    TapHandler {
-                                        onTapped: {
+                                    function activateSession() {
                                             if (editorSessionTab.isObjectTab) {
                                                 root.activateObjectTab(editorSessionTab.modelData.kind,
                                                                        editorSessionTab.modelData.objectId,
@@ -4162,8 +4188,10 @@ ApplicationWindow {
                                             } else {
                                                 root.activatePage(editorSessionTab.modelData.pageId)
                                             }
-                                        }
                                     }
+                                    Keys.onReturnPressed: editorSessionTab.activateSession()
+                                    Keys.onSpacePressed: editorSessionTab.activateSession()
+                                    TapHandler { onTapped: editorSessionTab.activateSession() }
                                 }
                             }
                         }
@@ -4177,9 +4205,26 @@ ApplicationWindow {
 
                     // 固定动作区不随页签滚动；窄屏下仍可达。
                     HyToolButton {
+                        objectName: "toggleResourcePanel"
+                        outlined: true
+                        visible: root.workbench.shell.contextPanel.visible
+                        text: root.width < 1000 ? "资源" : (root.effectiveContextWidth > 0 ? "隐藏资源" : "显示资源")
+                        tooltipText: root.effectiveContextWidth > 0 ? "隐藏资源树" : "显示资源树"
+                        checkable: false
+                        onClicked: {
+                            if (root.effectiveContextWidth > 0) root.contextPanelExpanded = false
+                            else {
+                                root.contextPanelExpanded = true
+                                if (root.sideBudget < 460) root.inspectorExpanded = false
+                            }
+                        }
+                    }
+                    HyToolButton {
                         objectName: "toggleContextInspector"
+                        outlined: true
                         visible: root.workbench.shell.inspectorToggle.visible
-                        text: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
+                        text: root.width < 1000 ? "属性" : (root.inspectorExpanded ? "隐藏检查器" : "显示检查器")
+                        tooltipText: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
 
@@ -4197,7 +4242,7 @@ ApplicationWindow {
                         Text {
                             id: maturityText
                             anchors.centerIn: parent
-                            text: parent.maturity === "placeholder" ? "占位 · 未实现" : "草稿能力 · 工程事实未完整"
+                            text: parent.maturity === "placeholder" ? "当前不可用" : "部分能力"
                             font.pixelSize: 11
                             font.family: HyTokens.fontFamily
                             color: parent.maturity === "placeholder" ? HyTokens.textSecondary : HyTokens.stateWarning
@@ -4833,19 +4878,26 @@ ApplicationWindow {
 
                     // 显示 runValidation 的真实结果；未运行校验时给出诚实的空状态，
                     // 不写「AT-02 / 后续任务接入」之类内部阶段说明。
-                    ColumnLayout {
+                    ScrollView {
+                        id: issueScroll
+                        objectName: "diagnosticsIssueScroll"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.margins: HyTokens.spaceMd
+                        Layout.margins: HyTokens.spaceSm
                         visible: root.workbench.shell.diagnostics.expanded
-                        spacing: HyTokens.spaceSm
-
+                        clip: true
+                        contentWidth: availableWidth
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ColumnLayout {
+                            width: issueScroll.availableWidth
+                            spacing: HyTokens.spaceSm
                         Text {
                             Layout.fillWidth: true
                             visible: !root.validationRan || root.asNativeArray(root.validationErrors).length === 0
                             text: root.workbench.lifecycle.summary || "当前工程暂无可展示的校验说明。"
-                            color: root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
-                                ? HyTokens.stateWarning : HyTokens.stateGood
+                            color: !root.validationRan ? HyTokens.textSecondary
+                                : root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
+                                    ? HyTokens.stateWarning : HyTokens.stateGood
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeBody
                             wrapMode: Text.WordWrap
@@ -4858,13 +4910,17 @@ ApplicationWindow {
                             delegate: Text {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                text: "• " + String((modelData && modelData.message) ? modelData.message : "")
+                                text: (modelData && modelData.level === "warning" ? "警告 · " : "错误 · ") + String((modelData && modelData.message) ? modelData.message : "")
                                     + ((modelData && (modelData.pageId || modelData.objectId)) ? "  ↩ 点击定位" : "")
                                 color: (modelData && modelData.level === "warning")
                                     ? HyTokens.stateWarning : HyTokens.stateCritical
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: HyTokens.fontSizeBody
                                 wrapMode: Text.WordWrap
+                                activeFocusOnTab: !!(modelData && (modelData.pageId || modelData.objectId))
+                                font.underline: activeFocus
+                                Keys.onReturnPressed: { if (activeFocusOnTab) root.jumpToIssue(modelData) }
+                                Keys.onSpacePressed: { if (activeFocusOnTab) root.jumpToIssue(modelData) }
                                 MouseArea {
                                     anchors.fill: parent
                                     enabled: !!(modelData && (modelData.pageId || modelData.objectId))
@@ -4873,7 +4929,7 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        Item { Layout.fillHeight: true }
+                        }
                     }
                 }
             }
@@ -4886,7 +4942,10 @@ ApplicationWindow {
             // 检查器是否出现由 shell 单元契约决定；本层不再根据页面本地拼接可见性。
             visible: root.workbench.shell.inspector.visible && root.effectiveInspectorWidth > 0
             Layout.preferredWidth: visible ? root.effectiveInspectorWidth : 0
+            Layout.minimumWidth: visible ? root.effectiveInspectorWidth : 0
+            Layout.maximumWidth: visible ? root.effectiveInspectorWidth : 0
             Layout.fillHeight: true
+            clip: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
             border.width: HyTokens.borderWidthDefault
@@ -5138,10 +5197,28 @@ ApplicationWindow {
                                     }
                                 }
 
-                                Text { text: "标题"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                Text {
+                                    text: "基本属性"
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizePanelTitle
+                                    font.weight: HyTokens.fontWeightTitle
+                                }
+                                Text { text: "标题"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeCaption }
                                 TextField {
                                     objectName: "inspLabel"
                                     Layout.fillWidth: true
+                                    implicitHeight: HyTokens.controlHeightMd
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeBody
+                                    color: HyTokens.textPrimary
+                                    selectByMouse: true
+                                    background: Rectangle {
+                                        color: HyTokens.surfacePanel
+                                        radius: HyTokens.radiusSm
+                                        border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                        border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                    }
                                     // 初值用只读显示名（label 为空时回退到资产 title），
                                     // 编辑仍写回 canonical label，不改变数据语义。
                                     text: (inspectorContainer.w && inspectorContainer.w.displayLabel)
@@ -5151,6 +5228,18 @@ ApplicationWindow {
                                     }
                                 }
 
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: HyTokens.borderWidthDefault
+                                    color: HyTokens.borderSubtle
+                                }
+                                Text {
+                                    text: "位置与尺寸（px）"
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizePanelTitle
+                                    font.weight: HyTokens.fontWeightTitle
+                                }
                                 GridLayout {
                                     columns: 2
                                     rowSpacing: HyTokens.spaceSm
@@ -5161,6 +5250,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspX"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: -10000; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.x : 0
                                         onValueModified: {
@@ -5171,6 +5270,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspY"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: -10000; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.y : 0
                                         onValueModified: {
@@ -5181,6 +5290,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspW"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: 8; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.w : 100
                                         onValueModified: {
@@ -5191,6 +5310,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspH"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: 8; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.h : 100
                                         onValueModified: {

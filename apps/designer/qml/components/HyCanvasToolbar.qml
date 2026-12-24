@@ -14,6 +14,8 @@ Rectangle {
     property string selectedItemNodeLabel: ""
     property string currentTool: "select"
     property bool selectedLibraryActive: false
+    property bool dockAvailable: false
+    property bool dockOpen: false
     property bool bottomPanelVisible: false
     property int canvasZoom: 100
     // 当前参与批量操作的图元数量（0=无选择；≥1 可对齐；≥3 可分布）。
@@ -40,6 +42,7 @@ Rectangle {
     property string monoFontFamily: "Consolas"
 
     signal insertRequested()
+    signal toggleDockRequested()
     signal toggleToolRequested()
     signal fitCanvasRequested()
     signal resetCanvasRequested()
@@ -89,15 +92,15 @@ Rectangle {
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: tokens.fontXs
             font.family: root.bodyFontFamily
-            font.bold: true
+            font.weight: HyTokens.fontWeightControl
         }
 
         background: Rectangle {
             radius: tokens.radiusSm
             color: toolButton.activeTool ? HyTokens.selectionBackground
                    : toolButton.hovered ? root.panelAltColor : root.panelColor
-            border.width: tokens.borderThin
-            border.color: toolButton.activeTool ? root.accentColor
+            border.width: toolButton.activeFocus ? HyTokens.focusRingWidth : tokens.borderThin
+            border.color: toolButton.activeFocus || toolButton.activeTool ? root.accentColor
                           : toolButton.enabled ? root.borderColor
                           : Qt.darker(root.borderColor, 1.2)
         }
@@ -128,6 +131,15 @@ Rectangle {
         CanvasToolButton { visible: !root.compactTools; text: "撤销"; implicitWidth: 44; enabled: root.canUndo; onClicked: root.undoRequested() }
         CanvasToolButton { visible: !root.compactTools; text: "重做"; implicitWidth: 44; enabled: root.canRedo; onClicked: root.redoRequested() }
         CanvasToolButton { text: "插入"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
+        CanvasToolButton {
+            objectName: "canvasToggleAssetDock"
+            visible: root.dockAvailable && root.width >= 620
+            enabled: root.dockAvailable
+            text: "资产"
+            activeTool: root.dockOpen
+            toolTipText: root.dockOpen ? "关闭固定资产工具箱" : "打开固定资产工具箱"
+            onClicked: root.toggleDockRequested()
+        }
         CanvasToolButton {
             text: root.currentTool === "select" ? "选择" : "平移"
             toolTipText: root.currentTool === "select"
@@ -184,6 +196,14 @@ Rectangle {
             onClicked: root.zoomInRequested()
         }
         Label {
+            visible: !root.wideTools && root.width >= 340
+            text: root.canvasZoom + "%"
+            Accessible.name: "画布缩放 " + text
+            color: root.mutedInkColor
+            font.family: root.monoFontFamily
+            font.pixelSize: HyTokens.fontSizeCaption
+        }
+        Label {
             visible: root.selectionCount > 0 && root.width >= 900
             text: "已选 " + root.selectionCount
             color: root.mutedInkColor
@@ -202,6 +222,11 @@ Rectangle {
     Menu {
         id: moreMenu
         objectName: "canvasMoreMenu"
+        MenuItem {
+            visible: root.dockAvailable && root.width < 620
+            text: root.dockOpen ? "关闭资产工具箱" : "打开资产工具箱"
+            onTriggered: root.toggleDockRequested()
+        }
         MenuItem { text: "撤销"; enabled: root.canUndo; onTriggered: root.undoRequested() }
         MenuItem { text: "重做"; enabled: root.canRedo; onTriggered: root.redoRequested() }
         MenuItem {

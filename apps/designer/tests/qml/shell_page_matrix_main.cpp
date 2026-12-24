@@ -375,14 +375,18 @@ int main(int argc, char* argv[])
             const int recentCount = welcome->property("recentProjects").toList().size();
             const int templateCount = welcome->property("templateLabels").toList().size();
             const int displayedCount = welcome->property("displayedRecentProjects").toList().size();
-            const int openHeight = recentCount > 0 ? qBound(200, 120 + displayedCount * 56, 420) : 132;
-            const int formHeight = qBound(220, 200 + templateCount * 28, 420);
+            const int openHeight = recentCount > 0 ? qBound(228, 174 + displayedCount * 72, 512) : 176;
+            const int templateHeight = qMax(224, 142 + templateCount * 68);
+            const int blankHeight = 192;
+            check(welcome->findChild<QObject*>(QStringLiteral("homeWorkspaceTitle")) != nullptr,
+                "welcome visible workspace hierarchy exists");
             const QStringList modes { QStringLiteral("open"), QStringLiteral("template"),
                                       QStringLiteral("blank"), QStringLiteral("open") };
             for (const QString& mode : modes) {
                 welcome->setProperty("entryMode", mode);
                 QTest::qWait(30);
-                const int expectedHeight = mode == QStringLiteral("open") ? openHeight : formHeight;
+                const int expectedHeight = mode == QStringLiteral("open") ? openHeight :
+                    mode == QStringLiteral("template") ? templateHeight : blankHeight;
                 check(qAbs(panel->property("height").toReal() - expectedHeight) < 0.5
                       && qAbs(panel->property("x").toReal() - baseX) < 0.5
                       && qAbs(panel->property("y").toReal() - baseY) < 0.5
@@ -822,6 +826,21 @@ int main(int argc, char* argv[])
               QStringLiteral("stable status frame across entry/project: %1 -> %2")
                   .arg(describeUnitRect("entry", entryStatus), describeUnitRect("project", projectStatus)));
     }
+
+    // 响应式工作台：缩放不把资源或属性栏挤成不可用细条；首要命令保持在真实窗口内。
+    for (const int width : {1280, 800, 640}) {
+        window->setWidth(width);
+        QTest::qWait(60);
+        const UnitRect resource = shellUnitRect(window, "contextPanelUnit");
+        const UnitRect inspector = shellUnitRect(window, "globalInspector");
+        const UnitRect save = shellUnitRect(window, "topbar-save");
+        check((!resource.visible || resource.width >= 180)
+            && (!inspector.visible || inspector.width >= 240)
+            && save.visible && save.width > 0,
+            QStringLiteral("responsive workbench retains usable panes and save action at %1").arg(width));
+    }
+    window->setWidth(1920);
+    QTest::qWait(60);
 
     // 模板中心：搜索后必须把选中模板和详情标题同步到唯一匹配项，禁止仍创建不可见模板。
     invokeBool(window, "activatePage", QVariant(QStringLiteral("projectNew")));
