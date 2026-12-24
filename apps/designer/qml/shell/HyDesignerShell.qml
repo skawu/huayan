@@ -450,6 +450,9 @@ ApplicationWindow {
             }
             root.pendingScreenDelete = ({})
         }
+        // 画面、视口及选中身份须在同一导航动作中恢复：立即选中之前恢复
+        // 用户手动视口，否则选中已就绪但视口仍是初始 fit，出现跳动及错误就绪状态。
+        if (matched) root.restoreCanvasViewState()
         // applyPageIndex 会重建 widget 选择态；对象定位必须在其完成之后再恢复。
         if (matched && root.pendingCanvasWidgetId) {
             root.selectWidgetWhenReady(root.pendingCanvasWidgetId, wantedId, 20)
