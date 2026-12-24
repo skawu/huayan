@@ -1,4 +1,4 @@
-name: Huayan Qt MinGW three contract regression
+name: Huayan Qt MinGW seven Designer Shell regression
 on:
   push:
     branches: [fix/zt6-mingw-three-contract]
@@ -72,26 +72,27 @@ jobs:
           echo "$(cygpath -w "$MINGW_BIN")" >> "$GITHUB_PATH"
           "$MINGW_BIN/g++.exe" --version
 
-      - name: Configure and build only affected representatives
+      - name: Configure and build only seven affected Designer Shell targets
         shell: cmd
         run: |
           cmake --preset win-mingw-debug-designer
           if errorlevel 1 exit /b 1
-          cmake --build --preset win-mingw-debug-designer --target test_runtime_mqtt_vertical test_member_naming_convention test_actionexecutor
-      - name: Execute only three corrected contracts
+          cmake --build --preset win-mingw-debug-designer --target HuayanDesignerRealPumpStation HuayanDesignerBindingLifecycle HuayanDesignerPlacementRoundtrip HuayanDesignerInspectorSyntheticInput HuayanDesignerProjectSession HuayanDesignerNewProject HuayanDesignerCanvasFidelity
+      - name: Execute exact seven original failing Designer Shell contracts
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $bin = (Resolve-Path 'build/win-mingw-debug-designer/bin').Path
-          $qt = Split-Path (Get-Command qmake.exe).Source
-          $env:QT_QPA_PLATFORM = 'offscreen'
-          $env:PATH = "$qt;$env:PATH"
-          $failed = $false
-          foreach ($name in @('test_runtime_mqtt_vertical','test_member_naming_convention','test_actionexecutor')) {
-            $report = Join-Path $env:RUNNER_TEMP "$name.txt"
-            $t = Start-Process -FilePath (Join-Path $bin "$name.exe") -ArgumentList @('-o',"$report,txt") -WorkingDirectory $bin -Wait -PassThru -NoNewWindow
-            if (Test-Path $report) { Get-Content $report }
-            Write-Host "$name exit $($t.ExitCode)"
-            if ($t.ExitCode -ne 0 -or -not (Test-Path $report)) { $failed = $true }
+          $build = 'build/win-mingw-debug-designer'
+          $pattern = '^Designer\.Shell\.(RealPumpStation|BindingLifecycle|PlacementRoundtrip|InspectorSyntheticInput|ProjectSession|NewProject|CanvasFidelity)$'
+          $inventory = ctest --test-dir $build --show-only=json-v1 -R $pattern
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tests = ($inventory | Out-String | ConvertFrom-Json).tests
+          $expected = @('Designer.Shell.RealPumpStation','Designer.Shell.BindingLifecycle','Designer.Shell.PlacementRoundtrip','Designer.Shell.InspectorSyntheticInput','Designer.Shell.ProjectSession','Designer.Shell.NewProject','Designer.Shell.CanvasFidelity')
+          $actual = @($tests | ForEach-Object { $_.name })
+          if ($actual.Count -ne $expected.Count -or (Compare-Object $expected $actual)) {
+            throw "Unexpected targeted test inventory: $($actual -join ', ')"
           }
-          if ($failed) { exit 1 }
+          Write-Host "Exact candidate ${{ github.sha }}; seven targeted tests:"
+          $actual | ForEach-Object { Write-Host $_ }
+          ctest --test-dir $build --output-on-failure -R $pattern --no-tests=error
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
