@@ -343,6 +343,8 @@ public:
     Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
     /// 只读文件存在性检查（最近工程列表标记失效文件用；无副作用、不写盘）。
     Q_INVOKABLE bool fileExists(const QString &filePath) const;
+    // true: readable regular file; false: confirmed absent; invalid: uncertain/unavailable.
+    Q_INVOKABLE QVariant recentFileAvailability(const QString &filePath) const;
 
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }

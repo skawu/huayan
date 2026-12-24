@@ -374,7 +374,8 @@ int main(int argc, char* argv[])
             const qreal baseWidth = panel->property("width").toReal();
             const int recentCount = welcome->property("recentProjects").toList().size();
             const int templateCount = welcome->property("templateLabels").toList().size();
-            const int openHeight = recentCount > 0 ? qBound(200, 120 + recentCount * 56, 420) : 132;
+            const int displayedCount = welcome->property("displayedRecentProjects").toList().size();
+            const int openHeight = recentCount > 0 ? qBound(200, 120 + displayedCount * 56, 420) : 132;
             const int formHeight = qBound(220, 200 + templateCount * 28, 420);
             const QStringList modes { QStringLiteral("open"), QStringLiteral("template"),
                                       QStringLiteral("blank"), QStringLiteral("open") };
@@ -390,6 +391,113 @@ int main(int argc, char* argv[])
                           .arg(mode).arg(panel->property("height").toReal()).arg(expectedHeight));
             }
         }
+    }
+
+    // 最近工程：路径身份、检索、收藏及失效记录移除仅作用于真实历史。
+    {
+        QObject* welcome = pageHost ? pageHost->property("item").value<QObject*>() : nullptr;
+        const QString mainPath = temp.filePath(QStringLiteral("same-id-source.hy"));
+        const QString copyPath = temp.filePath(QStringLiteral("same-id-copy.hy"));
+        const QString missingPath = temp.filePath(QStringLiteral("missing-recent.hy"));
+        const QString sampleId = sample.value(QStringLiteral("metadata")).toObject().value(QStringLiteral("id")).toString();
+        const QString missingId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QString wrongId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QString directoryId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QString displayName = QStringLiteral("recent-same-name");
+        if (!welcome || sampleId.isEmpty() || !QFile::copy(samplePath, mainPath) || !QFile::copy(samplePath, copyPath)) return 1;
+        auto readBytes = [](const QString& path) {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+        };
+        const auto sourceBytes = readBytes(mainPath), copyBytes = readBytes(copyPath);
+        auto visit = [&](const QString& id, const QString& path) {
+            return QMetaObject::invokeMethod(window, "recordProjectAccess", Qt::DirectConnection,
+                                             Q_ARG(QVariant, QVariant(id)), Q_ARG(QVariant, QVariant(displayName)),
+                                             Q_ARG(QVariant, QVariant(path)));
+        };
+        check(visit(sampleId, mainPath) && visit(sampleId, copyPath)
+              && visit(missingId, missingPath) && visit(wrongId, mainPath) && visit(directoryId, temp.path()),
+              "recent records keep exact identity and path");
+        invokeVoid0(window, "refreshRecentProjects");
+        QTest::qWait(80);
+        auto history = [&]() { return window->property("realRecentProjects").toList(); };
+        auto keyFor = [&](const QString& id, const QString& path) {
+            for (const QVariant& v : history()) {
+                const auto row = v.toMap();
+                if (row.value("projectId").toString() == id && row.value("path").toString() == path)
+                    return row.value("recordKey").toString();
+            }
+            return QString();
+        };
+        const QString mainKey = keyFor(sampleId, mainPath), copyKey = keyFor(sampleId, copyPath);
+        const QString missingKey = keyFor(missingId, missingPath), wrongKey = keyFor(wrongId, mainPath);
+        check(!mainKey.isEmpty() && !copyKey.isEmpty() && mainKey != copyKey
+              && !missingKey.isEmpty() && !wrongKey.isEmpty(), "recent same-ID copies remain distinct");
+        auto recordFor = [&](const QString& key) {
+            for (const QVariant& v : history()) {
+                const auto row = v.toMap();
+                if (row.value("recordKey").toString() == key) return row;
+            }
+            return QVariantMap();
+        };
+        check(recordFor(missingKey).value("availabilityKnown").toBool()
+              && !recordFor(missingKey).value("available").toBool(), "recent missing file not openable");
+        QObject* search = welcome->findChild<QObject*>(QStringLiteral("homeRecentSearch"));
+        check(search && search->setProperty("text", QStringLiteral("same-id-copy.hy")), "recent actual search input");
+        QTest::qWait(50);
+        auto filtered = welcome->property("displayedRecentProjects").toList();
+        check(filtered.size() == 1 && filtered.first().toMap().value("recordKey").toString() == copyKey,
+              "recent path search resolves a same-name copy");
+        check(QMetaObject::invokeMethod(welcome, "recentFavoriteRequested", Qt::DirectConnection,
+                                       Q_ARG(QString, copyKey), Q_ARG(bool, true)), "recent favorite signal");
+        invokeVoid0(window, "refreshRecentProjects");
+        QTest::qWait(50);
+        check(recordFor(copyKey).value("favorite").toBool() && !recordFor(mainKey).value("favorite").toBool(),
+              "recent favorite remains path-scoped after refresh");
+        if (search) search->setProperty("text", QString());
+        welcome->setProperty("recentFilter", 1);
+        QTest::qWait(50);
+        filtered = welcome->property("displayedRecentProjects").toList();
+        check(filtered.size() == 1 && filtered.first().toMap().value("recordKey").toString() == copyKey,
+              "recent favorite filter remains path-scoped");
+        check(!invokeBool(window, "openRecentRecord", QVariant(wrongKey))
+              && window->property("currentProject").toMap().value("projectId").toString().isEmpty(),
+              "recent wrong file identity rejected without opening an engineering session");
+        check(!invokeBool(window, "openRecentRecord", QVariant(missingKey)), "recent missing record cannot open");
+        check(QMetaObject::invokeMethod(welcome, "removeRecentRequested", Qt::DirectConnection,
+                                       Q_ARG(QString, missingKey)), "recent remove signal");
+        check(!invokeBool(window, "removeMissingRecent", QVariant(copyKey)), "recent existing file cannot be removed");
+        check(recordFor(missingKey).isEmpty() && !recordFor(copyKey).isEmpty()
+              && !sourceBytes.isEmpty() && sourceBytes == readBytes(mainPath) && copyBytes == readBytes(copyPath),
+              "recent stale removal leaves engineering files byte-identical");
+        welcome->setProperty("recentFilter", 0);
+        const QString dirKey = keyFor(directoryId, temp.path());
+        check(!dirKey.isEmpty() && !recordFor(dirKey).value("available").toBool()
+              && !recordFor(dirKey).value("availabilityKnown").toBool()
+              && !invokeBool(window, "removeMissingRecent", QVariant(dirKey)),
+              "recent directory is unavailable but not confirmed missing");
+        check(invokeBool(window, "openRecentRecord", QVariant(mainKey))
+              && window->property("currentProjectFilePath").toString() == mainPath,
+              "recent opens first concrete project path");
+        check(invokeBool(window, "activatePage", QVariant(QStringLiteral("canvas"))), "recent first context");
+        check(invokeBool(window, "openRecentRecord", QVariant(copyKey))
+              && window->property("currentProjectFilePath").toString() == copyPath
+              && window->property("activePageId").toString() == QStringLiteral("projectOverview"),
+              "recent same-ID copy does not inherit first path's context");
+        check(invokeBool(window, "activatePage", QVariant(QStringLiteral("library"))), "recent second context");
+        check(!invokeBool(window, "openRecentRecord", QVariant(wrongKey))
+              && window->property("currentProjectFilePath").toString() == copyPath
+              && window->property("activePageId").toString() == QStringLiteral("library")
+              && window->property("projectReady").toBool(), "recent wrong identity preserves active copy");
+        check(invokeBool(window, "openRecentRecord", QVariant(mainKey))
+              && window->property("currentProjectFilePath").toString() == mainPath
+              && window->property("activePageId").toString() == QStringLiteral("canvas"),
+              "recent first concrete path restores only its own context");
+        check(invokeBool(window, "openRecentRecord", QVariant(copyKey))
+              && window->property("currentProjectFilePath").toString() == copyPath
+              && window->property("activePageId").toString() == QStringLiteral("library"),
+              "recent second concrete path restores only its own context");
+        check(invokeVoid0(window, "closeCurrentProject"), "recent test closes its engineering session");
     }
 
     // ── 1–3. 23 页逐页路由 + 归属 + 页面组件类型 ────────────────────────

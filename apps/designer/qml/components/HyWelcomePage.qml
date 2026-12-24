@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
+import "../app/DesignerRecentProjects.js" as Recent
 
 // 首页是工程入口台：顶部三选一决定用户意图，下方统一内容区只显示该意图需要的信息。
 // 用户不会在首页看到多个职责混杂的区域；也不需要从首页跳到另一个向导页。
@@ -16,6 +17,10 @@ Rectangle {
     property bool prototypeMode: false
     property var publishBoundary: ({})
     property var recentProjects: []
+    property string recentQuery: ""
+    property int recentFilter: 0
+    readonly property var displayedRecentProjects: Recent.filteredRows(root.recentProjects,
+        root.recentQuery, root.recentFilter, Qt.platform.os === "windows")
     property var templates: []
     property string draftName: "未命名工程"
     property string entryMode: "open"
@@ -40,6 +45,9 @@ Rectangle {
     signal openProjectRequested()
     signal openSampleRequested()
     signal openRecentRequested(string filePath)
+    signal openRecentRecordRequested(string recordKey)
+    signal recentFavoriteRequested(string recordKey, bool selected)
+    signal removeRecentRequested(string recordKey)
     signal runProjectRequested()
     signal createBlankProjectRequested(string name)
     signal createFromTemplateRequested(string key, string name)
@@ -89,8 +97,15 @@ Rectangle {
         return parent && parent !== name ? name + " · " + parent : name
     }
 
+    function duplicateRecentName(item) {
+        const name = String((item || {}).name || "")
+        return (root.recentProjects || []).filter(function (row) { return String(row.name || "") === name }).length > 1
+    }
     function projectSummary(item) {
         const data = item || {}
+        if (data.available === false)
+            return data.availabilityKnown === false ? "历史位置无法核实 · 请重新选择工程文件"
+                                                    : "文件不可用 · 可能已移动或删除"
         const description = String(data.description || "").trim()
         if (description.length > 0) return description
         const industry = String(data.industry || "").trim()
@@ -310,7 +325,7 @@ Rectangle {
                 Layout.preferredHeight: {
                     if (root.entryMode === "open")
                         return (root.recentProjects || []).length > 0
-                            ? Math.max(200, Math.min(420, 120 + root.recentProjects.length * 56))
+                            ? Math.max(200, Math.min(420, 120 + root.displayedRecentProjects.length * 56))
                             : 132
                     return Math.max(220, Math.min(420, 200 + root.templateLabels.length * 28))
                 }
@@ -341,6 +356,27 @@ Rectangle {
                             emphasized: true
                             onActionClicked: root.openProjectRequested()
                         }
+                        TextField {
+                            id: recentSearch
+                            objectName: "homeRecentSearch"
+                            visible: root.entryMode === "open" && root.recentProjects.length > 0
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 100
+                            Layout.maximumWidth: 280
+                            placeholderText: "搜索工程名称或完整路径"
+                            text: root.recentQuery
+                            onTextChanged: root.recentQuery = text
+                            Accessible.name: "搜索最近工程"
+                        }
+                        ComboBox {
+                            objectName: "homeRecentFilter"
+                            visible: root.entryMode === "open" && root.recentProjects.length > 0
+                            Layout.preferredWidth: 116
+                            model: ["最近使用", "收藏", "失效记录", "全部历史"]
+                            currentIndex: root.recentFilter
+                            onActivated: function(index) { root.recentFilter = index }
+                            Accessible.name: "最近工程范围"
+                        }
                         SectionTitle {
                             visible: root.entryMode !== "open"
                             label: root.entryMode === "template" ? "选择工程模板" : "新建空白项目"
@@ -350,7 +386,7 @@ Rectangle {
 
                     // 表头：仅当有最近工程时呈现；无历史时由下方紧凑创建入口替代，不显示空表头。
                     RowLayout {
-                        visible: root.entryMode === "open" && root.recentProjects.length > 0
+                        visible: root.entryMode === "open" && root.displayedRecentProjects.length > 0
                         Layout.fillWidth: true
                         Layout.preferredHeight: 30
                         spacing: 12
@@ -378,7 +414,7 @@ Rectangle {
                                     font.family: HyTokens.fontFamily
                                 }
                                 Text {
-                                    Layout.preferredWidth: 128
+                                    Layout.preferredWidth: 216
                                     text: "操作"
                                     color: HyTokens.textSecondary
                                     font.pixelSize: HyTokens.fontSizeCaption
@@ -414,11 +450,11 @@ Rectangle {
                                 spacing: 8
 
                                 Repeater {
-                                    model: root.entryMode === "open" ? root.recentProjects : []
+                                    model: root.entryMode === "open" ? root.displayedRecentProjects : []
                                     delegate: Rectangle {
                                         id: recentRow
                                         required property var modelData
-                                        property bool pathExpanded: false
+                                        property bool pathExpanded: root.duplicateRecentName(modelData)
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 56
                                         Layout.minimumHeight: 56
@@ -452,7 +488,10 @@ Rectangle {
                                             Accessible.name: root.displayProjectName(modelData)
                                             Accessible.description: root.projectSummary(modelData)
                                             Accessible.focusable: true
-                                            onClicked: root.openRecentRequested(String(modelData.path || ""))
+                                            onClicked: {
+                                                if (modelData.recordKey) root.openRecentRecordRequested(String(modelData.recordKey))
+                                                else root.openRecentRequested(String(modelData.path || ""))
+                                            }
                                             background: Rectangle { color: "transparent" }
                                             contentItem: RowLayout {
                                                 spacing: 12
@@ -478,9 +517,9 @@ Rectangle {
                                                     }
                                                     Text {
                                                         // 最近访问时间与工程位置常驻；点击「路径」在紧凑路径与完整路径间切换。
-                                                        text: root.accessText(modelData.accessedAt || modelData.lastAccessed || modelData.mtime)
-                                                              + "　·　" + (recentRow.pathExpanded
-                                                                          ? String(modelData.path || "")
+                                                        text: root.accessText(modelData.lastAccess || modelData.accessedAt || modelData.lastAccessed || modelData.mtime)
+                                                              + "　·　" + (!modelData.path ? "历史路径未核实"
+                                                                          : recentRow.pathExpanded ? String(modelData.path)
                                                                           : root.compactPath(modelData.path))
                                                         color: HyTokens.textDisabled
                                                         font.pixelSize: HyTokens.fontSizeCaption
@@ -497,11 +536,11 @@ Rectangle {
                                             anchors.right: parent.right
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
-                                            width: 128
+                                            width: 216
                                             spacing: 4
                                             Text {
-                                                text: "打开"
-                                                color: HyTokens.brandPrimary
+                                                text: modelData.available === false ? "失效" : "打开"
+                                                color: modelData.available === false ? HyTokens.textDisabled : HyTokens.brandPrimary
                                                 font.pixelSize: HyTokens.fontSizeControl
                                                 font.family: HyTokens.fontFamily
                                                 Layout.preferredWidth: 36
@@ -509,12 +548,12 @@ Rectangle {
                                             }
                                             Button {
                                                 id: pathToggle
-                                                Layout.preferredWidth: 64
+                                                Layout.preferredWidth: 52
                                                 Layout.fillHeight: true
                                                 padding: 0
                                                 objectName: "homeRecentPathToggle"
                                                 text: recentRow.pathExpanded ? "紧凑" : "完整"
-                                                enabled: modelData.available !== false
+                                                enabled: String(modelData.path || "").length > 0
                                                 Accessible.role: Accessible.Button
                                                 Accessible.name: text
                                                 Accessible.focusable: true
@@ -531,10 +570,42 @@ Rectangle {
                                                     verticalAlignment: Text.AlignVCenter
                                                 }
                                             }
+                                            Button {
+                                                objectName: "homeRecentFavorite"
+                                                visible: !!modelData.recordKey
+                                                Layout.preferredWidth: 60
+                                                Layout.fillHeight: true
+                                                padding: 0
+                                                text: modelData.favorite ? "取消收藏" : "收藏"
+                                                Accessible.name: text + " " + root.displayProjectName(modelData)
+                                                onClicked: root.recentFavoriteRequested(String(modelData.recordKey), !modelData.favorite)
+                                            }
+                                            Button {
+                                                objectName: "homeRecentRemove"
+                                                visible: !!modelData.recordKey && modelData.available === false
+                                                    && modelData.availabilityKnown === true && !!modelData.path
+                                                Layout.preferredWidth: 60
+                                                Layout.fillHeight: true
+                                                padding: 0
+                                                text: "移除记录"
+                                                Accessible.name: "移除失效历史记录（不删除工程文件）"
+                                                onClicked: root.removeRecentRequested(String(modelData.recordKey))
+                                            }
                                         }
                                     }
                                 }
 
+                                Text {
+                                    visible: root.recentProjects.length > 0 && root.displayedRecentProjects.length === 0
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: HyTokens.spaceMd
+                                    text: root.recentQuery.length > 0 ? "没有匹配的历史记录，可直接打开工程文件。"
+                                        : "本范围没有历史记录，可切换到其他范围或直接打开工程文件。"
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                    wrapMode: Text.WordWrap
+                                }
                                 // 无历史时不再显示空表头+120高禁用空框，直接给可操作的创建入口。
                                 RowLayout {
                                     visible: root.recentProjects.length === 0

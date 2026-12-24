@@ -7694,6 +7694,22 @@ bool ProjectDocumentController::fileExists(const QString &filePath) const
     return !filePath.isEmpty() && QFileInfo::exists(filePath);
 }
 
+QVariant ProjectDocumentController::recentFileAvailability(const QString &filePath) const
+{
+    if (filePath.isEmpty()) return {};
+    std::error_code ec;
+    const auto fileStatus = std::filesystem::status(toFsPath(filePath), ec);
+    if (ec) {
+        if (ec == std::errc::no_such_file_or_directory) return QVariant(false);
+        return {};
+    }
+    if (fileStatus.type() == std::filesystem::file_type::not_found) return QVariant(false);
+    if (!std::filesystem::is_regular_file(fileStatus)) return {};
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return QVariant(true);
+}
+
 QString ProjectDocumentController::readTextFile(const QString &path)
 {
     QFile f(path);
