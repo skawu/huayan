@@ -176,6 +176,16 @@ jobs:
         shell: bash
         run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_single_build_entry.cmake
 
+      # Cheap source-only checks run before all 15 build cells. Their full
+      # CTest counterparts stay mandatory; no matrix or protection is relaxed.
+      - name: Validate class name collisions before build matrix
+        shell: bash
+        run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_class_name_duplication.cmake
+
+      - name: Validate DesignSystem style before build matrix
+        shell: bash
+        run: python -B cmake/scripts/tests/preflight_designsystem_style.py --root "${{ github.workspace }}"
+
       - name: Validate SVG/XML assets
         shell: bash
         run: |
