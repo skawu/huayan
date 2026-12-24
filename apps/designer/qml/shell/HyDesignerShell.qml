@@ -4598,6 +4598,8 @@ ApplicationWindow {
                     // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
                     realPages: root.realProjectPages
+                    startPageId: root.overviewEntryPageId
+                    onOpenPageManagerRequested: root.activatePage("pageManager")
                 }
             }
 

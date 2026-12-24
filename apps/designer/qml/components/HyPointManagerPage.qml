@@ -279,6 +279,7 @@ Rectangle {
 
                     TextField {
                         id: tagInput
+                        objectName: "pointManagerBindingInput"
                         Layout.fillWidth: true
                         implicitHeight: 30
                         placeholderText: "点表 / Tag 名（如 pump.current）"
@@ -290,6 +291,7 @@ Rectangle {
                     }
 
                     Button {
+                        objectName: "pointManagerBindButton"
                         text: "绑定到选中对象"
                         enabled: selectedObjectId !== "" && tagInput.text.trim().length > 0
                             && !!(root.hostShell && root.hostShell.projectReady)
@@ -301,7 +303,10 @@ Rectangle {
                                 return
                             }
                             if (root.hostShell) {
-                                root.hostShell.bindTagToSelectedObject(name, "value")
+                                if (!root.hostShell.bindTagToSelectedObject(name, "value")) {
+                                    root.feedback = root.hostShell.statusMessage || "绑定失败，请核对所选对象和目标属性。"
+                                    return
+                                }
                                 root.feedback = "绑定已更新，请保存工程"
                                 root.refreshBindings()
                                 root.computeHealth()
