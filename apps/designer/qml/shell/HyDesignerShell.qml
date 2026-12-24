@@ -423,13 +423,18 @@ ApplicationWindow {
         const canvas = pageHost.item
         const applyPageIndexKey = "applyPageIndex"
         if (!canvas || typeof canvas[applyPageIndexKey] !== "function") return
-        const pages = root._loadedPages || []
+        // Resolve against the visible canvas projection, not the shell's possibly
+        // earlier cache. Loader may have instantiated the canvas before its document.
+        if (String(canvas.projectId || "") !== String((root.currentProject || {}).projectId || "")) return
+        const pages = canvas._loadedPages || []
         const wantedId = String(root.pendingCanvasPageId)
         let matched = false
         for (let i = 0; i < pages.length; ++i) {
             if (String(pages[i].id || "") === wantedId) {
                 canvas[applyPageIndexKey](i)
+                if (Number(canvas.currentPageIndex) !== i) return
                 root.pendingCanvasPageId = ""
+                root.refreshActiveScreenId()
                 matched = true
                 break
             }
@@ -447,7 +452,7 @@ ApplicationWindow {
         }
         // applyPageIndex 会重建 widget 选择态；对象定位必须在其完成之后再恢复。
         if (matched && root.pendingCanvasWidgetId) {
-            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, 20)
+            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, wantedId, 20)
             root.pendingCanvasWidgetId = ""
         }
         // 页面切换可能再次触发视口适配，选择恢复后再确认一次手动视口。
@@ -577,24 +582,49 @@ ApplicationWindow {
         interval: 80
         repeat: true
         property string pendingWidgetId: ""
+        property string pendingPageId: ""
+        property string pendingProjectId: ""
         property int attemptsLeft: 0
-        onTriggered: {
-            const done = root.selectWidgetById(pendingWidgetId) || --attemptsLeft <= 0
-            if (done) {
-                stop()
-                pendingWidgetId = ""
-                attemptsLeft = 0
-            }
+        function clear() {
+            stop()
+            pendingWidgetId = ""
+            pendingPageId = ""
+            pendingProjectId = ""
+            attemptsLeft = 0
         }
-        function schedule(id, attempts) {
+        function attempt() {
+            const canvas = root.inspectorCanvas()
+            const pages = canvas ? (canvas._loadedPages || []) : []
+            const page = canvas ? pages[canvas.currentPageIndex] : null
+            // Never let a delayed selection land on another project/page with an
+            // equal widget name. User navigation away invalidates the request.
+            if (!canvas || root.activePageId !== Intents.PAGES.canvas
+                    || String((root.currentProject || {}).projectId || "") !== pendingProjectId
+                    || !page || String(page.id || "") !== pendingPageId) {
+                clear()
+                return
+            }
+            if (root.selectWidgetById(pendingWidgetId) || --attemptsLeft <= 0) clear()
+        }
+        onTriggered: attempt()
+        function schedule(id, pageId, attempts) {
+            clear()
             pendingWidgetId = String(id || "")
+            pendingPageId = String(pageId || "")
+            pendingProjectId = String((root.currentProject || {}).projectId || "")
             attemptsLeft = Math.max(0, attempts || 0)
-            if (pendingWidgetId && attemptsLeft > 0) start()
-            else stop()
+            if (!pendingWidgetId || !pendingPageId || !pendingProjectId || attemptsLeft <= 0) {
+                clear()
+                return
+            }
+            // When the correct canvas is already loaded, select synchronously.
+            // A bounded retry is reserved for pending layout/render work.
+            attempt()
+            if (attemptsLeft > 0) start()
         }
     }
-    function selectWidgetWhenReady(id, tries) {
-        selectionRetryTimer.schedule(id, tries)
+    function selectWidgetWhenReady(id, pageId, tries) {
+        selectionRetryTimer.schedule(id, pageId, tries)
     }
     function restoreWorkContext(projectId) {
         if (!projectId) return false
@@ -3486,6 +3516,7 @@ ApplicationWindow {
 
         // #1177 模型创作 UI 打磨：离开 canvas 时清除跳转高亮/删除线索（进入 canvas 时保留，供画布处理）。
         if (pageId !== root.canvasPageKey) {
+            selectionRetryTimer.clear()
             root.pendingHighlightType = ""
             root.pendingHighlightWidgetId = ""
             root.pendingDeleteType = ""

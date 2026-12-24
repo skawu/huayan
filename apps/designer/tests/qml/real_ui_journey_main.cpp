@@ -48,6 +48,7 @@ int g_failures = 0;
 void check(bool ok, const QString& msg)
 {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", msg.toUtf8().constData());
+    std::fflush(stdout); // preserve the exact completed step if a runner times out
     if (!ok) ++g_failures;
 }
 QObject* findCanvas(QObject* root)
@@ -649,11 +650,24 @@ int main(int argc, char** argv)
             issue.insert(QStringLiteral("pageId"), pageId);
             const bool jumped = QMetaObject::invokeMethod(root, "jumpToIssue",
                 Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QVariant(issue)));
-            QTest::qWait(250);
-            check(jumped && result.toBool() && root->property("activePageId").toString() == QStringLiteral("canvas")
-                  && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure")
-                  && root->property("activeInspectorTab").toString() == QStringLiteral("binding"),
-                  QStringLiteral("[REAL-QML] validation issue locates exact page, widget and binding inspector"));
+            // A fixed 250 ms does not establish that the Loader and page-local
+            // selection have completed, particularly on MSVC debug runners.
+            const bool selected = jumped && result.toBool() && QTest::qWaitFor([&]() {
+                QObject* canvas = findCanvas(root);
+                if (!canvas || root->property("activePageId").toString() != QStringLiteral("canvas")
+                    || root->property("activeScreenId").toString() != pageId
+                    || root->property("selectedObjectId").toString() != QStringLiteral("metric-pressure")
+                    || root->property("activeInspectorTab").toString() != QStringLiteral("binding"))
+                    return false;
+                const int index = canvas->property("selectedWidgetIndex").toInt();
+                const auto widgets = canvas->property("canvasWidgets").value<QVariantList>();
+                return index >= 0 && index < widgets.size()
+                    && widgets[index].toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure");
+            }, 5000);
+            check(selected, QStringLiteral("[REAL-QML] validation issue locates exact page, widget and binding inspector; invoked=%1 result=%2 stale=%3 page=%4 screen=%5 widget=%6 inspector=%7")
+                  .arg(jumped).arg(result.toBool()).arg(root->property("validationStale").toBool())
+                  .arg(root->property("activePageId").toString(), root->property("activeScreenId").toString(),
+                       root->property("selectedObjectId").toString(), root->property("activeInspectorTab").toString()));
         }
 
         // publish：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
