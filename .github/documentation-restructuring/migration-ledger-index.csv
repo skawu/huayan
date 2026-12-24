@@ -1,5 +1,5 @@
 ﻿file,source_zone,row_count,sha256
-ledger-ai-governance-01.csv,ai-governance,96,7cf678b0d4ea67de1a603f4c6012469a41591d7612fbc2b9922fa697e21a9c17
+ledger-ai-governance-01.csv,ai-governance,97,6d6c9ac62a1c32b1e584f6161248facba5e4d1cc04f65b4535b02e87ad6836e9
 ledger-code-adjacent-01.csv,code-adjacent,250,b0bd6d00953703427aed4b508fe710ef48d9f21abf64cc5dac0e40ce551e8e8b
 ledger-code-adjacent-02.csv,code-adjacent,540,a2e0810cab7e01c481bd44481fec127c2cba798ccc2ce0d20f4288472a9d3164
 ledger-controlled-translation-01.csv,controlled-translation,3,3d85413e03364a08d7ee35c69009d507707593a2a3bd8d0f6f8d003831878ad3
