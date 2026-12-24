@@ -135,7 +135,7 @@ int main(int argc, char* argv[])
     controller.replaceEditingDocument(doc);
     const int beforeConns = callList(&controller, "editingMeasurementConnections").size();
     const bool removed = controller.removeEditingMeasurementConnectionDraft(
-        c1id, controller.editingRevision());
+        c1id, controller.editingRevision(), true);
     eng::check(removed, "remove one shared connection succeeds");
     const QStringList tagsAfter = tagIds(controller.editingDocument().value(QStringLiteral("project"))
         .toMap().value(QStringLiteral("tags")).toList());
@@ -160,7 +160,7 @@ int main(int argc, char* argv[])
         freshEditId, QStringLiteral("pump1.data.saved"), controller.editingRevision());
     eng::check(!freshRename.isEmpty(), "edit source in clean project succeeds");
     eng::check(controller.removeEditingMeasurementConnectionDraft(
-        freshRemoveId, controller.editingRevision()),
+        freshRemoveId, controller.editingRevision(), true),
         "remove the other connection in clean project succeeds");
     eng::invokeVoid0(window, "saveActivePage");
     QTest::qWait(250);
