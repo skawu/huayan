@@ -199,9 +199,9 @@ private slots:
         QTest::addColumn<int>("quality");
         QTest::addColumn<QString>("expectedState");
 
-        QTest::newRow("stale") << static_cast<int>(TagQuality::Stale) << QStringLiteral("stale");
-        QTest::newRow("bad") << static_cast<int>(TagQuality::Bad) << QStringLiteral("bad");
-        QTest::newRow("disconnected") << static_cast<int>(TagQuality::Disconnected) << QStringLiteral("offline");
+        QTest::newRow("stale") << static_cast<int>(TagQuality::Stale) << QStringLiteral("freshness=stale");
+        QTest::newRow("bad") << static_cast<int>(TagQuality::Bad) << QStringLiteral("quality=bad");
+        QTest::newRow("disconnected") << static_cast<int>(TagQuality::Disconnected) << QStringLiteral("connectivity=disconnected");
     }
 
     void testWriteTagRejectsUnsafeInputTagAfterBridgeCacheWasCreated()
@@ -241,7 +241,9 @@ private slots:
         QCOMPARE(tagService.getTagValue(QStringLiteral("operator.command")).toString(), QString());
         QCOMPARE(executedSpy.count(), 0);
         QCOMPARE(failedSpy.count(), 1);
-        QVERIFY(failedSpy.takeFirst().at(1).toString().contains(expectedState));
+        const QString failure = failedSpy.takeFirst().at(1).toString();
+        QVERIFY2(failure.contains(QStringLiteral("is not confirmed live")), qPrintable(failure));
+        QVERIFY2(failure.contains(expectedState), qPrintable(failure));
     }
 };
 
