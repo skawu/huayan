@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 // historyTrend：历史/趋势当前没有 Designer 权威编辑命令，canonical content.monitoring.trendConfigs
 // 仅作为工程事实只读显示。不得绘制 mock 曲线或提供本地策略编辑。
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import "../components"
 
 Rectangle {

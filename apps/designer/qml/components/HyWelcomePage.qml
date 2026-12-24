@@ -523,7 +523,7 @@ Rectangle {
                                                     color: pathToggle.hovered ? HyTokens.surfacePanelAlt : "transparent"
                                                 }
                                                 contentItem: Text {
-                                                    text: parent.text
+                                                    text: pathToggle.text
                                                     color: HyTokens.textSecondary
                                                     font.pixelSize: HyTokens.fontSizeCaption
                                                     font.family: HyTokens.fontFamily

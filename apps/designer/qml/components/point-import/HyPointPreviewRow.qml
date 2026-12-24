@@ -25,7 +25,7 @@ Rectangle {
     // 行内 RowLayout 被挤压到同一点造成文字叠压。与设备模型表 delegate 保持一致。
     width: ListView.view ? ListView.view.width : implicitWidth
     implicitHeight: 34
-    color: active ? HyTokens.selectionBackground : mouseArea.containsMouse ? HyTokens.selectionBackground : "transparent"
+    color: active ? HyTokens.selectionBackground : mouseArea.hovered ? HyTokens.selectionBackground : "transparent"
     border.width: 1
     border.color: active ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
 
