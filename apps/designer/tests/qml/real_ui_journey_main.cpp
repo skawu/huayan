@@ -618,18 +618,42 @@ int main(int argc, char** argv)
                       QStringLiteral("验证完成")),
                   QStringLiteral("[REAL-QML] validation clean validation is not reported as never-run"));
 
-            // 有真实错误时，问题行的 jumpToIssue 必须导航回错误绑定的对象页。
+            // Legacy object-only issue must not masquerade as a valid location.
+            QMetaObject::invokeMethod(root, "runValidation");
+            QTest::qWait(80);
             QVariantMap issue;
             issue.insert(QStringLiteral("level"), QStringLiteral("error"));
-            issue.insert(QStringLiteral("message"), QStringLiteral("测试错误：绑定数据源不存在"));
             issue.insert(QStringLiteral("objectId"), QStringLiteral("metric-pressure"));
             issue.insert(QStringLiteral("targetPageId"), QStringLiteral("bindings"));
-            const bool jumped = QMetaObject::invokeMethod(
-                root, "jumpToIssue", Q_ARG(QVariant, QVariant(issue)));
-            QTest::qWait(180);
-            check(jumped && root->property("activePageId").toString() == QStringLiteral("bindings")
-                  && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure"),
-                  QStringLiteral("[REAL-QML] validation error navigates back to bound object"));
+            QVariant result;
+            check(QMetaObject::invokeMethod(root, "jumpToIssue", Q_RETURN_ARG(QVariant, result),
+                      Q_ARG(QVariant, QVariant(issue))) && !result.toBool()
+                  && root->property("activePageId").toString() == QStringLiteral("validation"),
+                  QStringLiteral("[REAL-QML] ambiguous legacy issue does not fake navigation"));
+            // The fixture target is derived from the actual in-session document,
+            // not a hard-coded routing page or guessed object name.
+            QString pageId;
+            int matches = 0;
+            const auto pages = controller.editingDocument().value(QStringLiteral("project"))
+                .toMap().value(QStringLiteral("pages")).toList();
+            for (const QVariant& pv : pages) {
+                const auto page = pv.toMap();
+                for (const QVariant& iv : page.value(QStringLiteral("items")).toList()) {
+                    if (iv.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) {
+                        pageId = page.value(QStringLiteral("id")).toString();
+                        ++matches;
+                    }
+                }
+            }
+            check(matches == 1 && !pageId.isEmpty(), QStringLiteral("[REAL-QML] exact widget owning page exists"));
+            issue.insert(QStringLiteral("pageId"), pageId);
+            const bool jumped = QMetaObject::invokeMethod(root, "jumpToIssue",
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QVariant(issue)));
+            QTest::qWait(250);
+            check(jumped && result.toBool() && root->property("activePageId").toString() == QStringLiteral("canvas")
+                  && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure")
+                  && root->property("activeInspectorTab").toString() == QStringLiteral("binding"),
+                  QStringLiteral("[REAL-QML] validation issue locates exact page, widget and binding inspector"));
         }
 
         // publish：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），

@@ -122,6 +122,20 @@ function resolve(intent, context) {
     case "publish":
         return { pageId: PAGES.publish }
     case "validation.issue":
+        if (ctx.targetKind === "connection" && ctx.targetId && ctx.targetParentId) {
+            return {
+                pageId: PAGES.dataSources,
+                kind: "connection",
+                objectId: String(ctx.targetId),
+                parentId: String(ctx.targetParentId),
+                title: "成员连接",
+                focusOnly: true
+            }
+        }
+        if (ctx.targetKind === "point" && ctx.targetId) {
+            return { pageId: PAGES.tags, kind: "point",
+                     objectId: String(ctx.targetId), focusOnly: true }
+        }
         if (ctx.pageId && ctx.objectId) {
             return {
                 pageId: PAGES.canvas,

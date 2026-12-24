@@ -21,6 +21,7 @@ Item {
     property string selectedObjectId: ""
     property string selectedApplicationId: ""
     property string statusMessage: ""
+    property string selectedConnectionId: ""
     property int contentHeightHint: 0
 
     function currentProjectIdentity() {
@@ -224,10 +225,40 @@ Item {
             connectionId: row.id, projectId: root.currentProjectIdentity(),
             expectedRevision: projectDocumentController.editingRevision,
             objectInstanceId: row.objectId || "",
-            label: (row.objectName || "") + " · " + (row.memberName || "")
+            label: (row.objectName || "") + " · " + (row.memberName || ""),
+            pointName: String(row.pointName || ""),
+            pointId: String(row.pointId || ""),
+            hasSource: !!(row.dataSourceId || row.tagPath || row.protocol),
+            presentationCount: projectDocumentController.editingMemberPresentationRefs().filter(
+                function(r) { return r.connectionId === row.id }).length
         }
+        confirmPresentationDelete.checked = false
         root.statusMessage = ""
         connectionRemoveDialog.open()
+    }
+    function commitClearConnectionSource() {
+        if (!root.canEdit) return
+        const c = root.connectionRemoveContext || {}
+        if (!c.connectionId || !c.hasSource) return
+        if (root.currentProjectIdentity() !== c.projectId
+                || projectDocumentController.editingRevision !== c.expectedRevision) {
+            root.statusMessage = "解除失败：工程或编辑已变更，请重新选择该连接"
+            connectionRemoveDialog.close()
+            return
+        }
+        if (!projectDocumentController.clearEditingConnectionSource(c.connectionId, c.expectedRevision)) {
+            root.statusMessage = "解除失败：" + projectDocumentController.lastError
+            return
+        }
+        if (root.shellRoot) {
+            root.shellRoot.projectDirty = true
+            root.shellRoot.clearConnectionEditDraft(c.connectionId)
+        }
+        root.selectedConnectionId = c.connectionId
+        root.statusMessage = "已解除采集来源；工程点位、成员连接与画面引用均保留，可重新配置来源。"
+        root.connectionRemoveContext = ({})
+        root.refreshConnections()
+        connectionRemoveDialog.close()
     }
     function commitConnectionRemove() {
         if (!root.canEdit) { root.statusMessage = "当前工程只读，不能删除连接"; return }
@@ -239,9 +270,34 @@ Item {
             connectionRemoveDialog.close()
             return
         }
+        // The controller protects persisted ordinary bindings. An unsaved
+        // canvas binding overlay has not yet reached that authority; don't
+        // recycle its point while the edit is still uncommitted.
+        if (root.shellRoot && root.shellRoot.projectDirty) {
+            const overlays = root.shellRoot.objectBindings || {}
+            for (const key in overlays) {
+                const arr = overlays[key]
+                if (!Array.isArray(arr)) {
+                    root.statusMessage = "删除被拒绝：存在未保存且无法确认的绑定，请先保存工程。"
+                    connectionRemoveDialog.close()
+                    return
+                }
+                for (const choice of arr) {
+                    const value = choice && typeof choice === "object"
+                        ? String(choice.sourceRef || choice.tag || "") : String(choice || "")
+                    if (value && (value === c.pointName || value === c.pointId)) {
+                        root.statusMessage = "删除被拒绝：该点位有未保存的绑定，请先保存，或仅解除采集来源。"
+                        connectionRemoveDialog.close()
+                        return
+                    }
+                }
+            }
+        }
         if (!projectDocumentController.removeEditingMeasurementConnectionDraft(
-                c.connectionId, c.expectedRevision)) {
-            root.statusMessage = "删除失败：" + projectDocumentController.lastError
+                c.connectionId, c.expectedRevision, confirmPresentationDelete.checked)) {
+            root.statusMessage = projectDocumentController.lastError === "MEMBER_CONNECTION_HAS_PRESENTATION_REFERENCES"
+                ? "删除被拒绝：存在画面成员引用。请解除采集来源，或明确确认永久删除引用。"
+                : "删除失败：" + projectDocumentController.lastError
             return
         }
         const doc = projectDocumentController.editingDocument || {}
@@ -256,7 +312,10 @@ Item {
                 root.shellRoot.closeObjectTab(key)
             }
         }
-        root.statusMessage = "成员连接已删除；共享点位与已有绑定按引用保留。"
+        root.selectedConnectionId = ""
+        root.statusMessage = "成员连接已永久删除"
+            + (c.presentationCount > 0 ? "，同时删除 " + c.presentationCount + " 个画面成员引用。" : "；未删除画面成员引用。")
+            + "共享点位及其他正式绑定按引用保留。"
         root.connectionRemoveContext = ({})
         root.refreshConnections()
         connectionRemoveDialog.close()
@@ -265,7 +324,7 @@ Item {
         root.measurementConnections = projectDocumentController.editingMeasurementConnections()
     }
 
-    function focusObject(objectId, connectionId) {
+    function focusObject(objectId, connectionId, focusOnly) {
         if (!connectionId) {
             root.selectedObjectId = root.industrialObjects.some(function(o) { return o.id === objectId })
                 ? String(objectId) : ""
@@ -285,8 +344,17 @@ Item {
         }
         root.selectedApplicationId = aid
         root.selectedObjectId = oid
-        const row = root.connectionRows().find(function(r) { return r.id === connectionId })
-        if (row && root.canEdit) root.openConnectionEdit(row)
+        const rows = root.connectionRows()
+        const index = rows.findIndex(function(r) { return r.id === connectionId })
+        if (index < 0) {
+            root.selectedConnectionId = ""
+            root.statusMessage = "未找到该成员连接，无法定位。"
+            return
+        }
+        root.selectedConnectionId = String(connectionId)
+        connectionList.positionViewAtIndex(index, ListView.Contain)
+        root.statusMessage = "已定位：" + rows[index].objectName + " · " + rows[index].memberName
+        if (!focusOnly && root.canEdit) root.openConnectionEdit(rows[index])
     }
 
     // ── 编辑器主体：对象/成员选择 + 连接表 ──
@@ -343,6 +411,7 @@ Item {
         }
 
         ListView {
+            id: connectionList
             objectName: "memberEditorConnectionList"
             Layout.fillWidth: true; Layout.fillHeight: true
             clip: true
@@ -352,8 +421,9 @@ Item {
                 width: ListView.view.width
                 implicitHeight: 58
                 radius: HyTokens.radiusSm
-                color: HyTokens.surfacePanelAlt
-                border.width: 1; border.color: HyTokens.borderSubtle
+                color: root.selectedConnectionId === modelData.id ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
+                border.width: root.selectedConnectionId === modelData.id ? HyTokens.borderWidthStrong : HyTokens.borderWidthDefault
+                border.color: root.selectedConnectionId === modelData.id ? HyTokens.brandPrimary : HyTokens.borderSubtle
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: HyTokens.spaceSm; anchors.rightMargin: HyTokens.spaceSm
@@ -383,7 +453,7 @@ Item {
                     }
                     Button {
                         objectName: "removeConnectionButton"
-                        text: "删除连接"
+                        text: "解除 / 删除"
                         font.pixelSize: 10
                         enabled: root.canEdit
                         onClicked: root.openConnectionRemove(modelData)
@@ -503,19 +573,32 @@ Item {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: 460; modal: true
-        title: "删除成员连接"
+        title: "成员连接操作"
         standardButtons: Dialog.Cancel
         ColumnLayout {
             width: parent.width; spacing: 9
             Text {
                 Layout.fillWidth: true
-                text: "删除「" + (root.connectionRemoveContext.label || "") + "」的这条设计期连接？"
-                    + " 共享点位和已有正式绑定会按引用保留，不受影响。"
+                text: "「" + (root.connectionRemoveContext.label || "") + "」：解除采集来源可重新配置，保留成员连接、点位及画面绑定。"
+                    + " 永久删除会清除该连接的画面成员引用，重建连接不会自动还原。"
                 wrapMode: Text.WordWrap; color: HyTokens.textPrimary
             }
             Button {
+                objectName: "clearConnectionSourceButton"
+                text: "解除采集来源（保留关联）"
+                enabled: root.canEdit && !!root.connectionRemoveContext.hasSource
+                onClicked: root.commitClearConnectionSource()
+            }
+            CheckBox {
+                id: confirmPresentationDelete
+                objectName: "confirmPresentationDelete"
+                visible: (root.connectionRemoveContext.presentationCount || 0) > 0
+                text: "同时永久删除 " + (root.connectionRemoveContext.presentationCount || 0) + " 个画面成员引用"
+            }
+            Button {
                 objectName: "commitConnectionRemoveButton"
-                text: "确认删除连接"
+                text: "永久删除连接"
+                enabled: root.canEdit && (!(root.connectionRemoveContext.presentationCount > 0) || confirmPresentationDelete.checked)
                 onClicked: root.commitConnectionRemove()
             }
         }

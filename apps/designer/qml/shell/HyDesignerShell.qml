@@ -411,9 +411,9 @@ ApplicationWindow {
             const kind = String(target.kind || "")
             if (kind === "connection" && target.parentId)
                 root.selectedIndustrialObjectId = String(target.parentId)
-            return root.activateObjectTab(kind, target.objectId, target.pageId,
-                                          String(target.title || target.objectId),
-                                          String(target.parentId || ""))
+            return root.activateObjectTabWithFocus(kind, target.objectId, target.pageId,
+                                          String(target.title || (target.kind === "point" ? root.objectDisplayName("point", target.objectId) : target.objectId)),
+                                          String(target.parentId || ""), !!target.focusOnly)
         }
         return root.activatePage(target.pageId)
     }
@@ -1753,8 +1753,40 @@ ApplicationWindow {
     }
     // 从问题行按领域意图回到对象：带画面身份的问题直接进入所属画面并选中对象；
     // 仅有对象身份的历史问题保留原目标路由语义（如绑定编辑器）。
+    function canLocateIssue(issue) {
+        if (!issue || !root.projectReady || (root.validationRan && root.validationStale)) return false
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession) return false
+        if (issue.targetKind === "connection") {
+            const id = String(issue.targetId || ""), parent = String(issue.targetParentId || "")
+            if (!id || !parent || typeof ctrl.editingMeasurementConnections !== "function") return false
+            const rows = root.asNativeArray(ctrl.editingMeasurementConnections())
+                .filter(function(c) { return String(c.id || "") === id })
+            return rows.length === 1 && String((rows[0].target || {}).objectInstanceId || "") === parent
+        }
+        if (issue.targetKind === "point") {
+            const id = String(issue.targetId || "")
+            return !!id && root.asNativeArray((ctrl.editingDocument.project || {}).tags)
+                .filter(function(t) { return String(t.id || "") === id }).length === 1
+        }
+        if (issue.pageId && issue.objectId) {
+            const pages = root.asNativeArray((ctrl.editingDocument.project || {}).pages)
+                .filter(function(p) { return String(p.id || "") === String(issue.pageId) })
+            return pages.length === 1 && root.asNativeArray(pages[0].items)
+                .filter(function(item) { return String(item.id || "") === String(issue.objectId) }).length === 1
+        }
+        return false
+    }
+    function issueLocationLabel(issue) {
+        if (!root.canLocateIssue(issue)) return ""
+        return issue.targetKind === "connection" ? "定位到成员连接"
+            : (issue.targetKind === "point" ? "定位到工程点位" : "定位到画面图元")
+    }
     function jumpToIssue(issue) {
-        if (!issue) return
+        if (!root.canLocateIssue(issue)) {
+            root.showStatus("该问题无唯一可定位对象，或校验结果已过期；请重新校验或按提示修复。")
+            return false
+        }
         return root.navigateTo("validation.issue", issue)
     }
     // C03/C04：用户在校验面板对双来源冲突显式选择保留点位或成员引用。
@@ -3100,10 +3132,11 @@ ApplicationWindow {
             if ("selectedObjectId" in item) item.selectedObjectId = ""
             if ("selectedApplicationId" in item) item.selectedApplicationId = ""
             if ("selectedId" in item) item.selectedId = ""
+            if (typeof item.focusPoint === "function") item.focusPoint("")
         })
     }
     // 页签激活后把选择恢复到页面内部；异步回调必须校验会话身份，不得覆盖后来的导航。
-    function restoreObjectSelectionInPage(kind, objectId, pageId, expectedKey, parentId) {
+    function restoreObjectSelectionInPage(kind, objectId, pageId, expectedKey, parentId, focusOnly) {
         Qt.callLater(function () {
             const item = pageHost.item
             if (!item || root.activePageId !== pageId) return
@@ -3123,13 +3156,20 @@ ApplicationWindow {
                 root.activeScreenId = id
             } else if (kind === "dataSource" || kind === "point" || kind === "connection") {
                 if (kind === "dataSource" && "selectedId" in item) item.selectedId = id
-                if (kind === "point" && "selectedObjectId" in item) item.selectedObjectId = id
-                if (kind === "connection" && typeof item.focusConnection === "function")
-                    item.focusConnection(id, parent || root.selectedObjectId)
+                if (kind === "point" && typeof item.focusPoint === "function") item.focusPoint(id)
+                if (kind === "connection" && typeof item.focusConnection === "function") {
+                    const session = root.objectTabs.find(function(t) { return t.key === expectedKey })
+                    item.focusConnection(id, parent || root.selectedObjectId,
+                                         !!focusOnly || !!(session && session.focusOnly))
+                }
             }
         })
     }
+    // Preserve the five-argument QML meta-object contract for C++ callers.
     function activateObjectTab(kind, objectId, pageId, title, parentId) {
+        return root.activateObjectTabWithFocus(kind, objectId, pageId, title, parentId, false)
+    }
+    function activateObjectTabWithFocus(kind, objectId, pageId, title, parentId, focusOnly) {
         const normalizedPage = Intents.normalizePageId(pageId)
         if (!pageById(normalizedPage)) return false
         const key = root.objectTabKey(kind, objectId, normalizedPage, parentId)
@@ -3147,14 +3187,15 @@ ApplicationWindow {
             tabs[found] = Object.assign({}, tabs[found], {
                 title: label,
                 projectId: String((root.currentProject || {}).projectId || ""),
-                revision: root.currentEditingRevision()
+                revision: root.currentEditingRevision(),
+                focusOnly: !!focusOnly
             })
         }
         if (found < 0)
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
                         parentId: String(parentId || ""), pageId: normalizedPage, title: label,
                         projectId: String((root.currentProject || {}).projectId || ""),
-                        revision: root.currentEditingRevision() })
+                        revision: root.currentEditingRevision(), focusOnly: !!focusOnly })
         root.objectTabs = tabs
         root.activeSessionKey = key
         // 同 key 且同页且已活动时只跳过重复页面切换，仍写类型化选择并恢复页内选择。
@@ -3165,7 +3206,7 @@ ApplicationWindow {
             return false
         }
         root.setTypedSelection(kind, objectId, parentId)
-        root.restoreObjectSelectionInPage(kind, objectId, normalizedPage, key, parentId)
+        root.restoreObjectSelectionInPage(kind, objectId, normalizedPage, key, parentId, focusOnly)
         return true
     }
     function objectDisplayName(kind, objectId) {
@@ -3468,16 +3509,16 @@ ApplicationWindow {
 
     // 全局快捷键与菜单/工具栏使用同一命令入口，不新增第二套动作实现。
     Shortcut {
-        sequence: StandardKey.Save
+        sequences: [StandardKey.Save]
         enabled: root.workbench.commands.canSave
         onActivated: root.saveActivePage()
     }
     Shortcut {
-        sequence: StandardKey.New
+        sequences: [StandardKey.New]
         onActivated: root.requestNewProject("未命名工程")
     }
     Shortcut {
-        sequence: StandardKey.Open
+        sequences: [StandardKey.Open]
         onActivated: root.requestOpenProjectFile()
     }
     // Ctrl+Tab：在已打开的页面页签间轮转；只读切换视图上下文，不改工程事实。
@@ -4905,7 +4946,12 @@ ApplicationWindow {
                         Text {
                             Layout.fillWidth: true
                             visible: !root.validationRan || root.asNativeArray(root.validationErrors).length === 0
-                            text: root.workbench.lifecycle.summary || "当前工程暂无可展示的校验说明。"
+                            text: root.validationRan && !root.validationStale
+                                ? ("当前" + (root.projectDirty ? "编辑草稿" : "已保存工程") + "校验完成 · "
+                                   + root.asNativeArray(root.validationErrors).length + " 错误 / "
+                                   + root.asNativeArray(root.validationWarnings).length + " 警告"
+                                   + (root.projectDirty ? "；保存后方可预览或发布。" : ""))
+                                : (root.workbench.lifecycle.summary || "当前工程暂无可展示的校验说明。")
                             color: !root.validationRan ? HyTokens.textSecondary
                                 : root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
                                     ? HyTokens.stateWarning : HyTokens.stateGood
@@ -4922,19 +4968,19 @@ ApplicationWindow {
                                 required property var modelData
                                 Layout.fillWidth: true
                                 text: (modelData && modelData.level === "warning" ? "警告 · " : "错误 · ") + String((modelData && modelData.message) ? modelData.message : "")
-                                    + ((modelData && (modelData.pageId || modelData.objectId)) ? "  ↩ 点击定位" : "")
+                                    + (root.issueLocationLabel(modelData) ? "  ↩ " + root.issueLocationLabel(modelData) : "")
                                 color: (modelData && modelData.level === "warning")
                                     ? HyTokens.stateWarning : HyTokens.stateCritical
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: HyTokens.fontSizeBody
                                 wrapMode: Text.WordWrap
-                                activeFocusOnTab: !!(modelData && (modelData.pageId || modelData.objectId))
+                                activeFocusOnTab: root.canLocateIssue(modelData)
                                 font.underline: activeFocus
                                 Keys.onReturnPressed: { if (activeFocusOnTab) root.jumpToIssue(modelData) }
                                 Keys.onSpacePressed: { if (activeFocusOnTab) root.jumpToIssue(modelData) }
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: !!(modelData && (modelData.pageId || modelData.objectId))
+                                    enabled: root.canLocateIssue(modelData)
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: root.jumpToIssue(modelData)
                                 }

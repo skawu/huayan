@@ -148,8 +148,15 @@ public:
     Q_INVOKABLE QVariantMap configureEditingConnectionSource(
         const QString &connectionId, const QString &dataSourceId,
         const QString &tagPath, int expectedRevision);
-    Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
+    // Reversible source configuration removal: retain the member connection,
+    // point identity and all presentation references. Never claim live data.
+    Q_INVOKABLE bool clearEditingConnectionSource(
         const QString &connectionId, int expectedRevision);
+    // Permanent delete requires explicit consent if presentation references
+    // would also be removed. Default callers cannot silently lose references.
+    Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
+        const QString &connectionId, int expectedRevision,
+        bool confirmPresentationRemoval = false);
     // 全工程跨页成员引用查询（权威投影）：不再由 QML 用 lastCanvasWidgets 猜测统计。
     Q_INVOKABLE QVariantList editingMemberPresentationRefs() const;
     // Bind a visual property to an already-authored application member
