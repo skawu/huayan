@@ -4138,6 +4138,15 @@ ApplicationWindow {
                                     Accessible.name: editorSessionTab.modelData.title
                                     Accessible.checkable: true
                                     Accessible.checked: editorSessionTab.isActiveTab
+                                    onActiveFocusChanged: if (activeFocus) {
+                                        const left = editorSessionTab.x
+                                        const right = left + editorSessionTab.width
+                                        if (left < editorTabsFlick.contentX)
+                                            editorTabsFlick.contentX = left
+                                        else if (right > editorTabsFlick.contentX + editorTabsFlick.width)
+                                            editorTabsFlick.contentX = Math.min(right - editorTabsFlick.width,
+                                                Math.max(0, editorTabsFlick.contentWidth - editorTabsFlick.width))
+                                    }
                                     Layout.maximumWidth: 240
                                     Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 46 : 26))
                                     radius: 4

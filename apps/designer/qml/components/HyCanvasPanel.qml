@@ -2445,15 +2445,32 @@ Rectangle {
                 flickableDirection: Flickable.HorizontalFlick
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.horizontal: ScrollBar {}
+                function ensureVisible(tab) {
+                    if (!tab) return
+                    const left = tab.x
+                    const right = left + tab.width
+                    if (left < contentX) contentX = left
+                    else if (right > contentX + width)
+                        contentX = Math.min(right - width, Math.max(0, contentWidth - width))
+                }
+                Connections {
+                    target: root
+                    function onCurrentPageIndexChanged() {
+                        Qt.callLater(function() { canvasPageTabs.ensureVisible(canvasPageRepeater.itemAt(root.currentPageIndex)) })
+                    }
+                }
                 RowLayout {
                 id: pageTabRow
                 height: canvasPageTabs.height
                 spacing: HyTokens.spaceXs
 
                 Repeater {
+                    id: canvasPageRepeater
                     model: pageModel
 
                     delegate: Rectangle {
+                        id: canvasPageTab
+                        objectName: "canvasPageTab-" + index
                         required property int index
                         required property string pageName
                         required property string templateName
@@ -2468,6 +2485,7 @@ Rectangle {
                         Accessible.name: pageName
                         Accessible.checkable: true
                         Accessible.checked: index === root.currentPageIndex
+                        onActiveFocusChanged: if (activeFocus) canvasPageTabs.ensureVisible(canvasPageTab)
                         Keys.onReturnPressed: root.applyPageIndex(index)
                         Keys.onSpacePressed: root.applyPageIndex(index)
 
