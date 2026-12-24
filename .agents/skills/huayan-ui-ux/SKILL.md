@@ -31,13 +31,13 @@ Huayan 的产品定位是**模型驱动工业应用平台**，不是普通 SCADA
 
 | 输入 | 来源 | 要求 |
 |---|---|---|
-| Issue / PR | GitHub | 目标、范围、非范围、验收和 Owner Gate |
-| Product surface | Issue / UX baseline | Designer、Runtime、组件、对话框或具体页面 |
+| 禅道需求/任务/Bug；GitHub PR | 禅道项目管理；GitHub工程证据 | 目标、范围、非范围、验收和 Owner Gate |
+| Product surface | 禅道需求 / UX baseline | Designer、Runtime、组件、对话框或具体页面 |
 | User / scenario | 正式需求 | 工程师、操作员、集成人员等角色与任务 |
 | Effective UX facts | 正式体验设计 | 冻结流程、页面行为、视觉与交互边界 |
 | QML machine facts | QML/qmldir/qrc/CMake/tests | 当前实现、资源、状态与组件边界 |
 | Evidence | 截图、原型、运行 UI、PR diff | 必须对应当前版本和任务 |
-| Required states | Issue | normal/hover/pressed/selected/disabled/loading/error/alarm/offline 等 |
+| Required states | 禅道需求/用例 | normal/hover/pressed/selected/disabled/loading/error/alarm/offline 等 |
 
 输入不足时回写事实缺口，不从通用设计趋势或历史截图补造产品行为。
 
@@ -55,7 +55,7 @@ Huayan 的产品定位是**模型驱动工业应用平台**，不是普通 SCADA
 ## Steps
 
 1. **确认任务和事实边界**
-   - 读取 Issue/PR、产品 surface、用户场景、冻结 UX 和 Owner Gate；
+   - 读取禅道需求/任务/Bug、GitHub PR、产品 surface、用户场景、冻结 UX 和 Owner Gate；
    - 确认任务是设计提案、设计审查、QML 实现审查还是验收标准编写；
    - 产品流程或冻结基线变化时停止并等待裁决。
 
@@ -82,7 +82,8 @@ Huayan 的产品定位是**模型驱动工业应用平台**，不是普通 SCADA
 6. **形成验收与 handoff**
    - 将结构、状态、交互、视觉和 QML 边界转换为可测 acceptance criteria；
    - 指定截图、运行状态、视觉对比、键盘/焦点和错误场景证据；
-   - 最终决策与偏差写回 Issue/PR，不写入工具私有目录。
+   - Designer 产品变更必须执行 [产品级自审 Checklist](../../templates/DESIGNER_PRODUCT_REVIEW_CHECKLIST.md)，独立判定设计、实现、技术验证和实机体验；Human 否决不能被CI或部分用例覆盖；
+   - 最终决策、验收与偏差写回禅道；GitHub PR 只关联工程证据，不建平行项目台账。
 
 ## Validation
 
@@ -95,9 +96,9 @@ Huayan 的产品定位是**模型驱动工业应用平台**，不是普通 SCADA
 - acceptance criteria 可从运行 UI、截图、PR diff 或测试复核；
 - 限制和 NOT-RUN 证据明确。
 
-## GitHub write-back
+## 禅道与 GitHub 回写
 
-在当前 Issue/PR 记录：
+在当前禅道需求、任务、测试、Bug 记录验收与偏差，GitHub PR 只记录可追溯工程证据：
 
 - Surface / user / scenario；
 - Structure and hierarchy；
@@ -107,7 +108,7 @@ Huayan 的产品定位是**模型驱动工业应用平台**，不是普通 SCADA
 - Acceptance criteria and evidence；
 - Findings、Owner Gate 和未决问题。
 
-Chat、Adapter 或设计工具输出只作附件，不能替代 GitHub 正式记录。
+Chat、Adapter 或设计工具输出只作附件，不能替代禅道正式验收记录；GitHub工程证据不能替代产品裁决。
 
 ## Forbidden
 
@@ -121,7 +122,7 @@ Chat、Adapter 或设计工具输出只作附件，不能替代 GitHub 正式记
 
 ## Stop conditions
 
-- 无 target Issue/PR、surface、用户任务或验收标准；
+- 无禅道目标需求/任务、关联工程证据、surface、用户任务或验收标准；
 - 正式需求、冻结 UX 与当前实现互斥；
 - 需要改变产品、模型、架构、权限、视觉身份或安全策略；
 - 需要新 UI 技术栈、外部组件或未批准依赖；
