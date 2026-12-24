@@ -541,6 +541,35 @@ int main(int argc, char* argv[])
               && window->property("activePageId").toString() == QStringLiteral("library"),
               "recent second concrete path restores only its own context");
         check(invokeVoid0(window, "closeCurrentProject"), "recent test closes its engineering session");
+        // The right-side "打开" affordance must be a functioning control, not decorative text.
+        QTest::qWait(50);
+        auto* welcomeAgain = qobject_cast<QQuickItem*>(currentPageItem(window));
+        check(welcomeAgain != nullptr, "recent welcome reloaded");
+        if (welcomeAgain) {
+            welcomeAgain->setProperty("recentFilter", 1);
+            check(waitForHistory(), "recent action ready on favorite record");
+            QTest::qWait(80);
+            QList<QQuickItem*> pending{welcomeAgain};
+            QQuickItem* action = nullptr;
+            while (!pending.isEmpty()) {
+                auto* q = pending.takeLast();
+                if (q->objectName() == QStringLiteral("homeRecentOpenAction") && q->isVisible()
+                    && q->width() > 0 && q->height() > 0) {
+                    action = q;
+                    break;
+                }
+                pending.append(q->childItems());
+            }
+            check(action && action->isEnabled(), "recent right action is visible and actionable");
+            if (action) {
+                const QPoint position = action->mapToScene(QPointF(action->width()/2, action->height()/2)).toPoint();
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, position);
+                QTest::qWait(80);
+                check(window->property("currentProjectFilePath").toString() == copyPath,
+                      "actual right-side mouse click opens intended path");
+                check(invokeVoid0(window, "closeCurrentProject"), "recent action test closes its session");
+            }
+        }
     }
 
     // ── 1–3. 23 页逐页路由 + 归属 + 页面组件类型 ────────────────────────

@@ -88,6 +88,15 @@ Rectangle {
     // 不从工程名猜测行业或规模，不伪造缩略图。
     // 同名工程（不同文件）用父目录消歧，避免最近列表出现多行完全相同的「模板工程」。
     // 路径仍是技术细节：默认只显示父目录名，完整路径保留在按需展开项。
+    function canOpenRecent(item) {
+        const row = item || {}
+        return row.available === true || (!row.availabilityKnown && !!row.path)
+    }
+    function requestRecentOpen(item) {
+        if (!root.canOpenRecent(item)) return
+        if (item.recordKey) root.openRecentRecordRequested(String(item.recordKey))
+        else root.openRecentRequested(String(item.path || ""))
+    }
     function displayProjectName(item) {
         const data = item || {}
         const name = String(data.name || root.fileName(data.path) || "未命名工程")
@@ -270,14 +279,14 @@ Rectangle {
                 visible: Layout.preferredHeight > 0
                 Item { Layout.fillWidth: true }
                 SmallButton {
-                    visible: root.workbench.commands && root.workbench.commands.canReturnCurrentProject
+                    visible: !!(root.workbench.commands && root.workbench.commands.canReturnCurrentProject)
                     label: "返回当前工程"
                     stableName: "homeReturnCurrentProject"
                     emphasized: true
                     onActionClicked: root.returnCurrentProjectRequested()
                 }
                 SmallButton {
-                    visible: root.workbench.commands && root.workbench.commands.canCloseCurrentProject
+                    visible: !!(root.workbench.commands && root.workbench.commands.canCloseCurrentProject)
                     label: "关闭当前工程"
                     stableName: "homeCloseCurrentProject"
                     onActionClicked: root.closeCurrentProjectRequested()
@@ -367,15 +376,47 @@ Rectangle {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 100
                             Layout.maximumWidth: 280
+                            Layout.preferredHeight: 32
+                            color: HyTokens.textPrimary
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeControl
+                            placeholderTextColor: HyTokens.textSecondary
+                            selectByMouse: true
+                            background: Rectangle {
+                                radius: HyTokens.radiusSm
+                                color: HyTokens.surfacePanel
+                                border.width: 1
+                                border.color: recentSearch.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                            }
                             placeholderText: "搜索工程名称或完整路径"
                             text: root.recentQuery
                             onTextChanged: root.recentQuery = text
                             Accessible.name: "搜索最近工程"
                         }
                         ComboBox {
+                            id: recentRange
                             objectName: "homeRecentFilter"
                             visible: root.entryMode === "open" && root.recentProjects.length > 0
-                            Layout.preferredWidth: 116
+                            Layout.preferredWidth: 128
+                            Layout.preferredHeight: 32
+                            font.family: HyTokens.fontFamily
+                            font.pixelSize: HyTokens.fontSizeControl
+                            contentItem: Text {
+                                text: recentRange.displayText
+                                color: HyTokens.textPrimary
+                                font: recentRange.font
+                                leftPadding: 10
+                                rightPadding: recentRange.indicator ? recentRange.indicator.width + 8 : 12
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                            background: Rectangle {
+                                radius: HyTokens.radiusSm
+                                color: HyTokens.surfacePanel
+                                border.width: 1
+                                border.color: recentRange.activeFocus || recentRange.popup.visible
+                                              ? HyTokens.borderFocus : HyTokens.borderStrong
+                            }
                             model: ["最近使用", "收藏", "失效/待核实", "全部历史"]
                             currentIndex: root.recentFilter
                             onActivated: function(index) { root.recentFilter = index }
@@ -486,21 +527,25 @@ Rectangle {
                                             leftPadding: 16
                                             rightPadding: 12
                                             hoverEnabled: true
-                                            enabled: modelData.available !== false || (!modelData.availabilityKnown && !!modelData.path)
+                                            enabled: root.canOpenRecent(modelData)
+                                            focusPolicy: Qt.ClickFocus
                                             objectName: "homeRecentProject"
                                             Accessible.role: Accessible.Button
                                             Accessible.name: root.displayProjectName(modelData)
                                             Accessible.description: root.projectSummary(modelData)
                                             Accessible.focusable: true
-                                            onClicked: {
-                                                if (modelData.recordKey) root.openRecentRecordRequested(String(modelData.recordKey))
-                                                else root.openRecentRequested(String(modelData.path || ""))
+                                            onClicked: root.requestRecentOpen(modelData)
+                                            background: Rectangle {
+                                                color: openRecentButton.hovered ? HyTokens.surfacePanelAlt : "transparent"
+                                                border.width: openRecentButton.activeFocus ? 1 : 0
+                                                border.color: HyTokens.borderFocus
                                             }
-                                            background: Rectangle { color: "transparent" }
                                             contentItem: RowLayout {
                                                 spacing: 12
                                                 Text {
-                                                    Layout.preferredWidth: 200
+                                                    Layout.preferredWidth: 150
+                                                    Layout.minimumWidth: 80
+                                                    Layout.maximumWidth: 200
                                                     text: root.displayProjectName(modelData)
                                                     color: HyTokens.textPrimary
                                                     font.pixelSize: HyTokens.fontSizeBody
@@ -540,19 +585,46 @@ Rectangle {
                                             anchors.right: parent.right
                                             anchors.top: parent.top
                                             anchors.bottom: parent.bottom
-                                            width: 216
+                                            anchors.rightMargin: 8
+                                            width: implicitWidth
                                             spacing: 4
-                                            Text {
-                                                text: modelData.available ? "打开" : modelData.availabilityPending ? "核实中"
-                                                    : modelData.availabilityKnown ? "失效" : "待核实"
-                                                color: modelData.available ? HyTokens.brandPrimary : HyTokens.textSecondary
-                                                font.pixelSize: HyTokens.fontSizeControl
-                                                font.family: HyTokens.fontFamily
-                                                Layout.preferredWidth: 36
-                                                horizontalAlignment: Text.AlignHCenter
+                                            Button {
+                                                id: recentOpenAction
+                                                objectName: "homeRecentOpenAction"
+                                                visible: root.canOpenRecent(modelData)
+                                                enabled: visible
+                                                Layout.preferredWidth: modelData.available ? 56 : 82
+                                                Layout.preferredHeight: 32
+                                                Layout.maximumHeight: 32
+                                                Layout.alignment: Qt.AlignVCenter
+                                                padding: 0
+                                                hoverEnabled: true
+                                                focusPolicy: Qt.StrongFocus
+                                                text: modelData.available ? "打开" : "核实并打开"
+                                                Accessible.role: Accessible.Button
+                                                Accessible.name: text + " " + root.displayProjectName(modelData)
+                                                Accessible.description: root.projectSummary(modelData)
+                                                onClicked: root.requestRecentOpen(modelData)
+                                                background: Rectangle {
+                                                    radius: HyTokens.radiusSm
+                                                    color: recentOpenAction.hovered || recentOpenAction.activeFocus
+                                                           ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
+                                                    border.width: recentOpenAction.activeFocus ? 2 : 1
+                                                    border.color: recentOpenAction.activeFocus ? HyTokens.borderFocus : HyTokens.brandPrimary
+                                                }
+                                                contentItem: Text {
+                                                    text: recentOpenAction.text
+                                                    color: HyTokens.brandPrimary
+                                                    font.pixelSize: HyTokens.fontSizeControl
+                                                    font.family: HyTokens.fontFamily
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    elide: Text.ElideRight
+                                                }
                                             }
                                             Button {
                                                 id: pathToggle
+                                                visible: !!modelData.path
                                                 Layout.preferredWidth: 52
                                                 Layout.fillHeight: true
                                                 padding: 0
@@ -564,7 +636,9 @@ Rectangle {
                                                 Accessible.focusable: true
                                                 onClicked: recentRow.pathExpanded = !recentRow.pathExpanded
                                                 background: Rectangle {
-                                                    color: pathToggle.hovered ? HyTokens.surfacePanelAlt : "transparent"
+                                                    color: pathToggle.hovered || pathToggle.activeFocus ? HyTokens.surfacePanelAlt : "transparent"
+                                                    border.width: pathToggle.activeFocus ? 1 : 0
+                                                    border.color: HyTokens.borderFocus
                                                 }
                                                 contentItem: Text {
                                                     text: pathToggle.text
@@ -576,6 +650,7 @@ Rectangle {
                                                 }
                                             }
                                             Button {
+                                                id: favoriteRecentAction
                                                 objectName: "homeRecentFavorite"
                                                 visible: !!modelData.recordKey
                                                 Layout.preferredWidth: 60
@@ -583,9 +658,26 @@ Rectangle {
                                                 padding: 0
                                                 text: modelData.favorite ? "取消收藏" : "收藏"
                                                 Accessible.name: text + " " + root.displayProjectName(modelData)
+                                                hoverEnabled: true
+                                                focusPolicy: Qt.StrongFocus
+                                                background: Rectangle {
+                                                    color: favoriteRecentAction.hovered || favoriteRecentAction.activeFocus ? HyTokens.surfacePanelAlt : "transparent"
+                                                    border.width: favoriteRecentAction.activeFocus ? 1 : 0
+                                                    border.color: HyTokens.borderFocus
+                                                }
+                                                contentItem: Text {
+                                                    text: favoriteRecentAction.text
+                                                    color: HyTokens.textSecondary
+                                                    font.family: HyTokens.fontFamily
+                                                    font.pixelSize: HyTokens.fontSizeCaption
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    elide: Text.ElideRight
+                                                }
                                                 onClicked: root.recentFavoriteRequested(String(modelData.recordKey), !modelData.favorite)
                                             }
                                             Button {
+                                                id: removeRecentAction
                                                 objectName: "homeRecentRemove"
                                                 visible: !!modelData.recordKey && modelData.available === false
                                                     && modelData.availabilityKnown === true && !!modelData.path
@@ -594,6 +686,22 @@ Rectangle {
                                                 padding: 0
                                                 text: "移除记录"
                                                 Accessible.name: "移除失效历史记录（不删除工程文件）"
+                                                hoverEnabled: true
+                                                focusPolicy: Qt.StrongFocus
+                                                background: Rectangle {
+                                                    color: removeRecentAction.hovered || removeRecentAction.activeFocus ? HyTokens.surfacePanelAlt : "transparent"
+                                                    border.width: removeRecentAction.activeFocus ? 1 : 0
+                                                    border.color: HyTokens.borderFocus
+                                                }
+                                                contentItem: Text {
+                                                    text: removeRecentAction.text
+                                                    color: HyTokens.textSecondary
+                                                    font.family: HyTokens.fontFamily
+                                                    font.pixelSize: HyTokens.fontSizeCaption
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    elide: Text.ElideRight
+                                                }
                                                 onClicked: root.removeRecentRequested(String(modelData.recordKey))
                                             }
                                         }
