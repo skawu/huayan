@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QMap>
 #include <memory>
+#include <mutex>
 #include <string>
 
 // 前向声明（避免在 Qt 头文件中暴露完整依赖链）
@@ -382,7 +383,14 @@ signals:
     void editingRevisionChanged();
 
 private:
-    struct RecentProbeState;
+    // Private state shared with the asynchronous recent-project worker.
+    struct RecentProbeState {
+        std::mutex mutex;
+        int generation{0};
+        QStringList pending;
+        QVariantList completed;
+        bool running{false};
+    };
     std::shared_ptr<RecentProbeState> m_recentProbeState;
     struct OpenTransactionSnapshot {
         QVariantList userComponentTypes;

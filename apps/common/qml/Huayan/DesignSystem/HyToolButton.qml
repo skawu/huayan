@@ -135,7 +135,7 @@ Item {
             Layout.preferredHeight: HyTokens.iconSizeSm
             ShapePath {
                 strokeColor: root.resolvedText
-                strokeWidth: 1.35
+                strokeWidth: HyTokens.borderWidthMd
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin

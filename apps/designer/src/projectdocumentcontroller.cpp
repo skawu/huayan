@@ -1535,14 +1535,6 @@ ProjectDocumentController::ProjectDocumentController(QObject *parent)
 {
 }
 
-struct ProjectDocumentController::RecentProbeState {
-    std::mutex mutex;
-    int generation{0};
-    QStringList pending;
-    QVariantList completed;
-    bool running{false};
-};
-
 ProjectDocumentController::~ProjectDocumentController()
 {
     // The worker captures only shared state. Drop queued paths on destruction;
