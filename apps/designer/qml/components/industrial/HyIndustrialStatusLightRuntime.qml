@@ -2,13 +2,10 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
+import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
 
-// 运行态状态指示灯（② 模型驱动看板 / 资产构件）。
-// 与 HyIndustrialStatusLightPreview 同视觉，但经 tagManager 绑定实时标签值驱动 on/status，
-// 并在「真实接入」(REAL) 模式下由 HyComponentHost 加载。
-// bindingModels：sourceRef -> targetProperty（targetProperty 须为 "state"，由 updateFromState 推导 on/status）。
-// 优先使用宿主透传的元数据绑定；若宿主未透传（资产默认 bindingModels 为空），
-// 回退到内嵌 demo 绑定（对接 MockTagService 的 motor_status）。
+// Designer live preview. Consume only the current state of the explicitly
+// configured tag; never subscribe to example/demo tags or infer Good.
 Item {
     id: root
     property string assetId: ""
@@ -17,100 +14,89 @@ Item {
     // Align live-preview API with HyStatusLight and the Designer preview:
     // this controls the descriptive label, not the operational status line.
     property bool showLabel: true
-    property bool on: true
-    property string status: "normal"   // normal | warning | alarm
-    // 绑定目标属性：tag 值写入 state，再由 updateFromState 推导 on/status。
-    property var state: ""
+    // Compatibility properties are design configuration, not live samples.
+    property bool on: false
+    property string status: "unknown"
+    property var state: undefined
+    property var bindingModels: []
 
-    // 内嵌 demo 回退绑定（原型期使用；宿主若透传 componentMetadata.bindingModels 则以其为准）。
-    readonly property var _defaultBindingModels: [
-        { sourceRef: "motor_status", targetProperty: "state" }
-    ]
-    property var bindingModels: _defaultBindingModels
-
-    // tag 原始值 -> on/status。兼容字符串（运行/停止/故障 + RUN/STOP/FAULT/ALARM）与布尔/数字。
-    function updateFromState(s) {
-        var str = (s === undefined || s === null) ? "" : String(s)
-        str = str.trim()
-        if (str === "") { root.on = false; root.status = "normal"; return }
-        var lower = str.toLowerCase()
-        if (lower === "false" || lower === "0" || str === "停止" || str === "停") {
-            root.on = false
-            root.status = "normal"
-        } else if (str === "故障" || lower === "fault" || lower === "alarm" || str === "报警") {
-            root.on = true
-            root.status = "alarm"
-        } else if (str === "预警" || lower === "warn" || lower === "warning") {
-            root.on = true
-            root.status = "warning"
-        } else {
-            // 运行 / true / 1 / RUN / 其它 -> 运行正常
-            root.on = true
-            root.status = "normal"
-        }
+    // Exactly one enabled, value-path state binding is required. Unknown
+    // transformations cannot be evaluated by this live-preview adapter.
+    readonly property string stateTag: {
+        const matches = (root.bindingModels || []).filter(m => m && (m.enabled === undefined || m.enabled === true)
+                       && (m.targetProperty || m.property) === "state")
+        if (matches.length !== 1)
+            return ""
+        const m = matches[0]
+        if ((m.sourcePath && m.sourcePath !== "value") || m.transform || m.expression
+                || m.transformExpression)
+            return ""
+        return String(m.sourceRef || m.source || m.tag || "")
     }
-
-    onStateChanged: root.updateFromState(root.state)
-
-    function applyBinding(model) {
-        if (!model)
+    QtObject { id: sampleCache; property var current: ({}) }
+    function refreshState() {
+        const service = typeof tagManager === "undefined" ? null : tagManager
+        if (!root.stateTag || !service || typeof service.getTagCurrentState !== "function") {
+            sampleCache.current = ({})
             return
-        var ref = model.sourceRef || model.tag || ""
-        if (ref === "" || typeof tagManager === "undefined")
-            return
+        }
         try {
-            var v = tagManager.getTagValue(ref)
-            if (v !== undefined && v !== null)
-                root[model.targetProperty] = v
-        } catch (e) {
+            const info = service.getTagCurrentState(root.stateTag)
+            sampleCache.current = info && info.isValid !== false ? info : ({})
+        } catch (_) {
+            sampleCache.current = ({})
         }
     }
 
-    // 信号驱动：仅更新与变更标签匹配的绑定（②-2 核心，替代轮询）。
-    function applyTagUpdate(name, newValue) {
-        if (name === undefined || name === null)
-            return
-        for (var i = 0; i < root.bindingModels.length; ++i) {
-            var m = root.bindingModels[i]
-            var ref = m ? (m.sourceRef || m.tag || "") : ""
-            if (ref === name) {
-                try { root[m.targetProperty] = newValue } catch (e) {}
-            }
-        }
-    }
-
-    Component.onCompleted: {
-        // 宿主可能透传空 bindingModels（资产默认绑定为空），此时回退到内嵌 demo 绑定。
-        if (!root.bindingModels || root.bindingModels.length === 0)
-            root.bindingModels = root._defaultBindingModels
-        for (var i = 0; i < root.bindingModels.length; ++i)
-            root.applyBinding(root.bindingModels[i])
-    }
+    onStateTagChanged: root.refreshState()
+    onBindingModelsChanged: root.refreshState()
+    Component.onCompleted: root.refreshState()
 
     Connections {
         target: (typeof tagManager !== "undefined") ? tagManager : null
-        function onTagValueChanged(name, newValue) {
-            root.applyTagUpdate(name, newValue)
+        function onTagValueChanged(name, value) {
+            if (name === root.stateTag) root.refreshState()
+        }
+        function onTagRuntimeStateChanged(name) {
+            if (name === root.stateTag) root.refreshState()
+        }
+        function onTagQualityChanged(name, quality, qualityString) {
+            if (name === root.stateTag) root.refreshState()
+        }
+        function onTagAdded(name) {
+            if (name === root.stateTag) root.refreshState()
+        }
+        function onTagRemoved(name) {
+            if (name === root.stateTag) sampleCache.current = ({})
         }
     }
 
-    readonly property color dotColor: !root.on ? HyTokens.textDisabled
-        : (root.status === "alarm" ? HyTokens.stateCritical
-           : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood))
+    readonly property var presentation: {
+        const info = sampleCache.current || {}
+        const quality = String(info.sampleQuality || "").toLowerCase()
+        const freshness = info.observation === "never-observed" ? "never-observed"
+            : String(info.freshness || "").toLowerCase()
+        return StatusSemantics.sample(info.value, freshness,
+                                      quality === "good" ? 0 : quality === "bad" ? 1 : 2,
+                                      String(info.connectivity || "").toLowerCase(), false)
+    }
+    readonly property string statusText: presentation.text
+    readonly property color dotColor: presentation.tone === "good" ? HyTokens.stateGood
+        : presentation.tone === "warning" ? HyTokens.stateWarning
+        : presentation.tone === "critical" ? HyTokens.stateCritical : HyTokens.textDisabled
 
     Rectangle {
         anchors.fill: parent
         radius: 8
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.on ? (root.status === "alarm" ? HyTokens.stateCritical
-                                 : (root.status === "warning" ? HyTokens.stateWarning
-                                    : HyTokens.borderSubtle))
-                              : HyTokens.borderStrong
+        border.color: root.presentation.tone === "critical" ? HyTokens.stateCritical
+                    : root.presentation.tone === "warning" ? HyTokens.stateWarning
+                    : HyTokens.borderSubtle
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 10
+            anchors.margins: root.height <= 48 ? 4 : 10
             spacing: 8
             Rectangle {
                 width: 14
@@ -131,9 +117,8 @@ Item {
                     Layout.fillWidth: true
                 }
                 Text {
-                    text: !root.on ? "停止"
-                         : (root.status === "alarm" ? "报警"
-                            : (root.status === "warning" ? "预警" : "正常"))
+                    objectName: "statusLightStateText"
+                    text: root.statusText
                     color: root.dotColor
                     font.pixelSize: 11
                 }

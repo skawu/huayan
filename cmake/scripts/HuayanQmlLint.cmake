@@ -124,8 +124,17 @@ foreach(_r IN LISTS _ql_import_roots)
 endforeach()
 
 # ── 运行 qmllint（一次，全部文件；两路输出都合并）──────────────────────────────
+# Pass the real production resource aliases to the type checker. In particular,
+# absolute qrc:/ JS imports must be resolved against the same resource surface
+# actually installed by the product, not treated as an undefined JS namespace.
+set(_ql_resource_args "")
+foreach(_ql_resource IN ITEMS resources.qrc apps/designer/qml/shell/designer_shell.qrc)
+    if(EXISTS "${_ql_root}/${_ql_resource}")
+        list(APPEND _ql_resource_args "--resource" "${_ql_root}/${_ql_resource}")
+    endif()
+endforeach()
 execute_process(
-    COMMAND "${_ql_exe}" ${_ql_iargs} ${_ql_inputs}
+    COMMAND "${_ql_exe}" ${_ql_iargs} ${_ql_resource_args} ${_ql_inputs}
     OUTPUT_VARIABLE _ql_stdout ERROR_VARIABLE _ql_stderr RESULT_VARIABLE _ql_rc
     WORKING_DIRECTORY "${_ql_root}")
 set(_ql_out "${_ql_stdout}${_ql_stderr}")
