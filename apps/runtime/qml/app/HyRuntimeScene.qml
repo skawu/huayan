@@ -136,14 +136,16 @@ Item {
             return null
         }
 
+        let found = null
         for (let i = 0; i < activeProjectModel.pages.length; ++i) {
             const page = activeProjectModel.pages[i]
             if (page.id === pageId) {
-                return page
+                if (found) return null // an ambiguous stable identity is not a valid target
+                found = page
             }
         }
 
-        return null
+        return found
     }
 
     function selectPage(pageId) {
@@ -772,7 +774,12 @@ Item {
             return []
         }
 
-        if (Array.isArray(actionValue)) {
+        // QML may expose a QVariantList as a sequence proxy rather than a
+        // JavaScript Array. Do not merge that proxy as one action spec: the
+        // component's metadata default could otherwise replace its actual type.
+        if (Array.isArray(actionValue)
+                || (typeof actionValue === "object" && Number.isInteger(actionValue.length)
+                    && actionValue.length >= 0 && !actionValue.type && !actionValue.actionType)) {
             return actionValue
         }
 
@@ -792,7 +799,8 @@ Item {
         const actionMap = ({})
         for (let i = 0; i < actionModels.length; ++i) {
             const actionModel = actionModels[i]
-            if (!actionModel || !actionModel.trigger || actionModel.enabled === false) {
+            if (!actionModel || !actionModel.trigger
+                    || (actionModel.enabled !== undefined && actionModel.enabled !== true)) {
                 continue
             }
 
@@ -986,16 +994,21 @@ Item {
             const preparedActions = []
             for (let actionIndex = 0; actionIndex < actionList.length; ++actionIndex) {
                 const actionSpec = actionList[actionIndex]
-                if (!actionSpec || typeof actionSpec !== "object") {
+                if (!actionSpec || typeof actionSpec !== "object"
+                        || Array.isArray(actionSpec) || Number.isInteger(actionSpec.length)
+                        || (actionSpec.enabled !== undefined && actionSpec.enabled !== true)) {
                     continue
                 }
 
-                const metadataSpec = metadataActionSpec(componentMeta, signalName)
-                if (metadataSpec) {
-                    preparedActions.push(Object.assign({}, metadataSpec, actionSpec))
-                } else {
-                    preparedActions.push(actionSpec)
+                // Never infer a control action from malformed/implicit input.
+                // The explicit historical actionType alias also takes priority
+                // over the component's metadata default, just as type does.
+                const explicitType = normalizeActionType(actionSpec.type || actionSpec.actionType || "")
+                if (["switchPage", "writeTag", "setProperty", "toggleVisible", "emitEvent"].indexOf(explicitType) < 0) {
+                    continue
                 }
+                const metadataSpec = metadataActionSpec(componentMeta, signalName)
+                preparedActions.push(Object.assign({}, metadataSpec || {}, actionSpec, {type: explicitType}))
             }
 
             if (preparedActions.length === 0) {
@@ -1013,20 +1026,25 @@ Item {
                 executorActions.push(preparedAction)
             }
 
-            if (actionExecutorRef) {
-                actionExecutorRef.registerActions(executorActions, target)
+            const executor = actionExecutorRef
+            // Scoped registration returns only accepted ephemeral handles.
+            // Never execute a persistent ID from an unaccepted registration.
+            if (executor) {
+                if (typeof executor.registerScopedActions !== "function"
+                        || typeof executor.executeScopedAction !== "function")
+                    continue
+                const handles = executor.registerScopedActions(executorActions, target)
+                if (!handles || handles.length === 0) continue
+                signalRef.connect(function(signalValue) {
+                    for (let i = 0; i < handles.length; ++i)
+                        executor.executeScopedAction(handles[i], target, signalValue)
+                })
+            } else {
+                signalRef.connect(function(signalValue) {
+                    for (let i = 0; i < executorActions.length; ++i)
+                        executeAction(executorActions[i], signalValue, target)
+                })
             }
-
-            signalRef.connect(function(signalValue) {
-                for (let i = 0; i < executorActions.length; ++i) {
-                    const actionSpec = executorActions[i]
-                    if (actionExecutorRef) {
-                        actionExecutorRef.executeAction(actionSpec.id, signalValue)
-                    } else {
-                        executeAction(actionSpec, signalValue, target)
-                    }
-                }
-            })
         }
     }
 
