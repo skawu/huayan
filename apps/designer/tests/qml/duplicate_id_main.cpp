@@ -1,7 +1,6 @@
 // #1177 缺陷回归：画布「再制（Ctrl+D）」在删除图元后不得生成重复 objectId。
-// 复现：再制一个图元生成首个 wN id 并保留 → 删除另一个图元使数组长度缩小 →
-// 再制该 wN 图元；修复前按数组长度生成 "wN" 会与现存 wN 碰撞，破坏 objectId 唯一性
-// （选中与逐对象 Binding 存储依赖此契约）。修复后走单调唯一 id 生成器，永不碰撞。
+// 复现：再制一个图元并保留新身份 → 删除另一个图元使数量缩小 → 再制新图元。
+// 正式 Controller 分配稳定 canonical UUID；不能按数组长度生成或依赖旧 wN 显示形式。
 // 仅驱动真实画布（QML）逻辑，不依赖真实桌面；不调用内部函数，纯 UI 动作级。
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -17,6 +16,8 @@
 #include <QTest>
 #include <QStandardPaths>
 #include <QFile>
+#include <QSet>
+#include <QUuid>
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
@@ -80,69 +81,64 @@ int main(int argc, char** argv)
             if (ws.at(i).toMap().value(QStringLiteral("id")).toString() == id) return i;
         return -1;
     };
-    auto allIdsUnique = [canvas]() -> bool {
+    auto idsOf = [canvas]() {
+        QSet<QString> ids;
         const QVariantList ws = canvas->property("canvasWidgets").value<QVariantList>();
-        QStringList ids;
-        for (const QVariant& w : ws) ids.append(w.toMap().value(QStringLiteral("id")).toString());
-        for (int i = 0; i < ids.size(); ++i)
-            for (int j = i + 1; j < ids.size(); ++j)
-                if (ids.at(i) == ids.at(j)) return false;
-        return true;
+        for (const QVariant& w : ws) ids.insert(w.toMap().value(QStringLiteral("id")).toString());
+        return ids;
+    };
+    auto allIdsUnique = [canvas, &idsOf]() {
+        const QVariantList ws = canvas->property("canvasWidgets").value<QVariantList>();
+        const QSet<QString> ids = idsOf();
+        return !ids.contains(QString()) && ids.size() == ws.size();
+    };
+    auto duplicate = [&](const QString& id, const QString& label) -> QString {
+        const auto before = idsOf();
+        const int beforeCount = canvas->property("canvasWidgets").value<QVariantList>().size();
+        const int index = idxOfId(id);
+        check(index >= 0, label + QStringLiteral(": source exists"));
+        if (index < 0) return {};
+        canvas->setProperty("selectedWidgetIndex", QVariant(index));
+        const bool invoked = QMetaObject::invokeMethod(canvas, "duplicateSelectedWidget");
+        QTest::qWait(20);
+        const auto after = idsOf();
+        const auto added = after - before;
+        const QString fresh = added.size() == 1 ? *added.constBegin() : QString();
+        check(invoked && canvas->property("canvasWidgets").value<QVariantList>().size() == beforeCount + 1
+              && (before - after).isEmpty() && allIdsUnique()
+              && !fresh.isEmpty() && !QUuid(fresh).isNull(),
+              label + QStringLiteral(": exactly one canonical new ID, previous IDs retained: ") + fresh);
+        return fresh;
     };
 
-    const int baseCount = canvas->property("canvasWidgets").value<QVariantList>().size();
-    check(baseCount >= 2, QStringLiteral("sample has >=2 widgets to exercise duplicate/delete: %1").arg(baseCount));
-
-    // 1) 选一个非 metric-pressure 图元再制（生成首个 wN id 并保留）。
-    QVariantList pre = canvas->property("canvasWidgets").value<QVariantList>();
+    const QVariantList pre = canvas->property("canvasWidgets").value<QVariantList>();
+    check(pre.size() >= 2, QStringLiteral("sample has >=2 widgets to exercise duplicate/delete: %1").arg(pre.size()));
     QString victim;
-    for (const QVariant& w : pre)
-        if (w.toMap().value(QStringLiteral("id")).toString() != QStringLiteral("metric-pressure")) {
-            victim = w.toMap().value(QStringLiteral("id")).toString(); break;
-        }
-    canvas->setProperty("selectedWidgetIndex", QVariant(idxOfId(victim)));
-    QMetaObject::invokeMethod(canvas, "duplicateSelectedWidget");
-    QTest::qWait(20);
-    check(allIdsUnique(), QStringLiteral("after first duplicate ids unique"));
-    QVariantList mid = canvas->property("canvasWidgets").value<QVariantList>();
-    QString dupId;
-    for (const QVariant& w : mid)
-        if (w.toMap().value(QStringLiteral("id")).toString().startsWith(QStringLiteral("w"))) {
-            dupId = w.toMap().value(QStringLiteral("id")).toString(); break;
-        }
-    check(!dupId.isEmpty(), QStringLiteral("first duplicate produced a wN id: %1").arg(dupId));
-
-    // 2) 再选另一个非 metric-pressure、非 wN 图元并删除，使数组长度缩小。
-    QString del;
-    for (const QVariant& w : mid) {
+    for (const QVariant& w : pre) {
         const QString id = w.toMap().value(QStringLiteral("id")).toString();
-        if (id != QStringLiteral("metric-pressure") && !id.startsWith(QStringLiteral("w"))) { del = id; break; }
+        if (!id.isEmpty() && id != QStringLiteral("metric-pressure")) { victim = id; break; }
+    }
+    const QString dupId = duplicate(victim, QStringLiteral("first duplicate"));
+
+    // 删除另一原图元，必须真正删掉目标且保留首个再制身份。
+    QString del;
+    for (const QVariant& w : pre) {
+        const QString id = w.toMap().value(QStringLiteral("id")).toString();
+        if (!id.isEmpty() && id != victim && id != QStringLiteral("metric-pressure")) { del = id; break; }
     }
     check(!del.isEmpty(), QStringLiteral("found a second non-metric widget to delete"));
-    canvas->setProperty("selectedWidgetIndex", QVariant(idxOfId(del)));
-    QMetaObject::invokeMethod(canvas, "removeSelectedWidget");
-    QTest::qWait(20);
-
-    // 3) 再制第 1 步生成的 wN 图元：修复前按数组长度生成 id 会与现存 wN 碰撞。
-    canvas->setProperty("selectedWidgetIndex", QVariant(idxOfId(dupId)));
-    QMetaObject::invokeMethod(canvas, "duplicateSelectedWidget");
-    QTest::qWait(20);
-    check(allIdsUnique(), QStringLiteral("duplicate-after-delete yields unique objectIds"));
-
-    // 4) 多次连续再制也必须保持唯一（长度法在每次删除后都会与历史 wN 碰撞）。
-    for (int k = 0; k < 3; ++k) {
-        const QVariantList ws2 = canvas->property("canvasWidgets").value<QVariantList>();
-        QString anyId;
-        for (const QVariant& w : ws2) {
-            const QString id = w.toMap().value(QStringLiteral("id")).toString();
-            if (!id.startsWith(QStringLiteral("w")) && id != QStringLiteral("metric-pressure")) { anyId = id; break; }
-        }
-        if (anyId.isEmpty()) break;
-        canvas->setProperty("selectedWidgetIndex", QVariant(idxOfId(anyId)));
-        QMetaObject::invokeMethod(canvas, "duplicateSelectedWidget");
-        QTest::qWait(10);
-        check(allIdsUnique(), QStringLiteral("iterative duplicate %1 keeps ids unique").arg(k + 1));
+    if (!del.isEmpty()) {
+        const auto before = idsOf();
+        canvas->setProperty("selectedWidgetIndex", QVariant(idxOfId(del)));
+        const bool invoked = QMetaObject::invokeMethod(canvas, "removeSelectedWidget");
+        QTest::qWait(20);
+        auto expected = before; expected.remove(del);
+        check(invoked && idsOf() == expected && allIdsUnique() && idsOf().contains(dupId),
+              QStringLiteral("delete removes exactly selected ID while retaining first duplicate"));
     }
+    duplicate(dupId, QStringLiteral("duplicate-after-delete"));
+    for (int k = 0; k < 3; ++k)
+        duplicate(victim, QStringLiteral("iterative duplicate %1").arg(k + 1));
 
     std::printf(g_failures == 0 ? "DUPLICATE-ID PASS\n" : "DUPLICATE-ID FAIL (%d)\n", g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -14,6 +14,7 @@
 #include "core/metadata/componentmetadata.h"
 
 #include <filesystem>
+#include <mutex>
 #include <limits>
 
 // 标准 C++ 后台服务依赖
@@ -49,6 +50,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QThreadPool>
 #include <QSet>
 #include <QSaveFile>
 #include <QJsonArray>
@@ -1533,7 +1535,18 @@ ProjectDocumentController::ProjectDocumentController(QObject *parent)
 {
 }
 
-ProjectDocumentController::~ProjectDocumentController() = default;
+ProjectDocumentController::~ProjectDocumentController()
+{
+    // The worker captures only shared state. Drop queued paths on destruction;
+    // an in-flight OS file operation cannot be cancelled portably.
+    if (m_recentProbeState) {
+        std::lock_guard<std::mutex> lock(m_recentProbeState->mutex);
+        ++m_recentProbeState->generation;
+        m_recentProbeState->pending.clear();
+        m_recentProbeState->completed.clear();
+    }
+}
+
 
 // ───────────────────────────────────────────────────────────
 //  服务初始化（懒加载）
@@ -1935,6 +1948,17 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     setLastError(QString());
     setPersistenceState(PersistenceState::CanonicalOpened);
     return true;
+}
+
+QString ProjectDocumentController::recentProjectDefaultPath(const QString &projectId) const
+{
+    const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    // A legacy history record is untrusted navigation data, not a path component.
+    if (base.isEmpty() || projectId.isEmpty() || projectId.contains(QLatin1Char('/'))
+        || projectId.contains(QLatin1Char('\\')) || projectId.contains(QLatin1Char(':'))
+        || projectId == QStringLiteral(".")
+        || projectId == QStringLiteral("..")) return {};
+    return base + QStringLiteral("/huayan/designer/") + projectId + QStringLiteral(".hy");
 }
 
 QString ProjectDocumentController::projectFilePath(const QString &projectId) const
@@ -4397,8 +4421,76 @@ QVariantMap ProjectDocumentController::configureEditingConnectionSource(
     return result;
 }
 
-bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
+bool ProjectDocumentController::clearEditingConnectionSource(
     const QString &connectionId, int expectedRevision)
+{
+    namespace dr = huayan::designer::objectdraft;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_STALE_EDITING_REVISION"));
+        return false;
+    }
+    QJsonObject data;
+    if (connectionId.isEmpty() ||
+        !dr::sessionSlot(m_editingDocument, QStringLiteral("data"), &data)
+        || !data.value(QStringLiteral("objectMemberConnections")).isArray()) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_CONNECTIONS_UNAVAILABLE"));
+        return false;
+    }
+    QJsonArray connections = data.value(QStringLiteral("objectMemberConnections")).toArray();
+    int index = -1;
+    for (int i = 0; i < connections.size(); ++i) {
+        if (!connections.at(i).isObject()) {
+            setLastError(QStringLiteral("MEMBER_CONNECTION_EXISTING_INVALID"));
+            return false;
+        }
+        if (connections.at(i).toObject().value(QStringLiteral("id")).toString() != connectionId)
+            continue;
+        if (index >= 0) {
+            setLastError(QStringLiteral("MEMBER_SOURCE_CONNECTION_AMBIGUOUS"));
+            return false;
+        }
+        index = i;
+    }
+    if (index < 0) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_CONNECTION_NOT_FOUND"));
+        return false;
+    }
+    QJsonObject connection = connections.at(index).toObject();
+    QJsonObject source = connection.value(QStringLiteral("source")).toObject();
+    if (source.value(QStringLiteral("kind")).toString() != QLatin1String("projectPoint")
+        || source.value(QStringLiteral("pointId")).toString().isEmpty()
+        || connection.value(QStringLiteral("resolution")).toString() != QLatin1String("Unresolved")
+        || (source.value(QStringLiteral("dataSourceId")).toString().isEmpty()
+            && source.value(QStringLiteral("tagPath")).toString().isEmpty()
+            && source.value(QStringLiteral("protocol")).toString().isEmpty())) {
+        setLastError(QStringLiteral("MEMBER_SOURCE_NOT_CONFIGURED_OR_INVALID"));
+        return false;
+    }
+    // This removes ONLY acquisition configuration. Keep source.pointId,
+    // connection.id, target identity, and all off-page presentation references.
+    source.remove(QStringLiteral("dataSourceId"));
+    source.remove(QStringLiteral("tagPath"));
+    source.remove(QStringLiteral("protocol"));
+    connection.insert(QStringLiteral("source"), source);
+    connections.replace(index, connection);
+    data.insert(QStringLiteral("objectMemberConnections"), connections);
+    dr::setSessionSlot(&m_editingDocument, QStringLiteral("data"), data);
+    m_measurementConnectionsDirty = true;
+    ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    setLastError(QString());
+    return true;
+}
+
+namespace {
+bool normalizeBindingsForValidation(const QVariant &bindings, QVariantList &out);
+QStringList dataSourceSuppliedTags(const QVariantMap &source);
+} // namespace
+
+bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
+    const QString &connectionId, int expectedRevision,
+    bool confirmPresentationRemoval)
 {
     namespace dr = huayan::designer::objectdraft;
     if (!hasEditingSession() || expectedRevision != m_editingRevision) {
@@ -4467,6 +4559,12 @@ bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
         page.insert(QStringLiteral("items"), items);
         pages[pi] = page;
     }
+    // We have only altered local copies so far. Confirm destructive removal
+    // before committing any slot, point, or page change.
+    if (removedRefs > 0 && !confirmPresentationRemoval) {
+        setLastError(QStringLiteral("MEMBER_CONNECTION_HAS_PRESENTATION_REFERENCES"));
+        return false;
+    }
     project.insert(QStringLiteral("pages"), pages);
     // 独立点位只在「无人再引用」时删除：其它连接仍引用同一 pointId 时保留，
     // 或该点位名仍被画面 bindingModels / Shell 绑定投影引用时保留。
@@ -4480,21 +4578,59 @@ bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
         }
     }
     QString pointName;
+    int matchingIds = 0;
     QVariantList tagsAll = project.value(QStringLiteral("tags")).toList();
     for (const QVariant &t : tagsAll)
-        if (t.toMap().value(QStringLiteral("id")).toString() == pointId)
+        if (t.toMap().value(QStringLiteral("id")).toString() == pointId) {
             pointName = t.toMap().value(QStringLiteral("name")).toString();
+            ++matchingIds;
+        }
+    int matchingNames = 0;
+    for (const QVariant &t : tagsAll)
+        if (t.toMap().value(QStringLiteral("name")).toString() == pointName)
+            ++matchingNames;
+    if (matchingIds != 1 || matchingNames != 1) stillReferenced = true;
     if (!stillReferenced && !pointName.isEmpty()) {
         for (const QVariant &pv : pages) {
             const QVariantList its = pv.toMap().value(QStringLiteral("items")).toList();
             for (const QVariant &iv : its) {
                 const QVariantMap item = iv.toMap();
-                for (const QVariant &bm : item.value(QStringLiteral("bindingModels")).toList())
-                    if (bm.toMap().value(QStringLiteral("sourceRef")).toString() == pointName)
+                QVariantList models;
+                if (!normalizeBindingsForValidation(item.value(QStringLiteral("bindingModels")), models)
+                    || !normalizeBindingsForValidation(item.value(QStringLiteral("bindings")), models)) {
+                    // Cannot prove that incompatible persisted bindings are unreferenced.
+                    stillReferenced = true;
+                    continue;
+                }
+                for (const QVariant &bv : models) {
+                    const QVariantMap bm = bv.toMap();
+                    if (bm.value(QStringLiteral("sourceRef")).toString() == pointName
+                        || bm.value(QStringLiteral("tag")).toString() == pointName)
                         stillReferenced = true;
+                }
+            }
+        }
+        for (const QVariant &source : project.value(QStringLiteral("dataSources")).toList()) {
+            const QVariantMap definition = source.toMap();
+            if (dataSourceSuppliedTags(definition).contains(pointName))
+                stillReferenced = true;
+            const QVariant mappings = definition.value(QStringLiteral("tagMappings"));
+            if (mappings.isValid() && !mappings.canConvert<QVariantList>()) {
+                stillReferenced = true;
+                continue;
+            }
+            for (const QVariant &entry : mappings.toList()) {
+                if (entry.metaType().id() != QMetaType::QVariantMap) {
+                    QJsonParseError error;
+                    const auto parsed = QJsonDocument::fromJson(entry.toByteArray(), &error);
+                    if (error.error != QJsonParseError::NoError || !parsed.isObject())
+                        stillReferenced = true;
+                }
             }
         }
     }
+    // Unknown/missing point name cannot prove it is safe to recycle the point.
+    if (pointName.isEmpty()) stillReferenced = true;
     QVariantList tags = tagsAll;
     if (!stillReferenced) {
         QVariantList keptTags;
@@ -4512,7 +4648,6 @@ bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
     emit editingRevisionChanged();
     emit editingDocumentChanged();
     setLastError(QString());
-    Q_UNUSED(removedRefs);
     return true;
 }
 
@@ -6251,7 +6386,8 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
     // 不产生「工程非空即通过」这类假结论。
     auto issue = [](const QString &level, const QString &code, const QString &message,
                     const QString &pageId = QString(), const QString &objectId = QString(),
-                    const QString &sourceRef = QString()) {
+                    const QString &sourceRef = QString(), const QString &targetKind = QString(),
+                    const QString &targetId = QString(), const QString &targetParentId = QString()) {
         QVariantMap m;
         m.insert(QStringLiteral("level"), level);
         m.insert(QStringLiteral("code"), code);
@@ -6260,6 +6396,11 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         m.insert(QStringLiteral("objectId"), objectId);
         m.insert(QStringLiteral("sourceRef"), sourceRef);
         m.insert(QStringLiteral("targetPageId"), QStringLiteral("validation"));
+        if (!targetKind.isEmpty() && !targetId.isEmpty()) {
+            m.insert(QStringLiteral("targetKind"), targetKind);
+            m.insert(QStringLiteral("targetId"), targetId);
+            m.insert(QStringLiteral("targetParentId"), targetParentId);
+        }
         return QVariant(m);
     };
 
@@ -6456,7 +6597,8 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
         }
         if (tag.value(QStringLiteral("unit")).toString().isEmpty()) {
             warnings.append(issue(QStringLiteral("warning"), QStringLiteral("TAG_WITHOUT_UNIT"),
-                                  QStringLiteral("点位缺少单位：") + name));
+                                  QStringLiteral("点位缺少单位：") + name, {}, {}, {},
+                                  QStringLiteral("point"), tag.value(QStringLiteral("id")).toString()));
         }
     }
 
@@ -6550,7 +6692,7 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                         errors.append(issue(QStringLiteral("error"),
                             QStringLiteral("MEMBER_ENDPOINT_SOURCE_INVALID"),
                             QStringLiteral("成员采集端点的数据源、点位路径无效或被复用。"),
-                            {}, objectId));
+                            {}, objectId, {}, QStringLiteral("connection"), id, objectId));
                         valid = false;
                     }
                 }
@@ -6613,7 +6755,13 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                     warnings.append(issue(QStringLiteral("warning"),
                         QStringLiteral("MEMBER_CONNECTION_UNRESOLVED"),
                         QStringLiteral("测量点位已关联对象成员，但尚未建立真实采集、时间与质量传播，运行时不得显示现场值。"),
-                        {}, objectId));
+                        {}, objectId, {}, QStringLiteral("connection"), id, objectId));
+                    if (sourceId.isEmpty() && tagPath.isEmpty()) {
+                        warnings.append(issue(QStringLiteral("warning"),
+                            QStringLiteral("MEMBER_SOURCE_UNCONFIGURED"),
+                            QStringLiteral("成员采集来源未配置；保留工程点位及画面引用，可定位后重新配置。"),
+                            {}, objectId, {}, QStringLiteral("connection"), id, objectId));
+                    }
                 }
             }
         }
@@ -7692,6 +7840,87 @@ bool ProjectDocumentController::writeTextFile(const QString &path, const QString
 bool ProjectDocumentController::fileExists(const QString &filePath) const
 {
     return !filePath.isEmpty() && QFileInfo::exists(filePath);
+}
+
+// File system work has no controller/session dependency and is safe on a worker.
+static QVariant probeRecentFile(const QString &filePath)
+{
+    if (filePath.isEmpty()) return {};
+    std::error_code ec;
+    const auto fileStatus = std::filesystem::status(toFsPath(filePath), ec);
+    if (ec) {
+        if (ec == std::errc::no_such_file_or_directory) return QVariant(false);
+        return {};
+    }
+    if (fileStatus.type() == std::filesystem::file_type::not_found) return QVariant(false);
+    if (!std::filesystem::is_regular_file(fileStatus)) return {};
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return QVariant(true);
+}
+
+QVariant ProjectDocumentController::recentFileAvailability(const QString &filePath) const
+{
+    try { return probeRecentFile(filePath); }
+    catch (...) { return {}; }
+}
+
+
+void ProjectDocumentController::requestRecentFileProbes(int generation, const QStringList &paths)
+{
+    if (!m_recentProbeState) m_recentProbeState = std::make_shared<RecentProbeState>();
+    const auto state = m_recentProbeState;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        // Replacement, never accumulate unbounded queued background work.
+        state->generation = generation;
+        state->pending = paths.mid(0, 16);
+        state->completed.clear();
+        if (state->running || state->pending.isEmpty()) return;
+        state->running = true;
+    }
+    QThreadPool::globalInstance()->start([state] {
+        for (;;) {
+            QString path;
+            int currentGeneration = 0;
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                if (state->pending.isEmpty()) {
+                    state->running = false;
+                    return;
+                }
+                path = state->pending.takeFirst();
+                currentGeneration = state->generation;
+            }
+            QVariant availability;
+            try { availability = probeRecentFile(path); } catch (...) {}
+            {
+                std::lock_guard<std::mutex> lock(state->mutex);
+                if (currentGeneration == state->generation) {
+                    // Explicit flags retain tri-state through QVariant/QML conversion.
+                    state->completed.append(QVariantMap{
+                        {QStringLiteral("path"), path},
+                        {QStringLiteral("known"), availability.isValid()},
+                        {QStringLiteral("available"), availability.toBool()}
+                    });
+                }
+            }
+        }
+    });
+}
+
+QVariantMap ProjectDocumentController::takeRecentFileProbes()
+{
+    if (!m_recentProbeState)
+        return {{QStringLiteral("generation"), 0}, {QStringLiteral("active"), false},
+                {QStringLiteral("results"), QVariantList{}}};
+    const auto state = m_recentProbeState;
+    std::lock_guard<std::mutex> lock(state->mutex);
+    QVariantList results;
+    results.swap(state->completed);
+    return {{QStringLiteral("generation"), state->generation},
+            {QStringLiteral("active"), state->running},
+            {QStringLiteral("results"), results}};
 }
 
 QString ProjectDocumentController::readTextFile(const QString &path)

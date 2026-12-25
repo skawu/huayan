@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
+import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
 
 // 运行态储罐（② 模型驱动看板；②-2 事件驱动绑定）。
 // ②-2：用 tagManager.tagValueChanged 信号订阅替代轮询；初始值由 Component.onCompleted 拉取一次。
@@ -11,61 +12,42 @@ Item {
     id: root
     property string title: "储罐"
     property string medium: ""
-    property bool hasAlarm: false
-    property var level: 0
-    property var temperature: 0
-    property var capacity: 0
-    readonly property bool alarm: hasAlarm === true || hasAlarm === "报警"
-    readonly property real levelPct: (level !== undefined && level !== null) ? Math.max(0, Math.min(100, parseFloat(level))) : 0
-    property var bindingModels: [
-        { sourceRef: "level", targetProperty: "level" },
-        { sourceRef: "temperature", targetProperty: "temperature" },
-        { sourceRef: "alarm", targetProperty: "hasAlarm" }
-    ]
-
-    function applyBinding(model) {
-        if (!model)
-            return
-        var ref = model.sourceRef || model.tag || ""
-        if (ref === "" || typeof tagManager === "undefined")
-            return
-        try {
-            var v = tagManager.getTagValue(ref)
-            if (v !== undefined && v !== null)
-                root[model.targetProperty] = v
-        } catch (e) { }
+    property var hasAlarm: undefined
+    property var boundProperties: ({})
+    property string tagFreshness: "never-observed"
+    property int tagQuality: 2
+    property string tagConnectivity: "unknown"
+    property bool bindingEvaluationFailed: false
+    property var theme: null
+    // Actual samples and bound property presence are supplied only by HyRuntimeScene.
+    property var bindingModels: []
+    readonly property bool live: tagFreshness === "fresh" && tagQuality === 0
+         && tagConnectivity === "connected" && !bindingEvaluationFailed
+    function bound(name) { return !!(root.boundProperties || {})[name] }
+    function forTone(tone) {
+        const key = tone === "good" ? "themeSuccess" : tone === "critical" ? "themeDanger" : tone === "warning" ? "themeWarning" : "themeMuted"
+        return root.theme && root.theme[key] !== undefined ? root.theme[key]
+          : tone === "good" ? HyTokens.stateGood : tone === "critical" ? HyTokens.stateCritical
+          : tone === "warning" ? HyTokens.stateWarning : HyTokens.textSecondary
     }
-
-    function applyTagUpdate(name, newValue) {
-        if (name === undefined || name === null)
-            return
-        for (var i = 0; i < root.bindingModels.length; ++i) {
-            var m = root.bindingModels[i]
-            var ref = m ? (m.sourceRef || m.tag || "") : ""
-            if (ref === name) {
-                try { root[m.targetProperty] = newValue } catch (e) { }
-            }
-        }
-    }
-
-    Component.onCompleted: {
-        for (var i = 0; i < root.bindingModels.length; ++i)
-            root.applyBinding(root.bindingModels[i])
-    }
-
-    Connections {
-        target: (typeof tagManager !== "undefined") ? tagManager : null
-        function onTagValueChanged(name, newValue) {
-            root.applyTagUpdate(name, newValue)
-        }
-    }
+    property var level: undefined
+    property var temperature: undefined
+    property var capacity: undefined
+    readonly property bool hasLevel: live && bound("level") && StatusSemantics.percent(level)
+    readonly property real levelPct: hasLevel ? level : 0
+    readonly property bool hasTemperature: live && bound("temperature") && StatusSemantics.finiteNumber(temperature)
+    readonly property var presentation: StatusSemantics.deviceSample("tank", bound("level") ? level : undefined,
+        bound("hasAlarm") ? hasAlarm : undefined, undefined, undefined, tagFreshness, tagQuality, tagConnectivity, bindingEvaluationFailed)
+    readonly property bool alarm: presentation.state === "alarm"
+    readonly property string statusText: presentation.text
+    readonly property color statusColor: forTone(presentation.tone)
 
     Rectangle {
         anchors.fill: parent
         radius: 12
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: root.alarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.presentation.tone === "neutral" ? HyTokens.borderSubtle : root.statusColor
 
         Column {
             anchors.fill: parent
@@ -87,21 +69,25 @@ Item {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         height: Math.max(0, parent.height * root.levelPct / 100)
-                        color: root.alarm ? HyTokens.stateCritical : HyTokens.brandPrimary
+                        color: root.statusColor
+                        visible: root.hasLevel
                         opacity: 0.5
                     }
                 }
                 Text {
                     anchors.centerIn: parent
-                    text: (root.level !== undefined && root.level !== null ? root.level : "--") + " %"
+                    objectName: "tankRuntimeValue"
+                    text: root.hasLevel ? root.levelPct + " %" : "—"
                     color: HyTokens.textPrimary
                     font.pixelSize: 14
                     font.bold: true
                 }
             }
             Text {
-                text: (root.temperature !== undefined && root.temperature !== null ? root.temperature : "--") + " ℃ · " + (root.alarm ? "报警" : "正常")
-                color: root.alarm ? HyTokens.stateCritical : HyTokens.stateGood
+                objectName: "tankRuntimeStatus"
+                text: (root.hasTemperature ? root.temperature + " ℃ · " : "") + root.statusText
+                color: root.statusColor
+                width: parent.width; wrapMode: Text.WordWrap
                 font.pixelSize: 11
             }
         }

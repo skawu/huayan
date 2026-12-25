@@ -198,8 +198,8 @@ QVariantMap makeMemberDiagnosticDocument()
     return doc;
 }
 
-// 读取真实双泵 canonical 工程，构造与 save/QML buildValidationDocument 同形状的投影，
-// 以实证 #2917 指出的 pump-01 跨表示双来源与 metric-pressure 资产属性不匹配。
+// 读取真实双泵 canonical 工程，构造与 save/QML buildValidationDocument 同形状的投影；
+// 正常样例正例及 Bug9 历史冲突负例均使用这份真实投影。
 QVariantMap makeDualPumpDocument(bool* loaded)
 {
     const QString path = QStringLiteral(HUAYAN_SOURCE_ROOT)
@@ -532,14 +532,63 @@ int main()
         }
     }
 
-    // 6) 真实双泵工程实证（#2917 下一出口）：两项诊断必须在真实 canonical 投影上命中，
-    //    而不只是合成夹具。pump-01 跨表示双来源；metric-pressure 成员引用目标属性非资产可绑定。
+    // 6) Bug9：正式双泵 canonical 必须无阻断；在该真实投影的独立副本中重现历史两项错误，
+    //    保留双来源、非法属性及用户可见名称的原负例，不永久损坏正常交付样板。
     {
         bool loaded = false;
         const QVariantMap doc = makeDualPumpDocument(&loaded);
         check(loaded, "dual-pump fixture: real canonical project readable");
         if (loaded) {
-            const QVariantMap res = controller.validateDesignerDocument(doc);
+            const QVariantMap positive = controller.validateDesignerDocument(doc);
+            check(positive.value(QStringLiteral("ok")).toBool()
+                      && positive.value(QStringLiteral("errors")).toList().isEmpty(),
+                  "shipping dual-pump canonical: corrected revision has no blocking validation error");
+            QStringList unresolvedWidgets;
+            for (const QVariant& w : positive.value(QStringLiteral("warnings")).toList()) {
+                const QVariantMap issue = w.toMap();
+                if (issue.value(QStringLiteral("code")).toString() == QStringLiteral("PRESENTATION_MEMBER_DRAFT_UNRESOLVED"))
+                    unresolvedWidgets.append(issue.value(QStringLiteral("objectId")).toString());
+            }
+            unresolvedWidgets.sort();
+            check(unresolvedWidgets == QStringList{QStringLiteral("metric-pressure"), QStringLiteral("pump-01"), QStringLiteral("pump-02")},
+                  "shipping dual-pump canonical: all three unresolved draft members remain explicitly non-live");
+            QVariantMap bad = doc;
+            QVariantMap project = bad.value(QStringLiteral("project")).toMap();
+            QVariantList pages = project.value(QStringLiteral("pages")).toList();
+            bool injectedPump = false, injectedMetric = false;
+            for (QVariant& pv : pages) {
+                QVariantMap page = pv.toMap();
+                QVariantList items = page.value(QStringLiteral("items")).toList();
+                for (QVariant& iv : items) {
+                    QVariantMap item = iv.toMap();
+                    const QString id = item.value(QStringLiteral("id")).toString();
+                    if (id == QStringLiteral("pump-01")) {
+                        QVariantList models = item.value(QStringLiteral("bindingModels")).toList();
+                        QVariantMap legacy{{QStringLiteral("id"), QStringLiteral("bm.pump.pressure")},
+                            {QStringLiteral("sourceType"), QStringLiteral("tag")},
+                            {QStringLiteral("sourceRef"), QStringLiteral("pressure")},
+                            {QStringLiteral("sourcePath"), QStringLiteral("value")},
+                            {QStringLiteral("targetProperty"), QStringLiteral("dischargePressure")},
+                            {QStringLiteral("enabled"), true}};
+                        models.append(legacy); item.insert(QStringLiteral("bindingModels"), models);
+                        injectedPump = true;
+                    } else if (id == QStringLiteral("metric-pressure")) {
+                        QVariantList refs = item.value(QStringLiteral("memberPresentationRefs")).toList();
+                        if (refs.size() == 1) {
+                            QVariantMap ref = refs.first().toMap();
+                            ref.insert(QStringLiteral("targetProperty"), QStringLiteral("pressure"));
+                            refs[0] = ref; item.insert(QStringLiteral("memberPresentationRefs"), refs);
+                            injectedMetric = true;
+                        }
+                    }
+                    iv = item;
+                }
+                page.insert(QStringLiteral("items"), items); pv = page;
+            }
+            project.insert(QStringLiteral("pages"), pages); bad.insert(QStringLiteral("project"), project);
+            check(injectedPump && injectedMetric,
+                  "historic Bug9 defects reintroduced on actual canonical projected item identities");
+            const QVariantMap res = controller.validateDesignerDocument(bad);
             const QVariantList errs = res.value(QStringLiteral("errors")).toList();
             bool conflictOnPump = false;
             bool badPropOnMetric = false;
@@ -551,13 +600,15 @@ int main()
                 const QString oid = m.value(QStringLiteral("objectId")).toString();
                 const QString msg = m.value(QStringLiteral("message")).toString();
                 if (code == QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")
-                    && oid == QStringLiteral("pump-01")) {
+                    && oid == QStringLiteral("pump-01")
+                    && m.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("dischargePressure")) {
                     conflictOnPump = true;
                     pumpShownNamed = msg.contains(QStringLiteral("1# 排水泵"))
                         && !msg.contains(QStringLiteral("未命名图元"));
                 }
                 if (code == QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE")
-                    && oid == QStringLiteral("metric-pressure")) {
+                    && oid == QStringLiteral("metric-pressure")
+                    && m.value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure")) {
                     badPropOnMetric = true;
                     metricShownNamed = msg.contains(QStringLiteral("出口压力"))
                         && !msg.contains(QStringLiteral("未命名图元"));

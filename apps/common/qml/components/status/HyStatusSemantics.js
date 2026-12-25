@@ -62,3 +62,34 @@ function sample(value, freshness, quality, connectivity, evaluationFailed) {
         return { state: "warning", tone: "warning", text: "数据质量不确定" }
     return configured(value)
 }
+
+// Equipment facts are independent of palette, page, and data source identity.
+function finiteNumber(value) { return typeof value === "number" && Number.isFinite(value) }
+function percent(value) { return finiteNumber(value) && value >= 0 && value <= 100 }
+function device(kind, value, alarm, running, state) {
+    const valid = kind === "pump" ? typeof running === "boolean" : percent(value)
+    const make = (key, tone, text) => ({state: key, tone: tone, text: text})
+    if (alarm === true || state === 2)
+        return make("alarm", "critical", kind === "valve" && !valid ? "报警 · 开度未知" : "报警")
+    if (state !== undefined && state !== null && state !== -1 && [0,1,2,3].indexOf(state) < 0)
+        return make("unknown", "warning", "无效设备状态")
+    if (state === 1) return make("offline", "neutral", "离线")
+    if (state === 3) return make("warning", "warning", "预警")
+    if (alarm !== undefined && alarm !== null && typeof alarm !== "boolean")
+        return make("unknown", "warning", "无效告警状态")
+    if (!valid) {
+        if (kind !== "pump" && value !== undefined && value !== null)
+            return make("unknown", "warning", kind === "valve" ? "无效开度" : "无效液位")
+        return make("unknown", "neutral", kind === "pump" ? "运行状态未知" : kind === "valve" ? "开度未知" : "液位未知")
+    }
+    const text = kind === "pump" ? (running ? "运行" : "停止")
+        : kind === "valve" ? (value > 0 ? "开启 " + value + "%" : "关闭 0%") : "液位 " + value + "%"
+    if (alarm !== false && state !== 0) return make("unknown", "neutral", text + " · 告警未配置")
+    return make(kind === "pump" && !running || kind === "valve" && value === 0 ? "stopped" : "normal",
+        kind === "pump" && !running || kind === "valve" && value === 0 ? "neutral" : "good", text)
+}
+function deviceSample(kind, value, alarm, running, state, freshness, quality, connectivity, failed) {
+    if (failed || freshness !== "fresh" || quality !== 0 || connectivity !== "connected")
+        return sample(undefined, freshness, quality, connectivity, failed)
+    return device(kind, value, alarm, running, state)
+}

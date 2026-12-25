@@ -139,11 +139,11 @@ Rectangle {
         if (memberConnectionEditor && typeof memberConnectionEditor.refreshConnections === "function")
             memberConnectionEditor.refreshConnections()
     }
-    function focusConnection(connectionId, objectId) {
+    function focusConnection(connectionId, objectId, focusOnly) {
         root.dataSection = "connections"
         if (objectId && hostShell) hostShell.selectedIndustrialObjectId = objectId
         if (memberConnectionEditor)
-            Qt.callLater(function () { memberConnectionEditor.focusObject(objectId, connectionId) })
+            Qt.callLater(function () { memberConnectionEditor.focusObject(objectId, connectionId, focusOnly) })
     }
     function connectionRows() {
         const rows = []

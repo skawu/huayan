@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
+import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
 
 // 设计时预览构件：渲染设计态储罐液位。此处只展示**设计态示例值**，
 // 实时值由运行态 HyIndustrialTankRuntime.qml 经 tagManager 绑定，不冒充实时工况。
@@ -10,34 +11,30 @@ Item {
     property bool offlinePreview: false
     property string title: "储罐"
     property string medium: ""
-    property bool hasAlarm: false
+    property var hasAlarm: undefined
     property var level: null          // 液位百分比 0~100
     property var temperature: null    // ℃
     property var capacity: null       // m³
 
     // 合法 0% 与缺失必须区分；NaN/越界视为缺失，不钳制成正常值。
-    readonly property bool hasLevel: {
-        if (root.offlinePreview || root.level === undefined || root.level === null || String(root.level).trim() === "") return false
-        const v = Number(root.level)
-        return isFinite(v) && v >= 0 && v <= 100
-    }
-    readonly property bool hasCapacity: root.capacity !== undefined && root.capacity !== null
-        && String(root.capacity).trim() !== ""
-    readonly property bool hasTemperature: !root.offlinePreview && root.temperature !== undefined && root.temperature !== null
-        && String(root.temperature).trim() !== ""
-    readonly property real levelPct: root.hasLevel ? Number(root.level) : 0
+    readonly property bool hasLevel: !root.offlinePreview && StatusSemantics.percent(root.level)
+    readonly property bool hasCapacity: StatusSemantics.finiteNumber(root.capacity)
+    readonly property bool hasTemperature: !root.offlinePreview && StatusSemantics.finiteNumber(root.temperature)
+    readonly property real levelPct: root.hasLevel ? root.level : 0
     readonly property bool neverObserved: root.offlinePreview || (!root.hasLevel && !root.hasTemperature)
-    // 无观测时不由默认值推断正常或告警；显式 alarm 也只在有观测时生效。
-    readonly property color statusColor: root.neverObserved ? HyTokens.textDisabled
-        : root.hasAlarm ? HyTokens.stateCritical
-        : (root.levelPct > 90 ? HyTokens.stateWarning : HyTokens.stateGood)
+    readonly property var presentation: root.offlinePreview ? StatusSemantics.sample(undefined, "never-observed", 2, "unknown", false)
+        : StatusSemantics.device("tank", root.level, root.hasAlarm, undefined, undefined)
+    readonly property string statusText: root.presentation.text
+    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
+      : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood
+      : root.hasLevel ? HyTokens.textSecondary : HyTokens.textDisabled
 
     Rectangle {
         anchors.fill: parent
         radius: 10
         color: HyTokens.surfacePanel
         border.width: 1
-        border.color: !root.neverObserved && root.hasAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.presentation.tone === "critical" ? HyTokens.stateCritical : HyTokens.borderSubtle
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -45,9 +42,9 @@ Item {
             anchors.right: parent.right
             anchors.margins: 8
             spacing: 4
-            visible: root.neverObserved
+            visible: true
             Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.textDisabled; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: "未接入 / 无数据"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            Text { text: root.neverObserved ? "未接入 / 无数据" : "设计/模拟 · 非现场"; color: HyTokens.textSecondary; font.pixelSize: 9 }
         }
 
         Row {
@@ -109,7 +106,8 @@ Item {
                     font.pixelSize: 10
                 }
                 Text {
-                    text: root.hasTemperature ? ("温度 " + root.temperature + " ℃") : "未接入 / 无数据"
+                    objectName: "tankStatusText"
+                    text: (root.hasTemperature ? "温度 " + root.temperature + " ℃ · " : "") + root.statusText
                     color: HyTokens.textSecondary
                     font.pixelSize: 10
                     elide: Text.ElideRight

@@ -234,7 +234,7 @@ int main(int argc, char* argv[])
         QString::fromUtf8(QJsonDocument(dataObj).toJson(QJsonDocument::Compact)));
     doc[QStringLiteral("canonicalContent")] = content;
     controller.replaceEditingDocument(doc);
-    eng::check(controller.removeEditingMeasurementConnectionDraft(c1, controller.editingRevision()),
+    eng::check(controller.removeEditingMeasurementConnectionDraft(c1, controller.editingRevision(), true),
         "one of the shared-point connections removed");
     const QStringList tagIds = [&]() {
         QStringList ids;
@@ -265,6 +265,72 @@ int main(int argc, char* argv[])
     eng::check(configure(controller, fc1, dsAid, QStringLiteral("pump1.outlet_pressure"))
         && configure(controller, fc2, dsAid, QStringLiteral("pump2.outlet_pressure")),
         "clean project: one source, two independent paths configured before save");
+    // DEV8 QA2: a referenced member connection cannot be permanently deleted
+    // merely because the engineer wants to repair its acquisition source.
+    const QVariantList refsBefore = controller.editingMemberPresentationRefs();
+    const QVariantMap fc2Before = findConn(callList(&controller, "editingMeasurementConnections"), fc2);
+    const QVariantMap docBefore = controller.editingDocument();
+    const int revBefore = controller.editingRevision();
+    int refsOnFc2 = 0;
+    for (const QVariant& v : refsBefore)
+        if (v.toMap().value(QStringLiteral("connectionId")).toString() == fc2) ++refsOnFc2;
+    eng::check(refsOnFc2 > 0, "canonical second pump contains presentation references");
+    eng::check(!controller.removeEditingMeasurementConnectionDraft(fc2, revBefore)
+        && controller.editingDocument() == docBefore
+        && controller.editingRevision() == revBefore,
+        "referenced connection deletion without explicit consent is rejected without mutation");
+    eng::check(!controller.clearEditingConnectionSource(fc2, revBefore - 1)
+        && controller.editingDocument() == docBefore,
+        "stale source-clear request cannot mutate the document");
+    eng::check(controller.clearEditingConnectionSource(fc2, revBefore),
+        "reversible removal clears acquisition endpoint only");
+    const QVariantMap detached = findConn(callList(&controller, "editingMeasurementConnections"), fc2);
+    const QVariantMap detachedSource = detached.value(QStringLiteral("source")).toMap();
+    eng::check(detachedSource.value(QStringLiteral("pointId")) ==
+            fc2Before.value(QStringLiteral("source")).toMap().value(QStringLiteral("pointId"))
+        && !detachedSource.contains(QStringLiteral("dataSourceId"))
+        && !detachedSource.contains(QStringLiteral("tagPath"))
+        && controller.editingMemberPresentationRefs() == refsBefore,
+        "stable member/point identity and all presentation reference fields retained");
+    eng::invokeVoid0(window, "runValidation");
+    QTest::qWait(50);
+    QVariantMap sourceIssue;
+    for (const QVariant& v : window->property("validationWarnings").toList()) {
+        const auto m = v.toMap();
+        if (m.value(QStringLiteral("code")).toString() == QStringLiteral("MEMBER_SOURCE_UNCONFIGURED")
+            && m.value(QStringLiteral("targetId")).toString() == fc2) sourceIssue = m;
+    }
+    eng::check(sourceIssue.value(QStringLiteral("targetKind")).toString() == QStringLiteral("connection"),
+        "unconfigured endpoint produces typed diagnostic for the exact connection");
+    QVariant located;
+    eng::check(!sourceIssue.isEmpty() && QMetaObject::invokeMethod(window, "jumpToIssue",
+        Qt::DirectConnection, Q_RETURN_ARG(QVariant, located), Q_ARG(QVariant, QVariant(sourceIssue)))
+        && located.toBool(), "diagnostic routes to exact connection");
+    QTest::qWait(250);
+    auto* locatedEditor = window->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
+    eng::check(locatedEditor && locatedEditor->property("selectedConnectionId").toString() == fc2,
+        "member connection row is selected by stable identity");
+    // Persist the temporarily unresolved source and prove it can be restored,
+    // not guessed by name or regenerated at the next save.
+    eng::invokeVoid0(window, "saveActivePage");
+    QTest::qWait(250);
+    eng::openAndLoad(window, work);
+    eng::check(controller.editingMemberPresentationRefs() == refsBefore
+        && findConn(callList(&controller, "editingMeasurementConnections"), fc2)
+              .value(QStringLiteral("source")).toMap() == detachedSource,
+        "cleared source and exact presentation references survive reopen");
+    eng::check(configure(controller, fc2, dsAid, QStringLiteral("pump2.outlet_pressure"))
+        && controller.editingMemberPresentationRefs() == refsBefore,
+        "reconfiguration restores source on the same connection and preserves references");
+    eng::invokeVoid0(window, "runValidation");
+    QTest::qWait(50);
+    bool stillMissing = false;
+    for (const QVariant& v : window->property("validationWarnings").toList()) {
+        const auto m = v.toMap();
+        stillMissing |= m.value(QStringLiteral("code")).toString() == QStringLiteral("MEMBER_SOURCE_UNCONFIGURED")
+            && m.value(QStringLiteral("targetId")).toString() == fc2;
+    }
+    eng::check(!stillMissing, "specific missing-source diagnostic is cleared after reconfiguration");
     eng::invokeVoid0(window, "saveActivePage");
     QTest::qWait(250);
     // 落盘副本供仓库 Schema 门禁校验（不是新的测试程序，只是证据产物）。

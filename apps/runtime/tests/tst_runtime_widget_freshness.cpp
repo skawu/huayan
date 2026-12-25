@@ -241,6 +241,12 @@ void checkIndustrialComponentState(QQmlEngine& engine)
               "pump: stale keeps historical bound value with explicit suffix, unbound remains dash");
 
         pump->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(!pump->property("__effectiveIsRunning").toBool()
+            && pump->property("statusText").toString().contains(QStringLiteral("未知")),
+            "pump: measurement-only binding never promotes configured running status");
+        bound.insert(QStringLiteral("isRunning"), true);
+        bound.insert(QStringLiteral("hasAlarm"), true);
+        pump->setProperty("boundProperties", bound);
         check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h")
                   && pumpText("pumpPressureValue") == QStringLiteral("0.4 MPa")
                   && pumpText("pumpRpmValue") == QString::fromUtf8("—")
@@ -260,6 +266,53 @@ void checkIndustrialComponentState(QQmlEngine& engine)
 
 // 七态语义必须按 canonical 三轴（observation/freshness/sampleQuality/connectivity）解析，
 // 不得用 legacy getTagInfo().quality 数字（其 1=Stale 与 canonical SampleQuality=Uncertain 冲突）。
+void checkEquipmentState(QQmlEngine& engine)
+{
+    for (const QString& kind : {QStringLiteral("Valve"), QStringLiteral("Tank")}) {
+        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/huayan/runtime/components/HyIndustrial%1Runtime.qml").arg(kind)));
+        QObject* widget = component.create();
+        check(widget != nullptr, "equipment actual registered QRC entry loads");
+        if (!widget) continue;
+        const QByteArray field = kind == QStringLiteral("Valve") ? "openPercent" : "level";
+        const QByteArray valid = kind == QStringLiteral("Valve") ? "hasOpen" : "hasLevel";
+        widget->setProperty(field.constData(), 0.0);
+        widget->setProperty("hasAlarm", false);
+        check(!widget->property(valid.constData()).toBool() && widget->property("statusText").toString().contains(QStringLiteral("无观测")),
+              "equipment configured default never becomes real sample");
+        widget->setProperty("tagFreshness", QStringLiteral("fresh"));
+        widget->setProperty("tagConnectivity", QStringLiteral("connected"));
+        widget->setProperty("tagQuality", 0);
+        QVariantMap bound{{QString::fromLatin1(field), true}};
+        widget->setProperty("boundProperties", bound);
+        const QString measurementOnly = widget->property("statusText").toString();
+        check(widget->property(valid.constData()).toBool() && measurementOnly.contains(QStringLiteral("0%"))
+            && measurementOnly.contains(QStringLiteral("告警未配置")), "legal zero and unconfigured alarm remain distinct");
+        bound.insert(QStringLiteral("hasAlarm"), true); widget->setProperty("boundProperties", bound);
+        widget->setProperty("hasAlarm", true);
+        check(widget->property("statusText").toString().contains(QStringLiteral("报警")), "valid observed alarm has explicit text");
+        widget->setProperty("hasAlarm", false);
+        const QString textBefore = widget->property("statusText").toString();
+        QQmlComponent theme(&engine);
+        theme.setData("import QtQuick\nQtObject { property color themeSuccess: '#112233'; property color themeMuted: '#112233'; property color themeDanger: '#112233'; property color themeWarning: '#112233' }", QUrl());
+        QObject* palette = theme.create();
+        check(palette && widget->setProperty("theme", QVariant::fromValue(palette)), "real alternative palette injected");
+        check(widget->property("statusText").toString() == textBefore && widget->property("statusColor").value<QColor>() == QColor(QStringLiteral("#112233")), "theme changes color only, not equipment semantics");
+        widget->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(!widget->property(valid.constData()).toBool() && widget->property("statusText").toString().contains(QStringLiteral("陈旧")), "stale values cannot be mistaken for live values");
+        widget->setProperty("tagFreshness", QStringLiteral("fresh")); widget->setProperty("tagQuality",1);
+        check(widget->property("statusText").toString().contains(QStringLiteral("BAD")), "Bad quality has explicit non-color indication");
+        widget->setProperty("tagQuality",0); widget->setProperty("tagConnectivity",QStringLiteral("unknown"));
+        check(widget->property("statusText").toString().contains(QStringLiteral("连接未知")), "unknown connectivity cannot claim normal");
+        widget->setProperty("tagConnectivity",QStringLiteral("disconnected"));
+        check(widget->property("statusText").toString().contains(QStringLiteral("离线")), "offline indication explicit");
+        widget->setProperty("tagConnectivity",QStringLiteral("connected")); widget->setProperty(field.constData(),QStringLiteral("0"));
+        check(!widget->property(valid.constData()).toBool() && widget->property("statusText").toString().contains(QStringLiteral("无效")), "numeric text cannot impersonate zero");
+        widget->setProperty("bindingEvaluationFailed",true);
+        check(widget->property("statusText").toString().contains(QStringLiteral("失败")), "binding evaluator failure visible");
+        delete widget; delete palette;
+    }
+}
+
 void checkTagMetadataStates(QQmlEngine& engine)
 {
     QQmlComponent comp(&engine, QUrl(QStringLiteral(
@@ -492,6 +545,51 @@ void checkStatusLightSemantics(QQmlEngine& engine)
         check(hostText() == QStringLiteral("未知状态"), "removed configured state does not retain old example");
         delete host;
     }
+    QObject* pumpHost = instantiate("qrc:/apps/designer/qml/components/HyComponentHost.qml");
+    if (pumpHost) {
+        const auto bindingFor = [](const QString& sourceName, const QString& field) {
+            return QVariantMap{{QStringLiteral("sourceRef"), sourceName},
+                               {QStringLiteral("targetProperty"), field}};
+        };
+        const auto pumpMeta = [](const QVariantList& bindings) {
+            return QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("IndustrialPump")},
+                {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialPumpPreview.qml")},
+                {QStringLiteral("bindingModels"), bindings}};
+        };
+        pumpHost->setProperty("componentMetadata", pumpMeta({}));
+        pumpHost->setProperty("componentProperties", QVariantMap{
+            {QStringLiteral("isRunning"), true}, {QStringLiteral("hasAlarm"), false},
+            {QStringLiteral("currentState"), 0}});
+        pumpHost->setProperty("livePreview", true);
+        auto pumpText = [&pumpHost] {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::processEvents();
+            auto* rendered = pumpHost->findChild<QObject*>(QStringLiteral("pumpLiveStatusText"));
+            return rendered ? rendered->property("text").toString() : QString();
+        };
+        check(pumpHost->property("ready").toBool() && pumpText().contains(QStringLiteral("未知")),
+              "actual Designer live pump never reads default configured running state");
+        check(evaluate(QStringLiteral("setSample('pump_flow',{value:0,freshness:'fresh',sampleQuality:'good',connectivity:'connected'})")),
+              "controlled pump flow zero");
+        const QVariantMap flowBinding = bindingFor(QStringLiteral("pump_flow"), QStringLiteral("flowRate"));
+        pumpHost->setProperty("componentMetadata", pumpMeta({flowBinding}));
+        check(pumpText().contains(QStringLiteral("未知")), "measurement-only Good not inferred as running");
+        const QVariantMap runningBinding = bindingFor(QStringLiteral("pump_running"), QStringLiteral("isRunning"));
+        const QVariantMap alarmBinding = bindingFor(QStringLiteral("pump_alarm"), QStringLiteral("hasAlarm"));
+        pumpHost->setProperty("componentMetadata", pumpMeta({flowBinding, runningBinding, alarmBinding}));
+        check(evaluate(QStringLiteral("setSample('pump_running',{value:true,freshness:'fresh',sampleQuality:'good',connectivity:'connected'}); setSample('pump_alarm',{value:false,freshness:'fresh',sampleQuality:'good',connectivity:'connected'})"))
+              && pumpText() == QStringLiteral("运行"), "correct fresh Good bindings produce visible running state");
+        check(evaluate(QStringLiteral("setSample('pump_running',{value:true,freshness:'stale',sampleQuality:'good',connectivity:'connected'})"))
+              && pumpText().contains(QStringLiteral("待新样本")), "reconnect stale pump is not running");
+        check(evaluate(QStringLiteral("setSample('pump_running',{value:false,freshness:'fresh',sampleQuality:'good',connectivity:'connected'})"))
+              && pumpText() == QStringLiteral("停止"), "fresh false is distinct from unknown");
+        check(evaluate(QStringLiteral("removeSample('pump_running')"))
+              && !pumpText().isEmpty() && pumpText() != QStringLiteral("停止"), "removed source clears previous running fact");
+        pumpHost->setProperty("componentMetadata", pumpMeta({}));
+        check(pumpText().contains(QStringLiteral("未知")), "unbound reused live pump clears previous source");
+        delete pumpHost;
+    }
     engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), static_cast<QObject*>(nullptr));
     delete source;
 }
@@ -542,6 +640,7 @@ int main(int argc, char** argv)
 
     checkMetricDisplay(engine);
     checkIndustrialComponentState(engine);
+    checkEquipmentState(engine);
     checkTagMetadataStates(engine);
     checkStatusLightSemantics(engine);
 

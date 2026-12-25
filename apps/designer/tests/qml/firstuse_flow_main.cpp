@@ -4,6 +4,7 @@
 #include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
+#include <QEvent>
 #include <QEventLoop>
 #include <QFile>
 #include <QGuiApplication>
@@ -15,6 +16,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QTest>
+#include <QStringList>
 #include <QSGRendererInterface>
 #include <QTimer>
 #include <QVariant>
@@ -204,6 +207,57 @@ int main(int argc, char *argv[])
                       .arg(root->property("overviewPageCount").toInt())
                       .arg(root->property("activePageId").toString())
                       .arg(root->property("lastOpenError").toString()));
+
+    // Story31: existing duplicate page carries the same configured status mapping.
+    // Inspect rendered production component text, never just a route or color.
+    root->setProperty("simulationPreviewEnabled", true);
+    auto presentationOn = [&](const QString& screen) -> QStringList {
+        invoke1(root, "openCanvasScreen", QVariant(screen));
+        QStringList texts;
+        const bool ready = QTest::qWaitFor([&]() {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            if (root->property("activePageId").toString() != QStringLiteral("canvas")
+                || root->property("activeScreenId").toString() != screen) return false;
+            QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
+            QObject* item = loader ? loader->property("item").value<QObject*>() : nullptr;
+            if (!item) return false;
+            const int index = item->property("currentPageIndex").toInt();
+            const QVariantList pageModel = item->property("pageModel").toList();
+            if (index < 0 || index >= pageModel.size()
+                || pageModel[index].toMap().value(QStringLiteral("templateName")).toString() != screen) return false;
+            QObject* lamp = item ? item->findChild<QObject*>(QStringLiteral("statusLightStateText")) : nullptr;
+            QObject* pump = item ? item->findChild<QObject*>(QStringLiteral("pumpStatusText")) : nullptr;
+            if (!lamp || !pump || !lamp->property("visible").toBool() || !pump->property("visible").toBool()) return false;
+            texts = {lamp->property("text").toString(),pump->property("text").toString()};
+            return !texts[0].isEmpty() && !texts[1].isEmpty();
+        }, 5000);
+        return ready ? texts : QStringList{};
+    };
+    const QStringList originalStatus = presentationOn(entry);
+    const QStringList copiedStatus = presentationOn(dupId);
+    all &= okStep(originalStatus == QStringList{QStringLiteral("正常"), QStringLiteral("运行")} && originalStatus == copiedStatus,
+        "D6: same source state has the same visible text on two actual pages", originalStatus.join(" | "));
+    const int currentTheme = root->property("projectThemeIndex").toInt();
+    const int changedTheme = (currentTheme + 1) % 3;
+    all &= okStep(root->property("projectThemeEditable").toBool(), "D7: theme setting is editable", QString::number(currentTheme));
+    root->setProperty("projectThemeIndex", changedTheme);
+    root->setProperty("projectThemeEdited", true);
+    root->setProperty("projectDirty", true);
+    // Formal shell save path is the same command as the toolbar.
+    QVariant themeSave;
+    const bool themeInvoked = QMetaObject::invokeMethod(root, "saveActivePage", Q_RETURN_ARG(QVariant, themeSave));
+    all &= okStep(themeInvoked && themeSave.toBool() && !root->property("projectDirty").toBool(),
+        "D8: selected theme saved via real shell command", QString::number(changedTheme));
+    invoke1(root, "openProjectAt", QVariant(work));
+    spin(250);
+    all &= okStep(root->property("projectThemeIndex").toInt() == changedTheme,
+        "D9: reopened project preserves chosen theme", QString::number(root->property("projectThemeIndex").toInt()));
+    const QStringList reopenedOriginal = presentationOn(entry);
+    const QStringList reopenedCopy = presentationOn(dupId);
+    all &= okStep(originalStatus.size() == 2 && originalStatus == reopenedOriginal && originalStatus == reopenedCopy,
+        "D10: source state and text unchanged on actual pages after theme change/save/reopen", reopenedCopy.join(" | "));
+    invoke1(root, "activatePage", QVariant(QStringLiteral("projectOverview")));
+    spin(100);
 
     // Industrial-object draft vertical slice. The old sample's widgets stay
     // presentation-only; none are silently promoted to industrial instances.

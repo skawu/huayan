@@ -63,7 +63,7 @@ Item {
         const kind = (componentMetadata && componentMetadata.type)
                      ? String(componentMetadata.type) : ""
         if (kind === "IndustrialPump")
-            return "apps/designer/qml/components/industrial/HyIndustrialPumpRuntime.qml"
+            return "huayan/runtime/components/HyIndustrialPumpRuntime.qml"
         if (kind === "IndustrialMetricCard")
             return "apps/designer/qml/components/industrial/HyIndustrialMetricCardRuntime.qml"
         if (kind === "IndustrialStatusLight")
@@ -121,11 +121,21 @@ Item {
         item.y = 0
         item.width = host.width
         item.height = host.height
-        if ("theme" in item && host.theme) {
+        if ("theme" in item) {
             applyPropertyMap(item, {theme: host.theme})
         }
-        if (host.componentMetadata && host.componentMetadata.type === "IndustrialStatusLight") {
-            const props = host.componentProperties || {}
+        const type = String((host.componentMetadata || {}).type || "")
+        const props = host.componentProperties || {}
+        if (type === "IndustrialPump" || type === "IndustrialValve" || type === "IndustrialTank") {
+            const fields = ["isRunning", "hasAlarm", "openPercent", "level", "temperature", "capacity", "dischargePressure", "flowRate", "rpm", "valveOpening"]
+            for (const key of fields) {
+                if (!(key in props) && key in item) item[key] = undefined
+            }
+            if (!("currentState" in props) && "currentState" in item) item.currentState = -1
+            if (!("tagFreshness" in props) && "tagFreshness" in item) item.tagFreshness = ""
+            if (!("tagConnectivity" in props) && "tagConnectivity" in item) item.tagConnectivity = ""
+        }
+        if (type === "IndustrialStatusLight") {
             // The explicit current state is authoritative in design preview.
             // Removing a property must not retain the previous item's value.
             if (!("state" in props) && "state" in item) item.state = undefined
@@ -141,13 +151,13 @@ Item {
             const bindings = host.componentMetadata.bindingModels || []
             // Empty state-light bindings must be forwarded too: a reused
             // component must not retain a previous project's tag source.
-            if (host.componentMetadata.type === "IndustrialStatusLight" || bindings.length > 0)
+            if (["IndustrialStatusLight", "IndustrialPump", "IndustrialValve", "IndustrialTank"].indexOf(type) >= 0 || bindings.length > 0)
                 applyPropertyMap(item, {bindingModels: bindings})
         }
     }
 
     onComponentMetadataChanged: {
-        if (host.componentMetadata && host.componentMetadata.type === "IndustrialStatusLight")
+        if (host.componentMetadata && ["IndustrialStatusLight", "IndustrialPump", "IndustrialValve", "IndustrialTank"].indexOf(host.componentMetadata.type) >= 0)
             syncLoadedItem()
     }
     onOfflinePreviewChanged: syncLoadedItem()
@@ -180,7 +190,7 @@ Item {
         color: HyTokens.brandPrimary
         border.width: 1
         border.color: HyTokens.surfacePanel
-        ToolTip.visible: !!badgeMouse.hovered
+        ToolTip.visible: badgeMouse.containsMouse
         ToolTip.text: host.bindingSummary
         Text {
             anchors.centerIn: parent

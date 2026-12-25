@@ -11,6 +11,11 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QSet>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QUuid>
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
@@ -25,6 +30,66 @@ QQuickItem* visibleItemNamed(QQuickItem* root, const QString& name)
     }
     return nullptr;
 }
+// The shipping sample must validate. Reintroduce the two historic Bug #9
+// defects only into a distinct temporary negative fixture, never the sample.
+bool createHistoricConflictFixture(const QString& source, const QString& target)
+{
+    QFile input(source);
+    if (!input.open(QIODevice::ReadOnly)) return false;
+    QJsonParseError error;
+    QJsonDocument doc = QJsonDocument::fromJson(input.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject()) return false;
+    QJsonObject root = doc.object();
+    QJsonObject metadata = root.value("metadata").toObject();
+    metadata.insert("id", QUuid::createUuid().toString(QUuid::WithoutBraces));
+    root.insert("metadata", metadata);
+    QJsonObject revision = root.value("revision").toObject();
+    const QString sourceRevision = revision.value("revisionId").toString();
+    revision.insert("revisionId", QUuid::createUuid().toString(QUuid::WithoutBraces));
+    revision.insert("sequence", 1);
+    revision.insert("parentRevision", QJsonValue(QJsonValue::Null));
+    revision.insert("sourceRevision", sourceRevision);
+    revision.insert("committedBy", QStringLiteral("test-fixture"));
+    revision.insert("changeSummary", QStringLiteral("Historic Bug9 negative fixture"));
+    root.insert("revision", revision);
+    QJsonObject content = root.value("content").toObject();
+    QJsonObject presentation = content.value("presentation").toObject();
+    QJsonArray pages = presentation.value("pages").toArray();
+    bool badTarget = false, doubleSource = false;
+    for (qsizetype i = 0; i < pages.size(); ++i) {
+        QJsonObject page = pages.at(i).toObject();
+        QJsonArray items = page.value("items").toArray();
+        for (qsizetype j = 0; j < items.size(); ++j) {
+            QJsonObject item = items.at(j).toObject();
+            if (item.value("id").toString() == QStringLiteral("metric-pressure")) {
+                QJsonArray refs = item.value("memberPresentationRefs").toArray();
+                if (refs.size() != 1) return false;
+                QJsonObject ref = refs.at(0).toObject();
+                if (ref.value("targetProperty").toString() != QStringLiteral("value")) return false;
+                ref.insert("targetProperty", QStringLiteral("pressure"));
+                refs.replace(0, ref); item.insert("memberPresentationRefs", refs);
+                badTarget = true;
+            } else if (item.value("id").toString() == QStringLiteral("pump-01")) {
+                QJsonArray bindings = item.value("bindingModels").toArray();
+                for (const QJsonValue& value : bindings)
+                    if (value.toObject().value("targetProperty").toString() == QStringLiteral("dischargePressure")) return false;
+                bindings.append(QJsonObject{{"enabled", true}, {"id", "bm.pump.pressure"},
+                    {"options", QJsonObject{{"fallback", 1.28}, {"valueType", "double"}}},
+                    {"sourcePath", "value"}, {"sourceRef", "pressure"}, {"sourceType", "tag"},
+                    {"targetProperty", "dischargePressure"}, {"transformExpression", ""}});
+                item.insert("bindingModels", bindings); doubleSource = true;
+            }
+            items.replace(j, item);
+        }
+        page.insert("items", items); pages.replace(i, page);
+    }
+    if (!badTarget || !doubleSource) return false;
+    presentation.insert("pages", pages); content.insert("presentation", presentation); root.insert("content", content);
+    QFile output(target);
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    return output.open(QIODevice::WriteOnly | QIODevice::NewOnly) && output.write(bytes) == bytes.size();
+}
+
 QVariantList callRows(QObject* page)
 {
     QVariant result;
@@ -57,6 +122,27 @@ int main(int argc, char* argv[])
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
     window->setWidth(1920); window->setHeight(1080); window->show();
     QTest::qWait(250);
+    const QString historicConflict = tmp.filePath(QStringLiteral("dual-pump-bug9-negative.hy"));
+    const bool negativeCreated = createHistoricConflictFixture(source, historicConflict);
+    eng::check(negativeCreated, "Bug9 historic conflict and invalid property recreated in isolated fixture");
+    if (!negativeCreated) return 1;
+    eng::openAndLoad(window, historicConflict);
+    eng::invokeVoid0(window, "runValidation");
+    bool blockedConflict = false, blockedProperty = false;
+    for (const QVariant& v : window->property("validationErrors").toList()) {
+        const QVariantMap issue = v.toMap();
+        const QString code = issue.value("code").toString();
+        const QString id = issue.value("objectId").toString();
+        const QString property = issue.value("sourceRef").toString();
+        blockedConflict |= code == QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")
+            && id == QStringLiteral("pump-01") && property == QStringLiteral("dischargePressure");
+        blockedProperty |= code == QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE")
+            && id == QStringLiteral("metric-pressure") && property == QStringLiteral("pressure");
+    }
+    eng::check(window->property("validationRan").toBool() && blockedConflict && blockedProperty,
+        "real P19 rejects both historic Bug9 defects by stable widget/property identity");
+    const QVariantMap negativePreview = window->property("workbench").toMap().value("preview").toMap();
+    eng::check(!negativePreview.value("eligible").toBool(), "invalid historic fixture cannot enter isolated simulation");
     eng::openAndLoad(window, userCopy);
 
     const QVariantMap preview = window->property("workbench").toMap()
@@ -115,8 +201,10 @@ int main(int argc, char* argv[])
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, vp.toPoint());
         QTest::qWait(700);
     }
-    eng::check(window->property("validationRan").toBool(),
-        "real validation click ran the P19 check");
+    eng::check(window->property("validationRan").toBool()
+            && window->property("validationErrors").toList().isEmpty()
+            && !window->property("validationStale").toBool(),
+        "real validation click passed the corrected shipping sample with no blocking error");
     const QVariantList revisions = page ? page->property("revisions").toList() : QVariantList();
     bool validatedRevision = false;
     for (const QVariant& rv : revisions) {
