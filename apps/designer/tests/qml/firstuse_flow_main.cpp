@@ -16,6 +16,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QTest>
 #include <QStringList>
 #include <QSGRendererInterface>
@@ -38,6 +39,16 @@ void spin(int ms)
 bool invoke1(QObject *t, const char *m, const QVariant &a)
 {
     return QMetaObject::invokeMethod(t, m, Q_ARG(QVariant, a));
+}
+
+QQuickItem* visibleItemNamed(QQuickItem* root, const QString& name)
+{
+    if (!root || !root->isVisible()) return nullptr;
+    if (root->objectName() == name && root->width() > 1 && root->height() > 1) return root;
+    for (auto* child : root->childItems()) {
+        if (auto* found = visibleItemNamed(child, name)) return found;
+    }
+    return nullptr;
 }
 
 bool okStep(bool cond, const QString &name, const QString &detail)
@@ -214,8 +225,11 @@ int main(int argc, char *argv[])
     auto presentationOn = [&](const QString& screen) -> QStringList {
         invoke1(root, "openCanvasScreen", QVariant(screen));
         QStringList texts;
+        QString diagnostic;
         const bool ready = QTest::qWaitFor([&]() {
             QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            diagnostic = QStringLiteral("active page=%1 screen=%2 expected=%3")
+                .arg(root->property("activePageId").toString(), root->property("activeScreenId").toString(), screen);
             if (root->property("activePageId").toString() != QStringLiteral("canvas")
                 || root->property("activeScreenId").toString() != screen) return false;
             QObject* loader = root->findChild<QObject*>(QStringLiteral("pageHost"));
@@ -225,12 +239,18 @@ int main(int argc, char *argv[])
             const QVariantList pageModel = item->property("pageModel").toList();
             if (index < 0 || index >= pageModel.size()
                 || pageModel[index].toMap().value(QStringLiteral("templateName")).toString() != screen) return false;
-            QObject* lamp = item ? item->findChild<QObject*>(QStringLiteral("statusLightStateText")) : nullptr;
-            QObject* pump = item ? item->findChild<QObject*>(QStringLiteral("pumpStatusText")) : nullptr;
-            if (!lamp || !pump || !lamp->property("visible").toBool() || !pump->property("visible").toBool()) return false;
+            // QML Repeater/Loader visual delegates may not be QObject children
+            // of this page. Traverse the actual visual tree, as GUI journey tests do.
+            auto* scene = qobject_cast<QQuickItem*>(item);
+            auto* lamp = visibleItemNamed(scene, QStringLiteral("statusLightStateText"));
+            auto* pump = visibleItemNamed(scene, QStringLiteral("pumpStatusText"));
+            diagnostic += QStringLiteral(" index=%1 lamp=%2 pump=%3")
+                .arg(index).arg(lamp != nullptr).arg(pump != nullptr);
+            if (!lamp || !pump) return false;
             texts = {lamp->property("text").toString(),pump->property("text").toString()};
             return !texts[0].isEmpty() && !texts[1].isEmpty();
         }, 5000);
+        if (!ready) std::printf("D6/D10 presentation probe timeout: %s\n", diagnostic.toUtf8().constData());
         return ready ? texts : QStringList{};
     };
     const QStringList originalStatus = presentationOn(entry);

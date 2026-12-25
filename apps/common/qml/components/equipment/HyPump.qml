@@ -1,7 +1,7 @@
 ﻿pragma ComponentBehavior: Bound
 
 import QtQuick
-import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
+import "../status/HyStatusSemantics.js" as StatusSemantics
 
 /*!
     \qmltype HyPump

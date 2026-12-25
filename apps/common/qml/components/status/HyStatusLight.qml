@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../../theme"
-import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
+import "HyStatusSemantics.js" as StatusSemantics
 
 Item {
     id: root
