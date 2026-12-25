@@ -54,7 +54,11 @@ Rectangle {
         const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
         const built = ctrl && ctrl.assetCatalog ? (ctrl.assetCatalog().components || []) : []
         const user = ctrl && ctrl.userComponentCatalog ? (ctrl.userComponentCatalog().components || []) : []
-        return built.concat(user)
+        return Array.from(built).map(function (c) {
+            return Object.assign({}, c, { catalogSource: "installed" })
+        }).concat(Array.from(user).map(function (c) {
+            return Object.assign({}, c, { catalogSource: "project" })
+        }))
     }
     readonly property var toolboxKits: {
         const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
@@ -1313,12 +1317,37 @@ Rectangle {
     // 关键不变量：写回必须以稳定 w.id 定位，绝不能以 proxy 创建时、或迟到提交时的
     // selectedWidgetIndex 定位——否则“选中A→编辑A→切到B/重排/删除→A 的迟到提交”会把
     // A 的编辑误写到 B。对象已删除/不存在时拒绝写入（过期代理 fail-closed）。
+    function lockedBindingTargetsForWidget(w, legacy, installed, project) {
+        // A locked instance's selectable targets are derived from the same
+        // verified definition as Inspector, not an item-local saved snapshot.
+        // Missing/ambiguous installed identity must never fall back by type.
+        if (w.assetSource && w.assetSource !== "installed" && w.assetSource !== "project") return []
+        const decision = Catalogs.instanceMetadataDecision(w, installed.components, project.components)
+        if (decision.state === "blocked") return []
+        if (decision.state !== "verified") return legacy
+        const targets = []
+        const properties = root.readList(decision.properties, "componentSchema.properties")
+        if (!properties.valid || !properties.present) return []
+        for (let i = 0; i < properties.value.length; ++i) {
+            const p = properties.value[i]
+            if (!p || p.kind !== "bindable") continue
+            if (typeof p.id !== "string" || !p.id.length || targets.indexOf(p.id) >= 0)
+                return []
+            targets.push(p.id)
+        }
+        return targets
+    }
     function bindingTargetsForWidget(w) {
         const old = root.readList(w.bindableProperties, "bindableProperties")
         const legacy = old.valid ? old.value : []
+        if (w.fromAssetCatalog || w.sourceVersion || w.assetSource) {
+            const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+            const installed = (ctrl && ctrl.assetCatalog && ctrl.assetCatalog()) || {}
+            const project = (ctrl && ctrl.userComponentCatalog && ctrl.userComponentCatalog()) || {}
+            return root.lockedBindingTargetsForWidget(w, legacy, installed, project)
+        }
         // 历史内置资产只读编辑投影，不修改锁定版本或工程自定义类型。
-        if (w.fromAssetCatalog || w.sourceVersion || w.assetSource
-                || !w.assetId || root.isProjectComponent(w))
+        if (!w.assetId || root.isProjectComponent(w))
             return legacy
         const builtins = {
             "component.industrial.pump": "IndustrialPump",
@@ -1980,6 +2009,14 @@ Rectangle {
     function mapItems(arr) {
         const res = readList(arr, "items")
         if (!res.valid) return []   // 类型错误：保持空，并由调用方给出明确错误
+        // Obtain one current catalog snapshot per mapping batch instead of
+        // repeating package resolution for every widget's selectable targets.
+        const needsTargets = res.value.some(function (w) {
+            return w && (w.fromAssetCatalog || w.sourceVersion || w.assetSource)
+        })
+        const ctrl = typeof projectDocumentController !== "undefined" ? projectDocumentController : null
+        const installed = (needsTargets && ctrl && ctrl.assetCatalog && ctrl.assetCatalog()) || {}
+        const project = (needsTargets && ctrl && ctrl.userComponentCatalog && ctrl.userComponentCatalog()) || {}
         return res.value.map(function (w) {
             const t = _widgetTypes.find(function (tt) { return tt.type === w.type }) || _widgetTypes[0]
             // 资产入口解析：仅用于解析真实 designerEntryUri/runtimeEntryUri（渲染所需）；
@@ -2076,7 +2113,9 @@ Rectangle {
                 assetSource: w.assetSource || "",
                 inherit: (w.inherit !== undefined ? w.inherit : true),
                 componentProperties: w.properties || {},
-                bindableProperties: w.bindableProperties || [],
+                bindableProperties: (w.fromAssetCatalog || w.sourceVersion || w.assetSource)
+                    ? root.lockedBindingTargetsForWidget(w, root.readList(w.bindableProperties, "bindableProperties").value,
+                        installed, project) : (w.bindableProperties || []),
                 bindingModels: effBindings,
                 // 基线与有效视图必须是两个独立数组：同一引用会让就地编辑污染保存基线。
                 loadedBindingModels: effBindings.slice(),
