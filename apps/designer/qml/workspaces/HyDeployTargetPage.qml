@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 // deployTarget：部署环境未验证，不展示硬编码 ready、依赖锁、版本/通道或泵房发布说明。
 // 真实发布仍由 publish 页消费已保存工程的正式发布链，本页只说明边界并给出真实入口。
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import "../components"
 
 Rectangle {

@@ -23,18 +23,18 @@ class HyLocalDiagnosticModel final : public QObject {
     Q_PROPERTY(bool available READ available CONSTANT)
 public:
     explicit HyLocalDiagnosticModel(QObject *parent = nullptr) : QObject(parent),
-        model_(qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")),
-        enabled_(qEnvironmentVariable("HUAYAN_ENABLE_LOCAL_AI") == QStringLiteral("1")) {
-        network_.setProxy(QNetworkProxy::NoProxy);
+        m_model(qEnvironmentVariable("HUAYAN_LOCAL_DIAGNOSTIC_MODEL")),
+        m_enabled(qEnvironmentVariable("HUAYAN_ENABLE_LOCAL_AI") == QStringLiteral("1")) {
+        m_network.setProxy(QNetworkProxy::NoProxy);
     }
     bool available() const {
-        return enabled_ && QRegularExpression(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"))
-            .match(model_).hasMatch();
+        return m_enabled && QRegularExpression(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$"))
+            .match(m_model).hasMatch();
     }
     Q_INVOKABLE void analyze(const QVariantMap &evidence, QJSValue callback) {
         const auto requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         if (!callback.isCallable()) { qWarning("Huayan AI rejected: invalid callback"); return; }
-        if (!available() || busy_) { qWarning("Huayan AI rejected: disabled or busy"); callback.call({QJSValue(QJSValue::NullValue)}); return; }
+        if (!available() || m_busy) { qWarning("Huayan AI rejected: disabled or busy"); callback.call({QJSValue(QJSValue::NullValue)}); return; }
         const auto input = QJsonObject::fromVariantMap(evidence);
         const auto rows = input.value("evidence").toArray();
         if (input.value("schemaVersion").toString() != "huayan-engineering-diagnostic-evidence/1"
@@ -56,25 +56,25 @@ public:
             ids.insert(id);
             safe.append(QJsonObject{{"evidenceId",id},{"code",code},{"level",level}});
         }
-        QJsonObject payload{{"model",model_},
+        QJsonObject payload{{"model",m_model},
             {"stream",false},{"format","json"},
             {"prompt",QStringLiteral("Explain these design-time validation codes in Chinese. Do not invent project facts. Return JSON only: {\"suggestions\":[{\"text\":\"...\",\"evidenceIds\":[\"E1\"]}]}. Advisory only, no control or release approval. Evidence: ")
                 + QString::fromUtf8(QJsonDocument(safe).toJson(QJsonDocument::Compact))}};
         QNetworkRequest req(QUrl(QStringLiteral("http://127.0.0.1:11434/api/generate")));
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
         req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-        busy_ = true;
+        m_busy = true;
         QElapsedTimer elapsed;
         elapsed.start();
         qInfo("Huayan local diagnostic request: id=%s evidence_count=%d", qPrintable(requestId), int(safe.size()));
-        auto *reply = network_.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
+        auto *reply = m_network.post(req, QJsonDocument(payload).toJson(QJsonDocument::Compact));
         reply->setReadBufferSize(65537);
         connect(reply, &QNetworkReply::readyRead, reply, [reply] {
             if (reply->bytesAvailable() > 65536) reply->abort();
         });
         QTimer::singleShot(30000, reply, [reply] { if (!reply->isFinished()) reply->abort(); });
         connect(reply, &QNetworkReply::finished, this, [this, reply, callback, elapsed, requestId]() mutable {
-            busy_ = false;
+            m_busy = false;
             QJSValue result(QJSValue::NullValue);
             if (reply->error() == QNetworkReply::NoError && reply->bytesAvailable() <= 65536
                 && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200) {
@@ -92,8 +92,8 @@ public:
         });
     }
 private:
-    QNetworkAccessManager network_;
-    const QString model_;
-    const bool enabled_;
-    bool busy_ = false;
+    QNetworkAccessManager m_network;
+    const QString m_model;
+    const bool m_enabled;
+    bool m_busy = false;
 };

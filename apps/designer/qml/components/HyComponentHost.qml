@@ -164,7 +164,7 @@ Item {
         color: HyTokens.brandPrimary
         border.width: 1
         border.color: HyTokens.surfacePanel
-        ToolTip.visible: !!badgeMouse.hovered
+        ToolTip.visible: badgeMouse.containsMouse
         ToolTip.text: host.bindingSummary
         Text {
             anchors.centerIn: parent

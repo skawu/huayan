@@ -112,6 +112,20 @@ function(huayan_designer_test_common target)
         HUAYAN_SOURCE_ROOT="${HUAYAN_REPO_ROOT}")
 endfunction()
 
+# Test-only object targets: compile and moc the shared engineering authority once
+# per configuration/toolchain, but link the actual objects into every test exe.
+# QRC is separate so pure-C++ tests do not gain the production QML resources.
+function(huayan_designer_create_test_objects)
+    add_library(HuayanDesignerTestAuthority OBJECT
+        ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
+        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES})
+    huayan_designer_test_common(HuayanDesignerTestAuthority)
+    add_library(HuayanDesignerTestQmlResources OBJECT
+        ${HUAYAN_DESIGNER_QRC_RESOURCES})
+    huayan_designer_test_common(HuayanDesignerTestQmlResources)
+    target_link_libraries(HuayanDesignerTestQmlResources PRIVATE Qt6::Test)
+endfunction()
+
 # huayan_designer_add_qml_test(<Suffix> <main.cpp> [EXTRA_SOURCES...])
 #
 # 命名规则：target = HuayanDesigner<Suffix>，CTest = Designer.Shell.<Suffix>，
@@ -122,9 +136,8 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     add_executable(${_target}
         "${HUAYAN_DESIGNER_TESTS_QML_DIR}/${_main_src}"
         ${ARGN}
-        ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
-        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
-        ${HUAYAN_DESIGNER_QRC_RESOURCES}
+        $<TARGET_OBJECTS:HuayanDesignerTestAuthority>
+        $<TARGET_OBJECTS:HuayanDesignerTestQmlResources>
     )
     huayan_designer_test_common(${_target})
     target_link_libraries(${_target} PRIVATE Qt6::Test)
@@ -147,8 +160,15 @@ function(huayan_designer_add_qml_test _suffix _main_src)
         set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
             ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
         if(OPENSSL_ROOT_DIR AND EXISTS "${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll")
+            # Expose only the exact runtime DLL, not the whole OpenSSL toolchain
+            # bin directory: MSYS2 UCRT64 also ships competing MinGW C++ runtime
+            # DLLs which must not shadow the compiler runtime selected by Qt.
+            set(_crypto_dir "${CMAKE_BINARY_DIR}/designer-test-openssl")
+            file(MAKE_DIRECTORY "${_crypto_dir}")
+            configure_file("${OPENSSL_ROOT_DIR}/bin/libcrypto-3-x64.dll"
+                           "${_crypto_dir}/libcrypto-3-x64.dll" COPYONLY)
             set_property(TEST Designer.Shell.${_suffix} APPEND PROPERTY
-                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${OPENSSL_ROOT_DIR}/bin")
+                ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_crypto_dir}")
         endif()
     endif()
 endfunction()
@@ -162,8 +182,7 @@ function(huayan_designer_add_unit_test _suffix _main_src)
     set(_target "HuayanDesigner${_suffix}")
     add_executable(${_target}
         "${HUAYAN_DESIGNER_TESTS_DIR}/${_main_src}"
-        ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
-        ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
+        $<TARGET_OBJECTS:HuayanDesignerTestAuthority>
     )
     huayan_designer_test_common(${_target})
     # 与 QML 测试宏一致暴露源码根：纯 C++ 测试可读取随仓库提供的 canonical 样例做实证。

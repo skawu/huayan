@@ -2,9 +2,7 @@ name: CI
 
 on:
   pull_request:
-    # #3109 is an active stacked candidate. Reuse the existing MSVC verify scopes
-    # on its actual base; main/develop keep the full matrix.
-    branches: [develop, main, 'feat/industrial-presentation-member-references']
+    branches: [develop, main]
   push:
     branches: [develop, main]
   workflow_dispatch:
@@ -46,20 +44,33 @@ jobs:
         run: |
           set -euo pipefail
 
+          # NUL records preserve Chinese paths, spaces and other legal Git names.
+          # Capture Git's exit status (process substitution can hide failure).
+          changed_paths=$(mktemp)
+          trap 'rm -f "$changed_paths"' EXIT
+          base=""
+          head=""
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             base="${{ github.event.pull_request.base.sha }}"
             head="${{ github.event.pull_request.head.sha }}"
-            mapfile -t files < <(git diff --name-only "$base" "$head")
           elif [[ "${{ github.event_name }}" == "push" ]]; then
             before="${{ github.event.before }}"
             if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
-              mapfile -t files < <(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+              if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                base=HEAD~1
+                head=HEAD
+              fi
             else
-              mapfile -t files < <(git diff --name-only "$before" "${{ github.sha }}")
+              base="$before"
+              head="${{ github.sha }}"
             fi
-          else
-            mapfile -t files < <(git ls-files)
           fi
+          if [[ -n "$base" && -n "$head" ]]; then
+            git diff --name-only --no-renames -z "$base" "$head" > "$changed_paths"
+          else
+            git ls-files -z > "$changed_paths"
+          fi
+          mapfile -d '' -t files < "$changed_paths"
 
           printf 'Changed files:\n'
           printf '  %s\n' "${files[@]:-<none>}"
@@ -70,6 +81,18 @@ jobs:
 
           for file in "${files[@]}"; do
             [[ -z "$file" ]] && continue
+
+            # An exact, content-identical restoration of the POSIX entry point's
+            # executable bit is covered by the unconditional Light repository check.
+            # A content change, removal, mode regression or unknown diff stays build-required.
+            if [[ "$file" == scripts/huayan-build.sh && -n "$base" && -n "$head" ]]; then
+              if entry_change=$(git diff --raw --no-abbrev --no-renames "$base" "$head" -- "$file"); then
+                read -r old_mode new_mode old_blob new_blob status entry_path <<< "$entry_change"
+                if [[ "$old_mode" == :100644 && "$new_mode" == 100755 && "$old_blob" == "$new_blob" && "$status" == M && "$entry_path" == "$file" ]]; then
+                  continue
+                fi
+              fi
+            fi
 
             if [[ "$file" == release/* || "$file" == deploy/* ]]; then
               docs_only="false"
@@ -153,6 +176,16 @@ jobs:
         shell: bash
         run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_single_build_entry.cmake
 
+      # Cheap source-only checks run before all 15 build cells. Their full
+      # CTest counterparts stay mandatory; no matrix or protection is relaxed.
+      - name: Validate class name collisions before build matrix
+        shell: bash
+        run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_class_name_duplication.cmake
+
+      - name: Validate DesignSystem style before build matrix
+        shell: bash
+        run: python -B cmake/scripts/tests/preflight_designsystem_style.py --root "${{ github.workspace }}"
+
       - name: Validate SVG/XML assets
         shell: bash
         run: |
@@ -179,7 +212,7 @@ jobs:
   build-linux:
     name: Build & test (Linux / GCC / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
+    if: needs.classify.outputs.run_build == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -237,8 +270,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Stacked DEV candidate: build both product executables and backend service once.
-        scope: ${{ fromJSON(github.base_ref == 'feat/industrial-presentation-member-references' && '["desktop-core","backend-local"]' || '["desktop-core","designer","runtime-minimal"]') }}
+        scope: [desktop-core, designer, runtime-minimal]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -281,34 +313,9 @@ jobs:
           where ninja && ninja --version
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / msvc2022_64)
-        if: github.base_ref != 'feat/industrial-presentation-member-references'
         shell: cmd
         run: |
           build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Debug --verbose
-
-      - name: Build and verify isolated DEV candidate
-        if: github.base_ref == 'feat/industrial-presentation-member-references'
-        shell: cmd
-        run: |
-          build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Debug --verbose
-
-      - name: Upload DEV install tree (not a release)
-        if: success() && github.base_ref == 'feat/industrial-presentation-member-references'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Huayan-DEV-${{ matrix.scope }}-${{ github.event.pull_request.head.sha }}
-          path: build/win-msvc-debug-${{ matrix.scope }}/install/
-          if-no-files-found: error
-
-      - name: Upload DEV verification reports
-        if: always() && github.base_ref == 'feat/industrial-presentation-member-references'
-        uses: actions/upload-artifact@v4
-        with:
-          name: Huayan-DEV-reports-${{ matrix.scope }}-${{ github.event.pull_request.head.sha }}
-          path: |
-            tmp/reports/
-            build/win-msvc-debug-${{ matrix.scope }}/Testing/Temporary/
-          if-no-files-found: ignore
 
       - name: Report ccache statistics (Windows / MSVC / ${{ matrix.scope }})
         shell: bash
@@ -321,7 +328,7 @@ jobs:
   build-windows-mingw:
     name: Build & test (Windows / MinGW64 / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
+    if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -398,7 +405,7 @@ jobs:
   build-linux-stdcxx:
     name: Build & test (Linux / GCC / standard C++ / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
+    if: needs.classify.outputs.run_build == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -440,7 +447,7 @@ jobs:
   build-windows-stdcxx:
     name: Build & test (Windows / standard C++ / ${{ matrix.scope }} / ${{ matrix.platform }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true' && github.base_ref != 'feat/industrial-presentation-member-references'
+    if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
     strategy:
       fail-fast: false

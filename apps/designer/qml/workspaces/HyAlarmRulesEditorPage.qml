@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
-import "../components"
 
 Rectangle {
     id: root
@@ -83,11 +82,17 @@ Rectangle {
                 color: HyTokens.textSecondary
             }
             RowLayout {
+                id: ruleEditorRow
                 Layout.fillWidth: true
                 Layout.preferredHeight: 426
                 spacing: 18
+                readonly property real ruleListWidth: Math.min(330, Math.max(0, Math.floor((root.width - 36 - spacing) * 0.42)))
                 ColumnLayout {
-                    Layout.preferredWidth: 330
+                    // Keep the rules list proportionate: a narrow work area
+                    // must leave sufficient width for the condition editor.
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: ruleEditorRow.ruleListWidth
+                    Layout.maximumWidth: ruleEditorRow.ruleListWidth
                     Layout.fillHeight: true
                     Label { text: "工程规则（" + root.rules.length + "）"; font.bold: true }
                     Button {

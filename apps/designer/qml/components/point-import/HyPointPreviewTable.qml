@@ -16,6 +16,23 @@ Rectangle {
     property bool showEmpty: false
     // #1177：真实工程点位定义（content.data.tags 投影），由宿主注入。
     property var rows: []
+    property string selectedPointId: ""
+    readonly property string selectedPointName: {
+        const row = root.mappedRows.find(function(r) { return r.pointId === root.selectedPointId })
+        return row ? row.name : ""
+    }
+    signal pointSelected(string pointId)
+    function focusPoint(id) {
+        id = String(id || "")
+        if (!id) { root.selectedPointId = ""; pointList.currentIndex = -1; return true }
+        const matches = root.mappedRows.filter(function(r) { return r.pointId === id })
+        if (matches.length !== 1) return false
+        const index = root.mappedRows.findIndex(function(r) { return r.pointId === id })
+        root.selectedPointId = id
+        pointList.currentIndex = index
+        pointList.positionViewAtIndex(index, ListView.Contain)
+        return true
+    }
     readonly property var mappedRows: (function () {
         const out = []
         const src = root.rows
@@ -23,6 +40,7 @@ Rectangle {
         for (let i = 0; i < src.length; ++i) {
             const t = src[i] || {}
             out.push({
+                pointId: String(t.id || ""),
                 device: "工程点位",
                 name: String(t.name || ""),
                 desc: String(t.description || ""),
@@ -31,8 +49,7 @@ Rectangle {
                 addr: "—",
                 unit: String(t.unit || ""),
                 rw: "R",
-                alarm: "无",
-                act: true
+                alarm: "无"
             })
         }
         return out
@@ -79,6 +96,9 @@ Rectangle {
         }
 
         ListView {
+            id: pointList
+            objectName: "engineeringPointList"
+            currentIndex: -1
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -101,7 +121,8 @@ Rectangle {
                 unit: modelData.unit
                 rw: modelData.rw
                 alarm: modelData.alarm
-                active: modelData.act
+                active: root.selectedPointId.length > 0 && root.selectedPointId === modelData.pointId
+                onSelected: root.pointSelected(modelData.pointId)
             }
         }
 

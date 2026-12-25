@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
-import "../components"
 import "../components/binding-action" as BAct
 
 import "../../../common/qml/theme" as SharedTokens
