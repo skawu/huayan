@@ -131,16 +131,18 @@ Item {
             for (const key of fields) {
                 if (!(key in props) && key in item) item[key] = undefined
             }
-            if (!("currentState" in props) && "currentState" in item) item.currentState = -1
-            if (!("tagFreshness" in props) && "tagFreshness" in item) item.tagFreshness = ""
-            if (!("tagConnectivity" in props) && "tagConnectivity" in item) item.tagConnectivity = ""
+            const resets = {currentState: -1, tagFreshness: "", tagConnectivity: ""}
+            for (const key in resets) {
+                if (!(key in props) && key in item) item[key] = resets[key]
+            }
         }
         if (type === "IndustrialStatusLight") {
             // The explicit current state is authoritative in design preview.
             // Removing a property must not retain the previous item's value.
-            if (!("state" in props) && "state" in item) item.state = undefined
-            if (!("status" in props) && "status" in item) item.status = "unknown"
-            if (!("on" in props) && "on" in item) item.on = false
+            const resets = {state: undefined, status: "unknown", on: false}
+            for (const key in resets) {
+                if (!(key in props) && key in item) item[key] = resets[key]
+            }
         }
         applyPropertyMap(item, host.componentProperties)
         if ("offlinePreview" in item)
