@@ -138,10 +138,16 @@ int main(int argc, char* argv[])
     eng::check(canvas != nullptr && shell->property("projectReady").toBool(), "canvas loaded through real UI");
     const int before = widgets(canvas).size();
 
+    // 集成工作台默认保留画布空间，固定资产工具箱通过真实命令打开。
+    eng::check(canvas && !canvas->property("toolboxVisible").toBool(),
+               "workbench initially avoids duplicate asset dock");
+    auto* toggleDock = visualItemNamed(window->contentItem(), QStringLiteral("canvasToggleAssetDock"));
+    eng::check(toggleDock && toggleDock->isVisible(), "asset toolbox command visible");
+    if (toggleDock) { click(window, toggleDock); QTest::qWait(200); }
     auto* toolbox = itemNamed(shell, QStringLiteral("canvasAssetToolbox"));
     auto* library = itemNamed(shell, QStringLiteral("canvasDockedLibrary"));
     const QVariantList assetComponents = library ? library->property("assetComponents").toList() : QVariantList();
-    eng::check(toolbox && library && !assetComponents.isEmpty(),
+    eng::check(toolbox && toolbox->isVisible() && library && !assetComponents.isEmpty(),
                "docked toolbox visible with real asset catalog at 1920x1080");
 
     // 精确定位真实资产卡片（云端提供 assetCard_<id>），核实尺寸/可见性后再点击。

@@ -23,7 +23,9 @@ inline bool isNavigation(const QVariantMap &a)
 
 inline bool enabled(const QVariantMap &a)
 {
-    return a.value("enabled", true).toBool();
+    if (!a.contains("enabled")) return true;
+    const QVariant value = a.value("enabled");
+    return value.metaType().id() == QMetaType::Bool && value.toBool();
 }
 
 // Match the production ActionExecutor's normalizedParams target precedence:
@@ -108,12 +110,16 @@ struct Selection {
     int item = -1;
 };
 
-inline Selection selectItem(const QVariantList &pages, const QString &objectId)
+inline Selection selectItem(const QVariantList &pages, const QString &objectId,
+                            const QString &ownerPageId = {})
 {
     Selection result;
     if (objectId.isEmpty()) return {};
+    int pageMatches = 0;
     for (int p = 0; p < pages.size(); ++p) {
         const auto page = pages[p].toMap();
+        if (!ownerPageId.isEmpty() && page.value("id").toString() != ownerPageId) continue;
+        if (!ownerPageId.isEmpty()) ++pageMatches;
         const auto items = page.value("items").toList();
         for (int i = 0; i < items.size(); ++i) {
             if (items[i].toMap().value("id").toString() != objectId) continue;
@@ -121,6 +127,7 @@ inline Selection selectItem(const QVariantList &pages, const QString &objectId)
             result = {p, i};
         }
     }
+    if (!ownerPageId.isEmpty() && pageMatches != 1) return {};
     return result;
 }
 

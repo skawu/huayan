@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
+import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
 
 // 设计时预览构件：渲染设计态水泵状态。这里只展示**设计态示例值**，
 // 实时值由运行态 HyIndustrialPumpRuntime.qml 经 tagManager 绑定，不冒充实时工况。
@@ -12,13 +13,13 @@ Item {
     property string assetId: ""
     property string title: "水泵"
     property string unitName: ""
-    property bool isRunning: false
-    property bool hasAlarm: false
+    property var isRunning: undefined
+    property var hasAlarm: undefined
     // Same operational-state vocabulary as the authoritative HyPump component:
     // 0=normal, 1=offline, 2=alarm, 3=warning.
     // The previous preview omitted this property and silently showed green
     // while the engineering model explicitly marked the pump offline/alarm.
-    property int currentState: 0
+    property var currentState: -1
     property var dischargePressure: null
     property var flowRate: null
     property var rpm: null
@@ -29,21 +30,20 @@ Item {
     property string tagConnectivity: ""
 
     readonly property bool compact: root.height > 0 && root.height < 120
-    readonly property bool hasPressure: root.dischargePressure !== undefined && root.dischargePressure !== null
-                                           && String(root.dischargePressure) !== ""
-    readonly property bool hasFlow: root.flowRate !== undefined && root.flowRate !== null
-                                       && String(root.flowRate) !== ""
+    readonly property bool hasPressure: StatusSemantics.finiteNumber(root.dischargePressure)
+    readonly property bool hasFlow: StatusSemantics.finiteNumber(root.flowRate)
     readonly property bool neverObserved: root.offlinePreview || root.tagFreshness === "never-observed"
         || root.tagConnectivity === "unknown" || root.tagConnectivity === "disconnected"
-        || (root.tagFreshness === "" && root.tagConnectivity === "" && !root.hasPressure && !root.hasFlow)
-    readonly property string shownPressure: !root.offlinePreview && root.hasPressure ? String(root.dischargePressure) : "—"
-    readonly property string shownFlow: !root.offlinePreview && root.hasFlow ? String(root.flowRate) : "—"
-    readonly property bool faulted: !root.neverObserved && (root.hasAlarm || root.currentState === 2)
-    readonly property color statusColor: root.neverObserved ? HyTokens.textDisabled
-        : root.faulted ? HyTokens.stateCritical
-        : root.currentState === 3 ? HyTokens.stateWarning
-        : root.currentState === 1 ? HyTokens.textDisabled
-        : (root.isRunning ? HyTokens.stateGood : HyTokens.textDisabled)
+        || (root.tagFreshness === "" && root.tagConnectivity === "" && !root.hasPressure && !root.hasFlow && typeof root.isRunning !== "boolean")
+    readonly property string shownPressure: !root.neverObserved && root.hasPressure ? String(root.dischargePressure) : "—"
+    readonly property string shownFlow: !root.neverObserved && root.hasFlow ? String(root.flowRate) : "—"
+    readonly property var presentation: root.neverObserved ? StatusSemantics.sample(undefined, "never-observed", 2, root.tagConnectivity, false)
+        : root.tagFreshness === "stale" ? StatusSemantics.sample(undefined, "stale", 2, root.tagConnectivity, false)
+        : StatusSemantics.device("pump", undefined, root.hasAlarm, root.isRunning, root.currentState)
+    readonly property bool faulted: root.presentation.state === "alarm"
+    readonly property string statusText: root.presentation.text
+    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
+      : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood : HyTokens.textSecondary
 
     Rectangle {
         anchors.fill: parent
@@ -114,13 +114,9 @@ Item {
                     font.pixelSize: root.compact ? 10 : 12
                 }
                 Text {
-                    text: root.neverObserved ? "未接入 · 无数据"
-                          : (root.currentState === 1 ? "离线" : (root.isRunning ? "运行" : "停止"))
-                            + (root.faulted ? " · 故障"
-                               : root.currentState === 3 ? " · 预警" : "")
-                    color: root.neverObserved ? HyTokens.textDisabled
-                           : root.faulted ? HyTokens.stateCritical
-                           : root.currentState === 3 ? HyTokens.stateWarning : HyTokens.textSecondary
+                    objectName: "pumpStatusText"
+                    text: root.statusText
+                    color: root.statusColor
                     font.pixelSize: root.compact ? 9 : 11
                 }
                 Text {

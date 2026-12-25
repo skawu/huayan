@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem 1.0
+import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSemantics
 
 // 设计态预览：只展示**设计态示例状态**，实时状态由运行态经 tagManager 绑定。
 Item {
@@ -14,19 +15,23 @@ Item {
     // must actually hide the label rather than throwing during projection.
     property bool showLabel: true
     property bool on: false
-    property string status: "normal"   // normal | warning | alarm
+    property string status: "unknown"
+    property var state: undefined
 
     readonly property bool compact: root.height > 0 && root.height < 120
-    // 设计态未显式给定 on 时，默认点亮为「正常」以展示图元形态；
-    // 一旦正式绑定运行态，on/status 会被真实值覆盖。
-    readonly property bool shownOn: !root.offlinePreview && root.on
-    readonly property string shownStatus: root.status || "normal"
-    readonly property color dotColor: !root.shownOn ? HyTokens.textDisabled
-        : (root.shownStatus === "alarm" ? HyTokens.stateCritical
-           : (root.shownStatus === "warning" ? HyTokens.stateWarning : HyTokens.stateGood))
-    readonly property string statusText: root.offlinePreview ? "无观测数据" : !root.shownOn ? "停止（设计态）"
-        : (root.shownStatus === "alarm" ? "告警"
-           : (root.shownStatus === "warning" ? "预警" : "正常"))
+    // Explicit state takes precedence over legacy design-only on/status.
+    // An invalid explicit state is never substituted by example defaults.
+    readonly property var presentation: root.offlinePreview
+        ? { state: "offline", tone: "neutral", text: "无观测数据" }
+        : StatusSemantics.configured(root.state !== undefined ? root.state
+              : StatusSemantics.normalized(root.status) === "normal" && !root.on
+                ? "stopped" : root.status)
+    readonly property bool shownOn: presentation.tone !== "neutral"
+    readonly property string shownStatus: presentation.state
+    readonly property color dotColor: presentation.tone === "good" ? HyTokens.stateGood
+        : presentation.tone === "warning" ? HyTokens.stateWarning
+        : presentation.tone === "critical" ? HyTokens.stateCritical : HyTokens.textDisabled
+    readonly property string statusText: presentation.text
 
     Rectangle {
         anchors.fill: parent
@@ -39,7 +44,7 @@ Item {
 
         Row {
             anchors.fill: parent
-            anchors.margins: root.compact ? 8 : 12
+            anchors.margins: root.height <= 48 ? 4 : root.compact ? 8 : 12
             spacing: root.compact ? 8 : 12
 
             Rectangle {
@@ -64,6 +69,7 @@ Item {
                     width: parent.width
                 }
                 Text {
+                    objectName: "statusLightStateText"
                     text: root.statusText
                     color: root.dotColor
                     font.pixelSize: root.compact ? 10 : 12

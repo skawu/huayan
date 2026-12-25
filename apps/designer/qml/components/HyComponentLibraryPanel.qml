@@ -527,8 +527,9 @@ Item {
                             return isFinite(v) && v > 0 ? v : 100
                         }
                         readonly property real previewFactor: Math.min(1, 400 / naturalWidth, 300 / naturalHeight)
+                        readonly property HyComponentHost previewHost: thumbnailLoader.item as HyComponentHost
                         readonly property bool previewReady: thumbnailLoader.status === Loader.Ready
-                            && !!thumbnailLoader.item && thumbnailLoader.item.ready
+                            && !!thumbnail.previewHost && thumbnail.previewHost.ready
                         Loader {
                             id: thumbnailLoader
                             anchors.centerIn: parent
@@ -555,7 +556,7 @@ Item {
                             visible: !thumbnail.previewReady
                             text: !thumbnailLoader.active ? "无预览"
                                 : (thumbnailLoader.status === Loader.Error
-                                   || (!!thumbnailLoader.item && thumbnailLoader.item.previewFailed))
+                                   || (!!thumbnail.previewHost && thumbnail.previewHost.previewFailed))
                                     ? "预览不可用" : "预览加载中"
                             color: root.mutedInkColor
                             font.pixelSize: HyTokens.fontSizeCaption

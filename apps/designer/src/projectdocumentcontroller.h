@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QMap>
 #include <memory>
+#include <mutex>
 #include <string>
 
 // 前向声明（避免在 Qt 头文件中暴露完整依赖链）
@@ -147,8 +148,15 @@ public:
     Q_INVOKABLE QVariantMap configureEditingConnectionSource(
         const QString &connectionId, const QString &dataSourceId,
         const QString &tagPath, int expectedRevision);
-    Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
+    // Reversible source configuration removal: retain the member connection,
+    // point identity and all presentation references. Never claim live data.
+    Q_INVOKABLE bool clearEditingConnectionSource(
         const QString &connectionId, int expectedRevision);
+    // Permanent delete requires explicit consent if presentation references
+    // would also be removed. Default callers cannot silently lose references.
+    Q_INVOKABLE bool removeEditingMeasurementConnectionDraft(
+        const QString &connectionId, int expectedRevision,
+        bool confirmPresentationRemoval = false);
     // 全工程跨页成员引用查询（权威投影）：不再由 QML 用 lastCanvasWidgets 猜测统计。
     Q_INVOKABLE QVariantList editingMemberPresentationRefs() const;
     // Bind a visual property to an already-authored application member
@@ -219,6 +227,12 @@ public:
     Q_INVOKABLE bool editPageNavigationAction(const QString &projectId,
         const QString &objectId, const QString &trigger, const QString &targetPageId,
         bool remove, int expectedRevision);
+    /// Explicit page-qualified action editing; legacy global identity remains fail-closed.
+    Q_INVOKABLE QVariantMap editingPageActionContextInPage(const QString &projectId,
+        const QString &ownerPageId, const QString &objectId) const;
+    Q_INVOKABLE bool editPageNavigationActionInPage(const QString &projectId,
+        const QString &ownerPageId, const QString &objectId, const QString &trigger,
+        const QString &targetPageId, bool remove, int expectedRevision);
     /// 画布按对象稳定 ID 增量提交当前页（不再是整页无条件替换）：
     /// 以权威中同 ID item 为基线保留未知扩展字段，仅覆盖 UI 提供的键；
     /// expectedRevision 与当前修订不符时拒绝（陈旧投影 / 并发编辑冲突，fail-closed）。
@@ -349,6 +363,14 @@ public:
     Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
     /// 只读文件存在性检查（最近工程列表标记失效文件用；无副作用、不写盘）。
     Q_INVOKABLE bool fileExists(const QString &filePath) const;
+    // true: readable regular file; false: confirmed absent; invalid: uncertain/unavailable.
+    Q_INVOKABLE QVariant recentFileAvailability(const QString &filePath) const;
+    // Pure path projection; no mkdir or filesystem probe in recent-history refresh.
+    Q_INVOKABLE QString recentProjectDefaultPath(const QString &projectId) const;
+    // Bounded, single-worker asynchronous queue. Results belong to the requested generation.
+    Q_INVOKABLE void requestRecentFileProbes(int generation, const QStringList &paths);
+    Q_INVOKABLE QVariantMap takeRecentFileProbes();
+
 
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
@@ -380,6 +402,15 @@ signals:
     void editingRevisionChanged();
 
 private:
+    // Private state shared with the asynchronous recent-project worker.
+    struct RecentProbeState {
+        std::mutex mutex;
+        int generation{0};
+        QStringList pending;
+        QVariantList completed;
+        bool running{false};
+    };
+    std::shared_ptr<RecentProbeState> m_recentProbeState;
     struct OpenTransactionSnapshot {
         QVariantList userComponentTypes;
         bool hasLoadedDefinitions{false};

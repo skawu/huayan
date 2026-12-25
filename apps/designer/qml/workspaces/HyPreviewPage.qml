@@ -7,7 +7,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
-import "../components"
 import "../components" as DesignerComponents
 
 Rectangle {

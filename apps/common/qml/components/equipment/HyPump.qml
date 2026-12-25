@@ -1,6 +1,7 @@
 ﻿pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../status/HyStatusSemantics.js" as StatusSemantics
 
 /*!
     \qmltype HyPump
@@ -36,10 +37,10 @@ Item {
     property real valveOpening: 100.0
 
     /*! When \c true the impeller rotates; when \c false it remains static. */
-    property bool isRunning: false
+    property var isRunning: false
 
     /*! When \c true shows an additional alarm indicator. */
-    property bool hasAlarm: false
+    property var hasAlarm: false
 
     /*! Operational state.
         \value 0 Normal  (green)
@@ -47,7 +48,7 @@ Item {
         \value 2 Alarm   (red)
         \value 3 Warning (orange)
     */
-    property int currentState: 0
+    property var currentState: 0
 
     /*! Runtime theme supplied by HyRuntimeScene. When absent the component
         keeps the light DesignSystem palette used by the Designer preview. */
@@ -77,17 +78,20 @@ Item {
 
     readonly property bool __hasLiveQuality:
         !bindingEvaluationFailed && tagFreshness === "fresh" && tagQuality === 0 && tagConnectivity === "connected"
+    readonly property var equipmentPresentation: StatusSemantics.deviceSample("pump", undefined,
+        __isBound("hasAlarm") ? hasAlarm : undefined,
+        __isBound("isRunning") ? isRunning : undefined,
+        __isBound("currentState") ? currentState : undefined,
+        tagFreshness, tagQuality, tagConnectivity, bindingEvaluationFailed)
+    readonly property string statusText: equipmentPresentation.text
     readonly property int __effectiveCurrentState:
-        tagFreshness === "never-observed" || __offline ? 1 :
-        tagQuality === 1 ? 2 :
-        bindingEvaluationFailed ? 3 :
-        tagFreshness !== "fresh" || tagConnectivity !== "connected" || tagQuality !== 0 ? 3 :
-        currentState
-    readonly property bool __effectiveIsRunning: __hasLiveQuality && isRunning
+        equipmentPresentation.state === "alarm" ? 2 : equipmentPresentation.state === "warning" ? 3
+        : equipmentPresentation.state === "normal" ? 0 : 1
+    readonly property bool __effectiveIsRunning: __hasLiveQuality && __isBound("isRunning") && isRunning === true
     // Retain an observed alarm as a historical indication when the source
     // is no longer live; only a current observation may animate it.
     readonly property bool __observedAlarm:
-        tagFreshness !== "never-observed" && hasAlarm && (!__hasBindings || __isBound("hasAlarm"))
+        tagFreshness !== "never-observed" && hasAlarm === true && (!__hasBindings || __isBound("hasAlarm"))
     readonly property bool __effectiveHasAlarm: __hasLiveQuality && __observedAlarm
     readonly property string __qualityLabel:
         bindingEvaluationFailed ? (tagQuality === 1 ? "绑定失败·BAD" : "绑定求值失败") :
@@ -564,7 +568,8 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 4
         anchors.horizontalCenter: parent.horizontalCenter
-        text: "水泵"
+        objectName: "pumpOperationalStatus"
+        text: root.statusText
         font.pixelSize: 11
         font.bold: true
         color: root.stateTextColor()

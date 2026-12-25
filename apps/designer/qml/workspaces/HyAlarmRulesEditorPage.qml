@@ -3,8 +3,6 @@ pragma ComponentBehavior: Bound
 // alarmRules：告警规则当前没有 Designer 权威编辑命令，canonical content.monitoring.alarmRules
 // 仅作为工程事实只读显示。不得用本地数组、模拟当前值或伪求值冒充规则编辑器。
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import "../components"
 
 Rectangle {

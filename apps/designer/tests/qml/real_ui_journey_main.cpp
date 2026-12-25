@@ -39,7 +39,7 @@
 #include <QString>
 #include <QPointF>
 #include <cstdio>
-#include <cstdlib>
+#include "hytestprocessexit.h"
 
 #include "projectdocumentcontroller.h"
 
@@ -48,6 +48,7 @@ int g_failures = 0;
 void check(bool ok, const QString& msg)
 {
     std::printf("%s: %s\n", ok ? "PASS" : "FAIL", msg.toUtf8().constData());
+    std::fflush(stdout); // preserve the exact completed step if a runner times out
     if (!ok) ++g_failures;
 }
 QObject* findCanvas(QObject* root)
@@ -304,7 +305,7 @@ int main(int argc, char** argv)
         const QString expectedTarget = argc >= 4 ? QString::fromLocal8Bit(argv[3]) : QString();
         const int expectedTheme = argc >= 5 ? QString::fromLocal8Bit(argv[4]).toInt() : -1;
         const int r = verifyReopen(QString::fromLocal8Bit(argv[2]), expectedTarget, expectedTheme);
-        fflush(stdout); fflush(stderr); std::_Exit(r);
+        hyExitTestProcess(r);
     }
     setvbuf(stdout, nullptr, _IONBF, 0);
     std::printf("REAL-UI-JOURNEY start\n");
@@ -618,18 +619,55 @@ int main(int argc, char** argv)
                       QStringLiteral("验证完成")),
                   QStringLiteral("[REAL-QML] validation clean validation is not reported as never-run"));
 
-            // 有真实错误时，问题行的 jumpToIssue 必须导航回错误绑定的对象页。
+            // Legacy object-only issue must not masquerade as a valid location.
+            QMetaObject::invokeMethod(root, "runValidation");
+            QTest::qWait(80);
             QVariantMap issue;
             issue.insert(QStringLiteral("level"), QStringLiteral("error"));
-            issue.insert(QStringLiteral("message"), QStringLiteral("测试错误：绑定数据源不存在"));
             issue.insert(QStringLiteral("objectId"), QStringLiteral("metric-pressure"));
             issue.insert(QStringLiteral("targetPageId"), QStringLiteral("bindings"));
-            const bool jumped = QMetaObject::invokeMethod(
-                root, "jumpToIssue", Q_ARG(QVariant, QVariant(issue)));
-            QTest::qWait(180);
-            check(jumped && root->property("activePageId").toString() == QStringLiteral("bindings")
-                  && root->property("selectedObjectId").toString() == QStringLiteral("metric-pressure"),
-                  QStringLiteral("[REAL-QML] validation error navigates back to bound object"));
+            QVariant result;
+            check(QMetaObject::invokeMethod(root, "jumpToIssue", Q_RETURN_ARG(QVariant, result),
+                      Q_ARG(QVariant, QVariant(issue))) && !result.toBool()
+                  && root->property("activePageId").toString() == QStringLiteral("validation"),
+                  QStringLiteral("[REAL-QML] ambiguous legacy issue does not fake navigation"));
+            // The fixture target is derived from the actual in-session document,
+            // not a hard-coded routing page or guessed object name.
+            QString pageId;
+            int matches = 0;
+            const auto pages = controller.editingDocument().value(QStringLiteral("project"))
+                .toMap().value(QStringLiteral("pages")).toList();
+            for (const QVariant& pv : pages) {
+                const auto page = pv.toMap();
+                for (const QVariant& iv : page.value(QStringLiteral("items")).toList()) {
+                    if (iv.toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure")) {
+                        pageId = page.value(QStringLiteral("id")).toString();
+                        ++matches;
+                    }
+                }
+            }
+            check(matches == 1 && !pageId.isEmpty(), QStringLiteral("[REAL-QML] exact widget owning page exists"));
+            issue.insert(QStringLiteral("pageId"), pageId);
+            const bool jumped = QMetaObject::invokeMethod(root, "jumpToIssue",
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QVariant(issue)));
+            // A fixed 250 ms does not establish that the Loader and page-local
+            // selection have completed, particularly on MSVC debug runners.
+            const bool selected = jumped && result.toBool() && QTest::qWaitFor([&]() {
+                QObject* canvas = findCanvas(root);
+                if (!canvas || root->property("activePageId").toString() != QStringLiteral("canvas")
+                    || root->property("activeScreenId").toString() != pageId
+                    || root->property("selectedObjectId").toString() != QStringLiteral("metric-pressure")
+                    || root->property("activeInspectorTab").toString() != QStringLiteral("binding"))
+                    return false;
+                const int index = canvas->property("selectedWidgetIndex").toInt();
+                const auto widgets = canvas->property("canvasWidgets").value<QVariantList>();
+                return index >= 0 && index < widgets.size()
+                    && widgets[index].toMap().value(QStringLiteral("id")).toString() == QStringLiteral("metric-pressure");
+            }, 5000);
+            check(selected, QStringLiteral("[REAL-QML] validation issue locates exact page, widget and binding inspector; invoked=%1 result=%2 stale=%3 page=%4 screen=%5 widget=%6 inspector=%7")
+                  .arg(jumped).arg(result.toBool()).arg(root->property("validationStale").toBool())
+                  .arg(root->property("activePageId").toString(), root->property("activeScreenId").toString(),
+                       root->property("selectedObjectId").toString(), root->property("activeInspectorTab").toString()));
         }
 
         // publish：导航进入发布页（顶栏发布 delegate offscreen 不实例化，用导航命令），
@@ -679,6 +717,5 @@ int main(int argc, char** argv)
 
     const int f = g_failures;
     std::printf(f == 0 ? "REAL-UI-JOURNEY PASS\n" : "REAL-UI-JOURNEY FAIL (%d)\n", f);
-    fflush(stdout); fflush(stderr);
-    std::_Exit(f == 0 ? 0 : 1);
+    hyExitTestProcess(f == 0 ? 0 : 1);
 }

@@ -50,6 +50,14 @@ Rectangle {
             ? root.controller.validationInfos() : root.controller.validationInfos)
         : []
 
+    function canLocate(issue) {
+        return !!(root.controller && typeof root.controller.canLocateIssue === "function"
+            && root.controller.canLocateIssue(issue))
+    }
+    function locateLabel(issue) {
+        return root.canLocate(issue) ? "↩ " + root.controller.issueLocationLabel(issue) : ""
+    }
+
     property color panelColor: tokens.pageSurfaceDeep
     property color panelAltColor: tokens.pageSurfaceDeep
     property color panelSoftColor: tokens.pageSurfaceRaised
@@ -235,11 +243,9 @@ Rectangle {
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.controller && root.controller.jumpToIssue)
-                                    root.controller.jumpToIssue(modelData)
-                            }
+                            enabled: root.canLocate(modelData)
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.controller.jumpToIssue(modelData)
                         }
 
                         ColumnLayout {
@@ -257,11 +263,11 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
+                                text: root.locateLabel(modelData)
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: !!modelData.objectId && !errorRow.sourceConflict
+                                visible: root.canLocate(modelData) && !errorRow.sourceConflict
                                 Layout.fillWidth: true
                             }
 
@@ -332,22 +338,20 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
+                                text: root.locateLabel(modelData)
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: !!modelData.objectId
+                                visible: root.canLocate(modelData)
                                 Layout.fillWidth: true
                             }
                         }
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.controller && root.controller.jumpToIssue)
-                                    root.controller.jumpToIssue(modelData)
-                            }
+                            enabled: root.canLocate(modelData)
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.controller.jumpToIssue(modelData)
                         }
                     }
 
@@ -388,22 +392,20 @@ Rectangle {
                             }
 
                             Text {
-                                text: modelData.objectId ? "↩ 点击跳转到该图元" : ""
+                                text: root.locateLabel(modelData)
                                 color: root.accentColor
                                 font.pixelSize: 9
                                 font.family: root.bodyFontFamily
-                                visible: !!modelData.objectId
+                                visible: root.canLocate(modelData)
                                 Layout.fillWidth: true
                             }
                         }
 
                         MouseArea {
                             anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                if (root.controller && root.controller.jumpToIssue)
-                                    root.controller.jumpToIssue(modelData)
-                            }
+                            enabled: root.canLocate(modelData)
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: root.controller.jumpToIssue(modelData)
                         }
                     }
 

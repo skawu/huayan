@@ -6,6 +6,7 @@
 
 #include <QGuiApplication>
 #include <QQuickWindow>
+#include <QQuickItem>
 #include <QSGRendererInterface>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -47,6 +48,25 @@ QVariantMap currentWidget(const ProjectDocumentController &controller, int p, in
         .toList()[p].toMap().value("items").toList()[i].toMap();
 }
 
+int choiceIndex(const QVariantList &choices, const QString &id)
+{
+    for (int i=0; i<choices.size(); ++i)
+        if (choices[i].toMap().value("id").toString() == id) return i;
+    return -1;
+}
+bool clickChoice(QQuickWindow *window, QObject *control, int index)
+{
+    auto *item = qobject_cast<QQuickItem*>(control);
+    if (!window || !item || !item->isVisible() || !item->property("enabled").toBool() || index < 0) return false;
+    const QPointF p = item->mapToItem(window->contentItem(), QPointF(item->width()/2, item->height()/2));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
+    QTest::qWait(80);
+    QTest::keyClick(window, Qt::Key_Home);
+    for (int i=0; i<index; ++i) QTest::keyClick(window, Qt::Key_Down);
+    QTest::keyClick(window, Qt::Key_Return);
+    QTest::qWait(80);
+    return item->property("currentIndex").toInt() == index;
+}
 QString targetOf(const QVariantMap &ctx)
 {
     for (const auto &entry : ctx.value("entries").toList()) {
@@ -139,7 +159,66 @@ int main(int argc, char **argv)
     check(targetOf(context(last, projectId, "left")).isEmpty()
             && targetOf(context(last, projectId, "right")) == "page-c", "removed action does not resurrect or affect other object");
 
-    // Drive the real Shell bindings/actions route and its actual controls.
+    // Legacy global ambiguity still fails closed, while an explicit valid
+    // owner page enables isolated editing of a legitimate historic identity.
+    {
+        ProjectDocumentController scoped;
+        const auto scopedCreated = scoped.createProject("隔离页面动作", "AC02", "designer");
+        const auto scopedId = scopedCreated.value("projectId").toString();
+        const auto scopedPath = temp.filePath("navigation-scoped.hy");
+        auto badString = widget("bad-string");
+        badString["actionModels"] = QVariantList{QVariantMap{{"id", "bad1"}, {"type", "switchPage"},
+            {"trigger", "actionTriggered"}, {"enabled", QStringLiteral("true")}, {"parameters", QVariantMap{{"pageId", "page-a"}}}}};
+        auto badNumber = widget("bad-number");
+        badNumber["actionModels"] = QVariantList{QVariantMap{{"id", "bad2"}, {"type", "switchPage"},
+            {"trigger", "actionTriggered"}, {"enabled", 1}, {"parameters", QVariantMap{{"pageId", "page-a"}}}}};
+        QVariantMap duplicateSeed{{"project", QVariantMap{{"projectId", scopedId},
+            {"name", QStringLiteral("隔离页面动作")}, {"status", "Draft"}, {"entryPageId", "page-a"},
+            {"pages", QVariantList{page("page-a", {widget("same")}), page("page-b", {widget("same")}), page("page-c", {})}}}}};
+        check(scoped.beginEditing(duplicateSeed), "actual controller opens legitimate same-ID pages for scoped edit");
+        check(scoped.editingPageActionContext(scopedId, "same").isEmpty()
+                && scoped.editingPageActionContextInPage(scopedId, "page-a", "same").value("ownerPageId") == "page-a"
+                && scoped.editingPageActionContextInPage(scopedId, "page-b", "same").value("ownerPageId") == "page-b",
+            "unscoped ambiguity still rejects while explicit owner pages are independent");
+        const int scopedRev = scoped.editingRevision();
+        const auto beforeScoped = scoped.editingDocument();
+        // Negative malformed data is intentionally not part of the valid save fixture.
+        ProjectDocumentController negative;
+        QVariantMap negativeSeed = duplicateSeed;
+        QVariantMap negativeProject = negativeSeed.value("project").toMap();
+        auto negativePages = negativeProject.value("pages").toList();
+        negativePages[2] = page("page-c", {badString, badNumber});
+        negativeProject["pages"] = negativePages;
+        negativeSeed["project"] = negativeProject;
+        check(negative.beginEditing(negativeSeed), "isolated in-memory malformed action fixture");
+        const auto negativeBefore = negative.editingDocument();
+        const int negativeRev = negative.editingRevision();
+        for (const QString& bad : {QStringLiteral("bad-string"), QStringLiteral("bad-number")}) {
+            const auto entry = negative.editingPageActionContextInPage(scopedId, "page-c", bad).value("entries").toList();
+            check(entry.size() == 1 && !entry[0].toMap().value("editable").toBool()
+                    && !negative.editPageNavigationActionInPage(scopedId, "page-c", bad, "actionTriggered", "page-b", false, negativeRev)
+                    && negative.editingDocument() == negativeBefore && negative.editingRevision() == negativeRev,
+                "malformed enabled flag is read-only and rejected without engineering mutation");
+        }
+        check(!scoped.editPageNavigationActionInPage(scopedId, "missing", "same", "actionTriggered", "page-c", false, scopedRev)
+                && !scoped.editPageNavigationActionInPage("wrong", "page-a", "same", "actionTriggered", "page-c", false, scopedRev)
+                && scoped.editingDocument() == beforeScoped,
+            "unknown source page and foreign project cannot mutate duplicate item");
+        check(scoped.editPageNavigationActionInPage(scopedId, "page-a", "same", "actionTriggered", "page-c", false, scopedRev)
+                && targetOf(scoped.editingPageActionContextInPage(scopedId, "page-a", "same")) == "page-c"
+                && targetOf(scoped.editingPageActionContextInPage(scopedId, "page-b", "same")).isEmpty(),
+            "page-qualified edit changes actual target only on first owner page");
+        check(!scoped.editPageNavigationActionInPage(scopedId, "page-b", "same", "actionTriggered", "page-a", false, scopedRev)
+                && scoped.editPageNavigationActionInPage(scopedId, "page-b", "same", "actionTriggered", "page-a", false, scoped.editingRevision()),
+            "old scoped revision rejected and current second owner succeeds");
+        check(scoped.saveEditingProject(scopedPath), "page-qualified actions save through actual engineering authority");
+        ProjectDocumentController scopedReopened;
+        check(scopedReopened.beginEditing(scopedReopened.loadProject(scopedPath)), "scoped actions reopen independently");
+        check(targetOf(scopedReopened.editingPageActionContextInPage(scopedId, "page-a", "same")) == "page-c"
+                && targetOf(scopedReopened.editingPageActionContextInPage(scopedId, "page-b", "same")) == "page-a",
+            "page-specific action targets persist without cross-page aliasing");
+    }
+    // Drive the independent real Shell action route and its actual controls.
     {
         ProjectDocumentController guiController;
         QQmlApplicationEngine engine;
@@ -151,30 +230,44 @@ int main(int argc, char **argv)
         if (shell) {
             QMetaObject::invokeMethod(shell, "openProjectAt", Q_ARG(QVariant, QVariant(path)));
             QTest::qWait(100);
-            QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant("bindings")));
+            QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant("actionEditor")));
+            auto *window = qobject_cast<QQuickWindow*>(shell);
+            if (window) { window->resize(1600, 1080); window->show(); }
             QTest::qWait(250);
-            shell->setProperty("selectedObjectId", QStringLiteral("left"));
-            QTest::qWait(100);
             QObject *loader = shell->findChild<QObject *>("pageHost");
             QObject *panel = loader ? loader->property("item").value<QObject *>() : nullptr;
+            QObject *sourcePage = panel ? panel->findChild<QObject *>("pageActionSourcePage") : nullptr;
+            QObject *sourceObject = panel ? panel->findChild<QObject *>("pageActionSourceObject") : nullptr;
+            check(panel && panel->objectName() == "pageNavigationActionWorkspace" && sourcePage && sourceObject,
+                "independent formal action workspace with real source choices loaded");
+            if (panel && sourcePage && sourceObject) {
+                check(clickChoice(window, sourcePage, choiceIndex(panel->property("sourcePageChoices").toList(), "page-a")),
+                    "actual GUI selects source page by stable identity");
+                check(clickChoice(window, sourceObject, choiceIndex(panel->property("sourceObjectChoices").toList(), "left")),
+                    "actual GUI selects source widget in that page");
+            }
             QObject *trigger = panel ? panel->findChild<QObject *>("pageActionTrigger") : nullptr;
             QObject *target = panel ? panel->findChild<QObject *>("pageActionTarget") : nullptr;
             QObject *apply = panel ? panel->findChild<QObject *>("pageActionApply") : nullptr;
             check(trigger && target && apply, "actual page action controls loaded in production panel");
             if (trigger && target && apply) {
                 check(!apply->property("enabled").toBool(), "empty editor cannot submit");
-                trigger->setProperty("currentIndex", 0);
-                QMetaObject::invokeMethod(trigger, "activated", Q_ARG(int, 0));
+                check(clickChoice(window, trigger, 0), "actual trigger control accepts declared action");
                 const auto choices = panel->property("actionPageChoices").toList();
                 int targetIndex = -1;
                 for (int i = 0; i < choices.size(); ++i)
                     if (choices[i].toMap().value("id").toString() == "page-c") targetIndex = i;
                 check(targetIndex >= 0, "actual panel offers real target ID");
                 if (targetIndex >= 0) {
-                    target->setProperty("currentIndex", targetIndex);
-                    QMetaObject::invokeMethod(target, "activated", Q_ARG(int, targetIndex));
+                    check(clickChoice(window, target, targetIndex), "actual target control selects real destination");
                     check(apply->property("enabled").toBool(), "verified target enables submit");
-                    QMetaObject::invokeMethod(apply, "clicked");
+                    auto *applyItem = qobject_cast<QQuickItem*>(apply);
+                    check(window && applyItem && applyItem->isVisible(), "real apply control is mouse-accessible");
+                    if (window && applyItem) {
+                        const auto p = applyItem->mapToItem(window->contentItem(), QPointF(applyItem->width()/2, applyItem->height()/2));
+                        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
+                        QTest::qWait(150);
+                    }
                     check(targetOf(context(guiController, projectId, "left")) == "page-c",
                         "real GUI panel button edits authoritative selected object");
                     check(shell->property("projectDirty").toBool(), "actual user action marks project unsaved");
@@ -509,5 +602,9 @@ int main(int argc, char **argv)
     check(selectItem({page("a", {widget("same")}), page("b", {widget("same")})}, "same").page == -1,
         "ambiguous source rejected");
     check(!uniquePage({page("a", {}), page("a", {})}, "a"), "ambiguous target rejected");
+    check(selectItem({page("a", {widget("same"), widget("same")})}, "same", "a").page == -1,
+        "same owner page duplicate remains rejected");
+    check(selectItem({page("a", {widget("same")}), page("a", {})}, "same", "a").page == -1,
+        "duplicate source page remains rejected");
     return failures ? 1 : 0;
 }

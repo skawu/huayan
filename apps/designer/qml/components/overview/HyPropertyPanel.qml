@@ -33,6 +33,7 @@ Rectangle {
             onCurrentIndexChanged: root.currentTab = currentIndex
 
             TabButton {
+                id: propertiesTab
                 text: "属性"
                 font.pixelSize: 12
                 font.family: HyTokens.fontFamily
@@ -40,14 +41,15 @@ Rectangle {
                     color: tabBar.currentIndex === 0 ? HyTokens.surfacePanel : "transparent"
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: propertiesTab.text
                     color: HyTokens.textPrimary
-                    font: parent.font
+                    font: propertiesTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             TabButton {
+                id: eventsTab
                 text: "事件"
                 font.pixelSize: 12
                 font.family: HyTokens.fontFamily
@@ -55,14 +57,15 @@ Rectangle {
                     color: tabBar.currentIndex === 1 ? HyTokens.surfacePanel : "transparent"
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: eventsTab.text
                     color: HyTokens.textPrimary
-                    font: parent.font
+                    font: eventsTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
             }
             TabButton {
+                id: styleTab
                 text: "样式"
                 font.pixelSize: 12
                 font.family: HyTokens.fontFamily
@@ -70,9 +73,9 @@ Rectangle {
                     color: tabBar.currentIndex === 2 ? HyTokens.surfacePanel : "transparent"
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: styleTab.text
                     color: HyTokens.textPrimary
-                    font: parent.font
+                    font: styleTab.font
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
@@ -253,7 +256,6 @@ Rectangle {
     component GroupLabel: Label {
         Layout.fillWidth: true
         Layout.topMargin: HyTokens.spaceSm
-        text: parent.text
         color: HyTokens.brandPrimaryHover
         font.pixelSize: 11
         font.bold: true

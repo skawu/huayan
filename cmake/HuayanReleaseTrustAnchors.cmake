@@ -157,26 +157,26 @@ foreach(_p IN LISTS _huayan_delivery_files)
   if(_ext MATCHES "^(\\.key|\\.p12|\\.pfx|\\.jks|\\.keystore|\\.zip|\\.7z|\\.gz)$")
     message(FATAL_ERROR "Refusing to package private-key or opaque container: ${_p}")
   endif()
-  # Retain the existing compiled/runtime binary and image classifications;
-  # unknown extensions are not exempt (that was the bypass).
+  # Retain the existing explicitly classified binary/image exemptions;
+  # never exempt an unknown extension (that was the bypass).
   if(_ext MATCHES "^(\\.dll|\\.exe|\\.pdb|\\.lib|\\.obj|\\.o|\\.a|\\.so|\\.dylib|\\.png|\\.jpg|\\.jpeg|\\.gif|\\.bmp|\\.ico|\\.ttf|\\.otf|\\.woff|\\.woff2|\\.qmlc|\\.wasm)$")
     continue()
   endif()
-  # A versioned ELF shared object (lib*.so.N[.N...]) has the same content
-  # class as the existing .so exemption. QtNetwork contains PEM format
-  # marker strings as code constants; those are not private key material.
-  # Require an ELF header with ET_DYN, not a filename alone.
-  get_filename_component(_name "${_p}" NAME)
-  if(_name MATCHES "^lib[^/]+\\.so\\.[0-9]+(\\.[0-9]+)*$")
-    file(READ "${_p}" _elf_header LIMIT 18 HEX)
-    string(LENGTH "${_elf_header}" _elf_len)
-    if(_elf_len EQUAL 36 AND _elf_header MATCHES "^7f454c460[12]0[12]01")
-      string(SUBSTRING "${_elf_header}" 10 2 _elf_endian)
-      string(SUBSTRING "${_elf_header}" 32 4 _elf_type)
-      if((_elf_endian STREQUAL "01" AND _elf_type STREQUAL "0300") OR
-         (_elf_endian STREQUAL "02" AND _elf_type STREQUAL "0003"))
-        continue()
-      endif()
+  # Qt 6.12.1 Linux x64 official qtbase (RHEL 9.6 / GCC) Network library
+  # contains NUL-terminated PEM format strings, not PEM key bodies. Restrict
+  # this handling to the exact installed paths and independently verified
+  # vendor archive member (archive SHA256:
+  # 4d788ab11c38af56f0d6fead23cf6e133e5fb9c8c31ffe41bfc1df2a21c1dc39).
+  # Neither a filename nor a forged ELF header suffices. Unknown/modified
+  # binaries retain the original scan. Even for this exact member, inspect
+  # every marker occurrence and require its immediate next byte to be NUL.
+  set(_qt_network_marker_constants FALSE)
+  file(RELATIVE_PATH _delivery_path "${CMAKE_INSTALL_PREFIX}" "${_p}")
+  if(_delivery_path STREQUAL "lib/libQt6Network.so.6" OR
+     _delivery_path STREQUAL "lib/libQt6Network.so.6.12.1")
+    file(SHA256 "${_p}" _qt_network_sha)
+    if(_qt_network_sha STREQUAL "fb0df8691ba381c46ede98d0721d1a7b63716e11194f48dd6aac46e0abe9b739")
+      set(_qt_network_marker_constants TRUE)
     endif()
   endif()
   # Binary-safe scan: inspect every byte outside the existing explicit binary
@@ -202,7 +202,29 @@ foreach(_p IN LISTS _huayan_delivery_files)
       string(HEX "-----BEGIN ${_kind}PRIVATE KEY-----" _marker)
       string(FIND "${_hex}" "${_marker}" _found)
       if(NOT _found EQUAL -1)
-        message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
+        if(NOT _qt_network_marker_constants)
+          message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
+        endif()
+        string(LENGTH "${_marker}" _marker_len)
+        set(_search_offset 0)
+        set(_remainder_hex "${_hex}")
+        while(NOT _found EQUAL -1)
+          math(EXPR _match "${_search_offset} + ${_found}")
+          math(EXPR _nibble "${_match} % 2")
+          math(EXPR _next_byte "${_offset} + (${_match} + ${_marker_len}) / 2")
+          if(NOT _nibble EQUAL 0 OR _next_byte GREATER_EQUAL _sz)
+            message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
+          endif()
+          file(READ "${_p}" _terminator OFFSET ${_next_byte} LIMIT 1 HEX)
+          if(NOT _terminator STREQUAL "00")
+            message(FATAL_ERROR "Refusing to package private-key PEM material: ${_p}")
+          endif()
+          # Continue through all occurrences, including a match across a scan
+          # boundary. Never accept a file from its first benign marker.
+          math(EXPR _search_offset "${_match} + ${_marker_len}")
+          string(SUBSTRING "${_hex}" ${_search_offset} -1 _remainder_hex)
+          string(FIND "${_remainder_hex}" "${_marker}" _found)
+        endwhile()
       endif()
     endforeach()
     math(EXPR _offset "${_offset} + ${_block}")
