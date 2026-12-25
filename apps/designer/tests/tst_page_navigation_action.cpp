@@ -469,8 +469,8 @@ int main(int argc, char **argv)
     {
         const QString legacyPath = temp.filePath("legacy-navigation.hy");
         const QVariantMap keptAction{{"type", "setProperty"}, {"property", "visible"}, {"value", true}};
-        struct Case { QString id; QVariantMap spec; bool list; };
-        const QList<Case> cases{
+        struct LegacyPageNavigationCase { QString id; QVariantMap spec; bool list; };
+        const QList<LegacyPageNavigationCase> cases{
             {"nested-params", {{"type", "switchPage"}, {"pageId", "page-c"},
                 {"params", QVariantMap{{"pageId", "page-b"}, {"title", "keep-param"}}},
                 {"parameters", QVariantMap{{"pageId", "page-a"}, {"marker", "inactive"}}}}, false},
