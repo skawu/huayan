@@ -508,6 +508,8 @@ int main(int argc, char* argv[])
         check(!invokeBool(window, "openRecentRecord", QVariant(wrongKey))
               && window->property("currentProject").toMap().value("projectId").toString().isEmpty(),
               "recent wrong file identity rejected without opening an engineering session");
+        check(window->property("projectOpenErrorVisible").toBool() &&
+            invokeVoid0(window, "dismissProjectOpenError"), "recent identity error explicitly dismissed");
         check(!invokeBool(window, "openRecentRecord", QVariant(missingKey)), "recent missing record cannot open");
         check(waitForHistory(), "recent unavailable path reprojection");
         check(QMetaObject::invokeMethod(welcome, "removeRecentRequested", Qt::DirectConnection,
@@ -536,6 +538,8 @@ int main(int argc, char* argv[])
               && window->property("currentProjectFilePath").toString() == copyPath
               && window->property("activePageId").toString() == QStringLiteral("library")
               && window->property("projectReady").toBool(), "recent wrong identity preserves active copy");
+        check(window->property("projectOpenErrorVisible").toBool() &&
+            invokeVoid0(window, "dismissProjectOpenError"), "recent identity error explicitly dismissed");
         check(invokeBool(window, "openRecentRecord", QVariant(mainKey))
               && window->property("currentProjectFilePath").toString() == mainPath
               && window->property("activePageId").toString() == QStringLiteral("canvas"),
@@ -682,6 +686,9 @@ int main(int argc, char* argv[])
               QStringLiteral("openProjectAt(corrupt) fail-closed: keeps identity/ready/bindings/selection/dirty and reports error: ok=%1 before=%2 after=%3 ready=%4 bindingsEqual=%5 err=%6")
                   .arg(ok).arg(beforeId).arg(afterId).arg(afterReady)
                   .arg(afterBindings == beforeBindings).arg(openErr));
+        check(window->property("projectOpenErrorVisible").toBool() &&
+            invokeVoid0(window, "dismissProjectOpenError"),
+            "missing-path error remains visible until explicit dismissal");
     }
 
     invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
@@ -1248,6 +1255,8 @@ int main(int argc, char* argv[])
             check(!badItemsOk && curId == singleId && n == 1 && reported,
                   QStringLiteral("P0-B items type-error FAILS CLOSED (rollback to prev project A, not silent): badItemsOk=%1 curId=%2 widgets=%3 reported=%4")
                       .arg(badItemsOk).arg(curId).arg(n).arg(reported));
+            check(shell->property("projectOpenErrorVisible").toBool() &&
+                invokeVoid0(shell, "dismissProjectOpenError"), "items error explicitly dismissed");
         }
 
         // 负向：pages 字段类型错误（非数组）→ 失败关闭：B 不被接受，完整回滚到上一工程 A（single.hy）。
@@ -1262,6 +1271,8 @@ int main(int argc, char* argv[])
             check(!badPagesOk && curId == singleId && n == 1 && reported,
                   QStringLiteral("P0-B pages type-error FAILS CLOSED (rollback to prev project A, not silent): badPagesOk=%1 curId=%2 widgets=%3 reported=%4")
                       .arg(badPagesOk).arg(curId).arg(n).arg(reported));
+            check(shell->property("projectOpenErrorVisible").toBool() &&
+                invokeVoid0(shell, "dismissProjectOpenError"), "pages error explicitly dismissed");
         }
         invokeBool(window, "activatePage", QVariant(QStringLiteral("welcome")));
         QTest::qWait(120);

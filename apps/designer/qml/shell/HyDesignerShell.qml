@@ -675,6 +675,7 @@ ApplicationWindow {
     property string projectModifiedAt: ""
     // #1177 P0-B Task1/#4：最近一次打开失败的说明；成功打开时清空，用于验证「失败关闭」而非静默成功。
     property string lastOpenError: ""
+    property bool projectOpenErrorVisible: false
     // #1177 P0-B Task1：打开冲突确认状态（保存/放弃/取消）。active=true 表示等待用户决定。
     // action ∈ {"open","new","exit"} 表示确认后待执行的动作；label 为面向用户的说明（目标文件/新工程名）。
     property var openConfirm: ({ active: false, action: "", filePath: "", label: "" })
@@ -2647,6 +2648,26 @@ ApplicationWindow {
     function _doOpen(filePath, restoreContext) {
         return root._doOpenWithIdentity(filePath, restoreContext, "")
     }
+    // Interpret the Controller's authoritative failure before rollback restores
+    // the previous session. Keep the reason readable until the user dismisses it.
+    function projectOpenFailureReason(controller) {
+        const code = String(controller.lastError || "")
+        const state = String(controller.persistenceState || "")
+        if (state === "legacy-migration-required")
+            return "旧版工程需要先完成格式转换，当前未打开。"
+        if (code === "PROJECT_CANONICAL_INVALID" || code === "PROJECT_UNRECOGNIZED_INPUT")
+            return "工程文件已损坏或不是有效的 Huayan 工程。"
+        if (code === "PROJECT_CANONICAL_UNSUPPORTED_VERSION")
+            return "此版本 Designer 不支持该工程文件版本。"
+        if (code === "cannot open project file")
+            return "无法读取工程文件，请检查文件是否存在及读取权限。"
+        return "未读取到有效工程身份。"
+    }
+
+    function dismissProjectOpenError() {
+        root.projectOpenErrorVisible = false
+    }
+
     function _doOpenWithIdentity(filePath, restoreContext, expectedRecentId) {
         if (!projectDocumentController || !filePath) return false
         const shouldRestoreContext = !!restoreContext
@@ -2656,24 +2677,25 @@ ApplicationWindow {
             ? projectDocumentController.beginOpenTransaction() : -1
         const rollbackOpen = function (message) {
             if (txToken >= 0) projectDocumentController.rollbackOpenTransaction(txToken)
-            root.lastOpenError = message
+            root.lastOpenError = message + "\n文件：" + filePath
             root.showStatus(root.lastOpenError)
+            root.projectOpenErrorVisible = true
             return false
         }
         const doc = projectDocumentController.loadProject(filePath)
         if (!(doc && doc.project && doc.project.projectId)) {
-            return rollbackOpen("打开失败：未读取到工程身份 " + filePath)
+            return rollbackOpen(root.projectOpenFailureReason(projectDocumentController))
         }
         if (expectedRecentId && String(doc.project.projectId) !== expectedRecentId) {
-            return rollbackOpen("打开失败：最近记录的工程身份与实际文件不一致，请重新选择工程文件 " + filePath)
+            return rollbackOpen("最近记录的工程身份与实际文件不一致，请重新选择工程文件。")
         }
         if (!root.projectDocumentStructurallyValid(doc)) {
-            return rollbackOpen("打开失败：工程画面/图元结构类型错误 " + filePath)
+            return rollbackOpen("工程画面或图元结构类型错误。")
         }
         // 合法性已核验；用已读取的 doc 建立唯一编辑权威。beginEditing 失败则原子回滚。
         if (typeof projectDocumentController.beginEditing === "function"
                 && !projectDocumentController.beginEditing(doc)) {
-            return rollbackOpen("打开失败：无法建立编辑会话 " + filePath)
+            return rollbackOpen("无法建立工程编辑会话。")
         }
         // 会话已敲定：提交事务快照（失败路径都已回滚，走到这里必然成功）。
         if (txToken >= 0) projectDocumentController.commitOpenTransaction(txToken)
@@ -2737,6 +2759,7 @@ ApplicationWindow {
         root.projectReady = true
         root.projectDirty = false   // 载入的工程与磁盘一致，未保存状态清零
         root.lastOpenError = ""
+        root.dismissProjectOpenError()
         root._canvasLoadedProjectId = ""   // 进 canvas 后由画布按需投影（复用本会话，不重读旧快照）
         root.pendingCanvasPageId = ""      // 清掉上一工程遗留的「打开主画面」请求，避免异步把新工程切回画布
         root._pendingProject = null
@@ -5579,6 +5602,82 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    // Bug #19: a failed open must not disappear with the transient status bar.
+    Popup {
+        id: projectOpenFailureDialog
+        objectName: "projectOpenFailureDialog"
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        closePolicy: Popup.NoAutoClose
+        width: Math.min(560, root.width - 2 * HyTokens.spaceXl)
+        height: Math.min(320, root.height - 2 * HyTokens.spaceXl)
+        visible: root.projectOpenErrorVisible
+        background: Rectangle {
+            color: HyTokens.surfacePanel
+            radius: HyTokens.radiusMd
+            border.color: HyTokens.borderSubtle
+            border.width: HyTokens.borderWidthDefault
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: HyTokens.spaceXl
+            spacing: HyTokens.spaceLg
+            Text {
+                text: "无法打开工程"
+                color: HyTokens.textPrimary
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizePanelTitle
+                font.bold: true
+            }
+            ScrollView {
+                id: projectFailureScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                Text {
+                    objectName: "projectOpenFailureReason"
+                    width: projectFailureScroll.availableWidth
+                    text: root.lastOpenError
+                    textFormat: Text.PlainText
+                    color: HyTokens.textPrimary
+                    font.family: HyTokens.fontFamily
+                    font.pixelSize: HyTokens.fontSizeBody
+                    wrapMode: Text.WrapAnywhere
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.projectReady
+                    ? "当前工程保持不变。关闭提示后可继续编辑或重新选择工程。"
+                    : "关闭提示后可重新选择工程。"
+                color: HyTokens.textSecondary
+                font.family: HyTokens.fontFamily
+                font.pixelSize: HyTokens.fontSizeBody
+                wrapMode: Text.Wrap
+            }
+            Button {
+                objectName: "projectOpenFailureContinue"
+                Layout.alignment: Qt.AlignRight
+                text: "继续"
+                font.family: HyTokens.fontFamily
+                background: Rectangle { color: HyTokens.brandPrimary; radius: HyTokens.radiusSm }
+                contentItem: Text {
+                    text: "继续"
+                    color: HyTokens.textOnAccent
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.family: HyTokens.fontFamily
+                }
+                onClicked: root.dismissProjectOpenError()
+            }
+        }
+        Keys.onReturnPressed: root.dismissProjectOpenError()
+        Keys.onEscapePressed: root.dismissProjectOpenError()
+        onVisibleChanged: if (visible) forceActiveFocus()
     }
 
     // ── #1177 P0-B Task1：未保存修改确认对话框（保存 / 放弃 / 取消），鼠标可操作 ──

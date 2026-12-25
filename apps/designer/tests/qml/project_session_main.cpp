@@ -152,6 +152,31 @@ int main(int argc, char* argv[])
     window->show();
     QTest::qWait(300);
 
+    // Bug #19: the real public startup/open entry must show a durable,
+    // actionable error instead of a transient or elided status message.
+    const auto clickOpenButton = [&](const char* name) {
+        auto* item = window->findChild<QQuickItem*>(QString::fromUtf8(name));
+        if (!item || !item->isVisible() || !item->isEnabled() || !item->window())
+            return false;
+        const QPointF center = item->mapToItem(item->window()->contentItem(),
+            QPointF(item->width() / 2.0, item->height() / 2.0));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+        QTest::qWait(100);
+        return true;
+    };
+    const bool startupOpened = eng::invokeBool(window, "openProjectAt", QVariant(corruptPath));
+    QTest::qWait(200);
+    const auto* failureReason = window->findChild<QQuickItem*>(QStringLiteral("projectOpenFailureReason"));
+    eng::check(!startupOpened && !window->property("projectReady").toBool() &&
+        window->property("projectOpenErrorVisible").toBool() && failureReason &&
+        failureReason->isVisible() &&
+        failureReason->property("text").toString().contains(QStringLiteral("工程文件已损坏")) &&
+        failureReason->property("text").toString().contains(corruptPath),
+        "corrupt startup open shows the actual readable failure reason and file");
+    eng::check(clickOpenButton("projectOpenFailureContinue") &&
+        !window->property("projectOpenErrorVisible").toBool(),
+        "real continue click dismisses error and permits the next open");
+
     eng::activateP11(window);
 
     // ── 1. 打开 A：工程身份生效，6 个真实对象及其编辑投影/正式 Binding 都要保真恢复 ──
@@ -325,13 +350,12 @@ int main(int argc, char* argv[])
         QTest::qWait(50);
         const bool dirtyBefore = window->property("projectDirty").toBool();
         const int nBefore = eng::canvasWidgets(window).size();
-        // 直接调用 _doOpen（绕过确认），模拟 Controller 读取失败。
-        QVariant openResult;
-        const bool invoked = QMetaObject::invokeMethod(window, "_doOpen", Qt::DirectConnection,
-            Q_RETURN_ARG(QVariant, openResult), Q_ARG(QVariant, QVariant(corruptPath)),
-            Q_ARG(QVariant, QVariant(false)));
-        eng::check(invoked, "F-path1 actual open transaction was invoked");
-        const bool opened = openResult.toBool();
+        const QVariantList editedBefore = eng::canvasWidgets(window);
+        const bool opened = eng::invokeBool(window, "openProjectAt", QVariant(corruptPath));
+        QTest::qWait(100);
+        const bool confirmation = window->property("openConfirm").toMap().value(QStringLiteral("active")).toBool();
+        eng::check(!opened && confirmation && clickOpenButton("openConfirmDiscard"),
+            "F-path1 public open respects dirty confirmation and invokes the actual transaction");
         QTest::qWait(60);
         const QVariantMap m = window->property("currentProject").toMap();
         const QString curId = m.value(QStringLiteral("projectId")).toString();
@@ -344,6 +368,14 @@ int main(int argc, char* argv[])
         eng::check(!opened && dirtyBefore && curId == bId && nAfter == nBefore && dirtyAfter && catalogIsB,
             QStringLiteral("F-path1 controller-read-fail: opened=%1 dirtyBefore=%2 cur=%3 nBefore=%4 nAfter=%5 dirtyAfter=%6 catalogIsB=%7")
                 .arg(opened).arg(dirtyBefore).arg(curId).arg(nBefore).arg(nAfter).arg(dirtyAfter).arg(catalogIsB).toLocal8Bit().constData());
+        eng::check(window->property("projectOpenErrorVisible").toBool() &&
+            window->property("lastOpenError").toString().contains(QStringLiteral("工程文件已损坏")) &&
+            eng::canvasWidgets(window) == editedBefore,
+            "F-path1 error visible and actual unsaved widget edits preserved");
+        eng::check(clickOpenButton("projectOpenFailureContinue") &&
+            !window->property("projectOpenErrorVisible").toBool() &&
+            window->property("projectDirty").toBool(),
+            "F-path1 error dismissal preserves dirty session");
         // 清理本步产生的未保存修改（保存回 B.hy），回到干净态。
         window->setProperty("currentProjectFilePath", bPath);
         eng::invokeVoid0(window, "saveActivePage");
@@ -368,6 +400,10 @@ int main(int argc, char* argv[])
         eng::check(dirtyBefore == false && curId == bId && n == 3 && !err.isEmpty() && catalogIsB && noPending,
             QStringLiteral("F-path2 canvas-load-fail: dirtyBefore=%1 cur=%2 widgets=%3 errorReported=%4 catalogIsB=%5 noPending=%6")
                 .arg(dirtyBefore).arg(curId).arg(n).arg(!err.isEmpty()).arg(catalogIsB).arg(noPending).toLocal8Bit().constData());
+        eng::check(window->property("projectOpenErrorVisible").toBool() &&
+            clickOpenButton("projectOpenFailureContinue") &&
+            !window->property("projectOpenErrorVisible").toBool(),
+            "F-path2 failed structure open reports and dismisses the error");
     }
     // #6 续：路径二回滚后保存 B，验证文件仍为 B 的内容（Controller 状态已恢复，不污染 B）。
     eng::invokeVoid0(window, "saveActivePage");
