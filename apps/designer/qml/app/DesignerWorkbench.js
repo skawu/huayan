@@ -55,7 +55,7 @@ function lifecycle(facts) {
             id: "editing-unsaved",
             step: 1,
             stage: "编辑中 · 未保存",
-            summary: "工程正在编辑，当前修改尚未落盘。先保存，再进行校验或预览。",
+            summary: "工程正在编辑，当前修改尚未落盘。可校验当前草稿；保存并确认校验后再预览或发布。",
             primaryLabel: "保存工程",
             primaryAction: "save",
             tone: "warn"

@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
-import "../components"
 import "../components/point-import" as PImp
 
 Rectangle {
@@ -15,6 +14,22 @@ Rectangle {
     property string selectedObjectId: ""
     property var objectBindings: ({})
     property var currentBindings: []
+    // Point-table selection is distinct from the shared canvas widget identity.
+    property string selectedPointId: ""
+    function focusPoint(pointId) {
+        const id = String(pointId || "")
+        if (!id) {
+            root.selectedPointId = ""
+            pointTable.focusPoint("")
+            root.syncInspector()
+            return true
+        }
+        if (!pointTable.focusPoint(id)) return false
+        root.selectedPointId = id
+        root.feedback = "已定位工程点位：" + pointTable.selectedPointName
+        root.syncInspector()
+        return true
+    }
     // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
     property bool simulationPreviewEnabled: false
     // #1177 阶段 D：宿主壳引用，供绑定写入走壳共享存储（与 bindings 一致）。
@@ -134,6 +149,16 @@ Rectangle {
     // 第四层上下文：投影点位工程的真实统计与健康度，不展示未经证实的现场值。
     function syncInspector() {
         if (!hostShell || typeof hostShell.setContextSelection !== "function") return
+        const point = (root.projectTags || []).find(function(t) { return String(t.id || "") === root.selectedPointId })
+        if (point) {
+            hostShell.setContextSelection("工程点位 · " + (point.name || ""), [
+                { label: "名称", value: String(point.name || "未命名") },
+                { label: "单位", value: String(point.unit || "未配置") },
+                { label: "数据类型", value: String(point.dataType || "未配置") },
+                { label: "边界", value: "设计期工程点位，非现场实时值。" }
+            ])
+            return
+        }
         hostShell.setContextSelection("工程点位上下文", [
             { label: "点位定义", value: (root.projectTags || []).length + " 个（设计期）" },
             { label: "绑定健康度", value: root.healthSummary || "未计算" },
@@ -280,6 +305,7 @@ Rectangle {
 
                     TextField {
                         id: tagInput
+                        objectName: "pointManagerBindingInput"
                         Layout.fillWidth: true
                         implicitHeight: 30
                         placeholderText: "点表 / Tag 名（如 pump.current）"
@@ -291,6 +317,7 @@ Rectangle {
                     }
 
                     Button {
+                        objectName: "pointManagerBindButton"
                         text: "绑定到选中对象"
                         enabled: selectedObjectId !== "" && tagInput.text.trim().length > 0
                             && !!(root.hostShell && root.hostShell.projectReady)
@@ -302,7 +329,10 @@ Rectangle {
                                 return
                             }
                             if (root.hostShell) {
-                                root.hostShell.bindTagToSelectedObject(name, "value")
+                                if (!root.hostShell.bindTagToSelectedObject(name, "value")) {
+                                    root.feedback = root.hostShell.statusMessage || "绑定失败，请核对所选对象和目标属性。"
+                                    return
+                                }
                                 root.feedback = "绑定已更新，请保存工程"
                                 root.refreshBindings()
                                 root.computeHealth()
@@ -403,6 +433,7 @@ Rectangle {
             Layout.minimumHeight: 140
             // #1177：点表展示工程真实点位定义，不再用硬编码 mock 冒充有数据。
             rows: root.projectTags
+            onPointSelected: function (id) { root.focusPoint(id) }
         }
     }
 }

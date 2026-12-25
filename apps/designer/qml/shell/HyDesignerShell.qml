@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "../app/DesignerWorkbench.js" as Workbench
 import "../app/DesignerCatalogs.js" as Catalogs
+import "../app/DesignerRecentProjects.js" as Recent
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
@@ -37,21 +38,24 @@ ApplicationWindow {
 
     readonly property int workspaceCount: 7
     readonly property int pageCount: 23
-    // 窄窗适配（审计 P0-9）：<1440 收为 48px 图标条；入口态/工程态共用同一表达式，几何守恒不变。
-    readonly property int activityBarWidth: root.width < 1440 ? 48 : 76
-    readonly property int activityButtonSize: root.width < 1440 ? 40 : 64
+    // 工作台布局：中央编辑优先；资源和检查器均有最小可用宽度，窄屏切换而非挤成细条。
+    readonly property int activityBarWidth: root.width < 1000 ? 56 : 72
+    readonly property int activityButtonSize: root.width < 1000 ? 48 : 60
+    readonly property int activityRowHeight: root.height < 620 ? 46 : 58
+    readonly property bool compactHeader: root.width < 1160
     property int contextTreeWidth: 248
     property int inspectorWidth: 320
-    // 工作台宽度预算：中央编辑器优先（至少 480 逻辑像素），左右栏按用户期望宽度在
-    // 实际余量内收敛；窄窗不把中央挤到不可操作，宽窗恢复用户期望宽度（期望值不被改写）。
-    readonly property int centerMinWidth: 480
+    property bool contextPanelExpanded: true
+    readonly property int centerMinWidth: root.width < 1000 ? 320 : 480
     readonly property int sideBudget: Math.max(0, root.width - root.activityBarWidth - root.centerMinWidth)
-    readonly property int effectiveContextWidth: root.workbench.shell.contextPanel.visible
-        ? Math.max(0, Math.min(root.contextTreeWidth, Math.floor(root.sideBudget / 2))) : 0
-    readonly property int effectiveInspectorWidth: root.inspectorExpanded
-        ? Math.max(0, Math.min(root.inspectorWidth,
-            Math.max(0, root.sideBudget - root.effectiveContextWidth))) : 0
-    readonly property int problemsHeight: 156
+    readonly property bool inspectorRequested: root.workbench.shell.inspector.visible && root.sideBudget >= 240
+    readonly property bool contextRequested: root.workbench.shell.contextPanel.visible && root.contextPanelExpanded
+    readonly property int effectiveContextWidth: contextRequested && root.sideBudget >= 180
+        && (!inspectorRequested || root.sideBudget >= 460)
+        ? Math.min(root.contextTreeWidth, root.sideBudget - (inspectorRequested ? 280 : 0)) : 0
+    readonly property int effectiveInspectorWidth: inspectorRequested
+        ? Math.min(root.inspectorWidth, root.sideBudget - root.effectiveContextWidth) : 0
+    readonly property int problemsHeight: Math.max(120, Math.min(220, Math.floor(root.height * 0.24)))
     // 业务语义判断集中在此，避免界面层继续散落原型路由号。
     readonly property string canvasPageKey: Intents.PAGES.canvas
     readonly property string validationPageKey: Intents.PAGES.validation
@@ -222,7 +226,7 @@ ApplicationWindow {
     }
 
     // Follow actual width until the engineer explicitly toggles the inspector.
-    property bool inspectorExpanded: width >= 1500
+    property bool inspectorExpanded: width >= 1240
     property string activeWorkspaceId: "project"
     // 画面工作区子模式：browse / presentationDefinition / presentationInstances。
     property string libraryMode: "browse"
@@ -432,9 +436,9 @@ ApplicationWindow {
             const kind = String(target.kind || "")
             if (kind === "connection" && target.parentId)
                 root.selectedIndustrialObjectId = String(target.parentId)
-            return root.activateObjectTab(kind, target.objectId, target.pageId,
-                                          String(target.title || target.objectId),
-                                          String(target.parentId || ""))
+            return root.activateObjectTabWithFocus(kind, target.objectId, target.pageId,
+                                          String(target.title || (target.kind === "point" ? root.objectDisplayName("point", target.objectId) : target.objectId)),
+                                          String(target.parentId || ""), !!target.focusOnly)
         }
         return root.activatePage(target.pageId)
     }
@@ -444,13 +448,18 @@ ApplicationWindow {
         const canvas = pageHost.item
         const applyPageIndexKey = "applyPageIndex"
         if (!canvas || typeof canvas[applyPageIndexKey] !== "function") return
-        const pages = root._loadedPages || []
+        // Resolve against the visible canvas projection, not the shell's possibly
+        // earlier cache. Loader may have instantiated the canvas before its document.
+        if (String(canvas.projectId || "") !== String((root.currentProject || {}).projectId || "")) return
+        const pages = canvas._loadedPages || []
         const wantedId = String(root.pendingCanvasPageId)
         let matched = false
         for (let i = 0; i < pages.length; ++i) {
             if (String(pages[i].id || "") === wantedId) {
                 canvas[applyPageIndexKey](i)
+                if (Number(canvas.currentPageIndex) !== i) return
                 root.pendingCanvasPageId = ""
+                root.refreshActiveScreenId()
                 matched = true
                 break
             }
@@ -466,9 +475,12 @@ ApplicationWindow {
             }
             root.pendingScreenDelete = ({})
         }
+        // 画面、视口及选中身份须在同一导航动作中恢复：立即选中之前恢复
+        // 用户手动视口，否则选中已就绪但视口仍是初始 fit，出现跳动及错误就绪状态。
+        if (matched) root.restoreCanvasViewState()
         // applyPageIndex 会重建 widget 选择态；对象定位必须在其完成之后再恢复。
         if (matched && root.pendingCanvasWidgetId) {
-            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, 20)
+            root.selectWidgetWhenReady(root.pendingCanvasWidgetId, wantedId, 20)
             root.pendingCanvasWidgetId = ""
         }
         // 页面切换可能再次触发视口适配，选择恢复后再确认一次手动视口。
@@ -488,18 +500,87 @@ ApplicationWindow {
         category: "Designer.RecentProjects"
         property string lastAccessByProject: ""
     }
-    function recordProjectAccess(projectId, projectName, filePath) {
-        if (!projectId) return
-        let map = {}
-        try { map = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { map = {} }
-        // 记录显示名与真实文件位置（来自保存/打开时的工程权威元数据），仅供本地 UI 标签与最近列表定位；
-        // 工程事实仍以控制器与 .hy 文件为准（试用 F-09：重启后新建工程需可从最近列表恢复）。
-        // F-08：用户「另存为」到常用位置后，最近列表按该真实路径恢复，不再永远指向 AppData。
-        map[String(projectId)] = {
-            t: Date.now(), name: String(projectName || ""),
-            path: String(filePath || "")
+    property var recentProbeCache: Object.create(null)
+    property var recentProbeQueue: []
+    property var recentMetadata: []
+    property int recentProbeGeneration: 0
+    property bool recentProbeLoading: false
+    readonly property int recentProbeBatchSize: 16
+    function recentDefaultPath(id) {
+        return projectDocumentController && typeof projectDocumentController.recentProjectDefaultPath === "function"
+            ? projectDocumentController.recentProjectDefaultPath(id) : ""
+    }
+    function recentCachedAvailability(path) {
+        return Recent.cachedAvailability(root.recentProbeCache, path, Qt.platform.os === "windows")
+    }
+    function projectRecentRows() {
+        root.realRecentProjects = Recent.rows(root.recentMetadata, root.readRecentHistory(), root.recentProbeCache,
+                                             root.recentDefaultPath, Qt.platform.os === "windows")
+    }
+    function startRecentProbeBatch() {
+        if (!projectDocumentController || typeof projectDocumentController.requestRecentFileProbes !== "function") {
+            root.recentProbeLoading = false
+            return
         }
-        recentAccessSettings.lastAccessByProject = JSON.stringify(map)
+        const batch = root.recentProbeQueue.slice(0, root.recentProbeBatchSize)
+        root.recentProbeQueue = root.recentProbeQueue.slice(root.recentProbeBatchSize)
+        // Empty batch invalidates prior generation without scheduling work.
+        projectDocumentController.requestRecentFileProbes(root.recentProbeGeneration, batch)
+        root.recentProbeLoading = batch.length > 0
+    }
+    function prioritizeRecentProbes(query, mode) {
+        const matches = Recent.filteredRows(root.realRecentProjects, query, mode, Qt.platform.os === "windows")
+        root.recentProbeQueue = Recent.prioritizePaths(root.recentProbeQueue, matches, Qt.platform.os === "windows")
+    }
+    Timer {
+        interval: 50
+        repeat: true
+        running: root.recentProbeLoading
+        onTriggered: {
+            const reply = projectDocumentController.takeRecentFileProbes()
+            if (!reply || Number(reply.generation) !== root.recentProbeGeneration) return
+            if (reply.results && reply.results.length > 0) {
+                Recent.mergeProbeResults(root.recentProbeCache, root.recentProbeGeneration, reply, Qt.platform.os === "windows")
+                root.projectRecentRows()
+            }
+            if (!reply.active) {
+                if (root.recentProbeQueue.length > 0) root.startRecentProbeBatch()
+                else root.recentProbeLoading = false
+            }
+        }
+    }
+    function recentPathExists(path) {
+        return projectDocumentController && typeof projectDocumentController.recentFileAvailability === "function"
+            ? projectDocumentController.recentFileAvailability(path) : null
+    }
+    function readRecentHistory() {
+        return Recent.parseHistory(recentAccessSettings.lastAccessByProject, root.recentDefaultPath,
+                                   root.recentCachedAvailability, Qt.platform.os === "windows")
+    }
+    function recordProjectAccess(projectId, projectName, filePath) {
+        const history = root.readRecentHistory()
+        if (Recent.recordAccess(history, projectId, projectName, filePath, Date.now(), Qt.platform.os === "windows"))
+            recentAccessSettings.lastAccessByProject = JSON.stringify(history)
+    }
+    function setRecentFavorite(recordKey, selected) {
+        const history = root.readRecentHistory()
+        if (!Recent.favorite(history, recordKey, selected)) return false
+        recentAccessSettings.lastAccessByProject = JSON.stringify(history)
+        // A favorite toggle changes only navigation metadata; avoid restarting I/O.
+        root.projectRecentRows()
+        return true
+    }
+    function removeMissingRecent(recordKey) {
+        const history = root.readRecentHistory()
+        const cur = root.currentProject || {}
+        const activeKey = Recent.recordKey(cur.projectId, root.currentProjectFilePath, Qt.platform.os === "windows")
+        if (!Recent.removeMissing(history, recordKey, root.recentPathExists, activeKey)) {
+            root.refreshRecentProjects()
+            return false
+        }
+        recentAccessSettings.lastAccessByProject = JSON.stringify(history)
+        root.projectRecentRows()
+        return true
     }
     function currentScreenId() {
         const canvas = pageHost.item
@@ -513,8 +594,10 @@ ApplicationWindow {
         if (!root.projectReady || !root.currentProject || !root.currentProject.projectId) return
         let map = {}
         try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { map = {} }
-        // 只写语义路由键；旧设置里的 legacyPageId 在 restoreWorkContext 读取时一次性归一化。
-        map[String(root.currentProject.projectId)] = {
+        // 仅写同路径可证明的导航上下文；裸ID历史无法区分副本，不盲目迁移。
+        if (!root.currentProjectFilePath) return
+        const key = Recent.recordKey(root.currentProject.projectId, root.currentProjectFilePath, Qt.platform.os === "windows")
+        map[key] = {
             routeId: String(root.activePageId || ""),
             screenId: root.currentScreenId(),
             widgetId: String(root.selectedObjectId || "")
@@ -527,30 +610,56 @@ ApplicationWindow {
         interval: 80
         repeat: true
         property string pendingWidgetId: ""
+        property string pendingPageId: ""
+        property string pendingProjectId: ""
         property int attemptsLeft: 0
-        onTriggered: {
-            const done = root.selectWidgetById(pendingWidgetId) || --attemptsLeft <= 0
-            if (done) {
-                stop()
-                pendingWidgetId = ""
-                attemptsLeft = 0
-            }
+        function clear() {
+            stop()
+            pendingWidgetId = ""
+            pendingPageId = ""
+            pendingProjectId = ""
+            attemptsLeft = 0
         }
-        function schedule(id, attempts) {
+        function attempt() {
+            const canvas = root.inspectorCanvas()
+            const pages = canvas ? (canvas._loadedPages || []) : []
+            const page = canvas ? pages[canvas.currentPageIndex] : null
+            // Never let a delayed selection land on another project/page with an
+            // equal widget name. User navigation away invalidates the request.
+            if (!canvas || root.activePageId !== Intents.PAGES.canvas
+                    || String((root.currentProject || {}).projectId || "") !== pendingProjectId
+                    || !page || String(page.id || "") !== pendingPageId) {
+                clear()
+                return
+            }
+            if (root.selectWidgetById(pendingWidgetId) || --attemptsLeft <= 0) clear()
+        }
+        onTriggered: attempt()
+        function schedule(id, pageId, attempts) {
+            clear()
             pendingWidgetId = String(id || "")
+            pendingPageId = String(pageId || "")
+            pendingProjectId = String((root.currentProject || {}).projectId || "")
             attemptsLeft = Math.max(0, attempts || 0)
-            if (pendingWidgetId && attemptsLeft > 0) start()
-            else stop()
+            if (!pendingWidgetId || !pendingPageId || !pendingProjectId || attemptsLeft <= 0) {
+                clear()
+                return
+            }
+            // When the correct canvas is already loaded, select synchronously.
+            // A bounded retry is reserved for pending layout/render work.
+            attempt()
+            if (attemptsLeft > 0) start()
         }
     }
-    function selectWidgetWhenReady(id, tries) {
-        selectionRetryTimer.schedule(id, tries)
+    function selectWidgetWhenReady(id, pageId, tries) {
+        selectionRetryTimer.schedule(id, pageId, tries)
     }
     function restoreWorkContext(projectId) {
         if (!projectId) return false
         let map = {}
         try { map = JSON.parse(workContextSettings.byProject || "{}") } catch (e) { return false }
-        const ctx = map[String(projectId)]
+        if (!root.currentProjectFilePath) return false
+        const ctx = map[Recent.recordKey(projectId, root.currentProjectFilePath, Qt.platform.os === "windows")]
         if (!ctx) return false
         return root.navigateTo("workContext.restore", {
             intent: ctx.intent || "",
@@ -1738,8 +1847,40 @@ ApplicationWindow {
     }
     // 从问题行按领域意图回到对象：带画面身份的问题直接进入所属画面并选中对象；
     // 仅有对象身份的历史问题保留原目标路由语义（如绑定编辑器）。
+    function canLocateIssue(issue) {
+        if (!issue || !root.projectReady || (root.validationRan && root.validationStale)) return false
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession) return false
+        if (issue.targetKind === "connection") {
+            const id = String(issue.targetId || ""), parent = String(issue.targetParentId || "")
+            if (!id || !parent || typeof ctrl.editingMeasurementConnections !== "function") return false
+            const rows = root.asNativeArray(ctrl.editingMeasurementConnections())
+                .filter(function(c) { return String(c.id || "") === id })
+            return rows.length === 1 && String((rows[0].target || {}).objectInstanceId || "") === parent
+        }
+        if (issue.targetKind === "point") {
+            const id = String(issue.targetId || "")
+            return !!id && root.asNativeArray((ctrl.editingDocument.project || {}).tags)
+                .filter(function(t) { return String(t.id || "") === id }).length === 1
+        }
+        if (issue.pageId && issue.objectId) {
+            const pages = root.asNativeArray((ctrl.editingDocument.project || {}).pages)
+                .filter(function(p) { return String(p.id || "") === String(issue.pageId) })
+            return pages.length === 1 && root.asNativeArray(pages[0].items)
+                .filter(function(item) { return String(item.id || "") === String(issue.objectId) }).length === 1
+        }
+        return false
+    }
+    function issueLocationLabel(issue) {
+        if (!root.canLocateIssue(issue)) return ""
+        return issue.targetKind === "connection" ? "定位到成员连接"
+            : (issue.targetKind === "point" ? "定位到工程点位" : "定位到画面图元")
+    }
     function jumpToIssue(issue) {
-        if (!issue) return
+        if (!root.canLocateIssue(issue)) {
+            root.showStatus("该问题无唯一可定位对象，或校验结果已过期；请重新校验或按提示修复。")
+            return false
+        }
         return root.navigateTo("validation.issue", issue)
     }
     // C03/C04：用户在校验面板对双来源冲突显式选择保留点位或成员引用。
@@ -2448,6 +2589,22 @@ ApplicationWindow {
         }
         return root._doPendingOpen()
     }
+    // 最近记录使用稳定记录身份；再次验证实际文件并在Controller打开事务内验真实工程ID。
+    function openRecentRecord(recordKey) {
+        const rec = root.readRecentHistory()[String(recordKey || "")]
+        if (!rec || Recent.availability(rec.path, root.recentPathExists) !== true) {
+            root.lastOpenError = "最近工程文件不可用，请检查位置或重新选择工程文件"
+            root.showStatus(root.lastOpenError)
+            root.refreshRecentProjects()
+            return false
+        }
+        root.openConfirm = {
+            active: true, action: "open", filePath: rec.path, label: rec.path,
+            needConfirm: !!(root.currentProject && root.currentProject.projectId && root.projectDirty),
+            restoreContext: true, expectedRecentId: String(rec.projectId)
+        }
+        return root._doPendingOpen()
+    }
     // 普通打开：不恢复上次工作上下文，从工程概览进入（与「继续最近工程」语义分离）。
     function openProjectAt(filePath) {
         if (!projectDocumentController || !filePath) return false
@@ -2463,9 +2620,10 @@ ApplicationWindow {
         if (root.openConfirm.needConfirm) return false   // 已在 openConfirm 中等待用户决定
         const target = root.openConfirm.filePath
         const restore = !!root.openConfirm.restoreContext
+        const expectedRecentId = String(root.openConfirm.expectedRecentId || "")
         // 无需确认：立即清除确认状态，避免 modal 确认弹窗残留阻挡后续真实鼠标点击。
         root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
-        return root._doOpen(target, restore)
+        return root._doOpenWithIdentity(target, restore, expectedRecentId)
     }
     // #1177 P0-B：新建工程入口（受未保存修改保护）。dirty 时先进入 保存/放弃/取消 确认，
     // 不调用 createAndOpenNewProject 绕过保护；仅在确认后才真正新建。
@@ -2499,7 +2657,7 @@ ApplicationWindow {
         const f = pending.filePath
         const restoreContext = !!pending.restoreContext
         root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
-        root._performPendingAction(act, f, restoreContext)
+        root._performPendingActionWithIdentity(act, f, restoreContext, String(pending.expectedRecentId || ""))
     }
     // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才执行待定动作，否则保留原工程并报错。
     function confirmOpenSave() {
@@ -2515,13 +2673,16 @@ ApplicationWindow {
             root.showStatus(root.lastOpenError)
             return false
         }
-        root._performPendingAction(act, f, restoreContext)
+        root._performPendingActionWithIdentity(act, f, restoreContext, String(pending.expectedRecentId || ""))
         return true
     }
     // #1177 P0-B：执行确认后的待定动作（打开 / 新建 / 退出）。
     function _performPendingAction(act, f, restoreContext) {
+        return root._performPendingActionWithIdentity(act, f, restoreContext, "")
+    }
+    function _performPendingActionWithIdentity(act, f, restoreContext, expectedRecentId) {
         if (act === "open") {
-            root._doOpen(f, !!restoreContext)
+            root._doOpenWithIdentity(f, !!restoreContext, expectedRecentId)
         } else if (act === "new") {
             root.createAndOpenNewProject(root._pendingNewName)
         } else if (act === "template") {
@@ -2558,6 +2719,9 @@ ApplicationWindow {
     // 成功后立即建立编辑会话、敲定 projectReady 并落 projectOverview 工程概览；画布只是工程的投影，
     // 用户进入 canvas 时再按需载入，会话就绪不再依赖画布（见 ensureCanvasLoaded）。
     function _doOpen(filePath, restoreContext) {
+        return root._doOpenWithIdentity(filePath, restoreContext, "")
+    }
+    function _doOpenWithIdentity(filePath, restoreContext, expectedRecentId) {
         if (!projectDocumentController || !filePath) return false
         const shouldRestoreContext = !!restoreContext
         // 打开事务：loadProject 会改用户目录/lastError/persistenceState。任何失败点在
@@ -2573,6 +2737,9 @@ ApplicationWindow {
         const doc = projectDocumentController.loadProject(filePath)
         if (!(doc && doc.project && doc.project.projectId)) {
             return rollbackOpen("打开失败：未读取到工程身份 " + filePath)
+        }
+        if (expectedRecentId && String(doc.project.projectId) !== expectedRecentId) {
+            return rollbackOpen("打开失败：最近记录的工程身份与实际文件不一致，请重新选择工程文件 " + filePath)
         }
         if (!root.projectDocumentStructurallyValid(doc)) {
             return rollbackOpen("打开失败：工程画面/图元结构类型错误 " + filePath)
@@ -2732,64 +2899,19 @@ ApplicationWindow {
             return ({ ok: false, error: "正式运行包发布控制器不可用" })
         return projectDocumentController.publishSignedRuntimePackage(source, targetDir, b)
     }
-    // 由 listProjects 投影出 welcome「继续开发」真实列表（name/path/tag），不缓存工程事实。
-    // 试用整改（#1177 本地 Owner 真实桌面走查）：工程仓库长期积累大量历史条目且其 .hy 文件
-    // 多已不存在，此前全部投影导致「文件不可用 · <uuid>.hy」刷屏，而刚保存的新工程可能因
-    // 仓库元数据尚未收录而缺席。改为：只显示文件真实存在的工程、按真实最后访问排序，并以
-    // 访问记录补全仓库未返回的工程身份；打开/保存仍走控制器权威路径，不引入第二事实源。
+    // 历史只记录实际访问的项目/路径，不能作为工程事实；失效/未知状态保留供诊断。
     function refreshRecentProjects() {
         let list = []
         try { list = projectDocumentController.listProjects() } catch (e) { list = [] }
-        let access = {}
-        try { access = JSON.parse(recentAccessSettings.lastAccessByProject || "{}") } catch (e) { access = {} }
-        const ctrl = projectDocumentController
-        const seen = {}
-        const items = []
-        const recordOf = function (rec) {
-            if (rec === null || rec === undefined) return { t: 0, name: "", path: "" }
-            if (typeof rec === "number") return { t: rec, name: "", path: "" }
-            return { t: Number(rec.t || 0), name: String(rec.name || ""), path: String(rec.path || "") }
-        }
-        const probe = function (pid, rec, fallbackMeta) {
-            if (seen[pid]) return
-            const meta = fallbackMeta || {}
-            // F-08：优先访问记录中的真实用户路径；缺失/失效时回退控制器权威 AppData 路径。
-            let path = ctrl.projectFilePath(pid)
-            if (rec.path && rec.path.length > 0
-                    && (typeof ctrl.fileExists !== "function" || ctrl.fileExists(rec.path)))
-                path = rec.path
-            const available = (typeof ctrl.fileExists === "function") ? ctrl.fileExists(path) : true
-            if (!available) return            // 失效工程不再以「文件不可用」形式刷屏
-            seen[pid] = true
-            items.push({
-                projectId: pid,
-                name: String(rec.name || meta.name || "工程"),
-                description: String(meta.description || ""),
-                industry: String(meta.industry || ""),
-                scenario: String(meta.scenario || ""),
-                status: String(meta.status || ""),
-                path: path,
-                lastAccess: rec.t,
-                available: true
-            })
-        }
-        ;(list || []).forEach(function (p) {
-            const pid = String(p.projectId || "")
-            if (pid.length === 0) return
-            probe(pid, recordOf(access[pid]), p)
-        })
-        // 补全：访问记录中有、但仓库投影未返回的工程（如新建工程保存后仓库尚未收录）；
-        // 路径与存在性均来自控制器权威计算与真实文件检查。
-        Object.keys(access).forEach(function (pid) {
-            const rec = recordOf(access[pid])
-            if (rec.t <= 0) return
-            probe(pid, rec, { name: "", description: "", industry: "", scenario: "", status: "" })
-        })
-        // 只保留真实访问过的工程；顺序即最近使用顺序，数量收敛保证首屏可读。
-        root.realRecentProjects = items
-            .filter(function (it) { return it.lastAccess > 0 })
-            .sort(function (a, b) { return b.lastAccess - a.lastAccess })
-            .slice(0, 8)
+        root.recentMetadata = list
+        root.recentProbeGeneration++
+        // A new generation must not present previous results as freshly verified.
+        root.recentProbeCache = Object.create(null)
+        const history = root.readRecentHistory()
+        root.recentProbeQueue = Recent.probePaths(history, root.recentDefaultPath, Qt.platform.os === "windows")
+        // Project history immediately using cached/unknown state. No per-history file I/O here.
+        root.projectRecentRows()
+        root.startRecentProbeBatch()
     }
     // dataSources edits go through the same live ProjectDocument authority as pageManager/canvas.
     // The ordinary project Save command commits these changes to content.data.
@@ -3117,10 +3239,11 @@ ApplicationWindow {
             if ("selectedObjectId" in item) item.selectedObjectId = ""
             if ("selectedApplicationId" in item) item.selectedApplicationId = ""
             if ("selectedId" in item) item.selectedId = ""
+            if (typeof item.focusPoint === "function") item.focusPoint("")
         })
     }
     // 页签激活后把选择恢复到页面内部；异步回调必须校验会话身份，不得覆盖后来的导航。
-    function restoreObjectSelectionInPage(kind, objectId, pageId, expectedKey, parentId) {
+    function restoreObjectSelectionInPage(kind, objectId, pageId, expectedKey, parentId, focusOnly) {
         Qt.callLater(function () {
             const item = pageHost.item
             if (!item || root.activePageId !== pageId) return
@@ -3140,13 +3263,20 @@ ApplicationWindow {
                 root.activeScreenId = id
             } else if (kind === "dataSource" || kind === "point" || kind === "connection") {
                 if (kind === "dataSource" && "selectedId" in item) item.selectedId = id
-                if (kind === "point" && "selectedObjectId" in item) item.selectedObjectId = id
-                if (kind === "connection" && typeof item.focusConnection === "function")
-                    item.focusConnection(id, parent || root.selectedObjectId)
+                if (kind === "point" && typeof item.focusPoint === "function") item.focusPoint(id)
+                if (kind === "connection" && typeof item.focusConnection === "function") {
+                    const session = root.objectTabs.find(function(t) { return t.key === expectedKey })
+                    item.focusConnection(id, parent || root.selectedObjectId,
+                                         !!focusOnly || !!(session && session.focusOnly))
+                }
             }
         })
     }
+    // Preserve the five-argument QML meta-object contract for C++ callers.
     function activateObjectTab(kind, objectId, pageId, title, parentId) {
+        return root.activateObjectTabWithFocus(kind, objectId, pageId, title, parentId, false)
+    }
+    function activateObjectTabWithFocus(kind, objectId, pageId, title, parentId, focusOnly) {
         const normalizedPage = Intents.normalizePageId(pageId)
         if (!pageById(normalizedPage)) return false
         const key = root.objectTabKey(kind, objectId, normalizedPage, parentId)
@@ -3164,14 +3294,15 @@ ApplicationWindow {
             tabs[found] = Object.assign({}, tabs[found], {
                 title: label,
                 projectId: String((root.currentProject || {}).projectId || ""),
-                revision: root.currentEditingRevision()
+                revision: root.currentEditingRevision(),
+                focusOnly: !!focusOnly
             })
         }
         if (found < 0)
             tabs.push({ key: key, kind: String(kind || ""), objectId: String(objectId || ""),
                         parentId: String(parentId || ""), pageId: normalizedPage, title: label,
                         projectId: String((root.currentProject || {}).projectId || ""),
-                        revision: root.currentEditingRevision() })
+                        revision: root.currentEditingRevision(), focusOnly: !!focusOnly })
         root.objectTabs = tabs
         root.activeSessionKey = key
         // 同 key 且同页且已活动时只跳过重复页面切换，仍写类型化选择并恢复页内选择。
@@ -3182,7 +3313,7 @@ ApplicationWindow {
             return false
         }
         root.setTypedSelection(kind, objectId, parentId)
-        root.restoreObjectSelectionInPage(kind, objectId, normalizedPage, key, parentId)
+        root.restoreObjectSelectionInPage(kind, objectId, normalizedPage, key, parentId, focusOnly)
         return true
     }
     function objectDisplayName(kind, objectId) {
@@ -3462,6 +3593,7 @@ ApplicationWindow {
 
         // #1177 模型创作 UI 打磨：离开 canvas 时清除跳转高亮/删除线索（进入 canvas 时保留，供画布处理）。
         if (pageId !== root.canvasPageKey) {
+            selectionRetryTimer.clear()
             root.pendingHighlightType = ""
             root.pendingHighlightWidgetId = ""
             root.pendingDeleteType = ""
@@ -3485,16 +3617,16 @@ ApplicationWindow {
 
     // 全局快捷键与菜单/工具栏使用同一命令入口，不新增第二套动作实现。
     Shortcut {
-        sequence: StandardKey.Save
+        sequences: [StandardKey.Save]
         enabled: root.workbench.commands.canSave
         onActivated: root.saveActivePage()
     }
     Shortcut {
-        sequence: StandardKey.New
+        sequences: [StandardKey.New]
         onActivated: root.requestNewProject("未命名工程")
     }
     Shortcut {
-        sequence: StandardKey.Open
+        sequences: [StandardKey.Open]
         onActivated: root.requestOpenProjectFile()
     }
     // Ctrl+Tab：在已打开的页面页签间轮转；只读切换视图上下文，不改工程事实。
@@ -3529,23 +3661,29 @@ ApplicationWindow {
 
     header: Rectangle {
         objectName: "appHeaderUnit"
-        implicitHeight: 56
+        implicitHeight: root.compactHeader ? 88 : 56
         color: HyTokens.surfacePanel
         border.color: HyTokens.borderSubtle
         border.width: HyTokens.borderWidthDefault
 
-        RowLayout {
+        GridLayout {
             anchors.fill: parent
-            anchors.leftMargin: root.width < 1500 ? HyTokens.spaceSm : HyTokens.spaceLg
-            anchors.rightMargin: root.width < 1500 ? HyTokens.spaceSm : HyTokens.spaceLg
-            spacing: root.width < 1500 ? HyTokens.spaceXs : HyTokens.spaceMd
+            anchors.margins: HyTokens.spaceSm
+            columns: root.compactHeader ? 1 : 2
+            columnSpacing: HyTokens.spaceLg
+            rowSpacing: HyTokens.spaceXs
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: HyTokens.spaceSm
 
             // 工程身份是页面内唯一产品状态标识；产品品牌由系统标题栏表达，不在应用页头重复。
             Rectangle {
                 objectName: "shellProjectIdentity"
                 Layout.preferredHeight: 32
+                Layout.minimumWidth: 112
+                Layout.preferredWidth: Math.min(220, projectIdentityText.implicitWidth + 34)
                 Layout.maximumWidth: 220
-                implicitWidth: Math.min(220, projectIdentityText.implicitWidth + 34)
                 radius: HyTokens.radiusSm
                 color: HyTokens.surfacePanelAlt
                 border.width: HyTokens.borderWidthDefault
@@ -3657,53 +3795,35 @@ ApplicationWindow {
                 }
             }
 
-            Item { Layout.fillWidth: true }
+                Item { Layout.fillWidth: true }
+            }
+            RowLayout {
+                Layout.fillWidth: root.compactHeader
+                Layout.fillHeight: true
+                Layout.alignment: root.compactHeader ? Qt.AlignLeft : Qt.AlignRight
+                spacing: root.compactHeader ? HyTokens.spaceXs : HyTokens.spaceSm
 
             // #1177 U4：清晰标识隔离模拟预览边界（Prototype/Mock vs Real），避免把原型误当真实运行。
             // 角标本身即开关：点击在「模拟预览」与「真实接入」间切换，并驱动画布（canvas）预览态。
-            Rectangle {
-                // 只在真正展示/预览工程数据的页面出现，避免启动、设置、发布等页的无关状态噪音。
+            HyToolButton {
+                objectName: "topbar-simulationMode"
+                outlined: true
+                glyphPath: "M1.5 9 H4 L6 4 L9 12 L11 7 H14.5"
                 visible: root.workbench.shell.appHeader.modeBoundary.visible
-                Layout.leftMargin: HyTokens.spaceMd
-                radius: 12
-                Layout.preferredHeight: 22
-                width: modeLabel.width + 18
-                // 统一浅色语义色：演示数据用警告浅底，未连接用中性浅底。
-                color: HyTokens.surfacePanelAlt
-                border.color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.borderStrong
-                border.width: 1
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
-                }
-
-                Text {
-                    id: modeLabel
-                    anchors.centerIn: parent
-                    // 诚实说明数据来源：模拟预览开启=演示数据；关闭≠已接入真实数据源，
-                    // 仅表示离线只读，绝不冒充“真实模式/REAL 现场接入”（#1177 U4 边界）。
-                    // 窄屏用短标签，完整边界说明放 ToolTip，避免挤掉右侧工程命令。
-                    text: root.width < 1500
-                          ? (root.simulationPreviewEnabled ? "模拟预览" : "离线只读")
-                          : (root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源")
-                    color: root.simulationPreviewEnabled ? HyTokens.stateWarning : HyTokens.textSecondary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: 11
-                    font.weight: Font.Bold
-                }
-                ToolTip {
-                    visible: modeHover.hovered
-                    text: root.simulationPreviewEnabled ? "演示数据 · 模拟预览（未连接实时数据源）" : "离线只读 · 未连接实时数据源"
-                    delay: 400
-                }
-                HoverHandler { id: modeHover }
+                text: root.simulationPreviewEnabled ? "模拟预览" : "离线只读"
+                checkable: false
+                tooltipText: root.simulationPreviewEnabled
+                    ? "当前为模拟数据，未连接实时数据源；切换至离线只读"
+                    : "当前离线只读，未连接实时数据源；切换至模拟预览"
+                Accessible.description: tooltipText
+                onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
             }
 
             // 顶栏是全局命令单元；每个按钮的可见性来自 shell 单元契约，不再按页面临时判断。
             HyToolButton {
                 objectName: "topbar-new"
+                outlined: true
+                glyphPath: "M3 1.5 H10 L14 5.5 V14.5 H3 Z M10 1.5 V5.5 H14 M6 9 H11 M8.5 6.5 V11.5"
                 text: "新建"
                 visible: root.workbench.shell.appHeader.entryCommands.visible
                 tooltipText: "创建新的空白工程 (Ctrl+N)"
@@ -3711,6 +3831,8 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-openFile"
+                outlined: true
+                glyphPath: "M1.5 4 H6 L8 2.5 H14 V6 M1.5 4 V13.5 H13 L15.2 6.5 H5 L1.5 13.5"
                 text: "打开"
                 visible: root.workbench.shell.appHeader.entryCommands.visible
                 tooltipText: "打开已有工程文件 (Ctrl+O)"
@@ -3724,6 +3846,9 @@ ApplicationWindow {
 
             HyToolButton {
                 objectName: "topbar-save"
+                outlined: true
+                accent: root.projectDirty
+                glyphPath: "M2 2 H11 L14 5 V14 H2 Z M5 2 V6 H11 V2 M5 14 V10 H11 V14"
                 text: "保存"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSave
@@ -3732,6 +3857,8 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-saveAs"
+                outlined: true
+                glyphPath: "M2 2 H11 L14 5 V10 M2 2 V14 H8 M5 2 V6 H11 V2 M9 12 H15 M12 9 V15"
                 text: root.width < 1500 ? "另存" : "另存为"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canSaveAs
@@ -3745,6 +3872,8 @@ ApplicationWindow {
 
             HyToolButton {
                 objectName: "topbar-validate"
+                outlined: true
+                glyphPath: "M2 2 H14 V14 H2 Z M4.5 8 L7 10.5 L11.5 5.5"
                 text: "校验"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canValidate
@@ -3755,6 +3884,8 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-preview"
+                outlined: true
+                glyphPath: "M4 2 L13 8 L4 14 Z"
                 text: "预览"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPreview
@@ -3763,11 +3894,15 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-publish"
+                outlined: true
+                glyphPath: "M8 2 V10 M4.5 5.5 L8 2 L11.5 5.5 M2 10 V14 H14 V10"
                 text: root.width < 1500 ? "发布" : "发布准备"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPublish
                 tooltipText: enabled ? "进入发布准备" : ("不可发布：" + root.workbench.publish.reason)
                 onClicked: root.executeLifecycleAction("publish")
+            }
+                Item { Layout.fillWidth: true; visible: root.compactHeader }
             }
         }
     }
@@ -3797,6 +3932,7 @@ ApplicationWindow {
                 // 工程文件位置是环境事实，放在状态栏而非重复工程身份；完整路径见顶栏工程身份 ToolTip。
                 visible: root.workbench.identity.hasProject
                 text: String(root.workbench.identity.projectFileName || "")
+                Layout.maximumWidth: Math.min(260, root.width * 0.22)
                 color: HyTokens.textSecondary
                 font.family: HyTokens.fontCodeFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -3846,15 +3982,15 @@ ApplicationWindow {
             visible: root.workbench.shell.workspaceNav.visible
             Layout.preferredWidth: root.activityBarWidth
             Layout.fillHeight: true
-            color: HyTokens.surfacePanel
-            border.color: HyTokens.borderSubtle
+            color: HyTokens.surfacePanelAlt
+            border.color: HyTokens.borderStrong
             border.width: HyTokens.borderWidthDefault
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.topMargin: HyTokens.spaceSm
                 anchors.bottomMargin: HyTokens.spaceSm
-                spacing: HyTokens.spaceSm
+                spacing: root.height < 620 ? HyTokens.spaceXs : HyTokens.spaceSm
 
                 Repeater {
                     model: root.workspaceCatalog
@@ -3862,10 +3998,10 @@ ApplicationWindow {
                     delegate: Item {
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredHeight: root.activityButtonSize + 6
+                        Layout.preferredHeight: root.activityRowHeight
                         // 审计 P0-4：七工作区进键盘焦点链；checked 表达当前工作区（单选语义）。
                         objectName: "activity-" + modelData.id
-                        activeFocusOnTab: true
+                        activeFocusOnTab: root.workbench.shell.workspaceNav.interactive || modelData.id === "project"
                         Accessible.role: Accessible.Button
                         Accessible.name: modelData.label
                         Accessible.description: modelData.id !== "project" && !root.workbench.shell.workspaceNav.interactive
@@ -3873,30 +4009,37 @@ ApplicationWindow {
                         Accessible.checkable: true
                         Accessible.checked: root.activeWorkspaceId === modelData.id
                         Accessible.focusable: true
-                        Keys.onReturnPressed: root.activateWorkspace(modelData.id)
-                        Keys.onSpacePressed: root.activateWorkspace(modelData.id)
+                        Keys.onReturnPressed: { if (activeFocusOnTab) root.activateWorkspace(modelData.id) }
+                        Keys.onSpacePressed: { if (activeFocusOnTab) root.activateWorkspace(modelData.id) }
 
                         Rectangle {
                             id: activityButton
                             anchors.centerIn: parent
                             width: root.activityButtonSize
-                            height: root.activityButtonSize - 6
+                            height: root.activityRowHeight - 4
                             radius: HyTokens.radiusMd
                             color: root.activeWorkspaceId === parent.modelData.id
                                    ? HyTokens.selectionBackground
                                    : activityHover.hovered
                                      ? HyTokens.surfacePanelAlt
                                      : "transparent"
-                            border.color: root.activeWorkspaceId === parent.modelData.id
-                                          ? HyTokens.brandPrimary
-                                          : "transparent"
-                            border.width: HyTokens.borderWidthDefault
+                            border.color: parent.activeFocus || root.activeWorkspaceId === parent.modelData.id
+                                          ? HyTokens.brandPrimary : "transparent"
+                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.top: parent.top
+                                anchors.bottom: parent.bottom
+                                width: HyTokens.selectionBarWidth
+                                color: HyTokens.brandPrimary
+                                visible: root.activeWorkspaceId === activityButton.parent.modelData.id
+                            }
 
                             // 工作区矢量图标
                             Shape {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.top: parent.top
-                                anchors.topMargin: 7
+                                anchors.topMargin: root.height < 620 ? 2 : 6
                                 width: 24
                                 height: 24
                                 layer.enabled: true
@@ -3933,10 +4076,9 @@ ApplicationWindow {
                             }
 
                             Text {
-                                visible: root.width >= 1440
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 5
+                                anchors.bottomMargin: 3
                                 text: activityButton.parent.modelData.label
                                 color: root.activeWorkspaceId === activityButton.parent.modelData.id
                                        ? HyTokens.brandPrimary
@@ -3972,8 +4114,11 @@ ApplicationWindow {
 
         Rectangle {
             objectName: "contextPanelUnit"
-            visible: root.workbench.shell.contextPanel.visible
+            visible: root.workbench.shell.contextPanel.visible && root.effectiveContextWidth > 0
+            clip: true
             Layout.preferredWidth: root.effectiveContextWidth
+            Layout.minimumWidth: root.effectiveContextWidth
+            Layout.maximumWidth: root.effectiveContextWidth
             Layout.fillHeight: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
@@ -4096,7 +4241,7 @@ ApplicationWindow {
                 objectName: "editorTabBar"
                 visible: root.workbench.shell.editorTabs.visible
                 Layout.fillWidth: true
-                implicitHeight: root.workbench.shell.editorTabs.visible ? 34 : 0
+                implicitHeight: root.workbench.shell.editorTabs.visible ? 38 : 0
                 color: HyTokens.surfacePanel
                 border.width: root.workbench.shell.editorTabs.visible ? 1 : 0
                 border.color: HyTokens.borderSubtle
@@ -4135,14 +4280,34 @@ ApplicationWindow {
                                     readonly property bool isActiveTab: root.activeSessionKey === modelData.key
                                     readonly property bool isObjectTab: modelData.type === "object"
 
-                                    Layout.preferredHeight: 26
+                                    Layout.preferredHeight: 30
                                     Layout.alignment: Qt.AlignVCenter
+                                    activeFocusOnTab: true
+                                    Accessible.role: Accessible.Button
+                                    Accessible.name: editorSessionTab.modelData.title
+                                    Accessible.checkable: true
+                                    Accessible.checked: editorSessionTab.isActiveTab
+                                    onActiveFocusChanged: if (activeFocus) {
+                                        const left = editorSessionTab.x
+                                        const right = left + editorSessionTab.width
+                                        if (left < editorTabsFlick.contentX)
+                                            editorTabsFlick.contentX = left
+                                        else if (right > editorTabsFlick.contentX + editorTabsFlick.width)
+                                            editorTabsFlick.contentX = Math.min(right - editorTabsFlick.width,
+                                                Math.max(0, editorTabsFlick.contentWidth - editorTabsFlick.width))
+                                    }
                                     Layout.maximumWidth: 240
                                     Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 46 : 26))
                                     radius: 4
                                     color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
-                                    border.width: isActiveTab ? 1 : 0
-                                    border.color: HyTokens.borderSubtle
+                                    border.width: activeFocus ? HyTokens.focusRingWidth : (isActiveTab ? 1 : 0)
+                                    border.color: activeFocus ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                                    Rectangle {
+                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                        height: HyTokens.selectionBarThickness
+                                        color: HyTokens.brandPrimary
+                                        visible: editorSessionTab.isActiveTab
+                                    }
 
                                     Text {
                                         id: tabText
@@ -4171,8 +4336,7 @@ ApplicationWindow {
                                         TapHandler { onTapped: root.closeObjectTab(editorSessionTab.modelData.key) }
                                     }
 
-                                    TapHandler {
-                                        onTapped: {
+                                    function activateSession() {
                                             if (editorSessionTab.isObjectTab) {
                                                 root.activateObjectTab(editorSessionTab.modelData.kind,
                                                                        editorSessionTab.modelData.objectId,
@@ -4182,8 +4346,10 @@ ApplicationWindow {
                                             } else {
                                                 root.activatePage(editorSessionTab.modelData.pageId)
                                             }
-                                        }
                                     }
+                                    Keys.onReturnPressed: editorSessionTab.activateSession()
+                                    Keys.onSpacePressed: editorSessionTab.activateSession()
+                                    TapHandler { onTapped: editorSessionTab.activateSession() }
                                 }
                             }
                         }
@@ -4197,9 +4363,26 @@ ApplicationWindow {
 
                     // 固定动作区不随页签滚动；窄屏下仍可达。
                     HyToolButton {
+                        objectName: "toggleResourcePanel"
+                        outlined: true
+                        visible: root.workbench.shell.contextPanel.visible
+                        text: root.width < 1000 ? "资源" : (root.effectiveContextWidth > 0 ? "隐藏资源" : "显示资源")
+                        tooltipText: root.effectiveContextWidth > 0 ? "隐藏资源树" : "显示资源树"
+                        checkable: false
+                        onClicked: {
+                            if (root.effectiveContextWidth > 0) root.contextPanelExpanded = false
+                            else {
+                                root.contextPanelExpanded = true
+                                if (root.sideBudget < 460) root.inspectorExpanded = false
+                            }
+                        }
+                    }
+                    HyToolButton {
                         objectName: "toggleContextInspector"
+                        outlined: true
                         visible: root.workbench.shell.inspectorToggle.visible
-                        text: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
+                        text: root.width < 1000 ? "属性" : (root.inspectorExpanded ? "隐藏检查器" : "显示检查器")
+                        tooltipText: root.inspectorExpanded ? "隐藏检查器" : "显示检查器"
                         onClicked: root.inspectorExpanded = !root.inspectorExpanded
                     }
 
@@ -4217,7 +4400,7 @@ ApplicationWindow {
                         Text {
                             id: maturityText
                             anchors.centerIn: parent
-                            text: parent.maturity === "placeholder" ? "占位 · 未实现" : "草稿能力 · 工程事实未完整"
+                            text: parent.maturity === "placeholder" ? "当前不可用" : "部分能力"
                             font.pixelSize: 11
                             font.family: HyTokens.fontFamily
                             color: parent.maturity === "placeholder" ? HyTokens.textSecondary : HyTokens.stateWarning
@@ -4360,7 +4543,11 @@ ApplicationWindow {
                     onCreateFromTemplateRequested: function(key, name) { root.createFromTemplate(key, name) }
                     onOpenProjectRequested: root.requestOpenProjectFile()   // 标准文件对话框显式选择 .hy
                     onOpenSampleRequested: root.openTemplateCenter()
-                    onOpenRecentRequested: root.openRecentProject(filePath) // 继续最近工程时恢复上次有效上下文
+                    onOpenRecentRequested: root.openRecentProject(filePath) // 兼容旧入口
+                    onOpenRecentRecordRequested: function(recordKey) { root.openRecentRecord(recordKey) }
+                    onRecentFavoriteRequested: function(recordKey, selected) { root.setRecentFavorite(recordKey, selected) }
+                    onRemoveRecentRequested: function(recordKey) { root.removeMissingRecent(recordKey) }
+                    onRecentProbePriorityRequested: function(query, mode) { root.prioritizeRecentProbes(query, mode) }
                     onReturnCurrentProjectRequested: root.navigateTo("project.overview")
                     onCloseCurrentProjectRequested: root.requestCloseCurrentProject()
                     // welcome preview is an engineering action, not a shortcut to
@@ -4560,6 +4747,8 @@ ApplicationWindow {
                     // #1177 包 C：绑定真实工程结构（名称与画面），不再使用固定演示工程树。
                     projectName: root.currentProject ? (root.currentProject.name || "") : ""
                     realPages: root.realProjectPages
+                    startPageId: root.overviewEntryPageId
+                    onOpenPageManagerRequested: root.activatePage("pageManager")
                 }
             }
 
@@ -4852,19 +5041,31 @@ ApplicationWindow {
 
                     // 显示 runValidation 的真实结果；未运行校验时给出诚实的空状态，
                     // 不写「AT-02 / 后续任务接入」之类内部阶段说明。
-                    ColumnLayout {
+                    ScrollView {
+                        id: issueScroll
+                        objectName: "diagnosticsIssueScroll"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        Layout.margins: HyTokens.spaceMd
+                        Layout.margins: HyTokens.spaceSm
                         visible: root.workbench.shell.diagnostics.expanded
-                        spacing: HyTokens.spaceSm
-
+                        clip: true
+                        contentWidth: availableWidth
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        ColumnLayout {
+                            width: issueScroll.availableWidth
+                            spacing: HyTokens.spaceSm
                         Text {
                             Layout.fillWidth: true
                             visible: !root.validationRan || root.asNativeArray(root.validationErrors).length === 0
-                            text: root.workbench.lifecycle.summary || "当前工程暂无可展示的校验说明。"
-                            color: root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
-                                ? HyTokens.stateWarning : HyTokens.stateGood
+                            text: root.validationRan && !root.validationStale
+                                ? ("当前" + (root.projectDirty ? "编辑草稿" : "已保存工程") + "校验完成 · "
+                                   + root.asNativeArray(root.validationErrors).length + " 错误 / "
+                                   + root.asNativeArray(root.validationWarnings).length + " 警告"
+                                   + (root.projectDirty ? "；保存后方可预览或发布。" : ""))
+                                : (root.workbench.lifecycle.summary || "当前工程暂无可展示的校验说明。")
+                            color: !root.validationRan ? HyTokens.textSecondary
+                                : root.validationStale || root.asNativeArray(root.validationWarnings).length > 0
+                                    ? HyTokens.stateWarning : HyTokens.stateGood
                             font.family: HyTokens.fontFamily
                             font.pixelSize: HyTokens.fontSizeBody
                             wrapMode: Text.WordWrap
@@ -4877,22 +5078,26 @@ ApplicationWindow {
                             delegate: Text {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                text: "• " + String((modelData && modelData.message) ? modelData.message : "")
-                                    + ((modelData && (modelData.pageId || modelData.objectId)) ? "  ↩ 点击定位" : "")
+                                text: (modelData && modelData.level === "warning" ? "警告 · " : "错误 · ") + String((modelData && modelData.message) ? modelData.message : "")
+                                    + (root.issueLocationLabel(modelData) ? "  ↩ " + root.issueLocationLabel(modelData) : "")
                                 color: (modelData && modelData.level === "warning")
                                     ? HyTokens.stateWarning : HyTokens.stateCritical
                                 font.family: HyTokens.fontFamily
                                 font.pixelSize: HyTokens.fontSizeBody
                                 wrapMode: Text.WordWrap
+                                activeFocusOnTab: root.canLocateIssue(modelData)
+                                font.underline: activeFocus
+                                Keys.onReturnPressed: { if (activeFocusOnTab) root.jumpToIssue(modelData) }
+                                Keys.onSpacePressed: { if (activeFocusOnTab) root.jumpToIssue(modelData) }
                                 MouseArea {
                                     anchors.fill: parent
-                                    enabled: !!(modelData && (modelData.pageId || modelData.objectId))
+                                    enabled: root.canLocateIssue(modelData)
                                     cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                                     onClicked: root.jumpToIssue(modelData)
                                 }
                             }
                         }
-                        Item { Layout.fillHeight: true }
+                        }
                     }
                 }
             }
@@ -4905,7 +5110,10 @@ ApplicationWindow {
             // 检查器是否出现由 shell 单元契约决定；本层不再根据页面本地拼接可见性。
             visible: root.workbench.shell.inspector.visible && root.effectiveInspectorWidth > 0
             Layout.preferredWidth: visible ? root.effectiveInspectorWidth : 0
+            Layout.minimumWidth: visible ? root.effectiveInspectorWidth : 0
+            Layout.maximumWidth: visible ? root.effectiveInspectorWidth : 0
             Layout.fillHeight: true
+            clip: true
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderSubtle
             border.width: HyTokens.borderWidthDefault
@@ -5157,10 +5365,28 @@ ApplicationWindow {
                                     }
                                 }
 
-                                Text { text: "标题"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+                                Text {
+                                    text: "基本属性"
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizePanelTitle
+                                    font.weight: HyTokens.fontWeightTitle
+                                }
+                                Text { text: "标题"; color: HyTokens.textSecondary; font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeCaption }
                                 TextField {
                                     objectName: "inspLabel"
                                     Layout.fillWidth: true
+                                    implicitHeight: HyTokens.controlHeightMd
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeBody
+                                    color: HyTokens.textPrimary
+                                    selectByMouse: true
+                                    background: Rectangle {
+                                        color: HyTokens.surfacePanel
+                                        radius: HyTokens.radiusSm
+                                        border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                        border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                    }
                                     // 初值用只读显示名（label 为空时回退到资产 title），
                                     // 编辑仍写回 canonical label，不改变数据语义。
                                     text: (inspectorContainer.w && inspectorContainer.w.displayLabel)
@@ -5170,6 +5396,18 @@ ApplicationWindow {
                                     }
                                 }
 
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: HyTokens.borderWidthDefault
+                                    color: HyTokens.borderSubtle
+                                }
+                                Text {
+                                    text: "位置与尺寸（px）"
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizePanelTitle
+                                    font.weight: HyTokens.fontWeightTitle
+                                }
                                 GridLayout {
                                     columns: 2
                                     rowSpacing: HyTokens.spaceSm
@@ -5180,6 +5418,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspX"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: -10000; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.x : 0
                                         onValueModified: {
@@ -5190,6 +5438,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspY"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: -10000; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.y : 0
                                         onValueModified: {
@@ -5200,6 +5458,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspW"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: 8; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.w : 100
                                         onValueModified: {
@@ -5210,6 +5478,16 @@ ApplicationWindow {
                                     SpinBox {
                                         objectName: "inspH"
                                         Layout.fillWidth: true
+                                        implicitHeight: HyTokens.controlHeightMd
+                                        font.family: HyTokens.fontFamily
+                                        font.pixelSize: HyTokens.fontSizeBody
+                                        editable: true
+                                        background: Rectangle {
+                                            color: HyTokens.surfacePanel
+                                            radius: HyTokens.radiusSm
+                                            border.width: parent.activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                                            border.color: parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong
+                                        }
                                         from: 8; to: 10000
                                         value: inspectorContainer.w ? inspectorContainer.w.h : 100
                                         onValueModified: {

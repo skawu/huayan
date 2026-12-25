@@ -9,6 +9,8 @@
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS QuickTest)
 
+huayan_designer_create_test_objects()
+
 set(_ds_test_src "${HUAYAN_DESIGNER_TESTS_QML_DIR}")
 set(_ds_module_src "${HUAYAN_REPO_ROOT}/apps/common/qml/Huayan/DesignSystem")
 
@@ -190,8 +192,7 @@ endforeach()
 # ── 2o) #1222 Round-5：生产级会话污染回归（真实 HyDesignerWindow.qml 路径） ──
 add_executable(HuayanDesignerSessionContamination
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_session_contamination.cpp"
-    ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
-    ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
+    $<TARGET_OBJECTS:HuayanDesignerTestAuthority>
 )
 huayan_designer_test_common(HuayanDesignerSessionContamination)
 target_compile_definitions(HuayanDesignerSessionContamination PRIVATE
@@ -207,8 +208,7 @@ set_tests_properties(Designer.Persistence.SessionContamination PROPERTIES
 # ── 2p) #2717 TD-05：单一生产壳 Authority 分类 + 文档会话/仓库生命周期 + 乐观锁 ──
 add_executable(HuayanDesignerShellAuthoritySession
     "${HUAYAN_DESIGNER_TESTS_DIR}/tst_shell_authority_session.cpp"
-    ${HUAYAN_DESIGNER_CONTROLLER_SOURCES}
-    ${HUAYAN_DESIGNER_ENGINEERING_PACKAGE_SOURCES}
+    $<TARGET_OBJECTS:HuayanDesignerTestAuthority>
 )
 huayan_designer_test_common(HuayanDesignerShellAuthoritySession)
 target_compile_definitions(HuayanDesignerShellAuthoritySession PRIVATE

@@ -12,6 +12,8 @@
 // 只读断言，不改产品行为。
 
 #include <QGuiApplication>
+#include <QColor>
+#include <QEvent>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlComponent>
@@ -170,6 +172,9 @@ void checkIndustrialComponentState(QQmlEngine& engine)
         check(light->property("__effectiveState").toString() == QStringLiteral("warning"),
               "status light: stale is warning");
         light->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(light->property("__effectiveState").toString() == QStringLiteral("offline"),
+              "status light: unknown connection cannot show normal");
+        light->setProperty("tagConnectivity", QStringLiteral("connected"));
         check(light->property("__effectiveState").toString() == QStringLiteral("normal"),
               "status light: fresh Good restores actual state");
         light->setProperty("tagQuality", 1);
@@ -236,6 +241,12 @@ void checkIndustrialComponentState(QQmlEngine& engine)
               "pump: stale keeps historical bound value with explicit suffix, unbound remains dash");
 
         pump->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(!pump->property("__effectiveIsRunning").toBool()
+            && pump->property("statusText").toString().contains(QStringLiteral("未知")),
+            "pump: measurement-only binding never promotes configured running status");
+        bound.insert(QStringLiteral("isRunning"), true);
+        bound.insert(QStringLiteral("hasAlarm"), true);
+        pump->setProperty("boundProperties", bound);
         check(pumpText("pumpFlowValue") == QString::fromUtf8("12.5 m³/h")
                   && pumpText("pumpPressureValue") == QStringLiteral("0.4 MPa")
                   && pumpText("pumpRpmValue") == QString::fromUtf8("—")
@@ -255,6 +266,53 @@ void checkIndustrialComponentState(QQmlEngine& engine)
 
 // 七态语义必须按 canonical 三轴（observation/freshness/sampleQuality/connectivity）解析，
 // 不得用 legacy getTagInfo().quality 数字（其 1=Stale 与 canonical SampleQuality=Uncertain 冲突）。
+void checkEquipmentState(QQmlEngine& engine)
+{
+    for (const QString& kind : {QStringLiteral("Valve"), QStringLiteral("Tank")}) {
+        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/huayan/runtime/components/HyIndustrial%1Runtime.qml").arg(kind)));
+        QObject* widget = component.create();
+        check(widget != nullptr, "equipment actual registered QRC entry loads");
+        if (!widget) continue;
+        const QByteArray field = kind == QStringLiteral("Valve") ? "openPercent" : "level";
+        const QByteArray valid = kind == QStringLiteral("Valve") ? "hasOpen" : "hasLevel";
+        widget->setProperty(field.constData(), 0.0);
+        widget->setProperty("hasAlarm", false);
+        check(!widget->property(valid.constData()).toBool() && widget->property("statusText").toString().contains(QStringLiteral("无观测")),
+              "equipment configured default never becomes real sample");
+        widget->setProperty("tagFreshness", QStringLiteral("fresh"));
+        widget->setProperty("tagConnectivity", QStringLiteral("connected"));
+        widget->setProperty("tagQuality", 0);
+        QVariantMap bound{{QString::fromLatin1(field), true}};
+        widget->setProperty("boundProperties", bound);
+        const QString measurementOnly = widget->property("statusText").toString();
+        check(widget->property(valid.constData()).toBool() && measurementOnly.contains(QStringLiteral("0%"))
+            && measurementOnly.contains(QStringLiteral("告警未配置")), "legal zero and unconfigured alarm remain distinct");
+        bound.insert(QStringLiteral("hasAlarm"), true); widget->setProperty("boundProperties", bound);
+        widget->setProperty("hasAlarm", true);
+        check(widget->property("statusText").toString().contains(QStringLiteral("报警")), "valid observed alarm has explicit text");
+        widget->setProperty("hasAlarm", false);
+        const QString textBefore = widget->property("statusText").toString();
+        QQmlComponent theme(&engine);
+        theme.setData("import QtQuick\nQtObject { property color themeSuccess: '#112233'; property color themeMuted: '#112233'; property color themeDanger: '#112233'; property color themeWarning: '#112233' }", QUrl());
+        QObject* palette = theme.create();
+        check(palette && widget->setProperty("theme", QVariant::fromValue(palette)), "real alternative palette injected");
+        check(widget->property("statusText").toString() == textBefore && widget->property("statusColor").value<QColor>() == QColor(QStringLiteral("#112233")), "theme changes color only, not equipment semantics");
+        widget->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(!widget->property(valid.constData()).toBool() && widget->property("statusText").toString().contains(QStringLiteral("陈旧")), "stale values cannot be mistaken for live values");
+        widget->setProperty("tagFreshness", QStringLiteral("fresh")); widget->setProperty("tagQuality",1);
+        check(widget->property("statusText").toString().contains(QStringLiteral("BAD")), "Bad quality has explicit non-color indication");
+        widget->setProperty("tagQuality",0); widget->setProperty("tagConnectivity",QStringLiteral("unknown"));
+        check(widget->property("statusText").toString().contains(QStringLiteral("连接未知")), "unknown connectivity cannot claim normal");
+        widget->setProperty("tagConnectivity",QStringLiteral("disconnected"));
+        check(widget->property("statusText").toString().contains(QStringLiteral("离线")), "offline indication explicit");
+        widget->setProperty("tagConnectivity",QStringLiteral("connected")); widget->setProperty(field.constData(),QStringLiteral("0"));
+        check(!widget->property(valid.constData()).toBool() && widget->property("statusText").toString().contains(QStringLiteral("无效")), "numeric text cannot impersonate zero");
+        widget->setProperty("bindingEvaluationFailed",true);
+        check(widget->property("statusText").toString().contains(QStringLiteral("失败")), "binding evaluator failure visible");
+        delete widget; delete palette;
+    }
+}
+
 void checkTagMetadataStates(QQmlEngine& engine)
 {
     QQmlComponent comp(&engine, QUrl(QStringLiteral(
@@ -308,6 +366,268 @@ void checkTagMetadataStates(QQmlEngine& engine)
     delete w;
 }
 
+// The actual product resource URLs exercise the shared runtime entry, design
+// preview, and the real Designer host that loads the live asset. The in-process
+// test source below supplies controlled canonical tag states; it is not a
+// production fallback and never represents a physical device.
+void checkStatusLightSemantics(QQmlEngine& engine)
+{
+    auto instantiate = [&engine](const char* url) -> QObject* {
+        QQmlComponent component(&engine, QUrl(QString::fromLatin1(url)));
+        if (!component.isReady()) {
+            for (const auto& error : component.errors())
+                std::cout << error.toString().toStdString() << "\n";
+            check(false, std::string("status light resource ready: ") + url);
+            return nullptr;
+        }
+        QObject* result = component.create();
+        check(result != nullptr, std::string("status light component instantiated: ") + url);
+        return result;
+    };
+    auto text = [](QObject* light) {
+        auto* label = light->findChild<QObject*>(QStringLiteral("statusLightStateText"));
+        return label ? label->property("text").toString() : QString();
+    };
+
+    QObject* shared = instantiate("qrc:/apps/runtime/qml/components/common/HyStatusLight.qml");
+    QObject* preview = instantiate("qrc:/huayan/designer/components/HyIndustrialStatusLightPreview.qml");
+    if (!shared || !preview) {
+        delete shared;
+        delete preview;
+        return;
+    }
+    shared->setProperty("tagQuality", 0);
+    shared->setProperty("tagFreshness", QStringLiteral("fresh"));
+    shared->setProperty("tagConnectivity", QStringLiteral("connected"));
+    shared->setProperty("showLabel", false);
+    preview->setProperty("showLabel", false);
+    shared->setProperty("state", QStringLiteral("normal"));
+    preview->setProperty("state", QStringLiteral("normal"));
+    const QColor sharedGood = shared->property("stateColor").value<QColor>();
+    const QColor previewGood = preview->property("dotColor").value<QColor>();
+    struct StateCase { const char* raw; const char* expected; bool good; };
+    const StateCase cases[] = {
+        {"normal", "正常", true}, {"run", "正常", true}, {"运行", "正常", true},
+        {"true", "正常", true}, {"1", "正常", true}, {"stop", "停止", false},
+        {"false", "停止", false}, {"0", "停止", false}, {"故障", "告警", false},
+        {"warning", "预警", false}, {"offline", "离线", false},
+        {"disabled", "禁用", false}, {"", "未知状态", false},
+        {"garbage", "未知状态", false}, {"42", "未知状态", false}
+    };
+    for (const auto& c : cases) {
+        shared->setProperty("state", QString::fromUtf8(c.raw));
+        preview->setProperty("state", QString::fromUtf8(c.raw));
+        check(text(shared) == QString::fromUtf8(c.expected)
+              && text(preview) == QString::fromUtf8(c.expected)
+              && (shared->property("stateColor").value<QColor>() == sharedGood) == c.good
+              && (preview->property("dotColor").value<QColor>() == previewGood) == c.good,
+              std::string("shared/preview consistent state and non-color label: ") + c.raw);
+    }
+    shared->setProperty("state", QStringLiteral("normal"));
+    shared->setProperty("tagConnectivity", QStringLiteral("disconnected"));
+    check(text(shared) == QStringLiteral("离线")
+          && shared->property("stateColor").value<QColor>() != sharedGood,
+          "shared: disconnect suppresses retained Good value and label");
+    preview->setProperty("state", QStringLiteral("normal"));
+    preview->setProperty("offlinePreview", true);
+    check(text(preview) == QStringLiteral("无观测数据")
+          && preview->property("dotColor").value<QColor>() != previewGood,
+          "preview: offline overrides configured sample");
+    preview->setProperty("offlinePreview", false);
+    preview->setProperty("tagConnectivity", QStringLiteral("connected"));
+    preview->setProperty("tagFreshness", QStringLiteral("stale"));
+    check(text(preview).contains(QStringLiteral("陈旧")) && preview->property("dotColor").value<QColor>() != previewGood,
+          "isolated status light explicitly marks stale history, not configured normal");
+    preview->setProperty("tagFreshness", QStringLiteral("never-observed"));
+    check(text(preview) == QStringLiteral("无观测数据"), "isolated status light no observation overrides retained state");
+    preview->setProperty("tagFreshness", QString());
+    preview->setProperty("tagConnectivity", QString());
+    check(text(preview) == QStringLiteral("正常"), "leaving isolated status light replay restores design semantic");
+    delete shared;
+    delete preview;
+
+    for (const bool valve : {true, false}) {
+        QObject* equipment = instantiate(valve ? "qrc:/huayan/designer/components/HyIndustrialValvePreview.qml"
+                                             : "qrc:/huayan/designer/components/HyIndustrialTankPreview.qml");
+        if (!equipment) continue;
+        const char* value = valve ? "openPercent" : "level";
+        const char* valid = valve ? "hasOpen" : "hasLevel";
+        equipment->setProperty(value, 0.0);
+        equipment->setProperty("hasAlarm", false);
+        equipment->setProperty("tagConnectivity", QStringLiteral("connected"));
+        equipment->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(equipment->property(valid).toBool(), "isolated equipment accepts valid numeric zero");
+        equipment->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(equipment->property(valid).toBool() && equipment->property("statusText").toString().contains(QStringLiteral("陈旧")),
+              "isolated equipment stale retains history with explicit non-live status");
+        equipment->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(!equipment->property(valid).toBool() && equipment->property("statusText").toString() == QStringLiteral("无观测数据"),
+              "isolated equipment no observation suppresses configured numeric fact");
+        equipment->setProperty("tagFreshness", QString());
+        equipment->setProperty("tagConnectivity", QString());
+        check(equipment->property(valid).toBool() && !equipment->property("statusText").toString().contains(QStringLiteral("陈旧")),
+              "design equipment restored when isolated scenario is removed");
+        delete equipment;
+    }
+
+    QQmlComponent controlled(&engine);
+    controlled.setData(R"(
+        import QtQuick
+        QtObject {
+            property var samples: ({})
+            signal tagValueChanged(string name, var value)
+            signal tagQualityChanged(string name, int quality, string qualityString)
+            signal tagRuntimeStateChanged(string name)
+            signal tagAdded(string name)
+            signal tagRemoved(string name)
+            function getTagCurrentState(name) { return samples[name] || ({}) }
+            function setSample(name, info) {
+                const next = Object.assign({}, samples)
+                next[name] = info
+                samples = next
+                tagRuntimeStateChanged(name)
+            }
+            function removeSample(name) {
+                const next = Object.assign({}, samples)
+                delete next[name]
+                samples = next
+                tagRemoved(name)
+            }
+        }
+    )", QUrl(QStringLiteral("qrc:/tests/StatusLightControlledSource.qml")));
+    QObject* source = controlled.create();
+    check(source != nullptr, "controlled canonical source instantiated");
+    if (!source) return;
+    engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), source);
+    auto evaluate = [source](const QString& code) {
+        QQmlExpression expr(QQmlEngine::contextForObject(source), source, code);
+        expr.evaluate();
+        if (expr.hasError()) std::cout << expr.error().toString().toStdString() << "\n";
+        return !expr.hasError();
+    };
+    const QString good = QStringLiteral("{value:'run',freshness:'fresh',sampleQuality:'good',connectivity:'connected'}");
+    check(evaluate(QStringLiteral("setSample('motor_status',%1); setSample('asset_status',%1)").arg(good)),
+          "controlled source seeded two distinct tags");
+
+    QObject* host = instantiate("qrc:/apps/designer/qml/components/HyComponentHost.qml");
+    if (host) {
+        auto metadata = [](const QVariantList& bindings) {
+            return QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("IndustrialStatusLight")},
+                {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialStatusLightPreview.qml")},
+                {QStringLiteral("bindingModels"), bindings}
+            };
+        };
+        host->setProperty("componentMetadata", metadata({}));
+        host->setProperty("componentProperties", QVariantMap{
+            {QStringLiteral("state"), QStringLiteral("normal")},
+            {QStringLiteral("on"), true},
+            {QStringLiteral("status"), QStringLiteral("normal")}
+        });
+        host->setProperty("livePreview", true);
+        QCoreApplication::processEvents();
+        QObject* label = host->findChild<QObject*>(QStringLiteral("statusLightStateText"));
+        check(label && host->property("ready").toBool(), "actual Designer host loads live state light");
+        auto hostText = [&host] {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::processEvents();
+            auto* rendered = host->findChild<QObject*>(QStringLiteral("statusLightStateText"));
+            return rendered ? rendered->property("text").toString() : QString();
+        };
+        check(hostText() == QStringLiteral("无观测数据"),
+              "unbound live host ignores configured example and motor_status");
+        const QVariantMap binding{
+            {QStringLiteral("sourceRef"), QStringLiteral("asset_status")},
+            {QStringLiteral("targetProperty"), QStringLiteral("state")}
+        };
+        host->setProperty("componentMetadata", metadata({binding}));
+        check(hostText() == QStringLiteral("正常"), "exact project binding restores fresh Good state");
+        auto hostColor = [&host] {
+            auto* rendered = host->findChild<QObject*>(QStringLiteral("statusLightStateText"));
+            return rendered ? rendered->property("color").value<QColor>() : QColor();
+        };
+        const QColor liveGood = hostColor();
+        check(liveGood.isValid(), "live host rendered an actual good-state color");
+        check(evaluate(QStringLiteral("setSample('asset_status',{value:'garbage',freshness:'fresh',sampleQuality:'good',connectivity:'connected'})"))
+              && hostText() == QStringLiteral("未知状态") && hostColor() != liveGood,
+              "fresh Good with invalid state is unknown and not green");
+        check(evaluate(QStringLiteral("setSample('asset_status',{value:'run',freshness:'fresh',sampleQuality:'good',connectivity:'disconnected'})"))
+              && hostText() == QStringLiteral("离线") && hostColor() != liveGood,
+              "connectivity-only notification removes false normal");
+        check(evaluate(QStringLiteral("setSample('asset_status',{value:'run',freshness:'stale',sampleQuality:'good',connectivity:'connected'})"))
+              && hostText().contains(QStringLiteral("待新样本")) && hostColor() != liveGood,
+              "reconnect stale is not live Good");
+        check(evaluate(QStringLiteral("setSample('asset_status',%1)").arg(good))
+              && hostText() == QStringLiteral("正常"), "new connected sample restores normal");
+        check(evaluate(QStringLiteral("setSample('asset_status',{value:'run',freshness:'fresh',sampleQuality:'bad',connectivity:'connected'})"))
+              && hostText() == QStringLiteral("数据质量·BAD"), "bad sample does not remain green");
+        check(evaluate(QStringLiteral("removeSample('asset_status')"))
+              && hostText() == QStringLiteral("无观测数据"), "removed source clears retained value");
+        check(evaluate(QStringLiteral("setSample('asset_status',%1)").arg(good))
+              && hostText() == QStringLiteral("正常"), "re-added state source resolves normally");
+        host->setProperty("componentMetadata", metadata({}));
+        check(hostText() == QStringLiteral("无观测数据"), "cleared binding removes previous sample");
+        host->setProperty("componentMetadata", metadata({binding, binding}));
+        check(hostText() == QStringLiteral("无观测数据"), "ambiguous multiple state sources fail closed");
+        QVariantMap transformed = binding;
+        transformed[QStringLiteral("sourcePath")] = QStringLiteral("other");
+        host->setProperty("componentMetadata", metadata({transformed}));
+        check(hostText() == QStringLiteral("无观测数据"), "unsupported source path fails closed");
+        host->setProperty("livePreview", false);
+        check(hostText() == QStringLiteral("正常"), "configured preview remains explicitly separate");
+        host->setProperty("componentProperties", QVariantMap());
+        check(hostText() == QStringLiteral("未知状态"), "removed configured state does not retain old example");
+        delete host;
+    }
+    QObject* pumpHost = instantiate("qrc:/apps/designer/qml/components/HyComponentHost.qml");
+    if (pumpHost) {
+        const auto bindingFor = [](const QString& sourceName, const QString& field) {
+            return QVariantMap{{QStringLiteral("sourceRef"), sourceName},
+                               {QStringLiteral("targetProperty"), field}};
+        };
+        const auto pumpMeta = [](const QVariantList& bindings) {
+            return QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("IndustrialPump")},
+                {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialPumpPreview.qml")},
+                {QStringLiteral("bindingModels"), bindings}};
+        };
+        pumpHost->setProperty("componentMetadata", pumpMeta({}));
+        pumpHost->setProperty("componentProperties", QVariantMap{
+            {QStringLiteral("isRunning"), true}, {QStringLiteral("hasAlarm"), false},
+            {QStringLiteral("currentState"), 0}});
+        pumpHost->setProperty("livePreview", true);
+        auto pumpText = [&pumpHost] {
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+            QCoreApplication::processEvents();
+            auto* rendered = pumpHost->findChild<QObject*>(QStringLiteral("pumpLiveStatusText"));
+            return rendered ? rendered->property("text").toString() : QString();
+        };
+        check(pumpHost->property("ready").toBool() && pumpText().contains(QStringLiteral("未知")),
+              "actual Designer live pump never reads default configured running state");
+        check(evaluate(QStringLiteral("setSample('pump_flow',{value:0,freshness:'fresh',sampleQuality:'good',connectivity:'connected'})")),
+              "controlled pump flow zero");
+        const QVariantMap flowBinding = bindingFor(QStringLiteral("pump_flow"), QStringLiteral("flowRate"));
+        pumpHost->setProperty("componentMetadata", pumpMeta({flowBinding}));
+        check(pumpText().contains(QStringLiteral("未知")), "measurement-only Good not inferred as running");
+        const QVariantMap runningBinding = bindingFor(QStringLiteral("pump_running"), QStringLiteral("isRunning"));
+        const QVariantMap alarmBinding = bindingFor(QStringLiteral("pump_alarm"), QStringLiteral("hasAlarm"));
+        pumpHost->setProperty("componentMetadata", pumpMeta({flowBinding, runningBinding, alarmBinding}));
+        check(evaluate(QStringLiteral("setSample('pump_running',{value:true,freshness:'fresh',sampleQuality:'good',connectivity:'connected'}); setSample('pump_alarm',{value:false,freshness:'fresh',sampleQuality:'good',connectivity:'connected'})"))
+              && pumpText() == QStringLiteral("运行"), "correct fresh Good bindings produce visible running state");
+        check(evaluate(QStringLiteral("setSample('pump_running',{value:true,freshness:'stale',sampleQuality:'good',connectivity:'connected'})"))
+              && pumpText().contains(QStringLiteral("待新样本")), "reconnect stale pump is not running");
+        check(evaluate(QStringLiteral("setSample('pump_running',{value:false,freshness:'fresh',sampleQuality:'good',connectivity:'connected'})"))
+              && pumpText() == QStringLiteral("停止"), "fresh false is distinct from unknown");
+        check(evaluate(QStringLiteral("removeSample('pump_running')"))
+              && !pumpText().isEmpty() && pumpText() != QStringLiteral("停止"), "removed source clears previous running fact");
+        pumpHost->setProperty("componentMetadata", pumpMeta({}));
+        check(pumpText().contains(QStringLiteral("未知")), "unbound reused live pump clears previous source");
+        delete pumpHost;
+    }
+    engine.rootContext()->setContextProperty(QStringLiteral("tagManager"), static_cast<QObject*>(nullptr));
+    delete source;
+}
+
 }  // namespace
 
 int main(int argc, char** argv)
@@ -354,7 +674,9 @@ int main(int argc, char** argv)
 
     checkMetricDisplay(engine);
     checkIndustrialComponentState(engine);
+    checkEquipmentState(engine);
     checkTagMetadataStates(engine);
+    checkStatusLightSemantics(engine);
 
     std::cout << (g_failures == 0 ? "ALL PASS" : "FAILURES") << ": "
               << g_failures << " failure(s)\n";

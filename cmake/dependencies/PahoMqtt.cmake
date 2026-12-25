@@ -89,6 +89,86 @@ set(CMAKE_AUTORCC OFF)
 add_subdirectory(${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c
                  ${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c)
 
+
+# Paho v1.3.16 (locked 4a939ddb...) uses DWORD* for the Win32-only
+# MQTTAsync_init local rc, but the thread API takes int*. GCC 15+ rejects it.
+# Upstream cfa4620c72c8d93ded04be602d367d886512dfc9 (#1666) changes
+# exactly that declaration to int. Keep the submodule and dependency lock
+# unchanged. Only the MinGW build compiles one verified, generated translation
+# unit; never modify a checkout, disable an incompatible-pointer diagnostic,
+# or substitute an unreviewed upstream version.
+if(MINGW)
+    file(READ "${CMAKE_SOURCE_DIR}/depends/dependencies.lock.json" _paho_lock)
+    string(JSON _paho_dep_count LENGTH "${_paho_lock}" dependencies)
+    math(EXPR _paho_last "${_paho_dep_count} - 1")
+    set(_paho_locked_commit "")
+    foreach(_paho_index RANGE ${_paho_last})
+        string(JSON _paho_name GET "${_paho_lock}" dependencies ${_paho_index} name)
+        if(_paho_name STREQUAL "paho.mqtt.c")
+            string(JSON _paho_locked_commit GET "${_paho_lock}" dependencies ${_paho_index} commit)
+            break()
+        endif()
+    endforeach()
+    if(NOT _paho_locked_commit STREQUAL "4a939ddb01eea581a32fd6f0adcfee51b91d2601")
+        message(FATAL_ERROR "Paho MinGW compatibility fix only applies to the reviewed dependency lock.")
+    endif()
+    set(_paho_source "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c/src/MQTTAsync.c")
+    file(READ "${_paho_source}" _paho_text)
+    # A Windows checkout may use CRLF; audit the canonical LF Git blob bytes.
+    string(REPLACE "\r\n" "\n" _paho_text "${_paho_text}")
+    string(SHA256 _paho_original_sha "${_paho_text}")
+    if(NOT _paho_original_sha STREQUAL "05afa772499f442c318595f6cf640b9d0535e9484ec51da5ea59994e8f30494f")
+        message(FATAL_ERROR "Paho MinGW compatibility fix source changed; re-audit locked dependency and upstream #1666.")
+    endif()
+    string(REPLACE "\tDWORD rc = 0;" "\tint rc = 0;" _paho_fixed "${_paho_text}")
+    string(SHA256 _paho_fixed_sha "${_paho_fixed}")
+    if(NOT _paho_fixed_sha STREQUAL "7448b3e357b521a9662a22c5ca5ad5876a67f3fd60cc80f44307b508d1421166")
+        message(FATAL_ERROR "Paho MinGW compatibility fix did not produce the exact reviewed source.")
+    endif()
+
+    set(_paho_compat_dir "${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c/huayan-mingw-compat")
+    set(_paho_compat_source "${_paho_compat_dir}/MQTTAsync.c")
+    file(MAKE_DIRECTORY "${_paho_compat_dir}")
+    set(_paho_existing_sha "")
+    if(EXISTS "${_paho_compat_source}")
+        file(SHA256 "${_paho_compat_source}" _paho_existing_sha)
+    endif()
+    if(NOT _paho_existing_sha STREQUAL _paho_fixed_sha)
+        file(WRITE "${_paho_compat_source}" "${_paho_fixed}")
+    endif()
+    # Reconfigure when either the locked original or generated unit changes.
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/depends/dependencies.lock.json"
+        "${_paho_source}" "${_paho_compat_source}")
+
+    set(_paho_patched_targets 0)
+    foreach(_paho_target paho-mqtt3a paho-mqtt3a-static paho-mqtt3as paho-mqtt3as-static)
+        if(NOT TARGET ${_paho_target})
+            continue()
+        endif()
+        get_target_property(_paho_sources ${_paho_target} SOURCES)
+        set(_paho_updated_sources)
+        set(_paho_source_count 0)
+        foreach(_paho_entry IN LISTS _paho_sources)
+            if(_paho_entry STREQUAL "MQTTAsync.c" OR _paho_entry STREQUAL _paho_source)
+                list(APPEND _paho_updated_sources "${_paho_compat_source}")
+                math(EXPR _paho_source_count "${_paho_source_count} + 1")
+            else()
+                list(APPEND _paho_updated_sources "${_paho_entry}")
+            endif()
+        endforeach()
+        if(NOT _paho_source_count EQUAL 1)
+            message(FATAL_ERROR "Unexpected Paho async target source layout: ${_paho_target}")
+        endif()
+        set_property(TARGET ${_paho_target} PROPERTY SOURCES "${_paho_updated_sources}")
+        math(EXPR _paho_patched_targets "${_paho_patched_targets} + 1")
+    endforeach()
+    if(_paho_patched_targets EQUAL 0)
+        message(FATAL_ERROR "Paho MinGW compatibility fix found no async target")
+    endif()
+    message(STATUS "Paho MinGW source correction: locked 4a939ddb + upstream cfa4620c, ${_paho_fixed_sha}, targets=${_paho_patched_targets}")
+endif()
+
 set(CMAKE_AUTOMOC "${_huayan_paho_saved_automoc}")
 set(CMAKE_AUTOUIC "${_huayan_paho_saved_autouic}")
 set(CMAKE_AUTORCC "${_huayan_paho_saved_autorcc}")
@@ -109,43 +189,3 @@ foreach(_huayan_paho_target
     endif()
 endforeach()
 unset(_huayan_paho_target)
-
-# Paho 1.3.16 uses DWORD for the Windows MQTTAsync_init return variable,
-# but the mutex/event APIs take int*. GCC 14+ rejects the mismatch.
-# Upstream cfa4620c72c8d93ded04be602d367d886512dfc9 fixes exactly this
-# declaration. Backport without editing the locked submodule or weakening
-# compiler diagnostics; generate only the affected translation unit.
-if(MINGW AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-    set(_paho_async_src "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c/src/MQTTAsync.c")
-    file(READ "${_paho_async_src}" _paho_async_text)
-    string(REPLACE "\r\n" "\n" _paho_async_text "${_paho_async_text}")
-    set(_paho_before "int MQTTAsync_init(void)\n{\n\tDWORD rc = 0;")
-    set(_paho_after "int MQTTAsync_init(void)\n{\n\tint rc = 0;")
-    string(FIND "${_paho_async_text}" "${_paho_before}" _paho_before_pos)
-    if(NOT _paho_before_pos EQUAL -1)
-        string(REPLACE "${_paho_before}" "${_paho_after}" _paho_patched "${_paho_async_text}")
-        set(_paho_patch_dir "${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c/huayan-compat")
-        file(MAKE_DIRECTORY "${_paho_patch_dir}")
-        file(CONFIGURE OUTPUT "${_paho_patch_dir}/MQTTAsync.c"
-            CONTENT "${_paho_patched}" @ONLY)
-        foreach(_target IN ITEMS paho-mqtt3a paho-mqtt3a-static paho-mqtt3as paho-mqtt3as-static)
-            if(TARGET ${_target})
-                # Paho 1.3.16 lists MQTTAsync.c in this target's own src
-                # directory; preserve every other source and dependency.
-                get_target_property(_paho_sources ${_target} SOURCES)
-                if(NOT "MQTTAsync.c" IN_LIST _paho_sources)
-                    message(FATAL_ERROR "Paho async target source layout changed: ${_target}; review compatibility backport")
-                endif()
-                list(REMOVE_ITEM _paho_sources "MQTTAsync.c")
-                list(APPEND _paho_sources "${_paho_patch_dir}/MQTTAsync.c")
-                set_property(TARGET ${_target} PROPERTY SOURCES "${_paho_sources}")
-                target_include_directories(${_target} PRIVATE "${CMAKE_SOURCE_DIR}/depends/paho.mqtt.c/src")
-            endif()
-        endforeach()
-    else()
-        string(FIND "${_paho_async_text}" "${_paho_after}" _paho_after_pos)
-        if(_paho_after_pos EQUAL -1)
-            message(FATAL_ERROR "Paho Windows MQTTAsync_init changed; review the upstream GCC fix before building")
-        endif()
-    endif()
-endif()

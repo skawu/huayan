@@ -8,7 +8,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Huayan.DesignSystem 1.0
-import "../components"
 import "../components" as DesignerComponents
 
 Rectangle {
@@ -75,9 +74,13 @@ Rectangle {
             return ref && String(ref.projectId || "") === String(p.projectId)
                 && Number(ref.revision) === root.editingRevision && pageIds.has(String(ref.pageId || ""))
         })
+        // Freeze identity/type/unit only. Actual tag values and qualities are
+        // not an isolated simulation input, even when present in the document.
+        const tags = (p.tags || []).map(t => ({id: String(t.id || ""), name: String(t.name || ""),
+            dataType: String(t.dataType || ""), unit: String(t.unit || "")}))
         return { key: root.sourceRevisionKey, projectId: String(p.projectId), filePath: root.projectFilePath,
                  revision: root.editingRevision, validationKey: root.validationFactKey,
-                 entryPageId: String(p.entryPageId || ""), pages: pages, memberRefs: refs }
+                 entryPageId: String(p.entryPageId || ""), pages: pages, memberRefs: refs, tags: tags }
     }
     readonly property string inputSignature: root.currentInput ? JSON.stringify(root.currentInput) : ""
     readonly property string selectedRevision: root.sourceRevisionKey
@@ -179,13 +182,35 @@ Rectangle {
     }
     property var simulateValue: root._fallbackSimulate
 
+    function sampleTag(ref, idOnly) {
+        const tags = root.activeInput ? root.activeInput.tags : []
+        if (!ref) return null
+        const matches = tags.filter(t => t.id === ref || (!idOnly && t.name === ref))
+        if (matches.length !== 1) return null
+        const tag = matches[0]
+        if (["double", "int", "bool", "string"].indexOf(tag.dataType) < 0) return null
+        if (tag.id && tags.filter(t => t.id === tag.id).length !== 1) return null
+        return tag
+    }
+    function sampleKey(tag) {
+        return !tag ? "" : tag.id ? "point::" + tag.id : tag.name ? "tag::" + tag.name : ""
+    }
+    function sourceForKey(key) {
+        if (key.indexOf("point::") === 0) return root.sampleTag(key.slice(7), true)
+        if (key.indexOf("tag::") === 0) return root.sampleTag(key.slice(5), false)
+        return null
+    }
     function ordinaryKey(bm) {
         if (!bm || bm.enabled === false || !bm.sourceRef || !bm.targetProperty
                 || (bm.sourceType && bm.sourceType !== "tag")
                 || (bm.sourcePath && bm.sourcePath !== "value")
                 || bm.transformExpression)
             return ""
-        return "tag::" + String(bm.sourceRef)
+        return root.sampleKey(root.sampleTag(String(bm.sourceRef), false))
+    }
+    function memberPointKey(ref) {
+        return ref && ref.connectionId && ref.status !== "disabled"
+            ? root.sampleKey(root.sampleTag(String(ref.pointId || ""), true)) : ""
     }
     function bindingRows(pageId) {
         const input = root.activeInput
@@ -203,7 +228,8 @@ Rectangle {
                 for (const ref of input.memberRefs || []) {
                     if (String(ref.pageId) !== page.id || String(ref.widgetId) !== item.id
                             || !ref.pointId || !ref.connectionId || ref.status === "disabled") continue
-                    const key = "point::" + String(ref.pointId)
+                    const key = root.memberPointKey(ref)
+                    if (!key) continue
                     out.push({pageId: page.id, objectId: item.id,
                               tag: String(ref.targetProperty || "成员") + " · " + String(ref.pointId) + "（模拟）",
                               key: key, simKey: key})
@@ -212,45 +238,95 @@ Rectangle {
         }
         return out
     }
+    function generateSample(key, tick) {
+        const source = root.sourceForKey(key)
+        if (!source) return null
+        // simulateValue is the local deterministic fixture generator, not a
+        // parser of received field data. Derive one typed sample per source.
+        const token = /^模拟 (\d+)$/.exec(String(root.simulateValue(key + "|" + tick, "")))
+        if (!token) return null
+        const n = Number(token[1])
+        if (!Number.isFinite(n)) return null
+        if (source.dataType === "bool") return n % 2 === 0
+        if (source.dataType === "int") return n
+        if (source.dataType === "string") return "模拟 " + n
+        if (source.dataType !== "double") return null
+        // These are isolated illustrative ranges only; no process limits or
+        // actual readings are inferred. Unit comes from the frozen source.
+        switch (source.unit) {
+        case "MPa": return Number((0.4 + (n % 96) / 100).toFixed(2))
+        case "m³/h": case "m3/h": return 18 + (n % 82)
+        case "%": return n % 101
+        case "℃": case "°C": return 20 + (n % 60)
+        case "RPM": case "rpm": return 600 + n * 12
+        default: return n / 10
+        }
+    }
     function fillSamples() {
         const next = {}
         if (root.running && root.effectiveScenario !== "missing") {
             const tick = root.effectiveScenario === "stale" ? 0 : root.tickCount
-            for (const row of root.bindingRows()) {
-                if (next[row.key] === undefined)
-                    next[row.key] = root.simulateValue(row.key + "|" + tick, "")
-            }
+            for (const row of root.bindingRows())
+                if (next[row.key] === undefined) next[row.key] = root.generateSample(row.key, tick)
         }
         root.liveValues = next
     }
+    function hasSample(key) {
+        return root.running && key && root.liveValues[key] !== undefined && root.liveValues[key] !== null
+    }
     function simulatedPropertyValue(modelData, bm) {
         const key = String(bm.simKey || "") || root.ordinaryKey(bm)
-        if (!key || root.effectiveScenario === "missing" || root.liveValues[key] === undefined)
-            return null
+        if (!root.hasSample(key)) return null
         const raw = root.liveValues[key]
         const target = String(bm.targetProperty || "")
-        const match = /(\d+)/.exec(String(raw))
-        if (!match) return null
-        const n = parseInt(match[1], 10)
-        if (["isRunning", "hasAlarm", "on", "enabled"].indexOf(target) >= 0) return n % 3 === 0
-        if (target === "state") return n % 3 === 0 ? "warning" : n % 2 === 0 ? "normal" : "stopped"
-        if (target === "dischargePressure" || target.indexOf("Pressure") >= 0)
-            return (0.4 + (n % 96) / 100).toFixed(2)
-        if (target === "flowRate" || target.indexOf("Flow") >= 0) return (18 + (n % 82)).toFixed(1)
-        if (target === "level" || target.indexOf("Level") >= 0) return 25 + (n % 70)
-        if (target === "opening" || target.indexOf("Open") >= 0) return n % 101
-        if (target === "temperature" || target.indexOf("Temperature") >= 0) return (20 + (n % 60)).toFixed(1)
+        const finite = typeof raw === "number" && Number.isFinite(raw)
+        // Do not derive a separate measurement or device state for each
+        // target. Incompatible target types remain unobserved; all compatible
+        // bindings consume one canonical source value.
+        if (["isRunning", "hasAlarm", "on", "enabled", "showLabel", "emphasis"].indexOf(target) >= 0)
+            return typeof raw === "boolean" ? raw : null
+        if (["openPercent", "valveOpening", "opening", "level"].indexOf(target) >= 0)
+            return finite && raw >= 0 && raw <= 100 ? raw : null
+        if (target === "currentState") return finite && Number.isInteger(raw) && raw >= 0 && raw <= 3 ? raw : null
+        if (["dischargePressure", "flowRate", "temperature", "rpm", "capacity"].indexOf(target) >= 0
+                || target === "value" && modelData && modelData.assetId === "component.industrial.metric-card")
+            return finite ? raw : null
+        // Status values use the normal shared vocabulary; an arbitrary mock
+        // text or out-of-range state is unknown, not synthesized as running.
+        if (target === "state" || target === "status")
+            return typeof raw === "string" || typeof raw === "boolean" || finite && (raw === 0 || raw === 1) ? raw : null
         return raw
+    }
+    function statusAwarePreview(modelData) {
+        return ["component.industrial.pump", "component.industrial.valve",
+                "component.industrial.tank", "component.industrial.status-light"].indexOf(
+                    String((modelData || {}).assetId || "")) >= 0
     }
     function simulatedComponentProperties(modelData) {
         const out = Object.assign({}, (modelData && modelData.componentProperties) || {})
+        if (root.running && root.statusAwarePreview(modelData)) {
+            // Configuration examples are not observations. Only an eligible
+            // canonical binding or member reference may populate sample facts.
+            const asset = String(modelData.assetId || "")
+            const fields = asset === "component.industrial.pump"
+                ? ["isRunning", "hasAlarm", "dischargePressure", "flowRate", "rpm", "valveOpening"]
+                : asset === "component.industrial.valve" ? ["openPercent", "hasAlarm"]
+                : asset === "component.industrial.tank" ? ["level", "temperature", "hasAlarm"] : ["state"]
+            for (const field of fields) out[field] = null
+            if (asset === "component.industrial.pump") out.currentState = -1
+            if (asset === "component.industrial.status-light") {
+                out.status = "unknown"
+                out.on = false
+            }
+        }
         const objectId = String((modelData && modelData.id) || "")
         const pageId = String((modelData && modelData.pageId) || root.activePageId)
         let simulated = 0
         for (const b of (modelData && modelData.bindingModels) || []) {
             if (b && b.targetProperty && b.enabled !== false) {
-                out[b.targetProperty] = root.simulatedPropertyValue(modelData, b)
-                if (root.ordinaryKey(b)) ++simulated
+                const value = root.simulatedPropertyValue(modelData, b)
+                out[b.targetProperty] = value
+                if (value !== null && value !== undefined) ++simulated
             }
         }
         const refs = root.activeInput ? root.activeInput.memberRefs : []
@@ -261,19 +337,25 @@ Rectangle {
             if (!ref.pointId || !ref.connectionId || ref.status === "disabled") {
                 continue
             }
-            out[prop] = root.simulatedPropertyValue(modelData, {targetProperty: prop, simKey: "point::" + ref.pointId})
-            ++simulated
+            const value = root.simulatedPropertyValue(modelData, {targetProperty: prop, simKey: root.memberPointKey(ref)})
+            out[prop] = value
+            if (value !== null && value !== undefined) ++simulated
         }
-        if (root.running && simulated > 0 && modelData && modelData.assetId === "component.industrial.pump") {
-            out.tagFreshness = root.effectiveScenario === "normal" ? "fresh"
-                : root.effectiveScenario === "stale" ? "stale" : "never-observed"
+        if (root.running && root.statusAwarePreview(modelData)) {
+            const observed = simulated > 0 && root.effectiveScenario !== "missing"
+            out.tagFreshness = !observed ? "never-observed"
+                : root.effectiveScenario === "stale" ? "stale" : "fresh"
             // This is the isolated sample channel, never the real connection.
-            out.tagConnectivity = root.effectiveScenario === "missing" ? "unknown" : "connected"
+            out.tagConnectivity = observed ? "connected" : "unknown"
         }
         return out
     }
     function hasUnsupportedInput(item) {
-        return (item.bindingModels || []).some(b => b && b.enabled !== false && !root.ordinaryKey(b))
+        if ((item.bindingModels || []).some(b => b && b.enabled !== false && !root.ordinaryKey(b))) return true
+        const refs = root.activeInput ? root.activeInput.memberRefs : []
+        return refs.some(ref => String(ref.pageId) === String(item.pageId)
+            && String(ref.widgetId) === String(item.id) && ref.status !== "disabled"
+            && !root.memberPointKey(ref))
     }
     function _canvasBounds() {
         const p = root.selectedPage || {}
@@ -336,7 +418,8 @@ Rectangle {
                     id: runStateText
                     anchors.centerIn: parent
                     text: root.running ? "隔离模拟运行中" : root.invalidatedReason ? "结果已失效" : "已停止"
-                    color: root.running && root.effectiveScenario === "normal" ? HyTokens.stateGood : HyTokens.textSecondary
+                    color: root.running && root.effectiveScenario === "normal"
+                        && Object.keys(root.liveValues).some(key => root.hasSample(key)) ? HyTokens.stateGood : HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
@@ -627,7 +710,7 @@ Rectangle {
                                         font.pixelSize: 10
                                     }
                                     Text {
-                                        text: root.running ? (root.liveValues[modelData.key] || "—") : "—"
+                                        text: root.hasSample(modelData.key) ? String(root.liveValues[modelData.key]) : "—"
                                         color: HyTokens.textPrimary
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 16
@@ -641,10 +724,10 @@ Rectangle {
                                         spacing: 4
                                         Rectangle {
                                             width: 8; height: 8; radius: 4
-                                            color: root.running && root.effectiveScenario === "normal" ? HyTokens.stateGood : HyTokens.textSecondary
+                                            color: root.hasSample(modelData.key) && root.effectiveScenario === "normal" ? HyTokens.stateGood : HyTokens.textSecondary
                                         }
                                         Text {
-                                            text: root.running && root.effectiveScenario === "normal" ? "good (sim)" : "unknown (sim)"
+                                            text: root.hasSample(modelData.key) && root.effectiveScenario === "normal" ? "good (sim)" : "unknown (sim)"
                                             color: HyTokens.textSecondary
                                             font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
@@ -657,8 +740,8 @@ Rectangle {
                                             color: root.running ? HyTokens.brandPrimary : HyTokens.textSecondary
                                         }
                                         Text {
-                                            text: root.running && root.effectiveScenario === "normal" ? "fresh (sim)"
-                                                : root.running && root.effectiveScenario === "stale" ? "stale (sim)" : "never-observed"
+                                            text: root.hasSample(modelData.key) && root.effectiveScenario === "normal" ? "fresh (sim)"
+                                                : root.hasSample(modelData.key) && root.effectiveScenario === "stale" ? "stale (sim)" : "never-observed"
                                             color: HyTokens.textSecondary
                                             font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
@@ -753,8 +836,9 @@ Rectangle {
                                         // A disabled simulation never switches
                                         // to a live runtime source.
                                         livePreview: false
-                                        offlinePreview: root.running && (root.effectiveScenario !== "normal"
-                                            || root.hasUnsupportedInput(modelData))
+                                        offlinePreview: root.running && (root.effectiveScenario === "missing"
+                                            || (!root.statusAwarePreview(modelData) && (root.effectiveScenario === "stale"
+                                                || root.hasUnsupportedInput(modelData))))
                                         componentMetadata: ({
                                             designerEntryUri: modelData.designerEntryUri,
                                             name: modelData.label,
@@ -769,7 +853,7 @@ Rectangle {
                                         anchors.top: parent.top
                                         anchors.right: parent.right
                                         visible: root.running && !!modelData.designerEntryUri && root.hasUnsupportedInput(modelData)
-                                        text: "部分输入表达式暂不支持隔离模拟"
+                                        text: "部分绑定或表达式不支持隔离模拟"
                                         color: HyTokens.stateCriticalRed
                                         font.pixelSize: 11
                                     }

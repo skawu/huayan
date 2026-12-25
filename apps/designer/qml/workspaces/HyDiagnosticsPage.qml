@@ -8,7 +8,6 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import Huayan.DesignSystem 1.0
-import "../components"
 
 Rectangle {
     id: root

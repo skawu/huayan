@@ -8,7 +8,7 @@
 //   2) 未注册 tag（如 area/device/tag 风格 "PumpStation/pump01/pressure"）被拒绝
 //      （这是真实纵向的关键契约：适配器只剥离 huayan/v1/tags/ 前缀，其余须与 .hy 的
 //       name 逐字一致，否则 updateRuntimeSample 拒绝）；
-//   3) 质量门控：quality=1(Bad)/2(Uncertain) 正确投影（getTagInfo 按数值码 0/1/2 暴露）；
+//   3) 质量门控：wire quality=1(Bad)/2(Uncertain) 映射到 legacy Bad=2/Unknown=3；
 //   4) --broker 自动连接：stub.connect 成功并回发 Connected 态 → bridge 投影 Connected，
 //      即 main.cpp 中 --broker 自动连接路径的逻辑等价验证。
 
@@ -53,7 +53,7 @@ public:
     std::int64_t sessionGeneration() const override { return 0; }
     void setActionOutcomeSink(ActionOutcomeSink) override {}
 
-    // 直接发射 TagUpdate（无需 broker / connected 门控，桥本身不要求 connected）
+    // 模拟 transport sink 到达（不连接真实 broker）；桥的实际连接态门控仍生效。
     void pushTag(const std::string &path, double v, int q = 0,
                  std::int64_t ts = 0) {
         if (tagSink_)
@@ -122,6 +122,8 @@ void TestRuntimeMqttVertical::referencePumpTagsDriveAuthoritativeStore()
 {
     huayan::dashboard::MqttDataBridge bridge(m_port);
     wireBridgeToAuthority(bridge);
+    bridge.connectToBroker();
+    QTRY_VERIFY(bridge.isConnected());
 
     const qint64 ts = 1700000002000LL;
     m_port->pushTag("pressure", 1.28, 0, ts);
@@ -144,13 +146,18 @@ void TestRuntimeMqttVertical::unregisteredTagIsRejected()
 {
     huayan::dashboard::MqttDataBridge bridge(m_port);
     wireBridgeToAuthority(bridge);
+    bridge.connectToBroker();
+    QTRY_VERIFY(bridge.isConnected());
+
+    QSignalSpy projected(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
 
     // 真实适配器只剥离 huayan/v1/tags/ 前缀，若 publisher 误用 area/device/tag 风格，
     // tagPath 与 .hy 的 name 不匹配 → 必须被权威库拒绝（不得凭空造值）。
     m_port->pushTag("PumpStation/pump01/pressure", 9.99, 0, 1700000003000LL);
     m_port->pushTag("not_registered", 4.2, 0, 1700000003000LL);
 
-    QTest::qWait(50);
+    // 确认两个未注册样本真正经过桥，而不是被连接态门控丢弃后虚假通过。
+    QTRY_COMPARE(projected.count(), 2);
 
     QVERIFY(m_authority->getTagInfo(QStringLiteral("PumpStation/pump01/pressure")).isEmpty());
     QVERIFY(m_authority->getTagInfo(QStringLiteral("not_registered")).isEmpty());
@@ -162,6 +169,8 @@ void TestRuntimeMqttVertical::qualityGatingIsProjected()
 {
     huayan::dashboard::MqttDataBridge bridge(m_port);
     wireBridgeToAuthority(bridge);
+    bridge.connectToBroker();
+    QTRY_VERIFY(bridge.isConnected());
 
     // wire TagQuality 适配码：0=Good, 1=Bad, 2=Uncertain；applySample 映射到
     // canonical SampleQuality（Good=0, Uncertain=1, Bad=2）。但 getTagInfo / tagQuality

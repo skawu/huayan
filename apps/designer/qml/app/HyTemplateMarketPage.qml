@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
-import "../components"
 import "../components/template-market"
 
 import "../../../common/qml/theme" as SharedTokens

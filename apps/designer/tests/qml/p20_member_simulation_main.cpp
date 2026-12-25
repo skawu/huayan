@@ -13,6 +13,11 @@
 #include <QSet>
 #include <QPointer>
 #include <QJSValue>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <QUuid>
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
@@ -27,6 +32,98 @@ QQuickItem* visibleItemNamed(QQuickItem* root, const QString& name)
     }
     return nullptr;
 }
+QQuickItem* pumpReadout(QQuickItem* root)
+{
+    if (!root) return nullptr;
+    const auto* mo = root->metaObject();
+    if (mo->indexOfProperty("shownPressure") >= 0 && mo->indexOfProperty("shownFlow") >= 0
+            && mo->indexOfProperty("statusText") >= 0) return root;
+    for (auto* child : root->childItems()) {
+        if (auto* found = pumpReadout(child)) return found;
+    }
+    return nullptr;
+}
+QQuickItem* firstPumpReadout(QQuickWindow* window)
+{
+    return pumpReadout(visibleItemNamed(window->contentItem(),
+            QStringLiteral("previewWidget-page-pump-station-pump-01")));
+}
+QQuickItem* metricReadout(QQuickItem* root)
+{
+    if (!root) return nullptr;
+    if (root->metaObject()->indexOfProperty("shownValue") >= 0
+            && root->metaObject()->indexOfProperty("value") >= 0) return root;
+    for (auto* child : root->childItems()) {
+        if (auto* found = metricReadout(child)) return found;
+    }
+    return nullptr;
+}
+bool numericFact(const QVariant& v)
+{
+    const int type = v.metaType().id();
+    return type == QMetaType::Double || type == QMetaType::Float || type == QMetaType::Int
+        || type == QMetaType::UInt || type == QMetaType::LongLong || type == QMetaType::ULongLong;
+}
+// The shipping sample must validate. Reintroduce the two historic Bug #9
+// defects only into a distinct temporary negative fixture, never the sample.
+bool createHistoricConflictFixture(const QString& source, const QString& target)
+{
+    QFile input(source);
+    if (!input.open(QIODevice::ReadOnly)) return false;
+    QJsonParseError error;
+    QJsonDocument doc = QJsonDocument::fromJson(input.readAll(), &error);
+    if (error.error != QJsonParseError::NoError || !doc.isObject()) return false;
+    QJsonObject root = doc.object();
+    QJsonObject metadata = root.value("metadata").toObject();
+    metadata.insert("id", QUuid::createUuid().toString(QUuid::WithoutBraces));
+    root.insert("metadata", metadata);
+    QJsonObject revision = root.value("revision").toObject();
+    const QString sourceRevision = revision.value("revisionId").toString();
+    revision.insert("revisionId", QUuid::createUuid().toString(QUuid::WithoutBraces));
+    revision.insert("sequence", 1);
+    revision.insert("parentRevision", QJsonValue(QJsonValue::Null));
+    revision.insert("sourceRevision", sourceRevision);
+    revision.insert("committedBy", QStringLiteral("test-fixture"));
+    revision.insert("changeSummary", QStringLiteral("Historic Bug9 negative fixture"));
+    root.insert("revision", revision);
+    QJsonObject content = root.value("content").toObject();
+    QJsonObject presentation = content.value("presentation").toObject();
+    QJsonArray pages = presentation.value("pages").toArray();
+    bool badTarget = false, doubleSource = false;
+    for (qsizetype i = 0; i < pages.size(); ++i) {
+        QJsonObject page = pages.at(i).toObject();
+        QJsonArray items = page.value("items").toArray();
+        for (qsizetype j = 0; j < items.size(); ++j) {
+            QJsonObject item = items.at(j).toObject();
+            if (item.value("id").toString() == QStringLiteral("metric-pressure")) {
+                QJsonArray refs = item.value("memberPresentationRefs").toArray();
+                if (refs.size() != 1) return false;
+                QJsonObject ref = refs.at(0).toObject();
+                if (ref.value("targetProperty").toString() != QStringLiteral("value")) return false;
+                ref.insert("targetProperty", QStringLiteral("pressure"));
+                refs.replace(0, ref); item.insert("memberPresentationRefs", refs);
+                badTarget = true;
+            } else if (item.value("id").toString() == QStringLiteral("pump-01")) {
+                QJsonArray bindings = item.value("bindingModels").toArray();
+                for (const QJsonValue& value : bindings)
+                    if (value.toObject().value("targetProperty").toString() == QStringLiteral("dischargePressure")) return false;
+                bindings.append(QJsonObject{{"enabled", true}, {"id", "bm.pump.pressure"},
+                    {"options", QJsonObject{{"fallback", 1.28}, {"valueType", "double"}}},
+                    {"sourcePath", "value"}, {"sourceRef", "pressure"}, {"sourceType", "tag"},
+                    {"targetProperty", "dischargePressure"}, {"transformExpression", ""}});
+                item.insert("bindingModels", bindings); doubleSource = true;
+            }
+            items.replace(j, item);
+        }
+        page.insert("items", items); pages.replace(i, page);
+    }
+    if (!badTarget || !doubleSource) return false;
+    presentation.insert("pages", pages); content.insert("presentation", presentation); root.insert("content", content);
+    QFile output(target);
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Compact);
+    return output.open(QIODevice::WriteOnly | QIODevice::NewOnly) && output.write(bytes) == bytes.size();
+}
+
 QVariantList callRows(QObject* page)
 {
     QVariant result;
@@ -182,6 +279,27 @@ int main(int argc, char* argv[])
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
     window->setWidth(1920); window->setHeight(1080); window->show();
     QTest::qWait(250);
+    const QString historicConflict = tmp.filePath(QStringLiteral("dual-pump-bug9-negative.hy"));
+    const bool negativeCreated = createHistoricConflictFixture(source, historicConflict);
+    eng::check(negativeCreated, "Bug9 historic conflict and invalid property recreated in isolated fixture");
+    if (!negativeCreated) return 1;
+    eng::openAndLoad(window, historicConflict);
+    eng::invokeVoid0(window, "runValidation");
+    bool blockedConflict = false, blockedProperty = false;
+    for (const QVariant& v : window->property("validationErrors").toList()) {
+        const QVariantMap issue = v.toMap();
+        const QString code = issue.value("code").toString();
+        const QString id = issue.value("objectId").toString();
+        const QString property = issue.value("sourceRef").toString();
+        blockedConflict |= code == QStringLiteral("PRESENTATION_BINDING_SOURCE_CONFLICT")
+            && id == QStringLiteral("pump-01") && property == QStringLiteral("dischargePressure");
+        blockedProperty |= code == QStringLiteral("PRESENTATION_MEMBER_PROPERTY_NOT_BINDABLE")
+            && id == QStringLiteral("metric-pressure") && property == QStringLiteral("pressure");
+    }
+    eng::check(window->property("validationRan").toBool() && blockedConflict && blockedProperty,
+        "real P19 rejects both historic Bug9 defects by stable widget/property identity");
+    const QVariantMap negativePreview = window->property("workbench").toMap().value("preview").toMap();
+    eng::check(!negativePreview.value("eligible").toBool(), "invalid historic fixture cannot enter isolated simulation");
     // Open through the actual shell but never enter canvas for either page.
     eng::check(eng::invokeBool(window, "openProjectAt", QVariant(userCopy)),
         "production controller opens two real pages without loading canvas");
@@ -252,8 +370,10 @@ int main(int argc, char* argv[])
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, vp.toPoint());
         QTest::qWait(700);
     }
-    eng::check(window->property("validationRan").toBool(),
-        "real validation click ran the P19 check");
+    eng::check(window->property("validationRan").toBool()
+            && window->property("validationErrors").toList().isEmpty()
+            && !window->property("validationStale").toBool(),
+        "real validation click passed the corrected shipping sample with no blocking error");
     const QVariantList revisions = page ? page->property("revisions").toList() : QVariantList();
     bool validatedRevision = false;
     for (const QVariant& rv : revisions) {
@@ -292,6 +412,31 @@ int main(int argc, char* argv[])
         }
         eng::check(livePointKeys == 2,
             "running simulation writes exactly one live sample per resolved point");
+        auto* pump = firstPumpReadout(window);
+        eng::check(pump && numericFact(pump->property("dischargePressure"))
+                && numericFact(pump->property("flowRate"))
+                && pump->property("shownPressure").toString() != QStringLiteral("—")
+                && pump->property("shownFlow").toString() != QStringLiteral("—")
+                && pump->property("tagFreshness").toString() == QStringLiteral("fresh"),
+            "normal isolated preview renders real numeric pump samples using shared state semantics");
+        auto* measurementOnly = pumpReadout(visibleItemNamed(window->contentItem(),
+                QStringLiteral("previewWidget-page-pump-station-pump-02")));
+        eng::check(measurementOnly && numericFact(measurementOnly->property("dischargePressure"))
+                && measurementOnly->property("shownPressure").toString() != QStringLiteral("—")
+                && measurementOnly->property("shownFlow").toString() == QStringLiteral("—")
+                && measurementOnly->property("statusText").toString().contains(QStringLiteral("未知")),
+            "measurement-only pump cannot inherit configured stopped/running or alarm facts");
+        auto* pressureMetric = metricReadout(visibleItemNamed(window->contentItem(),
+                QStringLiteral("previewWidget-page-pump-station-metric-pressure")));
+        auto* flowMetric = metricReadout(visibleItemNamed(window->contentItem(),
+                QStringLiteral("previewWidget-page-pump-station-metric-flow")));
+        eng::check(pressureMetric && measurementOnly && numericFact(pressureMetric->property("value"))
+                && pressureMetric->property("value").toDouble() == measurementOnly->property("dischargePressure").toDouble(),
+            "shared member point supplies the exact same numeric sample to metric card and pump");
+        eng::check(flowMetric && pump && numericFact(flowMetric->property("value"))
+                && flowMetric->property("value").toDouble() == pump->property("flowRate").toDouble()
+                && liveValues.value(QStringLiteral("tag::flow_rate")).toDouble() == pump->property("flowRate").toDouble(),
+            "shared ordinary source has one typed numeric sample for metric and pump");
     }
     const QVariantMap frozen = page->property("runSnapshot").toMap();
     eng::check(frozen.value(QStringLiteral("filePath")).toString() == userCopy
@@ -409,6 +554,11 @@ int main(int argc, char* argv[])
             && freshPage->property("effectiveScenario").toString() == QStringLiteral("missing")
             && freshPage->property("liveValues").toMap().isEmpty(),
         "no-observation simulation runs without invented samples");
+    auto* missingPump = firstPumpReadout(window);
+    eng::check(missingPump && missingPump->property("shownPressure").toString() == QStringLiteral("—")
+            && missingPump->property("shownFlow").toString() == QStringLiteral("—")
+            && missingPump->property("statusText").toString().contains(QStringLiteral("无观测数据")),
+        "missing simulation hides both measurements and displays no observation");
     if (freshPage) {
         auto* stop = visibleItemNamed(window->contentItem(), QStringLiteral("previewSimulationStopButton"));
         eng::check(stop && stop->property("enabled").toBool(), "real stop control is available during replay");
@@ -421,6 +571,23 @@ int main(int argc, char* argv[])
         eng::check(!freshPage->property("running").toBool() && freshPage->property("liveValues").toMap().isEmpty(),
             "stop clears run snapshot and samples");
     }
+    eng::check(freshPage && chooseCombo(window, QStringLiteral("previewScenarioSelector"), 2)
+            && clickNamed(window, "previewSimulationStartButton", 300)
+            && freshPage->property("running").toBool(),
+        "real stale sample selector and start control begin historical replay");
+    const QVariantMap staleSamples = freshPage ? freshPage->property("liveValues").toMap() : QVariantMap();
+    QTest::qWait(1700);
+    auto* stalePump = firstPumpReadout(window);
+    eng::check(!staleSamples.isEmpty() && freshPage
+            && freshPage->property("liveValues").toMap() == staleSamples
+            && stalePump && numericFact(stalePump->property("dischargePressure"))
+            && stalePump->property("shownPressure").toString() != QStringLiteral("—")
+            && stalePump->property("shownFlow").toString() != QStringLiteral("—")
+            && stalePump->property("statusText").toString().contains(QStringLiteral("陈旧")),
+        "stale replay retains frozen numeric history and explicitly marks stale, never live");
+    eng::check(clickNamed(window, "previewSimulationStopButton", 200)
+            && freshPage && freshPage->property("liveValues").toMap().isEmpty(),
+        "stale replay stop clears samples");
     eng::check(bytesAt(userCopy) == originalFile, "all replay sessions preserve original file bytes");
 
     // Positive regression: an ordinary unique widget still supports the

@@ -440,14 +440,28 @@ int main(int argc, char* argv[])
           QStringLiteral("PROBE(bindings) 精确写入 sourceRef/targetProperty/sourcePath 三元组：%1/value/value")
               .arg(bindTagName));
 
-    // ── validation 校验：悬空绑定产生真实错误 ──
+    // ── validation：区分已删除图元的孤立覆盖与真实权威图元的悬空绑定 ──
     QVariantMap danglingBinding;
     danglingBinding.insert(QStringLiteral("sourceRef"), QStringLiteral("no.such.tag"));
     danglingBinding.insert(QStringLiteral("targetProperty"), QStringLiteral("value"));
-    QVariantList danglingList;
-    danglingList.append(danglingBinding);
-    QVariantMap seededBindings = window->property("objectBindings").toMap();
-    seededBindings.insert(QStringLiteral("probe-dangling-object"), danglingList);
+    danglingBinding.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+    const QVariantList danglingList{danglingBinding};
+    const QVariantMap originalBindings = window->property("objectBindings").toMap();
+    QVariantMap orphan = originalBindings;
+    orphan.insert(QStringLiteral("probe-dangling-object"), danglingList);
+    window->setProperty("objectBindings", orphan);
+    QMetaObject::invokeMethod(window, "runValidation");
+    spin(150);
+    bool orphanIgnored = true;
+    for (const QVariant& e : window->property("validationErrors").toList())
+        if (e.toMap().value(QStringLiteral("objectId")).toString() == QStringLiteral("probe-dangling-object"))
+            orphanIgnored = false;
+    check(orphanIgnored, QStringLiteral("PROBE(validation) detached overlay does not become an engineering object"));
+
+    // 仍走真实 Shell 校验入口；故意注入当前已存在图元上的错误来源，以验证负向定位，
+    // 不要求正式编辑写入允许无效来源，也不使样本工程永久损坏。
+    QVariantMap seededBindings = originalBindings;
+    seededBindings.insert(widgetId, danglingList);
     window->setProperty("objectBindings", seededBindings);
     QMetaObject::invokeMethod(window, "runValidation");
     spin(150);
@@ -456,25 +470,28 @@ int main(int argc, char* argv[])
     check(listLen(pageItem(window), "validationErrors") >= 1,
           QStringLiteral("PROBE(validation) 读取工程事实：validationErrors=%1（悬空绑定）")
               .arg(listLen(pageItem(window), "validationErrors")));
-    // 反例：悬空绑定文案不得把内部 objectId 直接写给用户看，但定位仍绑定该 id。
+    // 问题文本不得暴露内部 objectId，真实定位则必须保留当前图元及错误点位身份。
     {
         const QVariantList vErrs = window->property("validationErrors").toList();
         bool hidesInternalId = false;
         bool keepsCanonicalId = false;
         for (const QVariant& e : vErrs) {
             const QVariantMap em = e.toMap();
-            if (em.value(QStringLiteral("objectId")).toString() != QStringLiteral("probe-dangling-object"))
+            if (em.value(QStringLiteral("objectId")).toString() != widgetId
+                || em.value(QStringLiteral("code")).toString() != QStringLiteral("BINDING_SOURCE_NOT_FOUND")
+                || em.value(QStringLiteral("sourceRef")).toString() != QStringLiteral("no.such.tag"))
                 continue;
             const QString msg = em.value(QStringLiteral("message")).toString();
-            hidesInternalId = !msg.isEmpty()
-                && !msg.contains(QStringLiteral("probe-dangling-object"))
+            hidesInternalId = !msg.isEmpty() && !msg.contains(widgetId)
                 && msg.contains(QStringLiteral("图元"));
-            keepsCanonicalId = true;   // canonical 定位字段仍在
+            keepsCanonicalId = !em.value(QStringLiteral("pageId")).toString().isEmpty();
         }
-        check(hidesInternalId && keepsCanonicalId,
+        check(!widgetId.isEmpty() && hidesInternalId && keepsCanonicalId,
               QStringLiteral("PROBE(validation) 悬空绑定文案用用户语言、定位仍按 canonical id：hide=%1 keep=%2")
                   .arg(hidesInternalId).arg(keepsCanonicalId));
     }
+    window->setProperty("objectBindings", originalBindings);
+    QMetaObject::invokeMethod(window, "runValidation");
 
     // ── welcome 启动页：最近工程来自控制器 ──
     QMetaObject::invokeMethod(window, "refreshRecentProjects");

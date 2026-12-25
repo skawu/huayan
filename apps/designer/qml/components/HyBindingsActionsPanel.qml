@@ -37,19 +37,9 @@ Rectangle {
     // objectBindings / selectedObjectId / selectedObjectBindableProperties，
     // 并调用 bindTagToSelectedObject / unbindTagFromSelectedObject 持久化绑定。
     property var hostShell: null
-    // 原型自给：壳内无宿主选中项时，默认使用参考泵样例节点，使绑定/动作编辑与
-    // 列表可演示（宿主 HyDesignerWindow 会显式设置 selectedItem 覆盖此默认）。
-    property var selectedItem: ({
-        nodeData: {
-            bindings: {
-                "颜色": { tag: "Belt101.runState", sourcePath: "Belt101.runState / faultState", fallbackValue: "" },
-                "状态文本": { tag: "Belt101.displayName", sourcePath: "Belt101.displayName", fallbackValue: "" }
-            },
-            actions: {
-                "故障": { type: "writeTag", tag: "Belt101.alarmAck", value: "true" }
-            }
-        }
-    })
+    // 实际选中对象由宿主注入，不以演示节点填补缺失工程数据。
+    property var selectedItem: null
+    readonly property bool actionEditingAvailable: !hostShell && !!selectedItem
     property var bindingPropertyOptions: hostShell ? (hostShell.selectedObjectBindableProperties || []) : []
     property bool hasSelectedObject: hostShell ? (hostShell.selectedObjectId.length > 0) : false
     property string bindingProperty: ""
@@ -822,12 +812,24 @@ Rectangle {
             }
         }
 
+        Label {
+            Layout.fillWidth: true
+            visible: !!root.hostShell
+            text: "当前工作区支持点位绑定；工程动作配置尚未接入，暂不可编辑。"
+            color: root.mutedInkColor
+            font.pixelSize: tokens.fontXs
+            wrapMode: Text.WordWrap
+        }
+
         Rectangle {
             Layout.fillWidth: true
             radius: tokens.radiusMd
             color: root.panelColor
             border.width: tokens.borderThin
             border.color: root.borderColor
+            objectName: "bindingsActionEditor"
+            visible: root.actionEditingAvailable
+            enabled: root.actionEditingAvailable
             implicitHeight: actionSectionHeight
 
             ColumnLayout {
@@ -1250,6 +1252,7 @@ Rectangle {
     }
 
     function actionEntries() {
+        if (!root.actionEditingAvailable) return []
         if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.actions) {
             return []
         }
@@ -1365,6 +1368,7 @@ Rectangle {
         root.removeBindingRequested(propertyName)
     }
     function commitAction() {
+        if (!root.actionEditingAvailable) return
         const target = root.selectedItem
         if (!target || !target.nodeData) return
         if (!target.nodeData.actions) target.nodeData.actions = {}
@@ -1379,6 +1383,7 @@ Rectangle {
         root.applyActionRequested()
     }
     function removeAction(triggerName) {
+        if (!root.actionEditingAvailable) return
         const target = root.selectedItem
         if (!target || !target.nodeData || !target.nodeData.actions) return
         delete target.nodeData.actions[triggerName]

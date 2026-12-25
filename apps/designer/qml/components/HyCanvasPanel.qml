@@ -44,8 +44,10 @@ Rectangle {
     property string selectedItemNodeLabel: selectedItem && selectedItem.nodeLabel ? selectedItem.nodeLabel : ""
     property string currentTool: "select"
     property bool selectedLibraryActive: false
-    property bool toolboxOpen: true
-    readonly property bool toolboxVisible: root.hasProject && root.toolboxOpen && root.width >= 620
+    // 集成工作台已有资源/资产树；默认把中心留给画布。需要时显式打开同一真实构件库。
+    property bool toolboxOpen: !root.shellRoot
+    readonly property bool toolboxCanDock: root.hasProject && root.width >= 620
+    readonly property bool toolboxVisible: root.toolboxCanDock && root.toolboxOpen
     property var armedAsset: null
     readonly property var toolboxComponents: {
         if (root.shellRoot) root.shellRoot.userCatalogVersion
@@ -2437,31 +2439,68 @@ Rectangle {
         spacing: 10
 
         Rectangle {
+            // 单画面已经由全局编辑会话/资源树标识，不重复占用一整行。
+            visible: !root.shellRoot || root.pageModel.length !== 1
             Layout.fillWidth: true
-            radius: 10
-            color: panel
-            border.width: 1
-            border.color: border
-            implicitHeight: 44
+            radius: HyTokens.radiusSm
+            color: root.panel
+            border.width: HyTokens.borderWidthDefault
+            border.color: root.border
+            implicitHeight: 38
 
-            RowLayout {
+            Flickable {
+                id: canvasPageTabs
                 anchors.fill: parent
-                anchors.margins: 6
-                spacing: 6
+                anchors.margins: HyTokens.spaceXs
+                contentWidth: pageTabRow.implicitWidth
+                contentHeight: height
+                clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.horizontal: ScrollBar {}
+                function ensureVisible(tab) {
+                    if (!tab) return
+                    const left = tab.x
+                    const right = left + tab.width
+                    if (left < contentX) contentX = left
+                    else if (right > contentX + width)
+                        contentX = Math.min(right - width, Math.max(0, contentWidth - width))
+                }
+                Connections {
+                    target: root
+                    function onCurrentPageIndexChanged() {
+                        Qt.callLater(function() { canvasPageTabs.ensureVisible(canvasPageRepeater.itemAt(root.currentPageIndex)) })
+                    }
+                }
+                RowLayout {
+                id: pageTabRow
+                height: canvasPageTabs.height
+                spacing: HyTokens.spaceXs
 
                 Repeater {
+                    id: canvasPageRepeater
                     model: pageModel
 
                     delegate: Rectangle {
+                        id: canvasPageTab
+                        objectName: "canvasPageTab-" + index
                         required property int index
                         required property string pageName
                         required property string templateName
                         implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
                         implicitHeight: 30
-                        radius: 8
-                        color: index === currentPageIndex ? panelAlt : "transparent"
-                        border.width: 1
-                        border.color: index === currentPageIndex ? accent : "transparent"
+                        radius: HyTokens.radiusSm
+                        color: index === currentPageIndex ? root.panelAlt : "transparent"
+                        border.width: activeFocus ? HyTokens.focusRingWidth : HyTokens.borderWidthDefault
+                        border.color: activeFocus || index === currentPageIndex ? root.accent : "transparent"
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: pageName
+                        Accessible.checkable: true
+                        Accessible.checked: index === root.currentPageIndex
+                        onActiveFocusChanged: if (activeFocus) canvasPageTabs.ensureVisible(canvasPageTab)
+                        Keys.onReturnPressed: root.applyPageIndex(index)
+                        Keys.onSpacePressed: root.applyPageIndex(index)
 
                         Text {
                             id: pageTabLabel
@@ -2508,7 +2547,7 @@ Rectangle {
                 // editors are reached through their actual workspace navigation;
                 // do not display decorative, non-functional editor tabs.
 
-                Item { Layout.fillWidth: true }
+                }
             }
         }
 
@@ -2520,6 +2559,9 @@ Rectangle {
             selectedItemNodeLabel: root.selectedItemNodeLabel
             currentTool: root.currentTool
             selectedLibraryActive: true
+            dockAvailable: root.toolboxCanDock
+            dockOpen: root.toolboxVisible
+            onToggleDockRequested: root.toolboxOpen = !root.toolboxOpen
             bottomPanelVisible: root.bottomPanelVisible
             canvasZoom: root.canvasZoom
             panelColor: root.panel
@@ -2627,21 +2669,14 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             id: canvasViewport
-            radius: 14
-            color: canvasTone
-            border.width: 1
-            border.color: canvasFrame
+            radius: HyTokens.radiusXs
+            color: root.canvasTone
+            border.width: HyTokens.borderWidthDefault
+            border.color: root.canvasFrame
             clip: true
             onWidthChanged: root.viewportChanged()
             onHeightChanged: root.viewportChanged()
 
-            Rectangle {
-                anchors.fill: parent
-                gradient: Gradient {
-                    GradientStop { position: 0.0; color: Qt.lighter(canvasTone, 1.05) }
-                    GradientStop { position: 1.0; color: Qt.darker(canvasTone, 1.06) }
-                }
-            }
 
             // 画布标尺（rulers）：顶部水平 + 左侧垂直，随缩放/平移更新刻度
             Item {

@@ -19,13 +19,14 @@ Rectangle {
     property string rw: ""
     property string alarm: ""
     property bool active: false
+    signal selected()
 
     // #1177 G4/P14：作为 ListView delegate，必须显式绑定视图宽度。`Layout.fillWidth`
     // 仅在 Layout 容器内生效，在 ListView 中会被忽略，导致 delegate 宽度塌缩、
     // 行内 RowLayout 被挤压到同一点造成文字叠压。与设备模型表 delegate 保持一致。
     width: ListView.view ? ListView.view.width : implicitWidth
     implicitHeight: 34
-    color: active ? HyTokens.selectionBackground : mouseArea.containsMouse ? HyTokens.selectionBackground : "transparent"
+    color: active ? HyTokens.selectionBackground : mouseArea.hovered ? HyTokens.selectionBackground : "transparent"
     border.width: 1
     border.color: active ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
 
@@ -47,15 +48,17 @@ Rectangle {
 
         Rectangle {
             Layout.preferredWidth: 72; Layout.fillHeight: true; color: "transparent"
-            RowLayout {
-                anchors.centerIn: parent; spacing: 8
-                Text { text: "编辑"; color: tokens.colorAccent; font.pixelSize: 12 }
-                Text { text: "删除"; color: tokens.colorDanger; font.pixelSize: 12 }
+            Text {
+                anchors.centerIn: parent
+                text: "只读"
+                color: HyTokens.textSecondary
+                font.pixelSize: HyTokens.fontSizeCaption
             }
         }
     }
 
     HoverHandler { id: mouseArea }
+    TapHandler { onTapped: root.selected() }
 
     component Cell: Text {
         property bool mono: false
