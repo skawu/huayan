@@ -4,6 +4,7 @@
 // persistenceState/lastError 承载，调用方不得自行判断提交是否落地。
 
 #include "projectdocumentcontroller.h"
+#include "hypageactionedit.h"
 #include "objectdraftediting.h"
 #include "applicationdraftediting.h"
 #include "runtimepackageexporter.h"
@@ -5147,6 +5148,145 @@ bool ProjectDocumentController::updateEditingItem(const QString &objectId, const
     doc.insert(QStringLiteral("project"), project);
     m_editingDocument = doc;
     ++m_editingRevision;
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return true;
+}
+
+QVariantMap ProjectDocumentController::editingPageActionContext(const QString &projectId,
+                                                                const QString &objectId) const
+{
+    using namespace huayan::designer::pageaction;
+    if (!hasEditingSession() || projectId.isEmpty()) return {};
+    const QVariantMap project = m_editingDocument.value("project").toMap();
+    if (project.value("projectId").toString() != projectId) return {};
+    const auto pages = project.value("pages").toList();
+    const auto selection = selectItem(pages, objectId);
+    if (selection.page < 0) return {};
+    return editingPageActionContextInPage(projectId, pages[selection.page].toMap().value("id").toString(), objectId);
+}
+
+QVariantMap ProjectDocumentController::editingPageActionContextInPage(const QString &projectId,
+    const QString &ownerPageId, const QString &objectId) const
+{
+    using namespace huayan::designer::pageaction;
+    if (!hasEditingSession() || projectId.isEmpty() || ownerPageId.isEmpty()) return {};
+    const QVariantMap project = m_editingDocument.value("project").toMap();
+    if (project.value("projectId").toString() != projectId) return {};
+    const auto pages = project.value("pages").toList();
+    const auto selection = selectItem(pages, objectId, ownerPageId);
+    if (selection.page < 0 || !uniquePage(pages, ownerPageId)) return {};
+    const auto ownerPage = pages[selection.page].toMap();
+    const auto item = ownerPage.value("items").toList()[selection.item].toMap();
+    const QString type = item.value("type").toString();
+    // The existing registry is the Runtime metadata contract. No synthetic triggers.
+    componentSchemaFor(type); // ensures the registered asset catalog is initialized
+    const auto &registry = ComponentMetadataRegistry::builtins();
+    const auto triggers = registry.contains(type)
+        ? navigationTriggers(type, registry.metadataFor(type).actions) : QStringList{};
+    QVariantList targets;
+    for (const auto &v : pages) {
+        const auto page = v.toMap();
+        const QString id = page.value("id").toString();
+        if (!uniquePage(pages, id)) continue;
+        targets.append(QVariantMap{{"id", id},
+            {"label", page.value("title", id).toString() + QStringLiteral(" · ") + id}});
+    }
+    QVariantList entries;
+    const auto rawModels = item.value("actionModels");
+    const auto rawLegacy = item.value("actions");
+    const bool editableDocument = (!rawModels.isValid() || rawModels.metaType().id() == QMetaType::QVariantList)
+        && (!rawLegacy.isValid() || rawLegacy.metaType().id() == QMetaType::QVariantMap);
+    const auto models = rawModels.toList();
+    const auto legacy = rawLegacy.toMap();
+    auto append = [&](const QString &trigger, const QVariantMap &spec, bool unique, bool structured) {
+        const QString target = pageId(spec, structured);
+        const bool navigation = isNavigation(spec);
+        QVariantMap previousLegacy;
+        const bool legacySafe = !structured || !legacy.contains(trigger)
+            || (legacySpec(legacy.value(trigger), previousLegacy) && isNavigation(previousLegacy) && enabled(previousLegacy));
+        entries.append(QVariantMap{{"trigger", trigger}, {"type", actionType(spec)},
+            {"pageId", target}, {"editable", editableDocument && legacySafe && navigation && enabled(spec) && unique && triggers.contains(trigger)},
+            {"valid", navigation && uniquePage(pages, target)}, {"enabled", enabled(spec)}});
+    };
+    if (!models.isEmpty()) {
+        for (const auto &v : models) {
+            const auto spec = v.toMap();
+            const QString trigger = spec.value("trigger").toString();
+            int count = 0;
+            for (const auto &other : models)
+                if (other.toMap().value("trigger").toString() == trigger) ++count;
+            append(trigger, spec, count == 1, true);
+        }
+    } else {
+        for (auto it = legacy.cbegin(); it != legacy.cend(); ++it) {
+            QVariantMap spec;
+            if (legacySpec(it.value(), spec)) append(it.key(), spec, true, false);
+            else entries.append(QVariantMap{{"trigger", it.key()}, {"type", QStringLiteral("组合动作")},
+                                            {"editable", false}, {"valid", false}});
+        }
+    }
+    return {{"objectId", objectId}, {"ownerPageId", ownerPageId}, {"projectId", projectId}, {"revision", m_editingRevision},
+            {"pages", targets}, {"triggers", triggers}, {"entries", entries}, {"editableDocument", editableDocument}};
+}
+
+bool ProjectDocumentController::editPageNavigationAction(const QString &projectId,
+    const QString &objectId, const QString &trigger, const QString &targetPageId,
+    bool remove, int expectedRevision)
+{
+    using namespace huayan::designer::pageaction;
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("工程修订已变化，请重新选择图元和目标页面"));
+        return false;
+    }
+    const auto context = editingPageActionContext(projectId, objectId);
+    if (context.isEmpty()) {
+        setLastError(QStringLiteral("当前工程或图元无效或归属不唯一"));
+        return false;
+    }
+    return editPageNavigationActionInPage(projectId, context.value("ownerPageId").toString(),
+            objectId, trigger, targetPageId, remove, expectedRevision);
+}
+
+bool ProjectDocumentController::editPageNavigationActionInPage(const QString &projectId,
+    const QString &ownerPageId, const QString &objectId, const QString &trigger,
+    const QString &targetPageId, bool remove, int expectedRevision)
+{
+    using namespace huayan::designer::pageaction;
+    if (expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("工程修订已变化，请重新选择图元和目标页面"));
+        return false;
+    }
+    const auto context = editingPageActionContextInPage(projectId, ownerPageId, objectId);
+    if (context.isEmpty() || !context.value("triggers").toStringList().contains(trigger)) {
+        setLastError(QStringLiteral("当前工程或图元无效，或该触发器不支持页面跳转"));
+        return false;
+    }
+    QVariantMap doc = m_editingDocument;
+    auto project = doc.value("project").toMap();
+    auto pages = project.value("pages").toList();
+    if (!remove && !uniquePage(pages, targetPageId)) {
+        setLastError(QStringLiteral("目标页面不存在或标识不唯一"));
+        return false;
+    }
+    const auto selection = selectItem(pages, objectId, ownerPageId);
+    if (selection.page < 0) return false;
+    auto ownerPage = pages[selection.page].toMap();
+    auto items = ownerPage.value("items").toList();
+    auto item = items[selection.item].toMap();
+    QString error;
+    if (!edit(item, trigger, targetPageId, remove, error)) {
+        setLastError(error);
+        return false;
+    }
+    items[selection.item] = item;
+    ownerPage["items"] = items;
+    pages[selection.page] = ownerPage;
+    project["pages"] = pages;
+    doc["project"] = project;
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
     emit editingRevisionChanged();
     emit editingDocumentChanged();
     return true;

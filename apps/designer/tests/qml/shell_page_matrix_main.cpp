@@ -60,8 +60,8 @@ const QVector<PageExpectation> kPages = {
     { "dataSources", "data",     "HyDataSourceManagerPage" },
     { "tags", "data",     "HyPointManagerPage" },
     { "bindings", "logic",    "HyBindingsActionsPanel" },
-    // actionEditor 必须是独立页面身份（当前为明确占位页），不得复用 bindings 的 Binding 面板。
-    { "actionEditor", "logic",    "HyWorkspacePage" },
+    // actionEditor exposes its own limited navigation workspace, not a Binding panel or a full logic engine.
+    { "actionEditor", "logic",    "HyPageNavigationActionPage" },
     { "alarmRules", "run",      "HyAlarmRulesEditorPage" },
     { "historyTrend", "run",      "HyHistoryTrendEditorPage" },
     { "validation", "run",      "HyValidationErrorPanel" },
