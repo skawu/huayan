@@ -10,6 +10,7 @@
         <file alias="apps/designer/qml/workspaces/HyModelInstanceExplorer.qml">../workspaces/HyModelInstanceExplorer.qml</file>
         <file alias="apps/designer/qml/workspaces/HyScreenManagerPage.qml">../workspaces/HyScreenManagerPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyDataSourceManagerPage.qml">../workspaces/HyDataSourceManagerPage.qml</file>
+        <file alias="apps/designer/qml/workspaces/HyPageNavigationActionPage.qml">../workspaces/HyPageNavigationActionPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyAlarmRulesEditorPage.qml">../workspaces/HyAlarmRulesEditorPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyHistoryTrendEditorPage.qml">../workspaces/HyHistoryTrendEditorPage.qml</file>
         <file alias="apps/designer/qml/workspaces/HyPreviewPage.qml">../workspaces/HyPreviewPage.qml</file>

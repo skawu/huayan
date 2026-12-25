@@ -221,6 +221,18 @@ public:
     /// 按 objectId 增量更新对象（patch 为 canonical item 字段，浅合并；properties 整体替换）。
     /// 成功后发 editingDocumentChanged，QML 据此刷新投影（含组件预览）。
     Q_INVOKABLE bool updateEditingItem(const QString &objectId, const QVariantMap &patch);
+    /// 仅允许当前工程、唯一图元的已声明页面导航触发器；目标为唯一稳定页面 ID。
+    Q_INVOKABLE QVariantMap editingPageActionContext(const QString &projectId,
+                                                    const QString &objectId) const;
+    Q_INVOKABLE bool editPageNavigationAction(const QString &projectId,
+        const QString &objectId, const QString &trigger, const QString &targetPageId,
+        bool remove, int expectedRevision);
+    /// Explicit page-qualified action editing; legacy global identity remains fail-closed.
+    Q_INVOKABLE QVariantMap editingPageActionContextInPage(const QString &projectId,
+        const QString &ownerPageId, const QString &objectId) const;
+    Q_INVOKABLE bool editPageNavigationActionInPage(const QString &projectId,
+        const QString &ownerPageId, const QString &objectId, const QString &trigger,
+        const QString &targetPageId, bool remove, int expectedRevision);
     /// 画布按对象稳定 ID 增量提交当前页（不再是整页无条件替换）：
     /// 以权威中同 ID item 为基线保留未知扩展字段，仅覆盖 UI 提供的键；
     /// expectedRevision 与当前修订不符时拒绝（陈旧投影 / 并发编辑冲突，fail-closed）。

@@ -3401,7 +3401,7 @@ ApplicationWindow {
             shortLabel: "逻",
             pages: [
                 { id: "bindings", title: "Binding 编辑器", state: "active", maturity: "real" },
-                { id: "actionEditor", title: "逻辑与动作编辑器", state: "blocked", maturity: "placeholder" }
+                { id: "actionEditor", title: "逻辑与动作编辑器", state: "active", maturity: "prototype" }
             ]
         },
         {
@@ -4434,9 +4434,8 @@ ApplicationWindow {
                     case "dataSources": return dataSourcePageComponent
                     case "tags": return pointImportPageComponent
                     case "bindings": return bindingsActionsPageComponent
-                    // actionEditor 恢复独立页面身份：能力未实现，明确使用占位页（含 actionEditor 专属说明），
-                    // 不得复用 bindings 绑定页冒充已实现。
-                    case "actionEditor": return placeholderPageComponent
+                    // Real limited action page: no binding panel or unimplemented logic impersonation.
+                    case "actionEditor": return pageNavigationActionComponent
                     case "alarmRules": return alarmRulesPageComponent
                     case "historyTrend": return historyTrendPageComponent
                     case "validation": return validationPageComponent
@@ -4773,6 +4772,14 @@ ApplicationWindow {
             }
 
             Component {
+                id: pageNavigationActionComponent
+                Workspaces.HyPageNavigationActionPage {
+                    anchors.fill: parent
+                    shellRoot: root
+                }
+            }
+
+            Component {
                 // projectNew 新建工程向导：全部出口接到真实工程命令（不创建「页面」）。
                 id: templateEntryPageComponent
                 DesignerComponents.HyTemplateEntryPanel {
@@ -4975,8 +4982,6 @@ ApplicationWindow {
                     description: {
                         const pid = root.activePage ? root.activePage.id : ""
                         switch (pid) {
-                        case "actionEditor":
-                            return "业务逻辑引擎是 Huayan 目标能力，当前 AT-02 仅建立入口和结构壳。不代表节点编辑、校验、仿真、发布或运行执行已经实现。"
                         case "alarmRules":
                             return "告警规则编辑器入口已建立，告警规则定义与业务逻辑引擎协作能力由后续 Atomic Task 实现。"
                         case "historyTrend":
