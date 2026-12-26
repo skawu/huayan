@@ -246,6 +246,12 @@ public:
     }
 
     // test drivers — a real adapter only projects while a session is live.
+    void loseSession()
+    {
+        connected_ = false;
+        if (stateSink_)
+            stateSink_(msg::ConnectionState::Disconnected);
+    }
     void pushTag(const std::string &path, double value, int quality)
     {
         if (connected_ && tagSink_)
@@ -333,6 +339,30 @@ private slots:
             port->pushTag("test/value", 22.0, 0);
         });
         newSession.join();
+        QTRY_COMPARE(samples.count(), 1);
+        QCOMPARE(samples.at(0).at(1).toDouble(), 22.0);
+    }
+
+    void unit_queued_old_sample_and_duplicate_connect_cannot_cross_automatic_recovery()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.connectToBroker();
+        QSignalSpy samples(&bridge, &huayan::dashboard::MqttDataBridge::tagUpdated);
+        std::thread oldSession([&] {
+            port->pushTag("test/value", 11.0, 0);
+            port->pushSource("old-session-only", "mqtt");
+        });
+        oldSession.join();
+        QCOMPARE(samples.count(), 0);
+        port->loseSession();
+        bridge.connectToBroker(); // a pending automatic retry already owns this attempt
+        QTRY_VERIFY(bridge.isConnected());
+        QCOMPARE(port->connectCalls.size(), std::size_t(2));
+        QCOMPARE(samples.count(), 0);
+        for (const auto &item : bridge.diagnostics())
+            QVERIFY(item.toMap().value("name").toString() != QStringLiteral("old-session-only"));
+        port->pushTag("test/value", 22.0, 0);
         QTRY_COMPARE(samples.count(), 1);
         QCOMPARE(samples.at(0).at(1).toDouble(), 22.0);
     }

@@ -11,6 +11,7 @@
 #include <QJsonObject>
 #include <QTimer>
 #include <QHash>
+#include <QSet>
 #include <QMutex>
 #include <QVector>
 #include <QQmlEngine>
@@ -126,6 +127,11 @@ private slots:
 
 private:
     void wirePortSinks();
+    bool endpointAuthorized() const;
+    void startConnectionAttempt();
+    void retireTransport();
+    void scheduleRecovery();
+    void publishConnectionState(huayan::runtime::messaging::ConnectionState state);
     void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
     void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
     void deliverStateChange(huayan::runtime::messaging::ConnectionState state);
@@ -160,6 +166,30 @@ private:
     int diagnosticCounters_[3] = {0, 0, 0};
 
     QTimer *mockTimer_ = nullptr;
+    // Recovery runs on the bridge owner thread, never inside a Paho callback.
+    QTimer *recoveryTimer_ = nullptr;
+    QTimer *attemptDeadline_ = nullptr;
+    bool m_sessionRequested = false;
+    bool m_attemptInFlight = false;
+    bool m_attemptIssued = false;
+    bool m_retiringTransport = false;
+    bool m_callingPortConnect = false;
+    bool m_teardownPending = false;
+    bool m_authorizationChanging = false;
+    bool m_stopping = false;
+    bool m_publishingConnectionState = false;
+    int m_pendingConnectionState = -1;
+    bool m_hadConnection = false;
+    // A recovered subscription can replay broker-retained values. For each
+    // tag, wait for a new valid live sample before restoring freshness.
+    bool m_recoveryGeneration = false;
+    QSet<QString> m_recoveredLiveTags;
+    int m_recoveryAttempts = 0;
+    static constexpr int kMaxRecoveryAttempts = 3;
+    static constexpr int kRecoveryBaseDelayMs = 500;
+    // Paho's connectTimeout cannot bound CONNACK followed by absent SUBACK.
+    // This owner-thread deadline covers the complete admission attempt.
+    static constexpr int kFullAttemptTimeoutMs = 8000;
 
     struct MockTagState {
         double value;

@@ -503,7 +503,7 @@ struct HyMqttRuntimeAdapter::Impl {
     /// short aliases `v/q/ts` and `qualityText/qt` accepted).  A malformed or
     /// value-less payload must NOT become `0 + Good`: quality is reported Bad
     /// and the last known value is preserved instead of inventing one.
-    void emitTag(const std::string &topic, const std::string &payload)
+    void emitTag(const std::string &topic, const std::string &payload, bool retainedReplay = false)
     {
         if (shuttingDown.load())
             return;
@@ -519,8 +519,10 @@ struct HyMqttRuntimeAdapter::Impl {
 
         msg::TagUpdate update;
         update.tagPath = tagPath;
+        update.retainedReplay = retainedReplay;
 
         const std::optional<WireTag> wire = parseWireTag(payload);
+        update.validPayload = wire.has_value();
         if (!wire.has_value()) {
             // Deterministic malformed-payload handling: never fabricate 0/Good.
             update.quality = static_cast<int>(msg::TagQuality::Bad);
@@ -1118,7 +1120,7 @@ int onMessageArrived(void *context, char *topicName, int topicLen,
         // projection; it is never applied to a sink from here.
         impl->ingestActionResult(payload);
     } else {
-        impl->emitTag(topic, payload);
+        impl->emitTag(topic, payload, message->retained != 0);
         impl->emitSource(topic, payload);
     }
     MQTTAsync_freeMessage(&message);
@@ -1175,6 +1177,11 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
                      static_cast<long long>(m_impl ? m_impl->generation.load() : -1));
     }
     std::lock_guard<std::mutex> lock(m_mutex);
+
+    // The owning lifecycle must retire the previous handle first. Never
+    // overwrite a live, connecting, failed or lost Paho client/context.
+    if (m_impl->client)
+        return false;
 
     const std::string url = normalizeBrokerUrl(brokerUrl);
     if (url.empty()) {

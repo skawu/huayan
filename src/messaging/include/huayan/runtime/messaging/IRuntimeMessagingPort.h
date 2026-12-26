@@ -37,6 +37,12 @@ struct TagUpdate {
     /// unparsed payload can never masquerade as a good reading.
     int          quality{static_cast<int>(TagQuality::Bad)};
     std::int64_t timestamp{0};
+    /// Transport replay metadata: retained MQTT delivery is not a newly
+    /// observed live sample. Defaults preserve other port implementations.
+    bool retainedReplay{false};
+    /// False if the transport rejected the wire value and supplied its
+    /// established Bad-quality compatibility projection instead.
+    bool validPayload{true};
 };
 
 /// A producer/source health projection (adapter or service heartbeat).
