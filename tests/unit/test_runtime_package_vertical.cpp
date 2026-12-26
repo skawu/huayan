@@ -1396,9 +1396,10 @@ private slots:
         QCOMPARE(rig->authority->getTagValue(tag).toDouble(), 3.25);
         QCOMPARE(stateString(rig->authority, tag, "sampleQuality"), QStringLiteral("good"));
 
-        // Reconnect (adapter automaticReconnect is off; caller re-initiates).
-        rig->bridge->connectToBroker();
-        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }), "must reconnect");
+        // A lost authorized session recovers without a manual disconnect or
+        // a new click. The old handle must be retired before reconnecting.
+        QVERIFY2(waitFor([rig] { return rig->bridge->isConnected(); }),
+                 "must recover the lost session without manual reconnect");
         QCOMPARE(rig->authority->sourceConnectivity(),
                  static_cast<int>(TagConnectivity::Connected));
         // Reconnection alone does not restore Fresh.
@@ -1433,6 +1434,155 @@ private slots:
                  }),
                  "restarted runtime must accept a new sample");
         destroyRig(restarted);
+    }
+
+    // This narrow wire test exercises the same controlled tag authority and
+    // can be run independently from the package producer/admission workload.
+    void authorizedSessionRecoveryUsesNewSampleOnly()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        huayan::tagstore::InMemoryTagStore store;
+        TagServiceAdapter tags(store, store, nullptr);
+        QVERIFY(tags.registerTag(QStringLiteral("flow_rate"), QStringLiteral("double")));
+        RuntimeDataBridge authority(&tags);
+        auto adapter = std::make_shared<Adapter>();
+        Bridge bridge(adapter);
+        bridge.enforcePackageBrokerAuthorization(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()));
+        QObject::connect(&bridge, &Bridge::tagUpdated, &authority,
+            [&](const QString& tag, double value, int quality, qint64 timestamp) {
+                authority.applySample(tag, QVariant(value), quality, timestamp, QStringLiteral("mqtt"));
+            });
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &authority,
+            [&](int state) { authority.applySourceConnectivity(mapConnectionState(state)); });
+        const QString tag = QStringLiteral("flow_rate");
+        bridge.connectToBroker();
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        const auto originalGeneration = adapter->sessionGeneration();
+        broker.publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                       R"({"v":3.25,"q":0,"ts":1700000200000})");
+        QVERIFY(waitFor([&] { return authority.getTagValue(tag).toDouble() == 3.25; }));
+        QCOMPARE(stateString(&authority, tag, "freshness"), QStringLiteral("fresh"));
+        broker.dropClients();
+        QVERIFY(waitFor([&] { return stateString(&authority, tag, "freshness")
+                            == QStringLiteral("stale"); }));
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        QVERIFY(adapter->sessionGeneration() > originalGeneration);
+        QCOMPARE(stateString(&authority, tag, "freshness"), QStringLiteral("stale"));
+        QCOMPARE(authority.getTagValue(tag).toDouble(), 3.25);
+        broker.publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                       R"({"v":4.5,"q":0,"ts":1700000201000})");
+        QVERIFY(waitFor([&] { return authority.getTagValue(tag).toDouble() == 4.5
+                                && stateString(&authority, tag, "freshness")
+                                 == QStringLiteral("fresh"); }));
+    }
+
+    // Real-wire recovery cancellation and bounded refusal; independent of the
+    // package producer/admission tests. All endpoints are this local broker.
+    void lostSessionRecoveryStopsOnCancelOrAuthorizationRevocation()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        namespace msg = huayan::runtime::messaging;
+
+        for (bool revoke : {false, true}) {
+            MiniMqttBroker broker;
+            QVERIFY(broker.start());
+            auto adapter = std::make_shared<Adapter>();
+            Bridge bridge(adapter);
+            const auto endpoint = QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port());
+            bridge.enforcePackageBrokerAuthorization(endpoint);
+            int connecting = 0;
+            bool lost = false;
+            QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &bridge,
+                [&](int state) {
+                    if (state == static_cast<int>(msg::ConnectionState::Connecting))
+                        ++connecting;
+                    if (state == static_cast<int>(msg::ConnectionState::Disconnected))
+                        lost = true;
+                });
+            bridge.connectToBroker();
+            QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+            QCOMPARE(connecting, 1);
+            broker.dropClients();
+            QVERIFY(waitFor([&] { return lost; }));
+            if (revoke) {
+                bridge.enforcePackageBrokerAuthorization(QString());
+                // An unauthorized replacement endpoint cannot be used.
+                bridge.setBrokerUrl(endpoint);
+                bridge.connectToBroker();
+                QVERIFY(!bridge.approvedBrokerConfigured());
+            } else {
+                bridge.disconnectFromBroker();
+            }
+            QTest::qWait(3800); // longer than all scheduled retry delays combined
+            QCOMPARE(connecting, 1);
+            QVERIFY(!bridge.isConnected());
+            QVERIFY(!adapter->isConnected());
+        }
+    }
+
+    void synchronousStopCancelsInFlightPortOpen()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        namespace msg = huayan::runtime::messaging;
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        auto adapter = std::make_shared<Adapter>();
+        Bridge bridge(adapter);
+        bridge.enforcePackageBrokerAuthorization(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()));
+        bool stopped = false;
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &bridge,
+            [&](int state) {
+                if (state == static_cast<int>(msg::ConnectionState::Connecting) && !stopped) {
+                    stopped = true;
+                    bridge.disconnectFromBroker();
+                }
+            });
+        bridge.connectToBroker();
+        QVERIFY(stopped);
+        QTest::qWait(600);
+        QVERIFY(!bridge.isConnected());
+        QVERIFY(!adapter->isConnected());
+    }
+
+    void unavailableRecoveredEndpointHasFiniteAttemptsAndNoFallback()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        namespace msg = huayan::runtime::messaging;
+
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        auto adapter = std::make_shared<Adapter>();
+        Bridge bridge(adapter);
+        bridge.enforcePackageBrokerAuthorization(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()));
+        int connecting = 0;
+        int errors = 0;
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &bridge,
+            [&](int state) {
+                if (state == static_cast<int>(msg::ConnectionState::Connecting))
+                    ++connecting;
+                if (state == static_cast<int>(msg::ConnectionState::Error))
+                    ++errors;
+            });
+        bridge.connectToBroker();
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        QCOMPARE(connecting, 1);
+        broker.stop(); // same authorized endpoint is now genuinely unavailable.
+        QVERIFY2(waitFor([&] { return errors >= 3; }, 30000),
+                 "three bounded attempts must reach real terminal failures");
+        QTest::qWait(2500);
+        QCOMPARE(connecting, 4); // initial + three recoveries, never infinite
+        QVERIFY(!bridge.isConnected());
+        QVERIFY(!adapter->isConnected());
+        QVERIFY(bridge.approvedBrokerConfigured());
     }
 };
 

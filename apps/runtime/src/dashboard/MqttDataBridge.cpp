@@ -29,6 +29,16 @@ MqttDataBridge::MqttDataBridge(
     mockTimer_->setInterval(1000);
     connect(mockTimer_, &QTimer::timeout, this, &MqttDataBridge::onMockTimerTick);
 
+    recoveryTimer_ = new QTimer(this);
+    recoveryTimer_->setSingleShot(true);
+    connect(recoveryTimer_, &QTimer::timeout, this, [this] {
+        if (!m_sessionRequested || !endpointAuthorized() || m_mockMode
+            || m_connected || m_attemptInFlight)
+            return;
+        ++m_recoveryAttempts;
+        startConnectionAttempt();
+    });
+
     registerKnownSources();
     wirePortSinks();
 
@@ -38,6 +48,8 @@ MqttDataBridge::MqttDataBridge(
 
 MqttDataBridge::~MqttDataBridge()
 {
+    m_sessionRequested = false;
+    recoveryTimer_->stop();
     detachPortSinks();
     // Cancel pending connection attempts as well as established sessions.
     if (m_port)
@@ -122,7 +134,8 @@ void MqttDataBridge::deliverStateChange(msg::ConnectionState state)
 void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
 {
     // A queued transport sample must not restore freshness after disconnect.
-    if (m_mockMode || !m_connected || !m_port || !m_port->isConnected())
+    if (m_retiringTransport || m_teardownPending || !m_sessionRequested || m_mockMode
+        || !m_connected || !m_port || !m_port->isConnected())
         return;
     // Real transport samples are projection-only here. Keeping a second real
     // tag cache would split Runtime truth between MqttDataBridge and
@@ -138,6 +151,8 @@ void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
 
 void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
 {
+    if (m_retiringTransport || m_teardownPending || !m_sessionRequested)
+        return;
     SourceStatus status = SourceStatus::Disconnected;
     switch (update.state) {
     case msg::ConnectionState::Connected:   status = SourceStatus::Connected; break;
@@ -151,18 +166,116 @@ void MqttDataBridge::onPortSourceUpdate(const msg::SourceUpdate &update)
 
 void MqttDataBridge::onPortStateChange(msg::ConnectionState state)
 {
+    if (m_retiringTransport || m_teardownPending || !m_sessionRequested)
+        return;
     m_connected = (state == msg::ConnectionState::Connected);
+    m_attemptInFlight = (state == msg::ConnectionState::Connecting);
+    if (m_connected) {
+        m_hadConnection = true;
+        m_recoveryAttempts = 0;
+        recoveryTimer_->stop();
+    } else if (state == msg::ConnectionState::Disconnected
+               || state == msg::ConnectionState::Error) {
+        // Retire already queued projections of the lost attempt. Network
+        // callbacks can still arrive before the owner-thread teardown; the
+        // disconnected guard above prevents them from reviving sample freshness.
+        sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
+    }
     const SourceStatus s = m_connected ? SourceStatus::Connected
         : (state == msg::ConnectionState::Connecting ? SourceStatus::Connecting
            : (state == msg::ConnectionState::Error ? SourceStatus::Error
                                                    : SourceStatus::Disconnected));
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"), s);
+    if (!m_sessionRequested || epoch != sinkEpoch_.load(std::memory_order_acquire))
+        return; // synchronous observers may have stopped or revoked this session.
     emit runtimeConnectionStateChanged(static_cast<int>(state));
     emit connectionChanged();
+    if (state == msg::ConnectionState::Disconnected || state == msg::ConnectionState::Error)
+        scheduleRecovery();
     if (qEnvironmentVariable("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS") == QStringLiteral("1"))
         qInfo() << "[mqtt-bridge] phase=STATE_PROJECTED"
                 << "state=" << static_cast<int>(state)
                 << "connected=" << m_connected;
+}
+
+bool MqttDataBridge::endpointAuthorized() const
+{
+    return !m_brokerUri.empty()
+        && (!m_packageBrokerGuard || m_brokerUri == m_authorizedBrokerUri);
+}
+
+void MqttDataBridge::scheduleRecovery()
+{
+    // Only a lost previously established session is auto-recovered. Initial
+    // refusal is terminal until a fresh explicit request. No fallback endpoint.
+    if (!m_sessionRequested || !endpointAuthorized() || m_mockMode
+        || m_connected || m_attemptInFlight || recoveryTimer_->isActive())
+        return;
+    if (!m_hadConnection || m_recoveryAttempts >= kMaxRecoveryAttempts) {
+        m_sessionRequested = false;
+        // Retire a terminal failed transport outside any synchronous port
+        // callback. A new explicit request cancels this deferred cleanup by
+        // changing the epoch before it creates another handle.
+        const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
+        QTimer::singleShot(0, this, [this, epoch] {
+            if (!m_sessionRequested && epoch == sinkEpoch_.load(std::memory_order_acquire))
+                retireTransport();
+        });
+        return;
+    }
+    recoveryTimer_->start(kRecoveryBaseDelayMs * (1 << m_recoveryAttempts));
+}
+
+void MqttDataBridge::retireTransport()
+{
+    // An observer of a synchronous Connecting signal can explicitly stop or
+    // revoke authorization. Avoid re-entering the adapter's connect mutex.
+    if (m_callingPortConnect) {
+        m_teardownPending = true;
+        sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
+        m_connected = false;
+        m_attemptInFlight = false;
+        return;
+    }
+    m_teardownPending = false;
+    m_retiringTransport = true;
+    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
+    if (m_port && m_attemptIssued)
+        m_port->disconnect();
+    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
+    m_attemptIssued = false;
+    m_attemptInFlight = false;
+    m_connected = false;
+    m_retiringTransport = false;
+}
+
+void MqttDataBridge::startConnectionAttempt()
+{
+    if (!m_sessionRequested || !endpointAuthorized() || m_mockMode
+        || !m_port || m_attemptInFlight || m_connected || m_callingPortConnect)
+        return;
+    // The previous lost/failed attempt can still own a Paho handle. Dispose of
+    // it before starting a new session, invalidating old queued projections.
+    retireTransport();
+    m_attemptIssued = true;
+    m_attemptInFlight = true;
+    const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
+    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
+                           SourceStatus::Connecting);
+    if (!m_sessionRequested || epoch != sinkEpoch_.load(std::memory_order_acquire))
+        return;
+    // Own a stable copy even if an observer changes the GUI URL reentrantly.
+    const std::string endpoint = m_brokerUri;
+    m_callingPortConnect = true;
+    const bool initiated = m_port->connect(endpoint);
+    m_callingPortConnect = false;
+    if (m_teardownPending) {
+        retireTransport();
+        return;
+    }
+    if (!initiated && m_attemptInFlight)
+        onPortStateChange(msg::ConnectionState::Error);
 }
 
 void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorizedBrokerUri)
@@ -182,58 +295,31 @@ void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorized
 
 void MqttDataBridge::connectToBroker()
 {
-    // A QML click, property write, or mock-mode transition must never bypass
-    // the EnvironmentBindingSet check that main.cpp applies to --broker.
-    if (m_packageBrokerGuard
-        && (m_authorizedBrokerUri.empty() || m_brokerUri != m_authorizedBrokerUri)) {
-        qWarning() << "MqttDataBridge: formal package broker authorization missing/mismatched;"
-                      " refusing connection";
-        updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
-                               QStringLiteral("mqtt"), SourceStatus::Error);
-        emit runtimeConnectionStateChanged(
-            static_cast<int>(msg::ConnectionState::Error));
+    if (m_mockMode)
+        return;
+    if (!endpointAuthorized() || !m_port) {
+        // Explicit failure, no fabricated samples and no hidden fallback.
+        updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
+                               SourceStatus::Error);
+        emit runtimeConnectionStateChanged(static_cast<int>(msg::ConnectionState::Error));
         emit connectionChanged();
         return;
     }
-    if (m_mockMode) {
-        qInfo() << "MqttDataBridge: in mock mode, not connecting to broker";
+    if (m_connected || m_attemptInFlight || m_callingPortConnect || recoveryTimer_->isActive())
         return;
-    }
-
-    if (m_connected) {
-        qInfo() << "MqttDataBridge: already connected";
-        return;
-    }
-
-    if (!m_port) {
-        qWarning() << "MqttDataBridge: no messaging adapter port available; "
-                      "refusing to open a session (fail closed)";
-        updateSourceDiagnostic(QStringLiteral("MQTT Broker"),
-                               QStringLiteral("mqtt"), SourceStatus::Error);
-        emit runtimeConnectionStateChanged(
-            static_cast<int>(msg::ConnectionState::Error));
-        emit connectionChanged();
-        return;
-    }
-
-    qInfo() << "MqttDataBridge: connecting via adapter to"
-            << QString::fromStdString(m_brokerUri);
-    updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
-                           SourceStatus::Connecting);
-    // Initiation is not connection success. The authoritative state transition
-    // is emitted only by the port's StateSink callback.
-    m_port->connect(m_brokerUri);
+    m_sessionRequested = true;
+    m_hadConnection = false;
+    m_recoveryAttempts = 0;
+    startConnectionAttempt();
 }
 
 void MqttDataBridge::disconnectFromBroker()
 {
-    // Invalidate queued projections before and after transport teardown.
-    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
-    if (m_port)
-        m_port->disconnect();
-    sinkEpoch_.fetch_add(1, std::memory_order_acq_rel);
-
-    m_connected = false;
+    m_sessionRequested = false;
+    m_hadConnection = false;
+    m_recoveryAttempts = 0;
+    recoveryTimer_->stop();
+    retireTransport();
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
                            SourceStatus::Disconnected);
     emit runtimeConnectionStateChanged(
@@ -508,7 +594,7 @@ void MqttDataBridge::setBrokerUrl(const QString &url)
     if (m_brokerUri == url.toStdString()) return;
     // The diagnostic projection also records an in-flight connection attempt.
     // Snapshot it before disconnecting; do not auto-connect an idle bridge.
-    bool restart = m_connected;
+    bool restart = m_connected || m_attemptInFlight || recoveryTimer_->isActive();
     {
         QMutexLocker lock(&m_diagMutex);
         for (const auto &diag : m_diagnostics) {

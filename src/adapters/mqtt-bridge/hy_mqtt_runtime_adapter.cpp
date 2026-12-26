@@ -1176,6 +1176,11 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     }
     std::lock_guard<std::mutex> lock(m_mutex);
 
+    // The owning lifecycle must retire the previous handle first. Never
+    // overwrite a live, connecting, failed or lost Paho client/context.
+    if (m_impl->client)
+        return false;
+
     const std::string url = normalizeBrokerUrl(brokerUrl);
     if (url.empty()) {
         // Fail closed: no broker configured.  Never fabricate data.

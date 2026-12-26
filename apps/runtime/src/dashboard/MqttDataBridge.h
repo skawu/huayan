@@ -126,6 +126,10 @@ private slots:
 
 private:
     void wirePortSinks();
+    bool endpointAuthorized() const;
+    void startConnectionAttempt();
+    void retireTransport();
+    void scheduleRecovery();
     void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
     void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
     void deliverStateChange(huayan::runtime::messaging::ConnectionState state);
@@ -160,6 +164,18 @@ private:
     int diagnosticCounters_[3] = {0, 0, 0};
 
     QTimer *mockTimer_ = nullptr;
+    // Recovery runs on the bridge owner thread, never inside a Paho callback.
+    QTimer *recoveryTimer_ = nullptr;
+    bool m_sessionRequested = false;
+    bool m_attemptInFlight = false;
+    bool m_attemptIssued = false;
+    bool m_retiringTransport = false;
+    bool m_callingPortConnect = false;
+    bool m_teardownPending = false;
+    bool m_hadConnection = false;
+    int m_recoveryAttempts = 0;
+    static constexpr int kMaxRecoveryAttempts = 3;
+    static constexpr int kRecoveryBaseDelayMs = 500;
 
     struct MockTagState {
         double value;
