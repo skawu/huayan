@@ -251,6 +251,11 @@ jobs:
             ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
+        # CMake initializes the compiler launchers from these CI-local variables.
+        # Restoring CCACHE_DIR alone does not invoke ccache.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         shell: bash
         run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Debug --verbose
 
@@ -391,6 +396,9 @@ jobs:
           "$MINGW_BIN/g++.exe" --version
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / mingw_64)
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         shell: cmd
         run: build.cmd verify --scope ${{ matrix.scope }} --platform win-mingw --config Debug --verbose
 
@@ -433,6 +441,11 @@ jobs:
             ${{ runner.os }}-ccache-ci-stdcxx-${{ matrix.scope }}-
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
+        # CMake initializes the compiler launchers from these CI-local variables.
+        # Restoring CCACHE_DIR alone does not invoke ccache.
+        env:
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
         shell: bash
         run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Debug --verbose
 
@@ -504,6 +517,10 @@ jobs:
           if "${{ matrix.use_vcvars }}"=="true" (
             for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
             call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          )
+          if "${{ matrix.platform }}"=="win-mingw" (
+            set "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            set "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
           )
           build.cmd verify --scope ${{ matrix.scope }} --platform ${{ matrix.platform }} --config Debug --verbose
 
