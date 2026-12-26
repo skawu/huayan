@@ -397,7 +397,7 @@ ApplicationWindow {
    Rectangle{id:tabbar;visible:projectOpen;Layout.fillWidth:true;Layout.preferredHeight:38;color:"#e9eef4";border.color:win.border
     RowLayout{anchors.fill:parent;anchors.leftMargin:4;spacing:0
      Repeater{model:tabs.slice(Math.max(0,tabs.length-(win.compact?2:5)))
-      delegate: Rectangle{Layout.preferredWidth:win.compact?105:Math.min(142,(win.width-66-248-(inspect.visible?302:0)-100)/5);Layout.fillHeight:true;color:page===modelData?"white":"transparent";border.color:win.border
+      delegate: Rectangle{id:documentTab;objectName:"documentTab"+modelData;activeFocusOnTab:true;Accessible.role:Accessible.PageTab;Accessible.name:tabLabel(modelData);Accessible.selected:page===modelData;Keys.onReturnPressed:if(page!==modelData)go(modelData);Keys.onSpacePressed:if(page!==modelData)go(modelData);Layout.preferredWidth:win.compact?105:Math.min(142,(win.width-66-248-(inspect.visible?302:0)-100)/5);Layout.fillHeight:true;color:page===modelData?"white":"transparent";border.color:activeFocus?win.accent:win.border;border.width:activeFocus?2:1
        Rectangle{height:2;width:parent.width;color:page===modelData?win.accent:"transparent"}
        Txt{anchors.fill:parent;anchors.margins:9;anchors.rightMargin:win.compact?22:26;text:tabLabel(modelData);font.bold:page===modelData}
        MouseArea{anchors.fill:parent;anchors.rightMargin:24;onClicked:go(modelData)}
