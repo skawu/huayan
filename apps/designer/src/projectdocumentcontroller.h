@@ -260,6 +260,12 @@ public:
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
     // tags：Designer-owned 工程事实，QML projectTags 只读投影，不得整表回写。
+    // Basic, canonical alarm condition editing and isolated trial (no live services).
+    Q_INVOKABLE QVariantMap saveEditingAlarmCondition(const QString& ruleId,
+        const QString& tagName, const QString& condition, const QString& thresholdText,
+        int expectedRevision);
+    Q_INVOKABLE QVariantMap trialEditingAlarmCondition(const QString& ruleId,
+        const QString& sampleText, int expectedRevision) const;
     // 两个入口共用同一权威实现：QML 使用 addEditingTagDraft（稳定 id），
     // addEditingTag 保留 definition map 形式供契约测试与兼容调用。
     Q_INVOKABLE QVariantMap addEditingTagDraft(const QString &name, const QString &dataType,

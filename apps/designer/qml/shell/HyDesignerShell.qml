@@ -2915,6 +2915,16 @@ ApplicationWindow {
     }
     // dataSources edits go through the same live ProjectDocument authority as pageManager/canvas.
     // The ordinary project Save command commits these changes to content.data.
+    function saveProjectAlarmCondition(ruleId, tagName, condition, threshold, revision) {
+        const ctrl = projectDocumentController
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return ({})
+        const saved = ctrl.saveEditingAlarmCondition(ruleId, tagName, condition, threshold, revision)
+        if (!saved || !saved.id) return ({})
+        root.projectDirty = true
+        root.refreshProjectStructure()
+        root.showStatus("告警条件已应用，保存工程后写入文件")
+        return saved
+    }
     function createProjectDataSource() {
         const ctrl = projectDocumentController
         if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) {
@@ -3409,7 +3419,7 @@ ApplicationWindow {
             label: "运行配置",
             shortLabel: "运",
             pages: [
-                { id: "alarmRules", title: "告警规则编辑器", state: "blocked", maturity: "prototype" },
+                { id: "alarmRules", title: "告警规则编辑器", state: "active", maturity: "prototype" },
                 { id: "historyTrend", title: "历史策略与趋势编辑器", state: "blocked", maturity: "prototype" },
                 { id: "validation", title: "校验与问题中心", state: "empty", maturity: "real" },
                 { id: "preview", title: "预览与仿真", state: "disabled", maturity: "prototype" },

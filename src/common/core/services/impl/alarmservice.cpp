@@ -1,4 +1,5 @@
 #include "alarmservice.h"
+#include "../hyalarmcondition.h"
 
 #include <QDebug>
 #include <QDateTime>
@@ -223,17 +224,12 @@ bool AlarmService::evaluateCondition(double value, const AlarmRule &rule) const
 {
     switch (rule.condition) {
     case AlarmCondition::GreaterThan:
-        return value > rule.threshold;
     case AlarmCondition::LessThan:
-        return value < rule.threshold;
     case AlarmCondition::GreaterOrEqual:
-        return value >= rule.threshold;
     case AlarmCondition::LessOrEqual:
-        return value <= rule.threshold;
     case AlarmCondition::Equal:
-        return qFuzzyCompare(value, rule.threshold);
     case AlarmCondition::NotEqual:
-        return !qFuzzyCompare(value, rule.threshold);
+        return evaluateBasicAlarmCondition(rule.condition, value, rule.threshold).value_or(false);
     case AlarmCondition::RateOfChange:
         return false; // handled separately in onTagValueChanged
     case AlarmCondition::BitPattern:

@@ -13,6 +13,9 @@
 #include "runtime_native/RuntimePackageAdmission.h"
 #include "runtime_native/FormalRuntimeProjection.h"
 #include "core/metadata/componentmetadata.h"
+#include "core/services/hyalarmcondition.h"
+#include <QLocale>
+#include <cmath>
 
 #include <filesystem>
 #include <mutex>
@@ -5861,6 +5864,173 @@ bool ProjectDocumentController::removeEditingDataSource(
     }
     setLastError(QStringLiteral("待删除的数据源不存在"));
     return false;
+}
+
+namespace {
+QString alarmNumericTagType(const QVariantMap& project, const QString& name)
+{
+    QString result;
+    int count = 0;
+    for (const auto& entry : project.value(QStringLiteral("tags")).toList()) {
+        const auto tag = entry.toMap();
+        if (tag.value(QStringLiteral("name")).toString() == name) {
+            ++count;
+            result = tag.value(QStringLiteral("dataType")).toString();
+        }
+    }
+    return count == 1 && (result == QLatin1String("int") || result == QLatin1String("double"))
+        ? result : QString();
+}
+
+bool alarmNumberFromText(const QString& text, double& number)
+{
+    // Explicit user-entered isolated sample; never read tag.value or fallback.
+    auto locale = QLocale::c();
+    locale.setNumberOptions(QLocale::RejectGroupSeparator);
+    bool ok = false;
+    number = locale.toDouble(text.trimmed(), &ok);
+    return ok && std::isfinite(number);
+}
+
+bool alarmInt64SampleFromText(const QString& text, qint64& number)
+{
+    // Runtime's canonical int point is Int64. Do not round a double first:
+    // huge, fractional, or non-decimal input must not become a valid sample.
+    const QString literal = text.trimmed();
+    if (literal.isEmpty()) return false;
+    const qsizetype first = (literal.front() == QLatin1Char('+')
+        || literal.front() == QLatin1Char('-')) ? 1 : 0;
+    if (literal.size() == first) return false;
+    for (qsizetype i = first; i < literal.size(); ++i) {
+        if (literal[i] < QLatin1Char('0') || literal[i] > QLatin1Char('9')) return false;
+    }
+    bool ok = false;
+    number = literal.toLongLong(&ok, 10);
+    return ok;
+}
+}
+
+QVariantMap ProjectDocumentController::saveEditingAlarmCondition(
+    const QString& ruleId, const QString& tagName, const QString& condition,
+    const QString& thresholdText, int expectedRevision)
+{
+    using namespace huayan::runtime::alarm;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        setLastError(QStringLiteral("规则编辑修订已失效，请重新选择"));
+        return {};
+    }
+    QVariantMap doc = m_editingDocument;
+    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
+    double threshold = 0.0;
+    if (alarmNumericTagType(project, tagName).isEmpty() || !basicAlarmCondition(condition)
+        || !alarmNumberFromText(thresholdText, threshold)) {
+        setLastError(QStringLiteral("请选择唯一数值点位、有效比较条件及有限数值阈值"));
+        return {};
+    }
+    const QVariant oldRules = project.value(QStringLiteral("alarmRules"));
+    if (oldRules.isValid() && oldRules.metaType().id() != QMetaType::QVariantList) {
+        setLastError(QStringLiteral("原有规则格式不受支持，拒绝覆盖"));
+        return {};
+    }
+    QVariantList rules = oldRules.toList();
+    QVariantMap rule;
+    int target = -1;
+    if (ruleId.isEmpty()) {
+        rule.insert(QStringLiteral("id"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+        rule.insert(QStringLiteral("priority"), QStringLiteral("medium"));
+        rule.insert(QStringLiteral("message"), QStringLiteral("点位条件满足"));
+        rule.insert(QStringLiteral("enabled"), true);
+        rule.insert(QStringLiteral("hysteresis"), 0.0);
+    } else {
+        for (int i = 0; i < rules.size(); ++i) {
+            const QVariantMap old = rules.at(i).toMap();
+            if (old.value(QStringLiteral("id")).toString() != ruleId) continue;
+            if (target >= 0 || !basicAlarmCondition(old.value(QStringLiteral("condition")).toString())) {
+                setLastError(QStringLiteral("规则标识重复或原有条件不支持编辑"));
+                return {};
+            }
+            target = i;
+            rule = old;
+        }
+        if (target < 0) {
+            setLastError(QStringLiteral("规则已不存在"));
+            return {};
+        }
+    }
+    rule.insert(QStringLiteral("tagName"), tagName);
+    rule.insert(QStringLiteral("condition"), condition);
+    rule.insert(QStringLiteral("threshold"), threshold);
+    if (target < 0) rules.append(rule);
+    else rules[target] = rule;
+    project.insert(QStringLiteral("alarmRules"), rules);
+    doc.insert(QStringLiteral("project"), project);
+    m_editingDocument = doc;
+    ++m_editingRevision;
+    setLastError(QString());
+    emit editingRevisionChanged();
+    emit editingDocumentChanged();
+    return rule;
+}
+
+QVariantMap ProjectDocumentController::trialEditingAlarmCondition(
+    const QString& ruleId, const QString& sampleText, int expectedRevision) const
+{
+    using namespace huayan::runtime::alarm;
+    QVariantMap result{{QStringLiteral("state"), QStringLiteral("unknown")},
+                       {QStringLiteral("revision"), m_editingRevision},
+                       {QStringLiteral("ruleId"), ruleId}};
+    auto unknown = [&](const QString& reason) {
+        result.insert(QStringLiteral("reason"), reason);
+        return result;
+    };
+    if (!hasEditingSession() || expectedRevision != m_editingRevision)
+        return unknown(QStringLiteral("工程或规则编辑修订已失效"));
+    const QVariantMap project = m_editingDocument.value(QStringLiteral("project")).toMap();
+    result.insert(QStringLiteral("projectId"), project.value(QStringLiteral("projectId")));
+    QVariantMap rule;
+    int count = 0;
+    for (const auto& value : project.value(QStringLiteral("alarmRules")).toList()) {
+        const auto candidate = value.toMap();
+        if (candidate.value(QStringLiteral("id")).toString() == ruleId && !ruleId.isEmpty()) {
+            ++count;
+            rule = candidate;
+        }
+    }
+    if (count != 1) return unknown(QStringLiteral("规则不存在或标识重复"));
+    result.insert(QStringLiteral("tagName"), rule.value(QStringLiteral("tagName")));
+    result.insert(QStringLiteral("condition"), rule.value(QStringLiteral("condition")));
+    result.insert(QStringLiteral("threshold"), rule.value(QStringLiteral("threshold")));
+    result.insert(QStringLiteral("sampleText"), sampleText);
+    if (rule.contains(QStringLiteral("enabled")) && !rule.value(QStringLiteral("enabled")).toBool())
+        return unknown(QStringLiteral("规则已停用"));
+    const QString type = alarmNumericTagType(project, rule.value(QStringLiteral("tagName")).toString());
+    const auto condition = basicAlarmCondition(rule.value(QStringLiteral("condition")).toString());
+    const QVariant thresholdValue = rule.value(QStringLiteral("threshold"));
+    const auto tid = thresholdValue.metaType().id();
+    if (type.isEmpty() || !condition || (tid != QMetaType::Double && tid != QMetaType::Float
+        && tid != QMetaType::Int && tid != QMetaType::UInt && tid != QMetaType::LongLong
+        && tid != QMetaType::ULongLong) || !std::isfinite(thresholdValue.toDouble()))
+        return unknown(QStringLiteral("规则配置缺失、类型不匹配或条件不受支持"));
+    if (sampleText.trimmed().isEmpty()) return unknown(QStringLiteral("缺少人工输入的离线样本"));
+    double sample = 0.0;
+    if (type == QLatin1String("int")) {
+        qint64 exact = 0;
+        if (!alarmInt64SampleFromText(sampleText, exact))
+            return unknown(QStringLiteral("样本必须为 Int64 范围内的十进制整数"));
+        // AlarmService converts the typed QVariant value to double for its
+        // existing six comparisons. Validate Int64 first, then mirror that
+        // conversion (including representable >2^53 values). Keep sampleText
+        // exact for evidence; no changes to Runtime comparator or file schema.
+        sample = QVariant::fromValue(exact).toDouble();
+    } else if (!alarmNumberFromText(sampleText, sample)) {
+        return unknown(QStringLiteral("样本类型错误，无法按点位数据类型比较"));
+    }
+    const auto met = evaluateBasicAlarmCondition(*condition, sample, thresholdValue.toDouble());
+    if (!met) return unknown(QStringLiteral("条件不受支持"));
+    result.insert(QStringLiteral("sample"), sample);
+    result.insert(QStringLiteral("state"), *met ? QStringLiteral("true") : QStringLiteral("false"));
+    result.insert(QStringLiteral("reason"), *met ? QStringLiteral("条件满足") : QStringLiteral("条件不满足"));
+    return result;
 }
 
 QVariantMap ProjectDocumentController::addEditingTagDraft(
