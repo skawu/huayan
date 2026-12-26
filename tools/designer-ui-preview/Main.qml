@@ -192,12 +192,25 @@ ApplicationWindow {
      ColumnLayout{id:body;objectName:"sectionBody";Layout.fillWidth:true;Layout.fillHeight:true;spacing:8}
    }
  }
+ // Normalize only comparison-operator tokens in a condition; leave quoted literals and all other text intact.
+ function normalizeConditionOperators(value){
+   let pieces=String(value).split(/("[^"]*"|'[^']*'|“[^”]*”|‘[^’]*’|《[^》]*》|〈[^〉]*〉)/g)
+   let tokens={"＞":">","》":">","〉":">","＜":"<","《":"<","〈":"<","＝":"=","！":"!","≥":">=","≧":">=","≤":"<=","≦":"<=","≠":"!="}
+   for(let i=0;i<pieces.length;i+=2){
+      pieces[i]=pieces[i].replace(/([A-Za-z0-9_\u4e00-\u9fff.])([ \t　]*)([＞》〉＜《〈＝！≥≧≤≦≠<>=!]+)([ \t　]*)(?=[+\-]?(?:[0-9０-９])|true\b|false\b)/g,function(all,left,before,op,after){
+         let normalized="";for(let j=0;j<op.length;j++)normalized+=tokens[op[j]]||op[j]
+         if([">",">=","<","<=","=","==","!="].indexOf(normalized)<0)return all
+         return left+before.replace(/　/g," ")+normalized+after.replace(/　/g," ")
+      })
+   }
+   return pieces.join("")
+ }
  component Field: Rectangle {
    property string value:""
    property bool editing:false
    property string stateKey:""
    property bool normalizeAscii:false
-   function commitValue(){if(!editing||edit.inputMethodComposing)return;let v=edit.text;if(normalizeAscii)v=v.replace(/[！-～]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-65248)}).replace(/[〉＞]/g,">").replace(/[〈＜]/g,"<").replace(/　/g," ");if(edit.text!==v)edit.text=v;if(stateKey!==""){if(win.field(stateKey,value)!==v)win.updateField(stateKey,v)}else if(value!==v){value=v;win.hasChanges=true}}
+   function commitValue(){if(!editing||edit.inputMethodComposing)return;let v=edit.text;if(normalizeAscii)v=win.normalizeConditionOperators(v);if(edit.text!==v)edit.text=v;if(stateKey!==""){if(win.field(stateKey,value)!==v)win.updateField(stateKey,v)}else if(value!==v){value=v;win.hasChanges=true}}
    color:editing?"white":"#f5f7fa";border.color:edit.activeFocus?win.accent:win.border;radius:3
    implicitHeight:32
    TextInput{id:edit;anchors.fill:parent;anchors.margins:8;text:parent.stateKey!==""?win.field(parent.stateKey,parent.value):parent.value;color:win.ink;font.family:"Noto Sans CJK SC";font.pixelSize:13;readOnly:!parent.editing;verticalAlignment:TextInput.AlignVCenter;clip:true;onEditingFinished:parent.commitValue();onAccepted:parent.commitValue()}
@@ -764,9 +777,16 @@ ApplicationWindow {
   }}
  }
  Component{id:table
-  Rectangle{color:"#f4f6f9"
+  Rectangle{id:dataTable; color:"#f4f6f9"
+   function simulateTableError(){pendingAction="error";modal.message="模拟页面加载失败，保留当前工程数据？";modal.open()}
+   function clearTableSelection(){selectedRow=-1;selectedName="未选择";selectedId="—"}
+   Menu{id:tableMoreMenu;objectName:"tableMoreMenu";parent:tableMoreButton;width:230;padding:6;x:tableMoreButton.width-width;y:tableMoreButton.height;focus:true;background:Rectangle{color:"white";border.color:win.border;radius:6}
+    MenuCmd{objectName:"compactTableError";text:"模拟错误";onTriggered:dataTable.simulateTableError()}
+    MenuCmd{objectName:"compactTableClear";text:"清除选择";enabled:selectedId!=="—";onTriggered:dataTable.clearTableSelection()}
+   }
+
    ColumnLayout{anchors.fill:parent;anchors.margins:16;spacing:12
-    RowLayout{Layout.fillWidth:true;Tag{caption:"设计数据";tone:"#8e620b"}Txt{text:(stateMode==="normal"?rows(page).length:0)+" 项记录";color:win.muted}Item{Layout.fillWidth:true}Btn{objectName:"simulateError";text:"模拟错误";visible:!win.compact;onClicked:{pendingAction="error";modal.message="模拟页面加载失败，保留当前工程数据？";modal.open()}}Btn{objectName:"clearSelection";text:"清除选择";visible:!win.compact;onClicked:{selectedRow=-1;selectedName="未选择";selectedId="—"}}}
+    RowLayout{Layout.fillWidth:true;Tag{caption:"设计数据";tone:"#8e620b"}Txt{text:(stateMode==="normal"?rows(page).length:0)+" 项记录";color:win.muted}Item{Layout.fillWidth:true}Btn{objectName:"simulateError";text:"模拟错误";visible:!win.compact;onClicked:dataTable.simulateTableError()}Btn{objectName:"clearSelection";text:"清除选择";visible:!win.compact;enabled:selectedId!=="—";onClicked:dataTable.clearTableSelection()}Btn{id:tableMoreButton;objectName:"tableMore";text:"更多操作 ▾";visible:win.compact;Accessible.name:"点位表更多操作";onClicked:tableMoreMenu.open()}}
     Rectangle{Layout.fillWidth:true;Layout.fillHeight:true;color:"white";border.color:win.border;radius:5;clip:true
      ScrollView{objectName:"dataTableScroll";anchors.fill:parent;clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
      ColumnLayout{width:content.width-45;spacing:0
@@ -780,7 +800,7 @@ ApplicationWindow {
         MouseArea{id:mouse;anchors.fill:parent;hoverEnabled:true;onClicked:{selectedRow=index;selectObject(modelData[1],modelData[0])}}
        }
       }
-      ColumnLayout{Layout.fillWidth:true;Layout.fillHeight:true;visible:stateMode!=="normal";Item{Layout.fillHeight:true}Txt{text:stateMode==="error"?"模拟加载失败":"尚无配置记录";font.pixelSize:18;font.bold:true;Layout.alignment:Qt.AlignHCenter}Txt{text:stateMode==="error"?"保留现有工程，不写入任何数据":"当前为空态设计演示";color:win.muted;Layout.alignment:Qt.AlignHCenter}Btn{text:"恢复示例";Layout.alignment:Qt.AlignHCenter;onClicked:stateMode="normal"}Item{Layout.fillHeight:true}}
+      ColumnLayout{Layout.fillWidth:true;Layout.fillHeight:true;visible:stateMode!=="normal";Item{Layout.fillHeight:true}Txt{text:stateMode==="error"?"模拟加载失败":"尚无配置记录";font.pixelSize:18;font.bold:true;Layout.alignment:Qt.AlignHCenter}Txt{text:stateMode==="error"?"保留现有工程，不写入任何数据":"当前为空态设计演示";color:win.muted;Layout.alignment:Qt.AlignHCenter}Btn{objectName:"restoreTableExample";text:"恢复示例";Layout.alignment:Qt.AlignHCenter;onClicked:stateMode="normal"}Item{Layout.fillHeight:true}}
       Item{Layout.fillHeight:true;visible:stateMode==="normal"}
      }}
     }
