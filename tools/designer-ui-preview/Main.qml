@@ -50,6 +50,31 @@ ApplicationWindow {
  function applyAlarm(){if(!alarmConfirmable())return;let k=projectId+"/alarm/"+selectedId,v=Object.assign({},alarmDraft),a=Object.assign({},stateValues),b=Object.assign({},savedValues);a[k]=v;b[k]=v;stateValues=a;savedValues=b;let c=Object.assign({},alarmDraftCache);delete c[alarmDraftIdentity];alarmDraftCache=c;rememberProject();notify("规则配置已确认 · 仅保留当前会话")}
  function tryAlarm(){let d=alarmDraft,t=alarmTagInfo(d.tag);if(!alarmValid(d)){alarmTrialResult="阻断 · 引用缺失或条件无效";return}if(!alarmTrialKnown){alarmTrialResult="未知 · 输入质量未知";return}let a,b;if(t.type==="Bool"){if(["true","false"].indexOf(alarmTrialInput)<0){alarmTrialResult="阻断 · 请输入 true 或 false";return}a=alarmTrialInput==="true";b=d.limit==="true"}else{if(String(alarmTrialInput).trim()===""||!isFinite(Number(alarmTrialInput))){alarmTrialResult="阻断 · 请输入有效数值";return}a=Number(alarmTrialInput);b=Number(d.limit)}let yes=({">":a>b,">=":a>=b,"<":a<b,"<=":a<=b,"=":a===b,"!=":a!==b})[d.op];alarmTrialResult=!ruleIntentMatches(selectedId,d)?(yes?"替代条件满足 · 仅试算":"替代条件不满足 · 仅试算"):yes?"满足条件 · "+d.severity:"不满足本条件"}
  function alarmInspector(){let d=alarmDraftIdentity===projectId+"/"+selectedId?alarmDraft:alarmConfig(selectedId);let t=alarmTagInfo(d.tag);return [["规则标识",selectedId],["触发 Tag",d.tag],["引用状态",t?(!ruleIntentMatches(selectedId,d)?"仅试算 · 条件意图不符": "存在 · "+t.type+(t.unit?" / "+t.unit:"")):"缺失 · 禁止确认"],["条件",alarmCondition(d)],["级别",d.severity],["确认方式",d.ack],["恢复条件",d.recovery],["试算结果",alarmTrialResult]]}
+ // P22/P23 design-only session state. No filesystem, credential, deployment or build APIs.
+ readonly property string deployId:field(projectId+"/deploy/active","TARGET-01")
+ function deployName(id){return id==="TARGET-02"?"边缘运行环境":"Windows x64"}
+ function deployConfig(id){return field(projectId+"/deploy/"+id,{label:id==="TARGET-02"?"":"Windows 工作站",version:"",confirmed:false})}
+ function publishConfig(id){return field(projectId+"/publish/"+id,{revision:"",output:"",scheme:"未选择",confirmed:false})}
+ property var deployDrafts:({})
+ property var publishDrafts:({})
+ readonly property string deployKey:projectId+"/"+deployId
+ readonly property var targetDraft:deployDrafts[deployKey]||deployConfig(deployId)
+ readonly property var releaseDraft:publishDrafts[deployKey]||publishConfig(deployId)
+ readonly property bool targetDirty:JSON.stringify(targetDraft)!==JSON.stringify(deployConfig(deployId))
+ readonly property bool releaseDirty:JSON.stringify(releaseDraft)!==JSON.stringify(publishConfig(deployId))
+ property string preflightResult:"未执行设计态预检"
+ property string preflightKey:""
+ function recordDeployValue(k,v){let a=Object.assign({},stateValues),b=Object.assign({},savedValues);a[k]=v;b[k]=v;stateValues=a;savedValues=b;rememberProject()}
+ function pickDeploy(id){if(id!=="TARGET-01"&&id!=="TARGET-02")return;clearToast();recordDeployValue(projectId+"/deploy/active",id);preflightResult="未执行设计态预检";preflightKey="";if(page===21||page===22){selectedRow=id==="TARGET-01"?0:1;selectObject(deployName(id),id)}}
+ function editDeploy(kind,k,v){let cache=Object.assign({},kind==="target"?deployDrafts:publishDrafts),d=Object.assign({},kind==="target"?targetDraft:releaseDraft);d[k]=v;d.confirmed=false;cache[deployKey]=d;if(kind==="target")deployDrafts=cache;else publishDrafts=cache;preflightResult="未执行设计态预检";preflightKey=""}
+ function cancelDeploy(kind){let cache=Object.assign({},kind==="target"?deployDrafts:publishDrafts);delete cache[deployKey];if(kind==="target")deployDrafts=cache;else publishDrafts=cache;preflightResult="未执行设计态预检";preflightKey=""}
+ function confirmDeploy(kind){let d=Object.assign({},kind==="target"?targetDraft:releaseDraft);d.confirmed=true;recordDeployValue(projectId+"/"+(kind==="target"?"deploy":"publish")+"/"+deployId,d);cancelDeploy(kind);notify("设计配置已确认 · 仅本次会话")}
+ function deployStatus(id){let d=deployConfig(id),draft=deployDrafts[projectId+"/"+id];if(draft&&JSON.stringify(draft)!==JSON.stringify(d))return "未确认草稿";return d.confirmed?"已确认设计配置":id==="TARGET-02"?"未配置":"待确认设计配置"}
+ function deployRows(){return [["TARGET-01",deployName("TARGET-01"),"运行版本待核",deployStatus("TARGET-01")],["TARGET-02",deployName("TARGET-02"),"运行版本待核",deployStatus("TARGET-02")]]}
+ function publishPreflight(){let result=[];if(!deployConfig(deployId).confirmed||targetDirty)result.push("目标设计配置未确认");if(!releaseDraft.revision.trim())result.push("设计修订未填写");if(!releaseDraft.output.trim())result.push("输出位置未填写");else result.push("输出位置仅文本 · 路径资格未核验");if(!publishConfig(deployId).confirmed||releaseDirty)result.push("发布准备配置未确认");if(releaseDraft.scheme==="未选择")result.push("签名方案未选择");result.push("签名凭证未获，无法实际签名");if(issueCount>0)result.push(issueCount+" 个示意问题待处理");result.push("运行版本及工程未实际校验");return result}
+ function designPreflightKey(){return deployKey+"|"+JSON.stringify(targetDraft)+"|"+JSON.stringify(releaseDraft)+"|"+JSON.stringify(rows(18))}
+ function runDesignPreflight(){preflightKey=designPreflightKey();preflightResult="设计态预检：以下 "+publishPreflight().length+" 项待处理/未验证；不生成制品";clearToast()}
+ function deployInspector(){let d=targetDraft,r=releaseDraft;return [["工程",currentProject],["工程标识",projectId],["目标",deployName(deployId)+" · "+deployId],["目标名称",d.label||"未配置"],["配置",targetDirty?"未确认草稿":deployStatus(deployId)],["计划运行版本",d.version||"未填写 · 待核"],["实际运行版本","未核验"],["设计修订",r.revision||"未填写"],["输出位置",r.output?"已填写文本 · 未访问":"未填写"],["签名凭证","未获"],["制品 / 部署","未构建 / 未部署"]]}
  function mappedTag(tag){return field(projectId+"/mapping/"+tag,"no")==="yes"}
  function mappingStatus(tag){return mappedTag(tag)?"已确认（设计）":"待映射"}
  readonly property string pendingTag:projectKind==="tank"?"T-102.Level":"V-101.Open"
@@ -122,19 +147,19 @@ ApplicationWindow {
    page=p
    for (let g=0;g<groups.length;g++) if(groups[g].indexOf(p)>=0) workspace=g
    if(p>=3) tabs=tabs.filter(function(t){return t!==p}).concat([p])
-   selectedRow=-1; drawer=false; treeTab=0; inspectorTab=0; stateMode="normal"; if(p===10)selectObject(lastDeviceName,lastDeviceId);else if(p===3)selectObject(currentProject,projectId);else if(p===7)selectObject(projectKind==="tank"?"储罐模型":"离心泵模型",projectKind==="tank"?"MODEL-TANK-01":"MODEL-PUMP-01");else if(rows(p).length>0){selectedRow=0;if(p===13||p===8){let idx=rows(p).findIndex(function(row){return row[0].split(".")[0]===lastDeviceId});if(idx>=0) selectedRow=idx}selectObject(rows(p)[selectedRow][1],rows(p)[selectedRow][0])}else selectObject("未选择","—");if(remembered&&p>=3&&p!==10&&p!==7&&!(p===13&&[6,8,10].indexOf(from)>=0)&&!(p===8&&[6,10,13].indexOf(from)>=0)){let ri=rows(p).findIndex(function(r){return r[0]===remembered.id});if(ri>=0){selectedRow=ri;selectObject(rows(p)[ri][1],rows(p)[ri][0])}}
+   selectedRow=-1; drawer=false; treeTab=0; inspectorTab=0; stateMode="normal"; if(p===10)selectObject(lastDeviceName,lastDeviceId);else if(p===3)selectObject(currentProject,projectId);else if(p===21||p===22){selectedRow=deployId==="TARGET-01"?0:1;selectObject(deployName(deployId),deployId)}else if(p===7)selectObject(projectKind==="tank"?"储罐模型":"离心泵模型",projectKind==="tank"?"MODEL-TANK-01":"MODEL-PUMP-01");else if(rows(p).length>0){selectedRow=0;if(p===13||p===8){let idx=rows(p).findIndex(function(row){return row[0].split(".")[0]===lastDeviceId});if(idx>=0) selectedRow=idx}selectObject(rows(p)[selectedRow][1],rows(p)[selectedRow][0])}else selectObject("未选择","—");if(remembered&&p>=3&&p!==10&&p!==7&&p!==21&&p!==22&&!(p===13&&[6,8,10].indexOf(from)>=0)&&!(p===8&&[6,10,13].indexOf(from)>=0)){let ri=rows(p).findIndex(function(r){return r[0]===remembered.id});if(ri>=0){selectedRow=ri;selectObject(rows(p)[ri][1],rows(p)[ri][0])}}
  }
  function notify(t){toast=t; toastTimer.restart()}
  function openExample(kind){openStored(kind==="tank"?"DEMO-TANK":"DEMO-PUMP")}
  function returnHome(){if(hasChanges){pendingAction="home";modal.message="当前界面有模拟修改。确认放弃并返回启动页？";modal.open()}else{rememberProject();clearToast();simRunning=false;simState="未启动";projectOpen=false;page=0}}
  function actionLabel(p){return ({4:"查看结构",5:"应用设置",6:"查看模型",7:"新增成员",8:"新增实例",9:"新建页面",10:zoom+"%",11:"浏览资产",12:"新增数据源",13:"配置映射",14:"新增绑定",15:"新增动作",16:"添加规则",17:"添加趋势",18:"定位问题",19:"启动模拟",20:"刷新示意",21:"选择目标",22:"构建预检"})[p]||"查看详情"}
- function inspectorFields(){if(selectedId==="—")return [];if(page===16&&inspectorTab===1)return [["设计状态",alarmValid(alarmDraft)?"条件可试算":"阻断 · 引用或条件无效"],["试算结果",alarmTrialResult],["运行环境","未连接"],["实际告警","未生成"]]; if(page===10&&canvasSubpage===0&&inspectorTab===1)return [["来源",selectedId],["目标","图元运行状态"],["映射状态","模拟绑定"]];if((page===10&&inspectorTab===2)||(page!==10&&inspectorTab===1))return [["工作模式","离线设计"],["当前语义状态",page===19?simState:page===20?"未连接":page>=21?"未构建":"待实际校验"],["数据质量","未接现场"]];if(page===3)return [["工程名称",currentProject],["工程标识",projectId],["类型",projectKind==="tank"?"双储罐工程":"泵房工程"],["模式","离线设计"]];if(page===10)return [["对象名称",selectedName],["对象标识",selectedId]];let r=rows(page)[selectedRow];if(page===7||page===8)return [["身份类别",page===7?"可复用定义":"工程对象实例"],["来源定义",projectKind==="tank"?"储罐 · V1":"离心泵 · V1"],["参数语义",page===7?"定义约束":"独立覆盖"],["引用范围",page===7?"工程内模型实例":"点位 / 画面"],["设计检查","待校验"]];if(page===13)return [["Tag",selectedId],["工程对象",selectedName],["类型 / 单位",r?r[2]:"未选择"],["数据源","SRC-01 / 模拟"],["映射",selectedId===pendingTag?mappingStatus(selectedId):"设计示意"],["质量","未接现场"]];if(page===9)return [["页面名称",selectedName],["页面标识",selectedId],["页面用途",selectedId==="PAGE-01"?"工程主画面（默认打开）":"辅助画面"],["设计状态","离线设计"],["运行环境","未连接"]];if(page===12)return [["来源",selectedName],["标识",selectedId],["协议","本地模拟"],["连接","未连接"],["质量","未知"]];if(page===14)return [["方向","来源 → 图元属性"],["类型兼容","待校验（模拟）"],["质量传播","无真实数据"],["影响范围","引用的画面对象"],["检查状态","未实际执行校验"]];if(page===16)return alarmInspector();if(page===19)return [["模拟任务",selectedName],["任务标识",selectedId],["来源","设计输入"],["状态",simState],["现场设备","未连接"]];if(page===17)return [["历史策略",selectedName],["标识",selectedId],["采样",["1 s","5 s","10 s"][Number(field(projectId+"/trend/period","0"))]+" / "+["7 d","30 d"][Number(field(projectId+"/trend/retention","0"))]+"（示意）"],["真实历史","无"],["数据来源","示意曲线"]];if(page===20)return [["对象",selectedName],["标识",selectedId],["连接","未连接"],["质量","未知"],["数据新鲜度","无实际数据"]];if(page===15)return [["动作",selectedName],["规则编号",selectedId],["流程节点",["条件","确认","动作"][logicStage]],["触发条件",logicCondition],["执行方式","人工确认"],["失败处理","停止 / 提示"]];if(page===18)return [["问题",selectedName],["编号",selectedId],["位置",r?r[2]:"未选择"],["严重性",r?r[3]:"未选择"],["下一步","定位对象并检查映射"]];if(page>=21)return [["目标",selectedName],["标识",selectedId],["版本","设计候选"],["签名","未配置"],["制品","未生成"]];return [["标识",selectedId],["名称",selectedName],["配置 / 类型",r?r[2]:"未选择"],["状态",r?r[3]:"只读"]]}
+ function inspectorFields(){if(selectedId==="—")return [];if(page===21||page===22)return inspectorTab===1?[["工作模式","仅界面设计"],["实际校验","未执行"],["实际构建","未执行"],["实际签名","未执行"],["SHA256","无"],["部署","未执行"]]:deployInspector();if(page===16&&inspectorTab===1)return [["设计状态",alarmValid(alarmDraft)?"条件可试算":"阻断 · 引用或条件无效"],["试算结果",alarmTrialResult],["运行环境","未连接"],["实际告警","未生成"]]; if(page===10&&canvasSubpage===0&&inspectorTab===1)return [["来源",selectedId],["目标","图元运行状态"],["映射状态","模拟绑定"]];if((page===10&&inspectorTab===2)||(page!==10&&inspectorTab===1))return [["工作模式","离线设计"],["当前语义状态",page===19?simState:page===20?"未连接":page>=21?"未构建":"待实际校验"],["数据质量","未接现场"]];if(page===3)return [["工程名称",currentProject],["工程标识",projectId],["类型",projectKind==="tank"?"双储罐工程":"泵房工程"],["模式","离线设计"]];if(page===10)return [["对象名称",selectedName],["对象标识",selectedId]];let r=rows(page)[selectedRow];if(page===7||page===8)return [["身份类别",page===7?"可复用定义":"工程对象实例"],["来源定义",projectKind==="tank"?"储罐 · V1":"离心泵 · V1"],["参数语义",page===7?"定义约束":"独立覆盖"],["引用范围",page===7?"工程内模型实例":"点位 / 画面"],["设计检查","待校验"]];if(page===13)return [["Tag",selectedId],["工程对象",selectedName],["类型 / 单位",r?r[2]:"未选择"],["数据源","SRC-01 / 模拟"],["映射",selectedId===pendingTag?mappingStatus(selectedId):"设计示意"],["质量","未接现场"]];if(page===9)return [["页面名称",selectedName],["页面标识",selectedId],["页面用途",selectedId==="PAGE-01"?"工程主画面（默认打开）":"辅助画面"],["设计状态","离线设计"],["运行环境","未连接"]];if(page===12)return [["来源",selectedName],["标识",selectedId],["协议","本地模拟"],["连接","未连接"],["质量","未知"]];if(page===14)return [["方向","来源 → 图元属性"],["类型兼容","待校验（模拟）"],["质量传播","无真实数据"],["影响范围","引用的画面对象"],["检查状态","未实际执行校验"]];if(page===16)return alarmInspector();if(page===19)return [["模拟任务",selectedName],["任务标识",selectedId],["来源","设计输入"],["状态",simState],["现场设备","未连接"]];if(page===17)return [["历史策略",selectedName],["标识",selectedId],["采样",["1 s","5 s","10 s"][Number(field(projectId+"/trend/period","0"))]+" / "+["7 d","30 d"][Number(field(projectId+"/trend/retention","0"))]+"（示意）"],["真实历史","无"],["数据来源","示意曲线"]];if(page===20)return [["对象",selectedName],["标识",selectedId],["连接","未连接"],["质量","未知"],["数据新鲜度","无实际数据"]];if(page===15)return [["动作",selectedName],["规则编号",selectedId],["流程节点",["条件","确认","动作"][logicStage]],["触发条件",logicCondition],["执行方式","人工确认"],["失败处理","停止 / 提示"]];if(page===18)return [["问题",selectedName],["编号",selectedId],["位置",r?r[2]:"未选择"],["严重性",r?r[3]:"未选择"],["下一步","定位对象并检查映射"]];if(page>=21)return [["目标",selectedName],["标识",selectedId],["版本","设计候选"],["签名","未配置"],["制品","未生成"]];return [["标识",selectedId],["名称",selectedName],["配置 / 类型",r?r[2]:"未选择"],["状态",r?r[3]:"只读"]]}
 
  function selectObject(n,id){selectedName=n;selectedId=id;inspectorTab=0;if(page===16&&id.indexOf("AL-")===0&&alarmDraftIdentity!==projectId+"/"+id)resetAlarmDraft();let base=id.split(".")[0],i=objectIndex(base);if(i>=0){lastDeviceId=devices[i].id;lastDeviceName=devices[i].n}if(page>=3){let next=Object.assign({},routeSelections);next[String(page)]={id:id,name:n};routeSelections=next}}
  function contextTabs(){return page===10&&canvasSubpage===0?["属性","绑定","状态"]:[7,8,12,13,14,15,16,17,18,19,20,21,22].indexOf(page)>=0?["语义","状态"]:["详情"]}
- function inspectorActionLabel(){return ({7:"查看工程实例",8:"查看关联点位",9:"打开当前画面",10:"查看关联点位",12:"查看点位映射",13:"打开关联画面",14:"检查绑定问题",15:"查看逻辑问题",16:"检查告警条件",18:"定位所选问题",19:"返回画面设计",20:"定位对象",21:"进入发布预检"})[page]||""}
+ function inspectorActionLabel(){return ({7:"查看工程实例",8:"查看关联点位",9:"打开当前画面",10:"查看关联点位",12:"查看点位映射",13:"打开关联画面",14:"检查绑定问题",15:"查看逻辑问题",16:"检查告警条件",18:"定位所选问题",19:"返回画面设计",20:"定位对象",21:"进入发布预检",22:"返回目标配置"})[page]||""}
  function locateIssue(){if(selectedId==="—")return;if(selectedId==="ISS-002"){go(15);selectedRow=0;selectObject("泵启动请求","ACT-001")}else{go(13);selectedRow=projectKind==="tank"?1:3;selectObject(projectKind==="tank"?"储水箱 2#":"电动阀门",projectKind==="tank"?"T-102.Level":"V-101.Open")}}
- function inspectorAction(){if(page===16&&content.item){content.item.jumpToTrial();return}if(page===18){locateIssue();return} let target=({7:8,8:13,9:10,10:13,12:13,13:10,14:18,15:18,16:18,19:10,20:10,21:22})[page];if(target!==undefined)go(target)}
+ function inspectorAction(){if(page===16&&content.item){content.item.jumpToTrial();return}if(page===18){locateIssue();return} let target=({7:8,8:13,9:10,10:13,12:13,13:10,14:18,15:18,16:18,19:10,20:10,21:22,22:21})[page];if(target!==undefined)go(target)}
 
  Timer{id:toastTimer; interval:3000; onTriggered:toast=""}
  Shortcut{sequence:"Ctrl+S";onActivated:{if(projectOpen)saveMock()}}
@@ -253,8 +278,8 @@ ApplicationWindow {
    if(p===18)return (mappedTag("V-101.Open")?[]:[["ISS-001","V-101.Open 未映射","数据 / Tag 映射","警告"]]).concat([["ISS-002","ACT-001 启动缺少互锁说明","逻辑 / Action","提示"]])
    if(p===19)return [["SIM-01",simTitle,"模拟数据","未启动"],["SIM-02","高液位场景","模拟输入","未启动"]]
    if(p===20)return [["P-101","排水泵","离线 · 未接设备","只读"],["SRC-01","泵房数据源","无现场连接","只读"]]
-   if(p===21)return [["TARGET-01","Windows x64","Huayan Runtime 1.0","模拟"],["TARGET-02","边缘运行环境","未配置","未配置"]]
-   if(p===22)return [["BUILD-001","工程构建","需校验、签名和输出目录","未构建"]]
+   if(p===21)return deployRows()
+   if(p===22)return [[deployId,deployName(deployId),"设计预检 · 未实际校验","未构建"]]
    return []
  }
  function columnLabels(p){if(p===13)return ["Tag 名称","工程对象","类型 / 属性","状态"]; if(p===18)return ["问题编号","问题描述","定位","严重性"]; if(p===5)return ["设置项","当前值","类型","状态"];return ["标识","名称","描述 / 配置","状态"]}
@@ -679,13 +704,26 @@ ApplicationWindow {
   }
  }
  Component{id:targetEditor
-  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
-   ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
-    RowLayout{Tag{caption:"部署目标"}Txt{text:"选择与配置运行环境";Layout.fillWidth:true}}
-    Section{heading:"目标环境";Layout.fillWidth:true;contents:[
-      Txt{text:"目标平台"},Choice{model:["Windows x64","边缘运行环境"];Layout.fillWidth:true},Txt{text:"目标标识"},Field{value:"TARGET-01";Layout.fillWidth:true},Txt{text:"仅配置设计状态，不发现或连接设备。";color:win.muted;Layout.fillWidth:true}]}
-    Section{heading:"运行配置与依赖";Layout.fillWidth:true;contents:[
-      ItemRow{Layout.fillWidth:true;caption:"Huayan Runtime";detail:"版本待核"},ItemRow{Layout.fillWidth:true;caption:"工程数据依赖";detail:"待校验";onClicked:go(13)},ItemRow{Layout.fillWidth:true;caption:"输出路径与签名";detail:"未配置";onClicked:go(22)},Line{},RowLayout{Btn{text:"保存配置";onClicked:saveMock()}Item{Layout.fillWidth:true}Btn{text:"进入发布预检";primary:true;onClicked:go(22)}}]}
+  ScrollView{id:targetScroll;objectName:"targetScroll";clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn;contentWidth:availableWidth
+   ColumnLayout{width:Math.max(240,targetScroll.availableWidth-32);x:16;spacing:12
+    RowLayout{Layout.fillWidth:true;Tag{caption:"设计态 · 未连接运行环境";tone:"#946b0c"}Item{Layout.fillWidth:true}Btn{text:"发布预检";objectName:"targetToPublish";primary:true;onClicked:go(22)}}
+    Section{heading:"当前工程与部署目标";Layout.fillWidth:true;contents:[
+     Txt{text:currentProject+" · "+projectId;font.bold:true;Layout.fillWidth:true},
+     Repeater{model:deployRows();ItemRow{objectName:"targetSelect"+index;caption:modelData[0]+" · "+modelData[1];detail:modelData[3];Layout.fillWidth:true;picked:deployId===modelData[0];onClicked:pickDeploy(modelData[0])}},
+     Text{text:"目标选择仅限当前工程。两个目标的未确认草稿分别保留，明确取消才放弃。";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.muted;Layout.fillWidth:true}]}
+    GridLayout{columns:win.width>=1600?2:1;Layout.fillWidth:true;columnSpacing:12;rowSpacing:12
+     Section{heading:"目标配置 · "+deployId;Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;contents:[
+      RowLayout{Layout.fillWidth:true;Tag{caption:deployName(deployId)}Item{Layout.fillWidth:true}Tag{caption:targetDirty?"未确认草稿":deployStatus(deployId);tone:targetDirty?"#946b0c":"#647589"}},
+      Txt{text:"目标名称（设计）"},TextField{objectName:"targetLabel";Layout.fillWidth:true;implicitHeight:32;background:Rectangle{color:"white";radius:3;border.color:parent.activeFocus?win.accent:win.border} placeholderText:"输入设计名称";text:targetDraft.label;font.family:"Noto Sans CJK SC";onTextEdited:editDeploy("target","label",text)},
+      Txt{text:"计划运行版本（可选文本）"},TextField{objectName:"targetVersion";Layout.fillWidth:true;implicitHeight:32;background:Rectangle{color:"white";radius:3;border.color:parent.activeFocus?win.accent:win.border} placeholderText:"未填写计划版本";text:targetDraft.version;font.family:"Noto Sans CJK SC";onTextEdited:editDeploy("target","version",text)},
+      Text{text:"实际 Huayan Runtime 版本待核；未发现、探测或连接任何设备。";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.muted;Layout.fillWidth:true},
+      RowLayout{Layout.fillWidth:true;Item{Layout.fillWidth:true}Btn{objectName:"targetCancel";text:"取消修改";enabled:targetDirty;onClicked:cancelDeploy("target")}Btn{objectName:"targetConfirm";text:"确认配置";primary:true;enabled:targetDraft.label.trim().length>0&&(!deployConfig(deployId).confirmed||targetDirty);onClicked:confirmDeploy("target")}}]}
+     Section{heading:"依赖与后续准备";Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;contents:[
+      ItemRow{caption:"运行环境";detail:"版本待核";Layout.fillWidth:true},ItemRow{caption:"工程数据依赖";detail:issueCount+" 个示意问题";Layout.fillWidth:true;onClicked:go(18)},
+      ItemRow{caption:"点位映射";detail:"设计态";Layout.fillWidth:true;onClicked:go(13)},ItemRow{caption:"输出位置与签名";detail:releaseDraft.output?"已填写文本 · 未访问":"未填写";Layout.fillWidth:true;onClicked:go(22)},
+      Text{text:"本页仅设计配置。配置确认不代表部署、兼容或运行验证成功。";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.muted;Layout.fillWidth:true}
+     ]}
+    }
    }
   }
  }
@@ -729,14 +767,36 @@ ApplicationWindow {
   }
  }
  Component{id:releaseEditor
-  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
-   ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
-    RowLayout{Tag{caption:"未构建 / 模拟";tone:"#a06c0d"}Txt{text:"制品交付与前置检查";font.bold:true;Layout.fillWidth:true}}
-    Section{heading:"目标与版本";Layout.fillWidth:true;contents:[
-      Txt{text:"目标平台"},Field{value:"Windows x64 / Huayan Runtime";editing:page===21;Layout.fillWidth:true},Txt{text:"版本及修订"},Field{value:"设计候选（无真实版本）";Layout.fillWidth:true},Item{Layout.fillHeight:true}]}
-    Section{heading:"前置条件";Layout.fillWidth:true;contents:[
-      ItemRow{caption:"工程校验";detail:"待确认";Layout.fillWidth:true;onClicked:go(18)},ItemRow{caption:"签名凭证";detail:"未配置";Layout.fillWidth:true;onClicked:notify("设计示意：未连接签名服务")},ItemRow{caption:"制品输出目录";detail:"未配置";Layout.fillWidth:true;onClicked:notify("设计示意：不写入目录")},Line{},RowLayout{Tag{caption:"实际发布不可用";tone:"#a06c0d"}Item{Layout.fillWidth:true}Btn{text:"构建制品";enabled:false}},Item{Layout.fillHeight:true}]}
-    Section{heading:"交付证据";Layout.fillWidth:true;contents:[Txt{text:"无制品 · 无签名 · 无 SHA256 · 无现场部署";color:win.muted;Layout.fillWidth:true},Txt{text:"当前仅审查界面信息与前置条件状态。";color:win.muted;Layout.fillWidth:true}]}
+  ScrollView{id:releaseScroll;objectName:"releaseScroll";function jumpToChecklist(){let f=releaseScroll.contentItem;f.contentY=Math.max(0,Math.min(f.contentHeight-f.height,checklist.mapToItem(f.contentItem,0,0).y-8))}clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn;contentWidth:availableWidth
+   ColumnLayout{width:Math.max(240,releaseScroll.availableWidth-32);x:16;spacing:12
+    RowLayout{Layout.fillWidth:true;Tag{caption:"仅发布准备 · 未实际构建";tone:"#946b0c"}Item{Layout.fillWidth:true}Btn{objectName:"publishJump";text:"前置检查 ↓";visible:win.width<1600;onClicked:releaseScroll.jumpToChecklist()}Btn{objectName:"publishToTarget";text:"目标配置";onClicked:go(21)}}
+    Section{heading:"交付上下文";Layout.fillWidth:true;contents:[
+      RowLayout{Layout.fillWidth:true;Txt{text:currentProject+" · "+projectId;Layout.fillWidth:true;font.bold:true}Tag{caption:deployId}},
+      Txt{text:deployName(deployId)+" · "+(targetDraft.label||"未配置名称");font.pixelSize:16;font.bold:true;Layout.fillWidth:true},Txt{text:"计划运行版本："+(targetDraft.version||"未填写")+" / 实际版本待核";color:win.muted;Layout.fillWidth:true},
+      RowLayout{Layout.fillWidth:true;Tag{caption:targetDirty?"目标有未确认草稿":deployStatus(deployId);tone:"#946b0c"}Item{Layout.fillWidth:true}Tag{caption:releaseDirty?"准备草稿未确认":publishConfig(deployId).confirmed?"准备配置已确认":"准备配置未确认";tone:"#647589"}}]}
+    GridLayout{columns:win.width>=1600?2:1;Layout.fillWidth:true;columnSpacing:12;rowSpacing:12
+     Section{heading:"发布准备 · 设计态";Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;contents:[
+      Txt{text:"设计修订（不是真实版本号）"},TextField{objectName:"publishRevision";Layout.fillWidth:true;implicitHeight:32;background:Rectangle{color:"white";radius:3;border.color:parent.activeFocus?win.accent:win.border} placeholderText:"例如 UX-R01";text:releaseDraft.revision;font.family:"Noto Sans CJK SC";onTextEdited:editDeploy("publish","revision",text)},
+      Txt{text:"拟定输出位置（仅文本）"},TextField{objectName:"publishOutput";Layout.fillWidth:true;implicitHeight:32;background:Rectangle{color:"white";radius:3;border.color:parent.activeFocus?win.accent:win.border} placeholderText:"未填写 · 不访问文件系统";text:releaseDraft.output;font.family:"Noto Sans CJK SC";onTextEdited:editDeploy("publish","output",text)},
+      Text{text:"只记录未来交付位置的设计文本，不验证路径、不创建目录、不写任何文件。";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.muted;Layout.fillWidth:true},
+      Txt{text:"拟定签名方案"},Choice{objectName:"publishScheme";Layout.fillWidth:true;model:["未选择","组织签名服务（拟）","离线签名（拟）"];currentIndex:Math.max(0,model.indexOf(releaseDraft.scheme));onActivated:editDeploy("publish","scheme",model[currentIndex])},
+      Tag{caption:"凭证未获 · 不读取、不生成密钥";tone:"#946b0c"},
+      RowLayout{Layout.fillWidth:true;Item{Layout.fillWidth:true}Btn{objectName:"publishCancel";text:"取消修改";enabled:releaseDirty;onClicked:cancelDeploy("publish")}Btn{objectName:"publishConfirm";text:"确认准备";primary:true;enabled:releaseDirty&&releaseDraft.revision.trim().length>0;onClicked:confirmDeploy("publish")}}]}
+     Section{id:checklist;heading:"前置条件 · 仅示意";Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;contents:[
+      ItemRow{objectName:"publishIssueLink";caption:"工程应处理问题";detail:issueCount+" 个示意";Layout.fillWidth:true;onClicked:go(18)},
+      ItemRow{objectName:"publishTagLink";caption:"检查点位引用";detail:"设计表";Layout.fillWidth:true;onClicked:go(13)},
+      ItemRow{caption:"目标配置";detail:targetDirty?"未确认草稿":deployStatus(deployId);Layout.fillWidth:true;onClicked:go(21)},
+      ItemRow{caption:"输出位置";detail:releaseDraft.output?"文本已填写 / 未访问":"未填写";Layout.fillWidth:true},
+      ItemRow{caption:"签名凭证";detail:"未获";Layout.fillWidth:true},
+      RowLayout{Layout.fillWidth:true;Btn{objectName:"runPreflight";text:"设计态预检";primary:true;onClicked:runDesignPreflight()}Item{Layout.fillWidth:true}Btn{objectName:"realBuildDisabled";text:"实际构建";enabled:false}},
+      Text{text:"实际构建不可用：无已核验运行版本、实际校验、签名凭证及输出路径资格。";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:"#ad4f31";Layout.fillWidth:true},
+      Rectangle{Layout.fillWidth:true;Layout.preferredHeight:64;color:"#fff7df";border.color:win.border;radius:4;Text{objectName:"preflightResult";anchors.fill:parent;anchors.margins:8;text:preflightKey===designPreflightKey()?preflightResult:"未执行设计态预检";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.ink;verticalAlignment:Text.AlignVCenter}},
+      Repeater{model:preflightKey===designPreflightKey()?publishPreflight():[];Text{text:"• "+modelData;font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.muted;Layout.fillWidth:true}}
+     ]}
+    }
+    Section{objectName:"actualEvidenceSection";heading:"实际交付证据";Layout.fillWidth:true;contents:[
+      GridLayout{columns:win.compact?2:3;Layout.fillWidth:true;rowSpacing:8;columnSpacing:12;Repeater{model:["实际校验：未执行","制品：未生成","签名：未执行","SHA256：无","部署：未执行","发行：未执行"];Tag{caption:modelData;tone:"#647589"}}},
+      Txt{text:"预检仅检查设计态占位状态，不能证明工程或发布就绪。";color:win.muted;Layout.fillWidth:true}]}
    }
   }
  }
