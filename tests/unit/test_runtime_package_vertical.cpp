@@ -37,6 +37,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1451,6 +1452,100 @@ private slots:
         destroyRig(restarted);
     }
 
+    // ZT#68: the active handle owns five callback contexts (one connect and
+    // four SUBACKs); each retired handle releases them, even while Paho keeps
+    // its shared background threads alive for another MQTT client.
+    void callbackContextsRetireAcrossRepeatedWireSessions()
+    {
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        MiniMqttBroker target, peerBroker;
+        QVERIFY(target.start());
+        QVERIFY(peerBroker.start());
+        std::atomic<int> peerSamples{0};
+        Adapter adapter, peer;
+        const auto endpoint = QStringLiteral("tcp://127.0.0.1:%1").arg(target.port()).toStdString();
+        const auto peerEndpoint = QStringLiteral("tcp://127.0.0.1:%1").arg(peerBroker.port()).toStdString();
+        peer.setTagSink([&](const huayan::runtime::messaging::TagUpdate&) { ++peerSamples; });
+        QVERIFY(peer.connect(peerEndpoint));
+        QVERIFY(waitFor([&] { return peer.isSubscribed(); }));
+        QCOMPARE(peer.callbackContextCountForSeam(), 5);
+        std::int64_t priorGeneration = 0;
+        for (int i = 0; i < 8; ++i) {
+            QVERIFY(adapter.connect(endpoint));
+            QVERIFY(waitFor([&] { return adapter.isSubscribed(); }));
+            QCOMPARE(adapter.callbackContextCountForSeam(), 5);
+            const auto current = adapter.activeAttemptGeneration();
+            QVERIFY(current > priorGeneration);
+            priorGeneration = current;
+            if (i % 2 == 1) {
+                target.dropClients();
+                QVERIFY(waitFor([&] { return !adapter.isConnected(); }));
+            }
+            adapter.disconnect();
+            QCOMPARE(adapter.callbackContextCountForSeam(), 0);
+            QCOMPARE(adapter.activeAttemptGeneration(), std::int64_t(0));
+            QVERIFY(adapter.sessionGeneration() > current);
+            QVERIFY(peer.isSubscribed());
+            QCOMPARE(peer.callbackContextCountForSeam(), 5);
+            peerBroker.publish(QStringLiteral("huayan/v1/tags/peer"),
+                               R"({"v":4,"q":0,"ts":1700000200000})");
+            QVERIFY(waitFor([&] { return peerSamples.load() == i + 1; }));
+        }
+        peer.disconnect();
+        QCOMPARE(peer.callbackContextCountForSeam(), 0);
+        peer.setTagSink({});
+    }
+
+    // A missing SUBACK is still stored by the real library. Destruction calls
+    // its failure handler synchronously while the old generation is invalid.
+    // That callback must be safe and the next real session must work.
+    void callbackContextsSurvivePendingSubackUntilDestroy()
+    {
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        Adapter adapter;
+        const auto endpoint = QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()).toStdString();
+        broker.withholdNextSubscribeAck();
+        QVERIFY(adapter.connect(endpoint));
+        QVERIFY(waitFor([&] { return adapter.connectSuccessCallbackCount() == 1
+                                 && adapter.callbackContextCountForSeam() == 5; }));
+        QTest::qWait(100); // deliver remaining real SUBACKs, not a lifetime barrier
+        QVERIFY(!adapter.isSubscribed());
+        const int staleBefore = adapter.staleCallbacksIgnoredCount();
+        const auto prior = adapter.activeAttemptGeneration();
+        adapter.disconnect();
+        QVERIFY(adapter.staleCallbacksIgnoredCount() > staleBefore);
+        QCOMPARE(adapter.callbackContextCountForSeam(), 0);
+        QCOMPARE(adapter.activeAttemptGeneration(), std::int64_t(0));
+        QVERIFY(adapter.connect(endpoint));
+        QVERIFY(waitFor([&] { return adapter.isSubscribed(); }));
+        QVERIFY(adapter.activeAttemptGeneration() > prior);
+        QCOMPARE(adapter.callbackContextCountForSeam(), 5);
+        adapter.disconnect();
+        QCOMPARE(adapter.callbackContextCountForSeam(), 0);
+    }
+
+    void callbackContextsAreNotRetainedOnRejectedCreate()
+    {
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        Adapter adapter;
+        // Invalid URI scheme is refused synchronously before Paho accepts any
+        // callback registration. Repeated refusal must retain no identities.
+        for (int i = 0; i < 4; ++i) {
+            QVERIFY(!adapter.connect("unsupported://127.0.0.1:1"));
+            QCOMPARE(adapter.callbackContextCountForSeam(), 0);
+            QCOMPARE(adapter.activeAttemptGeneration(), std::int64_t(0));
+        }
+        QVERIFY(adapter.connect(QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()).toStdString()));
+        QVERIFY(waitFor([&] { return adapter.isSubscribed(); }));
+        QCOMPARE(adapter.callbackContextCountForSeam(), 5);
+        adapter.disconnect();
+        QCOMPARE(adapter.callbackContextCountForSeam(), 0);
+    }
+
     // This narrow wire test exercises the same controlled tag authority and
     // can be run independently from the package producer/admission workload.
     void authorizedSessionRecoveryUsesNewSampleOnly()
@@ -1487,6 +1582,7 @@ private slots:
                             == QStringLiteral("stale"); }));
         QVERIFY(waitFor([&] { return bridge.isConnected(); }));
         QVERIFY(adapter->sessionGeneration() > originalGeneration);
+        QCOMPARE(adapter->callbackContextCountForSeam(), 5);
         QCOMPARE(stateString(&authority, tag, "freshness"), QStringLiteral("stale"));
         QCOMPARE(authority.getTagValue(tag).toDouble(), 3.25);
         broker.publishRetainedReplay(QStringLiteral("huayan/v1/tags/flow_rate"),
