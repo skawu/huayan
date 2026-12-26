@@ -10,8 +10,8 @@ def audit():
   try:
     folder=Path(__file__).parent/"evidence"/(sys.argv[1] if len(sys.argv)>1 else "allpages")
     folder.mkdir(parents=True,exist_ok=True)
-    sizes=[(640,480),(1920,1080)] if "targeted" in sys.argv else [(1280,720)]
-    pages=[2,4,5,6,9,10,11,12,13,14,16,19,20,21] if "targeted" in sys.argv else ([19,17,5] if "focus" in sys.argv else list(range(23)))
+    sizes=[(640,480),(1280,720),(1920,1080)] if "r04focus" in sys.argv else ([(640,480),(1920,1080)] if "targeted" in sys.argv else [(1280,720)])
+    pages=[5,6,7,8,12,14,15,16,17,18,19,20,21,22] if "r04focus" in sys.argv else ([2,4,5,6,9,10,11,12,13,14,16,19,20,21] if "targeted" in sys.argv else ([19,17,5] if "focus" in sys.argv else list(range(23))))
     for width,height in sizes:
       w.resize(width,height);QTest.qWait(100)
       for p in pages:

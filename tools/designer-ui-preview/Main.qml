@@ -38,13 +38,16 @@ ApplicationWindow {
  property var devices: []
  property var savedDevices: []
  property var mockProjects: []
+ property var routeSelections: ({})
+ property int trendRange:0
+ property var trendRanges:["近1小时","近6小时","近24小时"]
  property string pendingId:""
  property string draggingId:""
  property real liveX:0
  property real liveY:0
  property bool loadingProject: false
  function defaultDevices(kind){if(kind==="tank")return [{n:"储水箱 T-101",id:"T-101",type:"tank",src:"device-tank.svg",x:.12,y:.18},{n:"储水箱 T-102",id:"T-102",type:"tank",src:"device-tank.svg",x:.56,y:.18}];return [{n:"储水箱 T-101",id:"T-101",type:"tank",src:"device-tank.svg",x:.015,y:.22},{n:"排水泵 P-101",id:"P-101",type:"pump",src:"device-pump-industrial.svg",x:.30,y:.21},{n:"排水泵 P-102",id:"P-102",type:"pump",src:"device-pump-industrial.svg",x:.30,y:.68},{n:"阀门 V-101",id:"V-101",type:"valve",src:"device-valve-ball.svg",x:.76,y:.18}]}
- function newProject(kind,name,id){projectKind=kind;canvasSubpage=0;simRunning=false;simState="未启动";currentProject=name;projectId=id;devices=defaultDevices(kind);savedDevices=JSON.parse(JSON.stringify(devices));stateValues={};savedValues={};lastDeviceId=kind==="tank"?"T-101":"P-101";lastDeviceName=kind==="tank"?"储水箱 T-101":"排水泵 P-101";hasChanges=false;projectOpen=true;tabs=[3,10];go(3);rememberProject()}
+ function newProject(kind,name,id){routeSelections={};projectKind=kind;canvasSubpage=0;simRunning=false;simState="未启动";currentProject=name;projectId=id;devices=defaultDevices(kind);savedDevices=JSON.parse(JSON.stringify(devices));stateValues={};savedValues={};lastDeviceId=kind==="tank"?"T-101":"P-101";lastDeviceName=kind==="tank"?"储水箱 T-101":"排水泵 P-101";hasChanges=false;projectOpen=true;tabs=[3,10];go(3);rememberProject()}
  function field(k,d){return stateValues[k]===undefined?d:stateValues[k]}
  function updateField(k,v){if(!k)return;let copy=Object.assign({},stateValues);copy[k]=v;stateValues=copy;hasChanges=true}
  function saveMock(){currentProject=field(projectId+"/settings/name",currentProject);savedValues=Object.assign({},stateValues);savedDevices=JSON.parse(JSON.stringify(devices));hasChanges=false;rememberProject();notify("模拟保存完成 · 不写文件")}
@@ -52,8 +55,8 @@ ApplicationWindow {
  function objectIndex(id){return devices.findIndex(function(d){return d.id===id})}
  function selectedPosition(axis){let i=objectIndex(selectedId);return i<0?"—":Math.round((draggingId===selectedId?(axis==="x"?liveX:liveY):devices[i][axis])*1000).toString()}
  function routeFromWelcome(){wizardName="";wizardStep=1;wizardKind="pump";go(1)}
- function rememberProject(){if(!projectOpen)return;let record={id:projectId,name:currentProject,kind:projectKind,values:Object.assign({},savedValues),devices:JSON.parse(JSON.stringify(savedDevices)),page:page>=3?page:3,canvasSubpage:canvasSubpage,objectId:lastDeviceId,objectName:lastDeviceName};let copy=mockProjects.filter(function(p){return p.id!==projectId});mockProjects=[record].concat(copy)}
- function openStored(id){let r=mockProjects.find(function(p){return p.id===id});if(!r)return;if(hasChanges){pendingAction="stored";pendingId=id;modal.message="当前有未保存的模拟修改。确认放弃并切换工程？";modal.open();return}rememberProject();projectKind=r.kind;canvasSubpage=r.canvasSubpage||0;projectId=r.id;currentProject=r.name;stateValues=Object.assign({},r.values);savedValues=Object.assign({},r.values);devices=JSON.parse(JSON.stringify(r.devices));savedDevices=JSON.parse(JSON.stringify(r.devices));lastDeviceId=r.objectId;lastDeviceName=r.objectName;hasChanges=false;projectOpen=true;tabs=[3,10];go(r.page);if(r.page===10||r.page===8)selectObject(r.objectName,r.objectId)}
+ function rememberProject(){if(!projectOpen)return;let record={id:projectId,name:currentProject,kind:projectKind,values:Object.assign({},savedValues),devices:JSON.parse(JSON.stringify(savedDevices)),page:page>=3?page:3,canvasSubpage:canvasSubpage,selections:JSON.parse(JSON.stringify(routeSelections)),objectId:lastDeviceId,objectName:lastDeviceName};let copy=mockProjects.filter(function(p){return p.id!==projectId});mockProjects=[record].concat(copy)}
+ function openStored(id){let r=mockProjects.find(function(p){return p.id===id});if(!r)return;if(hasChanges){pendingAction="stored";pendingId=id;modal.message="当前有未保存的模拟修改。确认放弃并切换工程？";modal.open();return}rememberProject();projectKind=r.kind;simRunning=false;simState="未启动";routeSelections=JSON.parse(JSON.stringify(r.selections||{}));canvasSubpage=r.canvasSubpage||0;projectId=r.id;currentProject=r.name;stateValues=Object.assign({},r.values);savedValues=Object.assign({},r.values);devices=JSON.parse(JSON.stringify(r.devices));savedDevices=JSON.parse(JSON.stringify(r.devices));lastDeviceId=r.objectId;lastDeviceName=r.objectName;hasChanges=false;projectOpen=true;tabs=[3,10];go(r.page);if(r.page===10||r.page===8)selectObject(r.objectName,r.objectId)}
  Component.onCompleted: {devices=defaultDevices("pump");savedDevices=JSON.parse(JSON.stringify(devices));mockProjects=[{id:"DEMO-PUMP",name:"北翼中央泵房监控工程",kind:"pump",values:{},devices:defaultDevices("pump"),page:3,objectId:"P-101",objectName:"排水泵 P-101"},{id:"DEMO-TANK",name:"储罐液位监控工程",kind:"tank",values:{},devices:defaultDevices("tank"),page:3,objectId:"T-101",objectName:"储水箱 T-101"}]}
 
 
@@ -81,21 +84,27 @@ ApplicationWindow {
  property var names: ["启动与项目选择","新建工程","导入与迁移","项目总览","工程结构","工程设置","模型浏览","模型定义","实例配置","页面管理","画布编辑器","组件库","数据源","Tag / 点位映射","绑定配置","逻辑与动作","告警规则","历史与趋势","校验与问题","预览与仿真","在线诊断","部署目标","构建与发布"]
  property var summaries: ["选择一个工程开始工作","创建独立工程身份","分析工程来源与兼容性","工程状态与下一步","对象与页面的层级关系","工程级设置","定义与实例统一浏览","工业对象结构与参数","实例身份与独立参数","页面及导航关系","图元、对象与画面编排","版本化工业资产","数据连接定义与状态","统一点位与工业对象语义","源、目标与转换关系","条件、事件与动作","规则、条件和确认语义","采样策略与趋势展示","问题定位与修复","隔离模拟体验","只读状态与差异","目标、依赖与配置","构建、证据与交付"]
  function go(p) {
+   let from=page;let remembered=routeSelections[String(p)];
    if(p===2){wizardStep=1;wizardKind="pump"}
    if(p===0&&projectOpen){returnHome();return}
    if(p >= 3 && !projectOpen) projectOpen=true
    page=p
    for (let g=0;g<groups.length;g++) if(groups[g].indexOf(p)>=0) workspace=g
    if(p>=3) tabs=tabs.filter(function(t){return t!==p}).concat([p])
-   selectedRow=-1; drawer=false; treeTab=0; inspectorTab=0; stateMode="normal"; if(p===10)selectObject(lastDeviceName,lastDeviceId);else if(p===7)selectObject(projectKind==="tank"?"储罐模型":"离心泵模型",projectKind==="tank"?"MODEL-TANK-01":"MODEL-PUMP-01");else if(rows(p).length>0){selectedRow=0;if(p===13||p===8){let idx=rows(p).findIndex(function(row){return row[0].split(".")[0]===lastDeviceId});if(idx>=0) selectedRow=idx}selectObject(rows(p)[selectedRow][1],rows(p)[selectedRow][0])}else selectObject("未选择","—")
+   selectedRow=-1; drawer=false; treeTab=0; inspectorTab=0; stateMode="normal"; if(p===10)selectObject(lastDeviceName,lastDeviceId);else if(p===7)selectObject(projectKind==="tank"?"储罐模型":"离心泵模型",projectKind==="tank"?"MODEL-TANK-01":"MODEL-PUMP-01");else if(rows(p).length>0){selectedRow=0;if(p===13||p===8){let idx=rows(p).findIndex(function(row){return row[0].split(".")[0]===lastDeviceId});if(idx>=0) selectedRow=idx}selectObject(rows(p)[selectedRow][1],rows(p)[selectedRow][0])}else selectObject("未选择","—");if(remembered&&p>=3&&p!==10&&p!==7&&!(p===13&&[6,8,10].indexOf(from)>=0)&&!(p===8&&[6,10,13].indexOf(from)>=0)){let ri=rows(p).findIndex(function(r){return r[0]===remembered.id});if(ri>=0){selectedRow=ri;selectObject(rows(p)[ri][1],rows(p)[ri][0])}}
  }
  function notify(t){toast=t; toastTimer.restart()}
  function openExample(kind){openStored(kind==="tank"?"DEMO-TANK":"DEMO-PUMP")}
- function returnHome(){if(hasChanges){pendingAction="home";modal.message="当前界面有模拟修改。确认放弃并返回启动页？";modal.open()}else{rememberProject();projectOpen=false;page=0}}
+ function returnHome(){if(hasChanges){pendingAction="home";modal.message="当前界面有模拟修改。确认放弃并返回启动页？";modal.open()}else{rememberProject();simRunning=false;simState="未启动";projectOpen=false;page=0}}
  function actionLabel(p){return ({4:"查看结构",5:"模拟应用",6:"查看模型",7:"新增成员",8:"新增实例",9:"新建页面",10:zoom+"%",11:"浏览资产",12:"新增数据源",13:"配置映射",14:"新增绑定",15:"新增动作",16:"添加规则",17:"添加趋势",18:"定位问题",19:"启动模拟",20:"刷新示意",21:"选择目标",22:"构建预检"})[p]||"查看详情"}
- function inspectorFields(){if(selectedId==="—")return []; if(inspectorTab===1)return [["来源",selectedId],["目标",page===10?"图元运行状态":"当前配置"],["映射状态","模拟绑定"]];if(inspectorTab===2)return [["工作模式","离线设计"],["数据来源","模拟"],["数据质量","未接现场"]];if(page===10)return [["对象名称",selectedName],["对象标识",selectedId]];let r=rows(page)[selectedRow];if(page===7||page===8)return [["模型 / 实例",selectedName],["稳定标识",selectedId],["来源定义",projectKind==="tank"?"储罐 · V1":"离心泵 · V1"],["参数模式",page===7?"定义约束":"独立覆盖"]];if(page===13)return [["Tag",selectedId],["工程对象",selectedName],["类型 / 单位",r?r[2]:"未选择"],["数据源","SRC-01 / 模拟"],["质量","未接现场"]];if(page===12)return [["来源",selectedName],["标识",selectedId],["协议","本地模拟"],["连接","未连接"],["质量","未知"]];if(page===14)return [["绑定编号",selectedId],["来源Tag",selectedName],["目标",r?r[2]:"未选择"],["类型/质量","模拟"]];if(page===16)return [["告警",selectedName],["规则标识",selectedId],["条件",r?r[2]:"未选择"],["级别",r?r[3]:"未选择"],["运行状态","未接现场"]];if(page===19)return [["模拟任务",selectedName],["任务标识",selectedId],["来源","设计输入"],["状态",simState],["现场设备","未连接"]];if(page===17)return [["历史策略",selectedName],["标识",selectedId],["采样","1 s / 7 d（示意）"],["真实历史","无"],["数据来源","示意曲线"]];if(page===20)return [["对象",selectedName],["标识",selectedId],["连接","未连接"],["质量","未知"],["数据新鲜度","无实际数据"]];if(page===15)return [["动作",selectedName],["规则编号",selectedId],["触发","模拟条件"],["执行方式","人工确认"],["失败处理","停止 / 提示"]];if(page===18)return [["问题",selectedName],["编号",selectedId],["位置",r?r[2]:"未选择"],["严重性",r?r[3]:"未选择"],["下一步","定位对象并检查映射"]];if(page>=21)return [["目标",selectedName],["标识",selectedId],["版本","设计候选"],["签名","未配置"],["制品","未生成"]];return [["标识",selectedId],["名称",selectedName],["配置 / 类型",r?r[2]:"未选择"],["状态",r?r[3]:"只读"]]}
+ function inspectorFields(){if(selectedId==="—")return []; if(page===10&&canvasSubpage===0&&inspectorTab===1)return [["来源",selectedId],["目标","图元运行状态"],["映射状态","模拟绑定"]];if((page===10&&inspectorTab===2)||(page!==10&&inspectorTab===1))return [["工作模式","离线设计"],["当前语义状态",page===19?simState:page===20?"未连接":page>=21?"未构建":"待实际校验"],["数据质量","未接现场"]];if(page===10)return [["对象名称",selectedName],["对象标识",selectedId]];let r=rows(page)[selectedRow];if(page===7||page===8)return [["身份类别",page===7?"可复用定义":"工程对象实例"],["来源定义",projectKind==="tank"?"储罐 · V1":"离心泵 · V1"],["参数语义",page===7?"定义约束":"独立覆盖"],["引用范围",page===7?"工程内模型实例":"点位 / 画面"],["设计检查","待校验"]];if(page===13)return [["Tag",selectedId],["工程对象",selectedName],["类型 / 单位",r?r[2]:"未选择"],["数据源","SRC-01 / 模拟"],["质量","未接现场"]];if(page===12)return [["来源",selectedName],["标识",selectedId],["协议","本地模拟"],["连接","未连接"],["质量","未知"]];if(page===14)return [["方向","来源 → 图元属性"],["类型兼容","待校验（模拟）"],["质量传播","无真实数据"],["影响范围","引用的画面对象"],["检查状态","未实际执行校验"]];if(page===16)return [["条件输入","模拟 Tag"],["确认语义","人工确认"],["恢复语义","液位回落"],["状态传播","不生成实际告警"],["检查状态","待试算（模拟）"]];if(page===19)return [["模拟任务",selectedName],["任务标识",selectedId],["来源","设计输入"],["状态",simState],["现场设备","未连接"]];if(page===17)return [["历史策略",selectedName],["标识",selectedId],["采样",["1 s","5 s","10 s"][Number(field(projectId+"/trend/period","0"))]+" / "+["7 d","30 d"][Number(field(projectId+"/trend/retention","0"))]+"（示意）"],["真实历史","无"],["数据来源","示意曲线"]];if(page===20)return [["对象",selectedName],["标识",selectedId],["连接","未连接"],["质量","未知"],["数据新鲜度","无实际数据"]];if(page===15)return [["动作",selectedName],["规则编号",selectedId],["触发","模拟条件"],["执行方式","人工确认"],["失败处理","停止 / 提示"]];if(page===18)return [["问题",selectedName],["编号",selectedId],["位置",r?r[2]:"未选择"],["严重性",r?r[3]:"未选择"],["下一步","定位对象并检查映射"]];if(page>=21)return [["目标",selectedName],["标识",selectedId],["版本","设计候选"],["签名","未配置"],["制品","未生成"]];return [["标识",selectedId],["名称",selectedName],["配置 / 类型",r?r[2]:"未选择"],["状态",r?r[3]:"只读"]]}
 
- function selectObject(n,id){selectedName=n;selectedId=id;inspectorTab=0;if(objectIndex(id)>=0){lastDeviceId=id;lastDeviceName=n}}
+ function selectObject(n,id){selectedName=n;selectedId=id;inspectorTab=0;let base=id.split(".")[0],i=objectIndex(base);if(i>=0){lastDeviceId=devices[i].id;lastDeviceName=devices[i].n}if(page>=3){let next=Object.assign({},routeSelections);next[String(page)]={id:id,name:n};routeSelections=next}}
+ function contextTabs(){return page===10&&canvasSubpage===0?["属性","绑定","状态"]:[7,8,12,13,14,15,16,17,18,19,20,21,22].indexOf(page)>=0?["语义","状态"]:["详情"]}
+ function inspectorActionLabel(){return ({7:"查看工程实例",8:"查看关联点位",9:"打开当前画面",10:"查看关联点位",12:"查看点位映射",13:"打开关联画面",14:"检查绑定问题",15:"查看逻辑问题",16:"检查告警条件",18:"定位所选问题",19:"返回画面设计",20:"定位对象",21:"进入发布预检"})[page]||""}
+ function locateIssue(){if(selectedId==="ISS-002"){go(15);selectedRow=0;selectObject("泵启动请求","ACT-001")}else{go(13);selectedRow=projectKind==="tank"?1:3;selectObject(projectKind==="tank"?"储水箱 2#":"电动阀门",projectKind==="tank"?"T-102.Level":"V-101.Open")}}
+ function inspectorAction(){if(page===18){locateIssue();return} let target=({7:8,8:13,9:10,10:13,12:13,13:10,14:18,15:18,16:18,19:10,20:10,21:22})[page];if(target!==undefined)go(target)}
+
  Timer{id:toastTimer; interval:3000; onTriggered:toast=""}
  Shortcut{sequence:"Ctrl+S";onActivated:{if(projectOpen)saveMock()}}
  Shortcut{sequence:"Ctrl+O";onActivated:openExample()}
@@ -113,13 +122,43 @@ ApplicationWindow {
   contentItem: Txt {text:parent.text; color:!parent.enabled?"#a6b1bf":parent.primary?"white":parent.chosen?win.accent:win.ink; horizontalAlignment:Text.AlignHCenter}
   background: Rectangle {radius:4; color:!parent.enabled?"#f1f3f6":parent.primary?(parent.down?"#174da7":win.accent):parent.chosen?win.soft:parent.hovered?"#eef2f6":"white";border.color:parent.activeFocus?win.accent:parent.primary?win.accent:parent.chosen?"#c9dcff":win.border; border.width:parent.activeFocus?2:1}
  }
+ component Choice: ComboBox {
+  font.family:"Noto Sans CJK SC";font.pixelSize:13;implicitHeight:32;leftPadding:9;rightPadding:25
+  contentItem:Txt{text:parent.displayText;verticalAlignment:Text.AlignVCenter;color:parent.enabled?win.ink:win.muted}
+  indicator:Txt{x:parent.width-width-8;y:parent.height/2-height/2;text:"▾";color:win.muted;font.pixelSize:14}
+  background:Rectangle{color:parent.enabled?"white":"#f1f3f6";radius:4;border.width:parent.activeFocus?2:1;border.color:parent.activeFocus?win.accent:win.border}
+ }
+ component RailIcon: Canvas {
+  property int symbol:0
+  property color tone:win.muted
+  width:22;height:22
+  onToneChanged:requestPaint()
+  onPaint:{let c=getContext("2d");c.clearRect(0,0,width,height);c.save();c.scale(width/24,height/24);c.strokeStyle=tone;c.lineWidth=1.6;c.lineCap="round";c.lineJoin="round"
+   function path(points){c.beginPath();c.moveTo(points[0],points[1]);for(let i=2;i<points.length;i+=2)c.lineTo(points[i],points[i+1]);c.stroke()}
+   function rect(x,y,w,h){c.strokeRect(x,y,w,h)}
+   if(symbol===0){rect(3,4,18,16);rect(6,7,5,4);rect(13,7,5,4);rect(6,13,5,4);rect(13,13,5,4)}
+   if(symbol===1){path([12,3,21,8,12,13,3,8,12,3]);path([3,8,3,17,12,22,21,17,21,8]);path([12,13,12,22])}
+   if(symbol===2){rect(3,5,18,13);path([7,21,17,21]);path([12,18,12,21]);path([7,14,11,10,14,13,18,9])}
+   if(symbol===3){for(let i=0;i<3;i++){rect(3,4+i*6,18,3);path([6,5.5+i*6,7,5.5+i*6])}}
+   if(symbol===4){rect(3,3,5,5);rect(16,16,5,5);rect(16,3,5,5);path([8,5.5,16,5.5]);path([5.5,8,5.5,18.5,16,18.5])}
+   if(symbol===5){c.beginPath();c.arc(12,12,9,0,Math.PI*2);c.stroke();path([6,12,9,12,11,7,14,16,16,12,18,12])}
+   if(symbol===6){path([12,3,5,10,9,10,9,17,15,17,15,10,19,10,12,3]);path([4,20,20,20])}
+   c.restore()
+  }
+ }
+
  component Section: Rectangle {
+   objectName:"uxSection"
    property string heading:""
    property alias contents: body.data
-   color:"white"; border.color:win.border; radius:6
-   ColumnLayout{anchors.fill:parent;anchors.margins:16;spacing:12
-     Txt{text:parent.parent.heading;font.pixelSize:15;font.bold:true;Layout.fillWidth:true}
-     ColumnLayout{id:body;Layout.fillWidth:true;Layout.fillHeight:true;spacing:8}
+   property int inset: win.compact?12:16
+   property int contentGap: win.compact?8:10
+   color:"white";border.color:win.border;radius:6
+   implicitHeight:Math.ceil(inset*2+titleText.implicitHeight+contentGap+body.implicitHeight)
+   Layout.minimumHeight:implicitHeight
+   ColumnLayout{anchors.fill:parent;anchors.margins:parent.inset;spacing:parent.contentGap
+     Txt{id:titleText;objectName:"sectionTitle";text:parent.parent.heading;font.pixelSize:15;font.bold:true;Layout.fillWidth:true}
+     ColumnLayout{id:body;objectName:"sectionBody";Layout.fillWidth:true;Layout.fillHeight:true;spacing:8}
    }
  }
  component Field: Rectangle {
@@ -176,7 +215,7 @@ ApplicationWindow {
  Dialog{id:modal;objectName:"confirmDialog";modal:true;anchors.centerIn:parent;width:Math.min(440,win.width-32);title:"界面模拟确认";standardButtons:Dialog.Ok|Dialog.Cancel
   property string message:""
   contentItem: ColumnLayout{spacing:12;Txt{text:modal.message;wrapMode:Text.Wrap;elide:Text.ElideNone;Layout.fillWidth:true}Tag{caption:"设计候选 · 不执行实际业务"}}
-  onAccepted:{if(pendingAction==="home"){hasChanges=false;stateValues=Object.assign({},savedValues);devices=JSON.parse(JSON.stringify(savedDevices));rememberProject();projectOpen=false;page=0}else if(pendingAction==="stored"){hasChanges=false;stateValues=Object.assign({},savedValues);devices=JSON.parse(JSON.stringify(savedDevices));openStored(pendingId)}else if(pendingAction==="open"){hasChanges=false;newProject(pendingSource,pendingSource==="tank"?"储罐液位监控工程":"北翼中央泵房监控工程",pendingSource==="tank"?"DEMO-TANK":"DEMO-PUMP")}else if(pendingAction==="error"){stateMode="error"}else{win.hasChanges=true;win.notify("已模拟操作，未连接业务后端")}pendingAction=""}
+  onAccepted:{if(pendingAction==="home"){hasChanges=false;stateValues=Object.assign({},savedValues);devices=JSON.parse(JSON.stringify(savedDevices));rememberProject();simRunning=false;simState="未启动";projectOpen=false;page=0}else if(pendingAction==="stored"){hasChanges=false;stateValues=Object.assign({},savedValues);devices=JSON.parse(JSON.stringify(savedDevices));openStored(pendingId)}else if(pendingAction==="open"){hasChanges=false;newProject(pendingSource,pendingSource==="tank"?"储罐液位监控工程":"北翼中央泵房监控工程",pendingSource==="tank"?"DEMO-TANK":"DEMO-PUMP")}else if(pendingAction==="error"){stateMode="error"}else{win.hasChanges=true;win.notify("已模拟操作，未连接业务后端")}pendingAction=""}
  onRejected:pendingAction=""
  }
  component MenuCmd:MenuItem{implicitWidth:218;implicitHeight:34;font.family:"Noto Sans CJK SC";font.pixelSize:13;contentItem:Txt{text:parent.text;Layout.fillWidth:true;color:win.ink;leftPadding:8}background:Rectangle{radius:4;color:parent.highlighted?win.soft:"white"}}
@@ -219,7 +258,7 @@ ApplicationWindow {
      delegate:Rectangle{objectName:"workspace"+index;activeFocusOnTab:true;Accessible.role:Accessible.Button;Accessible.name:modelData;Keys.onReturnPressed:{go(groups[index][index===0?3:0]);if(win.compact)drawer=true} Keys.onSpacePressed:{go(groups[index][index===0?3:0]);if(win.compact)drawer=true} border.width:activeFocus?2:0;border.color:win.accent;Layout.fillWidth:true;Layout.preferredHeight:win.height<600?43:63;color:workspace===index?win.soft:"transparent"
       Rectangle{width:3;height:parent.height;color:workspace===index?win.accent:"transparent"}
       Column{anchors.centerIn:parent;spacing:2
-       Txt{text:symbols[index];font.pixelSize:win.height<600?17:23;font.bold:true;color:workspace===index?win.accent:win.muted;anchors.horizontalCenter:parent.horizontalCenter}
+       RailIcon{symbol:index;tone:workspace===index?win.accent:win.muted;width:win.height<600?18:22;height:width;anchors.horizontalCenter:parent.horizontalCenter}
        Txt{text:modelData;font.pixelSize:11;color:workspace===index?win.accent:win.muted;anchors.horizontalCenter:parent.horizontalCenter}
       }
       MouseArea{anchors.fill:parent;onClicked:{parent.forceActiveFocus();go(groups[index][index===0?3:0]);if(win.compact)drawer=true}}
@@ -249,7 +288,7 @@ ApplicationWindow {
       Txt{text:"快速定位";height:26;color:win.muted;font.bold:true}
       ItemRow{width:parent.width;caption:"当前画面 · "+drawingTitle;onClicked:go(10)}
       ItemRow{width:parent.width;caption:"工程问题";detail:issueCount.toString();onClicked:{go(18);problems=true}}
-      ItemRow{width:parent.width;caption:"返回启动页";onClicked:returnHome()}
+      ItemRow{objectName:"homeNav";width:parent.width;caption:"返回启动页";onClicked:returnHome()}
      }
     }
     Txt{text:"当前工程唯一上下文";color:win.muted;font.pixelSize:11}
@@ -267,7 +306,7 @@ ApplicationWindow {
       }
      }
      Item{Layout.fillWidth:true}
-     Btn{text:"检查器";visible:page>=4&&[4,5,11].indexOf(page)<0;onClicked:win.compact?inspectPopup.open():inspector=!inspector}
+     Btn{objectName:"inspectorToggle";text:"检查器";visible:page>=4&&[4,5,11].indexOf(page)<0;onClicked:win.compact?inspectPopup.open():inspector=!inspector}
     }
    }
    Rectangle{Layout.fillWidth:true;Layout.preferredHeight:projectOpen?54:0;visible:projectOpen;color:"white";border.color:win.border
@@ -291,13 +330,13 @@ ApplicationWindow {
    ScrollView{anchors.fill:parent;clip:true
    ColumnLayout{width:inspect.width-26;x:13;y:13;spacing:10
     Txt{text:"检查器";font.bold:true;font.pixelSize:15}
-    Txt{text:"当前对象 · "+selectedId;color:win.muted;font.pixelSize:11}
+    Txt{text:([7,8,14,16].indexOf(page)>=0?"当前语义上下文 · ":"当前对象 · ")+selectedId;color:win.muted;font.pixelSize:11}
     Rectangle{Layout.fillWidth:true;Layout.preferredHeight:62;color:"#f4f7fb";radius:4
      RowLayout{anchors.fill:parent;anchors.margins:10;Txt{text:"◇";font.pixelSize:28;color:win.accent}ColumnLayout{Txt{text:selectedName;font.bold:true;Layout.fillWidth:true}Txt{text:selectedId+" · 模拟对象";color:win.muted;font.pixelSize:11}}}
     }
-    RowLayout{Repeater{model:["属性","绑定","状态"];Btn{text:modelData;chosen:inspectorTab===index;Layout.fillWidth:true;onClicked:inspectorTab=index}}}
+    RowLayout{Repeater{model:contextTabs();Btn{text:modelData;chosen:inspectorTab===index;Layout.fillWidth:true;onClicked:inspectorTab=index}}}
     Line{}
-    Txt{text:[page===10?"标识与布局":"对象配置","绑定关系","状态信息"][inspectorTab];font.bold:true}
+    Txt{text:page===10&&inspectorTab===0?"标识与布局":contextTabs()[inspectorTab]==="状态"?"状态信息":contextTabs()[inspectorTab]==="绑定"?"绑定关系":"语义与上下文";font.bold:true}
     Repeater{model:inspectorFields()
      ColumnLayout{Layout.fillWidth:true;Txt{text:modelData[0];font.pixelSize:11;color:win.muted}Field{Layout.fillWidth:true;value:modelData[1];editing:page===10&&inspectorTab===0&&index!==1}}
     }
@@ -305,7 +344,7 @@ ApplicationWindow {
       Repeater{model:[["X",selectedPosition("x")],["Y",selectedPosition("y")],["宽度","按设计比例"],["高度","按设计比例"]];ColumnLayout{Layout.fillWidth:true;Txt{text:modelData[0];font.pixelSize:11;color:win.muted}Field{value:modelData[1];editing:false;Layout.fillWidth:true}}}
     }
     Line{}
-    Btn{text:page===13?"打开关联画面":page===15?"查看相关问题":"查看关联点位";visible:page<21&&selectedId!=="—";Layout.fillWidth:true;onClicked:go(page===13?10:page===15?18:13)}
+    Btn{objectName:"typedInspectorAction";text:inspectorActionLabel();visible:text!==""&&selectedId!=="—";Layout.fillWidth:true;onClicked:inspectorAction()}
     Item{Layout.fillHeight:true}
     Txt{text:"当前仅验证界面交互";font.pixelSize:11;color:win.muted}
    }
@@ -335,9 +374,9 @@ ApplicationWindow {
      Item{Layout.preferredHeight:win.compact?4:18}
      Txt{text:names[page];font.pixelSize:26;font.bold:true;Layout.fillWidth:true}
      Txt{text:wizardStep===1?"步骤 1 / 2 · 工程身份":"步骤 2 / 2 · 检查并进入";color:win.accent;Layout.fillWidth:true}
-     Section{heading:wizardStep===1?"工程信息":"确认工程";Layout.fillWidth:true;Layout.preferredHeight:win.height<600?210:260;contents:[
+     Section{heading:wizardStep===1?"工程信息":"确认工程";Layout.fillWidth:true;contents:[
       Txt{text:"工程名称"},TextField{objectName:"wizardNameField";visible:wizardStep===1;Layout.fillWidth:true;font.family:"Noto Sans CJK SC";font.pixelSize:13;implicitHeight:34;background:Rectangle{color:"white";border.color:parent.activeFocus?win.accent:win.border;radius:4} placeholderText:"请输入模拟工程名称";text:wizardName;onTextEdited:wizardName=text},Txt{text:wizardName;visible:wizardStep===2;Layout.fillWidth:true},
-      Txt{text:"工程示例类型"},ComboBox{objectName:"wizardKindBox";visible:wizardStep===1;Layout.fillWidth:true;font.family:"Noto Sans CJK SC";font.pixelSize:13;implicitHeight:34;background:Rectangle{color:"white";border.color:parent.activeFocus?win.accent:win.border;radius:4} model:["泵房工程","非泵：双储罐工程"];currentIndex:wizardKind==="tank"?1:0;onActivated:wizardKind=currentIndex===1?"tank":"pump"},
+      Txt{text:"工程示例类型"},Choice{objectName:"wizardKindBox";visible:wizardStep===1;Layout.fillWidth:true;font.family:"Noto Sans CJK SC";font.pixelSize:13;implicitHeight:34;background:Rectangle{color:"white";border.color:parent.activeFocus?win.accent:win.border;radius:4} model:["泵房工程","非泵：双储罐工程"];currentIndex:wizardKind==="tank"?1:0;onActivated:wizardKind=currentIndex===1?"tank":"pump"},
       Txt{text:wizardKind==="tank"?"非泵：双储罐工程":"泵房工程";visible:wizardStep===2;Layout.fillWidth:true},
       Tag{caption:page===2?"模拟导入 · 无文件接入":"不会创建真实工程文件"},Item{Layout.fillHeight:true}]}
      RowLayout{Layout.fillWidth:true;Btn{objectName:"wizardBack";text:"返回";onClicked:{if(wizardStep===2)wizardStep=1;else returnHome()}}Item{Layout.fillWidth:true}Btn{objectName:"wizardNext";text:"下一步";visible:wizardStep===1;enabled:wizardName.trim().length>0;primary:true;onClicked:wizardStep=2}Btn{objectName:"createExample";text:"进入工程界面";visible:wizardStep===2;enabled:wizardName.trim().length>0;primary:true;onClicked:newProject(wizardKind,wizardName.trim(),"MOCK-"+wizardKind+"-"+Date.now())}}
@@ -346,18 +385,18 @@ ApplicationWindow {
   }
  }
  Component{id:dashboard
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(300,content.width-32);x:16;spacing:12
     Rectangle{Layout.fillWidth:true;Layout.preferredHeight:122;color:"#edf4ff";radius:6;border.color:"#d8e5fa"
      RowLayout{anchors.fill:parent;anchors.margins:18;ColumnLayout{Layout.fillWidth:true;Txt{text:"工程概况";color:win.accent;font.pixelSize:12}Txt{text:currentProject;font.pixelSize:22;font.bold:true;Layout.fillWidth:true}Txt{text:"示意工程 · 离线编辑 · 数据未接入";color:win.muted;Layout.fillWidth:true}Btn{text:"继续编辑画面";primary:true;onClicked:go(10)}}Rectangle{width:95;height:95;radius:47;border.width:7;border.color:"#6ba1e9";color:"white";visible:!win.compact;Column{anchors.centerIn:parent;Txt{text:"2/4";font.pixelSize:24;font.bold:true;anchors.horizontalCenter:parent.horizontalCenter}Txt{text:"示意配置项";font.pixelSize:10;color:win.muted}}}}
     }
     GridLayout{columns:win.compact?1:2;columnSpacing:12;rowSpacing:12;Layout.fillWidth:true
-     Section{heading:"工程配置闭环";Layout.fillWidth:true;Layout.preferredHeight:212;contents:[
+     Section{heading:"工程配置闭环";Layout.fillWidth:true;contents:[
       ItemRow{Layout.fillWidth:true;caption:"模型与实例";detail:devices.length+" 个 / 示意";picked:true;onClicked:go(8)},ItemRow{Layout.fillWidth:true;caption:"画面与导航";detail:"3 页";onClicked:go(10)},ItemRow{Layout.fillWidth:true;caption:"数据映射";detail:"2 项待确认";onClicked:go(13)},ItemRow{Layout.fillWidth:true;caption:"动作与规则";detail:"示意";onClicked:go(15)},Item{Layout.fillHeight:true}]}
-     Section{heading:"建议下一步";Layout.fillWidth:true;Layout.preferredHeight:212;contents:[
+     Section{heading:"建议下一步";Layout.fillWidth:true;contents:[
       Txt{text:projectKind==="tank"?"补齐储罐 T-102 液位映射":"补齐阀门 V-101 状态映射";font.bold:true;Layout.fillWidth:true},Text{text:"在工程数据工作区选择点位，再回到画面确认引用。";font.family:"Noto Sans CJK SC";font.pixelSize:13;color:win.muted;wrapMode:Text.Wrap;Layout.fillWidth:true},Btn{text:"打开数据映射";primary:true;onClicked:go(13)},Line{},ItemRow{Layout.fillWidth:true;caption:"检查工程问题";detail:issueCount.toString();onClicked:go(18)},Item{Layout.fillHeight:true}]}
     }
-    Section{heading:"目标环境";Layout.fillWidth:true;Layout.preferredHeight:110;contents:[ItemRow{Layout.fillWidth:true;caption:"Huayan Runtime / Windows x64";detail:"设计示意";onClicked:go(21)},Item{Layout.fillHeight:true}]}
+    Section{heading:"目标环境";Layout.fillWidth:true;contents:[ItemRow{Layout.fillWidth:true;caption:"Huayan Runtime / Windows x64";detail:"设计示意";onClicked:go(21)},Item{Layout.fillHeight:true}]}
    }
   }
  }
@@ -423,12 +462,12 @@ ApplicationWindow {
   }
  }
  Component{id:library
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"工业图元 · 仓库原始预览资产"}Txt{text:"3 个设备图元";Layout.fillWidth:true}}
     GridLayout{columns:win.compact?2:3;Layout.fillWidth:true;rowSpacing:12;columnSpacing:12
-     Repeater{model:[{name:"工业离心泵",src:"device-pump-industrial.svg",type:"pump"},{name:"液位储罐",src:"device-tank.svg",type:"tank"},{name:"球阀",src:"device-valve-ball.svg",type:"valve"}];Section{heading:modelData.name;Layout.fillWidth:true;Layout.preferredHeight:216;contents:[
-      Image{source:modelData.src;fillMode:Image.PreserveAspectFit;Layout.fillWidth:true;Layout.fillHeight:true},
+     Repeater{model:[{name:"工业离心泵",src:"device-pump-industrial.svg",type:"pump"},{name:"液位储罐",src:"device-tank.svg",type:"tank"},{name:"球阀",src:"device-valve-ball.svg",type:"valve"}];Section{heading:modelData.name;Layout.fillWidth:true;contents:[
+      Image{source:modelData.src;fillMode:Image.PreserveAspectFit;Layout.fillWidth:true;Layout.preferredHeight:108},
       Txt{text:"来源：设计资产";color:win.muted;Layout.fillWidth:true;font.pixelSize:11},
       Btn{objectName:"assetInspect"+index;text:"查看资产";onClicked:{chosenAsset=modelData;assetDialog.open()}}]}}
     }
@@ -445,11 +484,11 @@ ApplicationWindow {
     ColumnLayout{width:Math.min(importScroll.availableWidth-32,630);x:(importScroll.availableWidth-width)/2;spacing:12
      Item{Layout.preferredHeight:12}Txt{text:"导入与迁移";font.pixelSize:26;font.bold:true;Layout.fillWidth:true}
      Txt{text:"1 选择来源  →  2 兼容性检查  →  3 确认目标";color:win.accent;Layout.fillWidth:true}
-     Section{heading:"来源与兼容性";Layout.fillWidth:true;Layout.preferredHeight:218;contents:[
-      Txt{text:"来源包（仅设计示例）"},ComboBox{id:importSource;objectName:"importSource";model:["泵房工程示意包","双储罐工程示意包"];Layout.fillWidth:true;onActivated:wizardKind=currentIndex===1?"tank":"pump"},
+     Section{heading:"来源与兼容性";Layout.fillWidth:true;contents:[
+      Txt{text:"来源包（仅设计示例）"},Choice{id:importSource;objectName:"importSource";model:["泵房工程示意包","双储罐工程示意包"];Layout.fillWidth:true;onActivated:wizardKind=currentIndex===1?"tank":"pump"},
       RowLayout{Tag{caption:"来源未读取";tone:"#946b0c"}Tag{caption:"模拟版本检查"}},Txt{text:"不会访问真实文件，未知版本需实际后端开发后验证。";font.pixelSize:11;color:win.muted;Layout.fillWidth:true},
       Btn{text:"模拟兼容性检查";primary:true;onClicked:{stateMode="importChecked";notify("仅模拟：来源版本与对象引用检查")}}]}
-     Section{heading:"迁移结果与目标";Layout.fillWidth:true;Layout.preferredHeight:170;contents:[
+     Section{heading:"迁移结果与目标";Layout.fillWidth:true;contents:[
       Txt{text:stateMode==="importChecked"?"示意兼容性：可继续；工程引用未实际验证。":"尚未检查来源";Layout.fillWidth:true},
       Txt{text:"保留原工程 · 以独立模拟身份打开";color:win.muted;Layout.fillWidth:true},
       RowLayout{Btn{text:"返回";onClicked:returnHome()}Item{Layout.fillWidth:true}Btn{text:"进入模拟工程";enabled:stateMode==="importChecked";primary:true;onClicked:newProject(wizardKind,wizardKind==="tank"?"导入储罐工程（示意）":"导入泵房工程（示意）","MOCK-IMPORT-"+Date.now())}}]}
@@ -458,52 +497,52 @@ ApplicationWindow {
   }
  }
  Component{id:structureEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     Txt{text:"工程对象结构";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
-    Section{heading:"工程根节点 · "+currentProject;Layout.fillWidth:true;Layout.preferredHeight:340;contents:[
+    Section{heading:"工程根节点 · "+currentProject;Layout.fillWidth:true;contents:[
       ItemRow{caption:"▾ 模型与实例";detail:devices.length+" 个对象";Layout.fillWidth:true;onClicked:go(6)},
       Repeater{model:devices;ItemRow{Layout.fillWidth:true;caption:"    "+modelData.n;detail:modelData.id;onClicked:{selectObject(modelData.n,modelData.id);go(8)}}},
       Line{},ItemRow{Layout.fillWidth:true;caption:"▾ 画面及导航";detail:"3 页";onClicked:go(9)},ItemRow{Layout.fillWidth:true;caption:"▾ 数据与绑定";detail:"映射";onClicked:go(13)},ItemRow{Layout.fillWidth:true;caption:"▾ 运行配置";detail:"设计";onClicked:go(16)}]}
-    Section{heading:"工程身份与引用";Layout.fillWidth:true;Layout.preferredHeight:120;contents:[Txt{text:"工程 ID："+projectId;Layout.fillWidth:true},Txt{text:"对象使用稳定标识；这里仅显示与导航，不执行实际结构修改。";color:win.muted;Layout.fillWidth:true}]}
+    Section{heading:"工程身份与引用";Layout.fillWidth:true;contents:[Txt{text:"工程 ID："+projectId;Layout.fillWidth:true},Txt{text:"对象使用稳定标识；这里仅显示与导航，不执行实际结构修改。";color:win.muted;Layout.fillWidth:true}]}
    }
   }
  }
  Component{id:settingsEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"工程级配置"}Txt{text:projectId;Layout.fillWidth:true}}
-    Section{heading:"基本信息";Layout.fillWidth:true;Layout.preferredHeight:190;contents:[
+    Section{heading:"基本信息";Layout.fillWidth:true;contents:[
       Txt{text:"工程名称"},Field{value:currentProject;stateKey:projectId+"/settings/name";editing:true;Layout.fillWidth:true},Txt{text:"默认画面"},Field{value:drawingTitle;stateKey:projectId+"/settings/defaultPage";editing:true;Layout.fillWidth:true},
       Txt{text:"稳定工程标识："+projectId;color:win.muted;Layout.fillWidth:true}]}
-    Section{heading:"目标与编辑偏好";Layout.fillWidth:true;Layout.preferredHeight:190;contents:[
-      Txt{text:"目标环境"},ComboBox{model:["Windows x64","边缘运行环境"];Layout.fillWidth:true},Txt{text:"工作模式"},Field{value:"离线设计 · 不接现场";Layout.fillWidth:true},
+    Section{heading:"目标与编辑偏好";Layout.fillWidth:true;contents:[
+      Txt{text:"目标环境"},Choice{model:["Windows x64","边缘运行环境"];Layout.fillWidth:true},Txt{text:"工作模式"},Field{value:"离线设计 · 不接现场";Layout.fillWidth:true},
       RowLayout{Item{Layout.fillWidth:true}Btn{text:"模拟应用";primary:true;onClicked:saveMock()}}]}
    }
   }
  }
  Component{id:browserEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     Txt{text:"模型定义与实体实例";font.bold:true;font.pixelSize:18;Layout.fillWidth:true}
-    Section{heading:"可复用模型定义";Layout.fillWidth:true;Layout.preferredHeight:145;contents:[
+    Section{heading:"可复用模型定义";Layout.fillWidth:true;contents:[
       RowLayout{Image{source:projectKind==="tank"?"device-tank.svg":"device-pump-industrial.svg";fillMode:Image.PreserveAspectFit;Layout.preferredWidth:108;Layout.preferredHeight:64}ColumnLayout{Layout.fillWidth:true;Txt{text:projectKind==="tank"?"储罐模型":"离心泵模型";font.bold:true;Layout.fillWidth:true}Txt{text:"定义约束 · 版本示意 V1";color:win.muted;Layout.fillWidth:true}}Btn{text:"编辑定义";onClicked:go(7)}}]}
-    Section{heading:"工程实例 · "+devices.length+" 个";Layout.fillWidth:true;Layout.preferredHeight:devices.length*38+82;contents:[
+    Section{heading:"工程实例 · "+devices.length+" 个";Layout.fillWidth:true;contents:[
       Repeater{model:devices;ItemRow{Layout.fillWidth:true;caption:modelData.n;detail:modelData.id;onClicked:{selectObject(modelData.n,modelData.id);go(8)}}},
       Line{},Txt{text:"实例参数独立，定义与实例身份不同。";color:win.muted;Layout.fillWidth:true}]}
    }
   }
  }
  Component{id:pageEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"页面与导航"}Txt{text:"3 个页面";Layout.fillWidth:true}Btn{text:"模拟新建";onClicked:{modal.message="仅验证新建页面命令；本候选限定三种画面设计";modal.open()}}}
     GridLayout{columns:win.compact?1:2;Layout.fillWidth:true;rowSpacing:12;columnSpacing:12
-      Repeater{model:[drawingTitle,"设备详情","告警与趋势"];Section{heading:modelData;Layout.fillWidth:true;Layout.preferredHeight:202;contents:[
+      Repeater{model:[drawingTitle,"设备详情","告警与趋势"];Section{heading:modelData;Layout.fillWidth:true;contents:[
        Rectangle{Layout.fillWidth:true;Layout.preferredHeight:99;color:"#eef3f8";border.color:win.border;radius:3
         Rectangle{width:parent.width;height:16;color:"#346182"}
         Loader{anchors.fill:parent;anchors.topMargin:20;anchors.margins:6;sourceComponent:index===0?miniProcess:index===1?miniDetail:miniTrend}},
-       RowLayout{Tag{caption:index===0?"启动页":"设计页"}Item{Layout.fillWidth:true}Btn{objectName:"openCanvas"+index;text:"打开画面";onClicked:openCanvasPage(index)}}]}}
+       RowLayout{Tag{caption:index===0?"启动页":"设计页"}Item{Layout.fillWidth:true}Btn{objectName:"openCanvas"+index;text:"打开画面";onClicked:{selectedRow=index;selectObject(modelData,"PAGE-0"+(index+1));openCanvasPage(index)}}}]}}
     }
     Txt{text:"三种页面设计示例 · 不保存实际画面";color:win.muted;Layout.fillWidth:true;font.pixelSize:11}
    }
@@ -514,141 +553,159 @@ ApplicationWindow {
  Component{id:miniTrend;Canvas{onPaint:{let c=getContext("2d");c.fillStyle="white";c.fillRect(0,0,width,height);c.strokeStyle="#b9cad8";for(let i=1;i<=3;i++){c.beginPath();c.moveTo(0,height*i/4);c.lineTo(width,height*i/4);c.stroke()}c.strokeStyle=win.accent;c.lineWidth=2;c.beginPath();for(let j=0;j<28;j++){let x=width*j/27,y=height*(.55+.23*Math.sin(j*.35));if(j===0)c.moveTo(x,y);else c.lineTo(x,y)}c.stroke()}}}
  Component{id:detailCanvas
   ScrollView{clip:true;ColumnLayout{width:content.width-32;x:16;spacing:12
-   Section{heading:"设备详情 · "+selectedName;Layout.fillWidth:true;Layout.preferredHeight:210;contents:[RowLayout{Layout.fillWidth:true;Image{source:projectKind==="tank"?"device-tank.svg":"device-pump-industrial.svg";Layout.fillWidth:true;Layout.preferredHeight:108;fillMode:Image.PreserveAspectFit}ColumnLayout{Layout.fillWidth:true;Txt{text:"设备标识："+selectedId;Layout.fillWidth:true}Txt{text:"状态：离线设计";Layout.fillWidth:true}Txt{text:"数据来源：模拟";Layout.fillWidth:true}Btn{text:"选择参数";onClicked:go(8)}}},Tag{caption:"不显示实际现场数据"}]}
-   Section{heading:"设备参数";Layout.fillWidth:true;Layout.preferredHeight:150;contents:[ItemRow{caption:projectKind==="tank"?"设计液位":"额定压力";detail:projectKind==="tank"?field(projectId+"/"+selectedId+"/parameter/0",selectedId==="T-102"?"2.15":"3.48")+" m":field(projectId+"/"+selectedId+"/parameter/0","0.75")+" MPa";Layout.fillWidth:true;onClicked:go(8)},ItemRow{caption:"关联点位";detail:"模拟";Layout.fillWidth:true;onClicked:go(13)}]}
+   Section{heading:"设备详情 · "+selectedName;Layout.fillWidth:true;contents:[RowLayout{Layout.fillWidth:true;Image{source:projectKind==="tank"?"device-tank.svg":"device-pump-industrial.svg";Layout.fillWidth:true;Layout.preferredHeight:108;fillMode:Image.PreserveAspectFit}ColumnLayout{Layout.fillWidth:true;Txt{text:"设备标识："+selectedId;Layout.fillWidth:true}Txt{text:"状态：离线设计";Layout.fillWidth:true}Txt{text:"数据来源：模拟";Layout.fillWidth:true}Btn{text:"选择参数";onClicked:go(8)}}},Tag{caption:"不显示实际现场数据"}]}
+   Section{heading:"设备参数";Layout.fillWidth:true;contents:[ItemRow{caption:projectKind==="tank"?"设计液位":"额定压力";detail:projectKind==="tank"?field(projectId+"/"+selectedId+"/parameter/0",selectedId==="T-102"?"2.15":"3.48")+" m":field(projectId+"/"+selectedId+"/parameter/0","0.75")+" MPa";Layout.fillWidth:true;onClicked:go(8)},ItemRow{caption:"关联点位";detail:"模拟";Layout.fillWidth:true;onClicked:go(13)}]}
   }}
  }
  Component{id:alarmCanvas
   ScrollView{clip:true;ColumnLayout{width:content.width-32;x:16;spacing:12
-   Section{heading:"告警与趋势 · 仅设计示例";Layout.fillWidth:true;Layout.preferredHeight:220;contents:[Loader{sourceComponent:miniTrend;Layout.fillWidth:true;Layout.fillHeight:true},Txt{text:"示意曲线 · 无实际历史数据";color:win.muted;Layout.fillWidth:true}]}
-   Section{heading:"规则列表";Layout.fillWidth:true;Layout.preferredHeight:135;contents:[ItemRow{Layout.fillWidth:true;caption:"储罐高液位";detail:"配置示意";onClicked:go(16)},ItemRow{Layout.fillWidth:true;caption:"历史趋势配置";detail:"示意";onClicked:go(17)}]}
+   Section{heading:"告警与趋势 · 仅设计示例";Layout.fillWidth:true;contents:[Loader{sourceComponent:miniTrend;Layout.fillWidth:true;Layout.fillHeight:true},Txt{text:"示意曲线 · 无实际历史数据";color:win.muted;Layout.fillWidth:true}]}
+   Section{heading:"规则列表";Layout.fillWidth:true;contents:[ItemRow{Layout.fillWidth:true;caption:"储罐高液位";detail:"配置示意";onClicked:go(16)},ItemRow{Layout.fillWidth:true;caption:"历史趋势配置";detail:"示意";onClicked:go(17)}]}
   }}
  }
  Component{id:sourceEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"离线 / 未连接";tone:"#946b0c"}Txt{text:"SRC-01 · 数据连接定义";font.bold:true;Layout.fillWidth:true}}
-    Section{heading:"连接配置";Layout.fillWidth:true;Layout.preferredHeight:215;contents:[
+    Section{heading:"连接配置";Layout.fillWidth:true;contents:[
       Txt{text:"连接名称"},Field{value:projectKind==="tank"?"储罐数据源":"泵房数据源";stateKey:projectId+"/source/name";editing:true;Layout.fillWidth:true},
-      Txt{text:"协议 / 来源"},ComboBox{model:["本地模拟数据","MQTT 配置示意"];Layout.fillWidth:true},
+      Txt{text:"协议 / 来源"},Choice{model:["本地模拟数据","MQTT 配置示意"];Layout.fillWidth:true},
       Txt{text:"连接地址"},Field{value:"未配置实际地址";stateKey:projectId+"/source/endpoint";editing:true;Layout.fillWidth:true}]}
-    Section{heading:"连接与点位引用";Layout.fillWidth:true;Layout.preferredHeight:170;contents:[
+    Section{heading:"连接与点位引用";Layout.fillWidth:true;contents:[
       RowLayout{Tag{caption:"未连接"}Txt{text:"无真实网络连接、无现场数据";Layout.fillWidth:true}},ItemRow{Layout.fillWidth:true;caption:"查看 Tag / 点位映射";detail:rows(13).length+" 项";onClicked:go(13)},RowLayout{Btn{text:"测试连接";enabled:false}Txt{text:"未连接实际后端";color:win.muted;Layout.fillWidth:true}Btn{text:"模拟保存";primary:true;onClicked:saveMock()}}]}
    }
   }
  }
  Component{id:bindingEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"绑定配置 · 模拟"}Txt{text:"来源 → 目标属性";Layout.fillWidth:true}}
-    Section{heading:"绑定关系";Layout.fillWidth:true;Layout.preferredHeight:rows(14).length*37+64;contents:[
-      Repeater{model:rows(14);ItemRow{Layout.fillWidth:true;caption:modelData[1]+" → "+modelData[2];detail:modelData[3];picked:selectedRow===index;onClicked:{selectedRow=index;selectObject(modelData[1],modelData[0])}}}]}
-    Section{heading:"当前映射详情";Layout.fillWidth:true;Layout.preferredHeight:240;contents:[
-      Txt{text:"来源 Tag"},Field{value:rows(14)[Math.max(0,selectedRow)][1];stateKey:projectId+"/"+selectedId+"/source";editing:true;Layout.fillWidth:true},
-      Txt{text:"目标图元属性"},Field{value:rows(14)[Math.max(0,selectedRow)][2];stateKey:projectId+"/"+selectedId+"/target";editing:true;Layout.fillWidth:true},
+    Section{heading:"绑定关系";Layout.fillWidth:true;contents:[
+      Repeater{model:rows(14);ItemRow{objectName:"bindingRow"+index;Layout.fillWidth:true;caption:modelData[1]+" → "+modelData[2];detail:modelData[3];picked:selectedRow===index;onClicked:{selectedRow=index;selectObject(modelData[1],modelData[0])}}}]}
+    Section{heading:"当前映射详情";Layout.fillWidth:true;contents:[
+      Txt{text:"来源 Tag"},Field{value:rows(14)[Math.min(rows(14).length-1,Math.max(0,selectedRow))][1];stateKey:projectId+"/"+selectedId+"/source";editing:true;Layout.fillWidth:true},
+      Txt{text:"目标图元属性"},Field{value:rows(14)[Math.min(rows(14).length-1,Math.max(0,selectedRow))][2];stateKey:projectId+"/"+selectedId+"/target";editing:true;Layout.fillWidth:true},
       RowLayout{Tag{caption:"类型 / 质量：模拟"}Item{Layout.fillWidth:true}Btn{text:"定位画面";onClicked:go(10)}Btn{text:"模拟应用";primary:true;onClicked:saveMock()}}]}
    }
   }
  }
  Component{id:alarmEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
-    RowLayout{Tag{caption:"告警规则 · 模拟"}Txt{text:"AL-001 · 高液位";Layout.fillWidth:true}}
-    Section{heading:"规则与条件";Layout.fillWidth:true;Layout.preferredHeight:216;contents:[
-      RowLayout{ColumnLayout{Layout.fillWidth:true;Txt{text:"触发 Tag"}Field{value:"T-101.Level";stateKey:projectId+"/alarm/tag";editing:true;Layout.fillWidth:true}}ColumnLayout{Layout.fillWidth:true;Txt{text:"比较方式"}ComboBox{model:["大于","小于","等于"];Layout.fillWidth:true}}},
-      RowLayout{ColumnLayout{Layout.fillWidth:true;Txt{text:"阈值（m）"}Field{value:"4.50";stateKey:projectId+"/alarm/limit";editing:true;Layout.fillWidth:true}}ColumnLayout{Layout.fillWidth:true;Txt{text:"告警级别"}ComboBox{model:["警告","提示","严重"];Layout.fillWidth:true}}},
+    RowLayout{Tag{caption:"告警规则 · 模拟"}Choice{objectName:"alarmRuleChoice";model:rows(16).map(function(r){return r[0]+" · "+r[1]});currentIndex:Math.max(0,selectedRow);Layout.fillWidth:true;onActivated:{selectedRow=currentIndex;selectObject(rows(16)[currentIndex][1],rows(16)[currentIndex][0])}}}
+    Section{heading:"规则与条件";Layout.fillWidth:true;contents:[
+      RowLayout{ColumnLayout{Layout.fillWidth:true;Txt{text:"触发 Tag"}Field{value:selectedId==="AL-002"?"P-101.Fault":"T-101.Level";stateKey:projectId+"/"+selectedId+"/alarm/tag";editing:true;Layout.fillWidth:true}}ColumnLayout{Layout.fillWidth:true;Txt{text:"比较方式"}Choice{model:["大于","小于","等于"];Layout.fillWidth:true}}},
+      RowLayout{ColumnLayout{Layout.fillWidth:true;Txt{text:selectedId==="AL-002"?"状态值":"阈值（m）"}Field{value:selectedId==="AL-002"?"true":"4.50";stateKey:projectId+"/"+selectedId+"/alarm/limit";editing:true;Layout.fillWidth:true}}ColumnLayout{Layout.fillWidth:true;Txt{text:"告警级别"}Choice{model:["警告","提示","严重"];Layout.fillWidth:true}}},
       Txt{text:"不生成现场告警，不改变真实设备状态。";color:win.muted;Layout.fillWidth:true}]}
-    Section{heading:"确认与恢复";Layout.fillWidth:true;Layout.preferredHeight:155;contents:[
+    Section{heading:"确认与恢复";Layout.fillWidth:true;contents:[
       RowLayout{Tag{caption:"人工确认"}Tag{caption:"恢复条件：液位回落"}},Txt{text:"异常时保留告警信息并显示原因（仅交互设计）。";color:win.muted;Layout.fillWidth:true},RowLayout{Item{Layout.fillWidth:true}Btn{text:"模拟试算";onClicked:{modal.message="示意试算：没有真实告警执行";modal.open()}}Btn{text:"模拟保存";primary:true;onClicked:saveMock()}}]}
    }
   }
  }
  Component{id:diagnosticEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
-    Section{heading:"连接状态 · 当前离线";Layout.fillWidth:true;Layout.preferredHeight:134;contents:[RowLayout{Tag{caption:"未接现场";tone:"#946b0c"}Tag{caption:"只读设计"}},Txt{text:"没有 Runtime Backend 连接，不显示伪造实时值。";color:win.muted;Layout.fillWidth:true},Btn{text:"实际刷新";enabled:false}]}
-    Section{heading:"工程对象质量";Layout.fillWidth:true;Layout.preferredHeight:devices.length*37+75;contents:[
+    Section{heading:"连接状态 · 当前离线";Layout.fillWidth:true;contents:[RowLayout{Tag{caption:"未接现场";tone:"#946b0c"}Tag{caption:"只读设计"}},Txt{text:"没有 Runtime Backend 连接，不显示伪造实时值。";color:win.muted;Layout.fillWidth:true},Btn{text:"实际刷新";enabled:false}]}
+    Section{heading:"工程对象质量";Layout.fillWidth:true;contents:[
       Repeater{model:devices;ItemRow{Layout.fillWidth:true;caption:modelData.n;detail:"离线 / 未知质量";onClicked:selectObject(modelData.n,modelData.id)}},Line{},Btn{text:"定位画面";onClicked:go(10)}]}
-    Section{heading:"差异与事件";Layout.fillWidth:true;Layout.preferredHeight:100;contents:[Txt{text:"暂无实际在线差异；当前为离线界面。";color:win.muted;Layout.fillWidth:true}]}
+    Section{heading:"差异与事件";Layout.fillWidth:true;contents:[Txt{text:"暂无实际在线差异；当前为离线界面。";color:win.muted;Layout.fillWidth:true}]}
    }
   }
  }
  Component{id:targetEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"部署目标 · 模拟"}Txt{text:"选择与配置运行环境";Layout.fillWidth:true}}
-    Section{heading:"目标环境";Layout.fillWidth:true;Layout.preferredHeight:185;contents:[
-      Txt{text:"目标平台"},ComboBox{model:["Windows x64","边缘运行环境"];Layout.fillWidth:true},Txt{text:"目标标识"},Field{value:"TARGET-01";Layout.fillWidth:true},Txt{text:"仅配置设计状态，不发现或连接设备。";color:win.muted;Layout.fillWidth:true}]}
-    Section{heading:"运行配置与依赖";Layout.fillWidth:true;Layout.preferredHeight:220;contents:[
+    Section{heading:"目标环境";Layout.fillWidth:true;contents:[
+      Txt{text:"目标平台"},Choice{model:["Windows x64","边缘运行环境"];Layout.fillWidth:true},Txt{text:"目标标识"},Field{value:"TARGET-01";Layout.fillWidth:true},Txt{text:"仅配置设计状态，不发现或连接设备。";color:win.muted;Layout.fillWidth:true}]}
+    Section{heading:"运行配置与依赖";Layout.fillWidth:true;contents:[
       ItemRow{Layout.fillWidth:true;caption:"Huayan Runtime";detail:"版本待核"},ItemRow{Layout.fillWidth:true;caption:"工程数据依赖";detail:"待校验";onClicked:go(13)},ItemRow{Layout.fillWidth:true;caption:"输出路径与签名";detail:"未配置";onClicked:go(22)},Line{},RowLayout{Btn{text:"模拟保存配置";onClicked:saveMock()}Item{Layout.fillWidth:true}Btn{text:"进入发布预检";primary:true;onClicked:go(22)}}]}
    }
   }
  }
 
  Component{id:modelEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Layout.fillWidth:true;Tag{caption:"模型定义 · 设计示意"}Txt{text:page===7?(projectKind==="tank"?"储罐 / V1":"离心泵 / V1"):selectedId+" / 独立参数";font.bold:true;Layout.fillWidth:true}Btn{text:"返回浏览";onClicked:go(6)}}
-    Section{heading:page===7?"定义与结构":"实例身份与参数覆盖";Layout.fillWidth:true;Layout.preferredHeight:150;contents:[
+    Section{heading:page===7?"定义与结构":"实例身份与参数覆盖";Layout.fillWidth:true;contents:[
       RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;Txt{text:"名称"}Field{value:page===7?(projectKind==="tank"?"储罐模型":"离心泵模型"):selectedName;stateKey:projectId+"/"+selectedId+"/name";editing:true;Layout.fillWidth:true}}ColumnLayout{Layout.fillWidth:true;Txt{text:"标识"}Field{value:selectedId;Layout.fillWidth:true}}},Txt{text:"来源：工业设备模板（模拟）  ·  离线版本 V1";color:win.muted;Layout.fillWidth:true},Item{Layout.fillHeight:true}]}
-    Section{heading:page===7?"成员与参数约束":"独立参数";Layout.fillWidth:true;Layout.preferredHeight:250;contents:[
-      Repeater{model:page===7?(projectKind==="tank"?[["Level","Float / m","0–5"],["HighLevel","Float / m","0–5"]]:[["Running","Bool","只读"],["Pressure","Float / MPa","0–2"],["RatedPressure","Float / MPa","0–2"]]):(projectKind==="tank"?[["液位",selectedId==="T-102"?"2.15":"3.48","m"],["高液位阈值","4.50","m"],["设备编号",selectedId,"唯一"]]:[["额定压力","0.75","MPa"],["额定流量","280","m³/h"],["设备编号",selectedId,"唯一"]]);RowLayout{Layout.fillWidth:true;Txt{text:modelData[0];Layout.fillWidth:true}Field{objectName:"parameter"+index;value:modelData[1];stateKey:projectId+"/"+selectedId+"/parameter/"+index;editing:page===8;Layout.preferredWidth:win.compact?90:150}Txt{text:modelData[2];Layout.preferredWidth:75;color:win.muted}}},
+    Section{heading:page===7?"成员与参数约束":"独立参数";Layout.fillWidth:true;contents:[
+      Repeater{model:page===7?(projectKind==="tank"?[["Level","Float / m","0–5"],["HighLevel","Float / m","0–5"]]:[["Running","Bool","只读"],["Pressure","Float / MPa","0–2"],["RatedPressure","Float / MPa","0–2"]]):(projectKind==="tank"?[["液位",selectedId==="T-102"?"2.15":"3.48","m"],["高液位阈值","4.50","m"],["设备编号",selectedId,"唯一"]]:[["额定压力","0.75","MPa"],["额定流量","280","m³/h"],["设备编号",selectedId,"唯一"]]);RowLayout{Layout.fillWidth:true;Txt{text:modelData[0];Layout.preferredWidth:win.compact?112:166;Layout.minimumWidth:80}Field{objectName:"parameter"+index;value:modelData[1];stateKey:projectId+"/"+selectedId+"/parameter/"+index;editing:page===8;Layout.preferredWidth:win.compact?100:204;Layout.minimumWidth:80;Layout.maximumWidth:240}Txt{text:modelData[2];Layout.preferredWidth:72;color:win.muted}Item{Layout.fillWidth:true}}},
       Line{},RowLayout{Item{Layout.fillWidth:true}Btn{text:page===7?"模拟新增成员":"模拟更新参数";primary:true;onClicked:{modal.message="模拟提交模型配置，未连接业务后端";modal.open()}}},Item{Layout.fillHeight:true}]}
-    Section{heading:"关联工程对象";Layout.fillWidth:true;Layout.preferredHeight:130;contents:[ItemRow{caption:selectedId+" → Tag / 点位映射";Layout.fillWidth:true;onClicked:go(13)},ItemRow{caption:selectedId+" → "+drawingTitle+"画面";Layout.fillWidth:true;onClicked:go(10)}]}
+    Section{heading:"关联工程对象";Layout.fillWidth:true;contents:[ItemRow{caption:selectedId+" → Tag / 点位映射";Layout.fillWidth:true;onClicked:go(13)},ItemRow{caption:selectedId+" → "+drawingTitle+"画面";Layout.fillWidth:true;onClicked:go(10)}]}
    }
   }
  }
  Component{id:logicEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"程序逻辑 · 模拟"}Txt{text:projectKind==="tank"?"ACT-001  高液位提示":"ACT-001  泵启动请求";font.bold:true;Layout.fillWidth:true}}
-    Section{heading:"条件 → 确认 → 动作";Layout.fillWidth:true;Layout.preferredHeight:win.compact?320:200;contents:[
+    Section{heading:"条件 → 确认 → 动作";Layout.fillWidth:true;contents:[
       GridLayout{columns:win.compact?1:3;Layout.fillWidth:true;Layout.fillHeight:true;rowSpacing:6;columnSpacing:10
-       Repeater{model:[["01 条件",projectKind==="tank"?"Level > 4.5 m":"Level > 2.0 m"],["02 确认","人工确认"],["03 动作",projectKind==="tank"?"高液位提示（模拟）":"启动请求（模拟）"]];Rectangle{Layout.fillWidth:true;Layout.fillHeight:true;radius:5;color:"#eef4ff";border.color:win.border;Column{anchors.centerIn:parent;Txt{text:modelData[0];font.bold:true;anchors.horizontalCenter:parent.horizontalCenter}Txt{text:modelData[1];color:win.muted;anchors.horizontalCenter:parent.horizontalCenter}}MouseArea{anchors.fill:parent;onClicked:selectObject(modelData[0],"ACT-00"+(index+1))}}}
+       Repeater{model:[["01 条件",projectKind==="tank"?"Level > 4.5 m":"Level > 2.0 m"],["02 确认","人工确认"],["03 动作",projectKind==="tank"?"高液位提示（模拟）":"启动请求（模拟）"]];Rectangle{Layout.fillWidth:true;Layout.fillHeight:true;Layout.minimumHeight:64;implicitHeight:78;radius:5;color:"#eef4ff";border.color:win.border;Column{anchors.centerIn:parent;Txt{text:modelData[0];font.bold:true;anchors.horizontalCenter:parent.horizontalCenter}Txt{text:modelData[1];color:win.muted;anchors.horizontalCenter:parent.horizontalCenter}}MouseArea{anchors.fill:parent;onClicked:selectObject(modelData[0],"ACT-00"+(index+1))}}}
       },
       RowLayout{Layout.fillWidth:true;Tag{caption:"条件不满足";tone:"#946b0c"}Txt{text:"→ 结束并显示原因，不执行动作";Layout.fillWidth:true;color:win.muted}}
     ]}
-    Section{heading:"条件与失效处理";Layout.fillWidth:true;Layout.preferredHeight:240;contents:[
+    Section{heading:"条件与失效处理";Layout.fillWidth:true;contents:[
       Txt{text:"触发对象"},Field{value:"T-101.Level";stateKey:projectId+"/logic/source";Layout.fillWidth:true;editing:true},Txt{text:"条件"},Field{value:"Level > 2.0 m";stateKey:projectId+"/logic/condition";Layout.fillWidth:true;editing:true},RowLayout{Tag{caption:"仅模拟"}Item{Layout.fillWidth:true}Btn{text:"模拟试算";primary:true;onClicked:{modal.message="条件试算示意：不向设备发送指令";modal.open()}}},Item{Layout.fillHeight:true}]}
    }
   }
  }
  Component{id:issueEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"1 警告";tone:"#946b0c"}Tag{caption:"1 提示"}Txt{text:"工程校验结果（模拟）";Layout.fillWidth:true}}
-    Section{heading:"问题列表 · 对象级定位";Layout.fillWidth:true;Layout.preferredHeight:210;contents:[
-      Repeater{model:rows(18);ItemRow{Layout.fillWidth:true;caption:modelData[1];detail:modelData[3];picked:selectedRow===index;onClicked:{selectedRow=index;selectObject(modelData[1],modelData[0])}}},Line{},Txt{text:"选中问题后可定位到实际编辑界面（仅设计模拟）";color:win.muted;Layout.fillWidth:true},Btn{text:"定位所选对象";primary:true;onClicked:{if(selectedRow===1){go(15);selectObject("泵启动请求","ACT-001")}else{go(13);selectedRow=projectKind==="tank"?1:3;selectObject(projectKind==="tank"?"储水箱 2#":"电动阀门",projectKind==="tank"?"T-102.Level":"V-101.Open")}}},Item{Layout.fillHeight:true}]}
-    Section{heading:"修复建议";Layout.fillWidth:true;Layout.preferredHeight:145;contents:[Text{text:selectedRow===1?"检查动作参数与互锁条件；低风险模拟不发送设备指令。":"先选择数据来源与 Tag，再确认画面属性的映射关系。";font.family:"Noto Sans CJK SC";font.pixelSize:13;color:win.muted;wrapMode:Text.Wrap;Layout.fillWidth:true},Btn{text:"模拟复核";onClicked:{modal.message="模拟复核，不生成真实校验结论";modal.open()}},Item{Layout.fillHeight:true}]}
+    Section{heading:"问题列表 · 对象级定位";Layout.fillWidth:true;contents:[
+      Repeater{model:rows(18);ItemRow{objectName:"issueRow"+index;Layout.fillWidth:true;caption:modelData[1];detail:modelData[3];picked:selectedRow===index;onClicked:{selectedRow=index;selectObject(modelData[1],modelData[0])}}},Line{},Txt{text:"选中问题后可定位到实际编辑界面（仅设计模拟）";color:win.muted;Layout.fillWidth:true},Btn{text:"定位所选对象";primary:true;onClicked:{if(selectedRow===1){go(15);selectObject("泵启动请求","ACT-001")}else{go(13);selectedRow=projectKind==="tank"?1:3;selectObject(projectKind==="tank"?"储水箱 2#":"电动阀门",projectKind==="tank"?"T-102.Level":"V-101.Open")}}},Item{Layout.fillHeight:true}]}
+    Section{heading:"修复建议";Layout.fillWidth:true;contents:[Text{text:selectedRow===1?"检查动作参数与互锁条件；低风险模拟不发送设备指令。":"先选择数据来源与 Tag，再确认画面属性的映射关系。";font.family:"Noto Sans CJK SC";font.pixelSize:13;color:win.muted;wrapMode:Text.Wrap;Layout.fillWidth:true},Btn{text:"模拟复核";onClicked:{modal.message="模拟复核，不生成真实校验结论";modal.open()}},Item{Layout.fillHeight:true}]}
    }
   }
  }
  Component{id:releaseEditor
-  ScrollView{clip:true
+  ScrollView{clip:true;ScrollBar.vertical.policy:ScrollBar.AlwaysOn
    ColumnLayout{width:Math.max(240,content.width-32);x:16;spacing:12
     RowLayout{Tag{caption:"未构建 / 模拟";tone:"#a06c0d"}Txt{text:"制品交付与前置检查";font.bold:true;Layout.fillWidth:true}}
-    Section{heading:"目标与版本";Layout.fillWidth:true;Layout.preferredHeight:185;contents:[
+    Section{heading:"目标与版本";Layout.fillWidth:true;contents:[
       Txt{text:"目标平台"},Field{value:"Windows x64 / Huayan Runtime";editing:page===21;Layout.fillWidth:true},Txt{text:"版本及修订"},Field{value:"设计候选（无真实版本）";Layout.fillWidth:true},Item{Layout.fillHeight:true}]}
-    Section{heading:"前置条件";Layout.fillWidth:true;Layout.preferredHeight:210;contents:[
+    Section{heading:"前置条件";Layout.fillWidth:true;contents:[
       ItemRow{caption:"工程校验";detail:"待确认";Layout.fillWidth:true;onClicked:go(18)},ItemRow{caption:"签名凭证";detail:"未配置";Layout.fillWidth:true;onClicked:notify("设计示意：未连接签名服务")},ItemRow{caption:"制品输出目录";detail:"未配置";Layout.fillWidth:true;onClicked:notify("设计示意：不写入目录")},Line{},RowLayout{Tag{caption:"实际发布不可用";tone:"#a06c0d"}Item{Layout.fillWidth:true}Btn{text:"构建制品";enabled:false}},Item{Layout.fillHeight:true}]}
-    Section{heading:"交付证据";Layout.fillWidth:true;Layout.preferredHeight:118;contents:[Txt{text:"无制品 · 无签名 · 无 SHA256 · 无现场部署";color:win.muted;Layout.fillWidth:true},Txt{text:"当前仅审查界面信息与前置条件状态。";color:win.muted;Layout.fillWidth:true}]}
+    Section{heading:"交付证据";Layout.fillWidth:true;contents:[Txt{text:"无制品 · 无签名 · 无 SHA256 · 无现场部署";color:win.muted;Layout.fillWidth:true},Txt{text:"当前仅审查界面信息与前置条件状态。";color:win.muted;Layout.fillWidth:true}]}
    }
   }
  }
  Component{id:trendEditor
-  Rectangle{color:"#f4f6f9";ColumnLayout{anchors.fill:parent;anchors.margins:16;spacing:12
-   Tag{caption:"趋势预览 · 模拟"}Section{heading:"储罐液位 / 采样策略";Layout.fillWidth:true;Layout.fillHeight:true;contents:[Canvas{Layout.fillWidth:true;Layout.fillHeight:true;onPaint:{let c=getContext("2d");c.strokeStyle="#dce3eb";for(let i=1;i<5;i++){c.beginPath();c.moveTo(0,height*i/5);c.lineTo(width,height*i/5);c.stroke()}c.strokeStyle="#2468d9";c.lineWidth=2;c.beginPath();for(let j=0;j<40;j++){let x=j*width/39;let y=height*(.5+.16*Math.sin(j*.3));if(j===0)c.moveTo(x,y);else c.lineTo(x,y)}c.stroke()}},Txt{text:"模拟序列 · 无实际历史数据";color:win.muted}]}
-   Btn{text:"配置采样策略";onClicked:{modal.message="模拟配置采样策略";modal.open()}}
-  }}
+  ScrollView{id:trendScroll;clip:true
+   ColumnLayout{width:content.width-32;x:16;spacing:12
+    RowLayout{Layout.fillWidth:true;Tag{caption:"设计曲线 · 非真实历史";tone:"#946b0c"}Item{Layout.fillWidth:true}}
+    Section{heading:"T-101 液位 · 趋势预览";Layout.fillWidth:true;contents:[
+     RowLayout{Layout.fillWidth:true;Txt{text:"范围";color:win.muted}Repeater{model:trendRanges;Btn{objectName:"trendRange"+index;text:modelData;chosen:trendRange===index;onClicked:trendRange=index}}Item{Layout.fillWidth:true}},
+     RowLayout{Layout.fillWidth:true;Rectangle{width:22;height:3;color:"#2468d9"}Txt{text:"T-101 液位（m）";color:win.ink}Rectangle{width:20;height:2;color:"#ca8736"}Txt{text:"高液位阈值";color:win.muted}Item{Layout.fillWidth:true}},
+     Canvas{id:historyChart;objectName:"historyChart";Layout.fillWidth:true;implicitHeight:win.compact?152:win.height<800?186:260;Layout.preferredHeight:implicitHeight
+      property real amplitude:trendRange===0?.50:trendRange===1?.78:1.05
+      function render(){requestPaint()}
+      onAmplitudeChanged:requestPaint()
+      onPaint:{let c=getContext("2d");c.clearRect(0,0,width,height);let l=40,r=12,t=12,b=30,gw=width-l-r,gh=height-t-b;c.font="11px sans-serif";c.fillStyle="#647589";c.strokeStyle="#dce3eb";c.lineWidth=1
+       for(let i=0;i<=5;i++){let y=t+gh*i/5;c.beginPath();c.moveTo(l,y);c.lineTo(width-r,y);c.stroke();c.fillText((5-i).toFixed(0),l-19,y+4)}
+       c.fillText("m",8,10);let labels=trendRange===0?["08:00","08:15","08:30","08:45","09:00"]:trendRange===1?["03:00","04:30","06:00","07:30","09:00"]:["09:00(-1d)","15:00","21:00","03:00","09:00"];for(let j=0;j<labels.length;j++){let x=l+gw*j/4;c.strokeStyle="#e5eaf0";c.beginPath();c.moveTo(x,t);c.lineTo(x,t+gh);c.stroke();c.fillStyle="#647589";c.fillText(labels[j],Math.max(0,Math.min(width-66,x-17)),height-10)}
+       c.strokeStyle="#ca8736";c.setLineDash([5,4]);c.beginPath();c.moveTo(l,t+gh*.1);c.lineTo(width-r,t+gh*.1);c.stroke();c.setLineDash([])
+       c.strokeStyle="#2468d9";c.lineWidth=2.1;c.beginPath();for(let k=0;k<68;k++){let x=l+gw*k/67,v=3.0+amplitude*Math.sin(k*.16)+.12*Math.sin(k*.52),y=t+gh*(1-v/5);if(k===0)c.moveTo(x,y);else c.lineTo(x,y)}c.stroke()
+      }
+     },Txt{text:"时间仅为示意窗口；曲线由界面构造，未连接历史服务。";Layout.fillWidth:true;color:win.muted;font.pixelSize:11}]}
+    Section{heading:"采样与保留策略";Layout.fillWidth:true;contents:[
+     RowLayout{Layout.fillWidth:true;ColumnLayout{Layout.fillWidth:true;Txt{text:"采样周期"}Choice{objectName:"samplePeriod";model:["1 s","5 s","10 s"];Layout.fillWidth:true;currentIndex:Number(field(projectId+"/trend/period","0"));onActivated:updateField(projectId+"/trend/period",String(currentIndex))}}ColumnLayout{Layout.fillWidth:true;Txt{text:"保留期限"}Choice{model:["7 d","30 d"];Layout.fillWidth:true;currentIndex:Number(field(projectId+"/trend/retention","0"));onActivated:updateField(projectId+"/trend/retention",String(currentIndex))}}},
+     RowLayout{Tag{caption:"历史服务未接入";tone:"#946b0c"}Item{Layout.fillWidth:true}Btn{text:"模拟保存策略";primary:true;onClicked:saveMock()}}]}
+   }
+  }
  }
  Component{id:simulationEditor
   ScrollView{clip:true;ColumnLayout{width:content.width-32;x:16;spacing:12
    RowLayout{Tag{caption:"隔离模拟 · 无设备连接";tone:"#946b0c"}Item{Layout.fillWidth:true}Tag{caption:simState;tone:simRunning?"#2468d9":"#647589"}}
-   Section{heading:"模拟输入与控制";Layout.fillWidth:true;Layout.preferredHeight:205;contents:[
+   Section{heading:"模拟输入与控制";Layout.fillWidth:true;contents:[
     Txt{text:"输入：设计液位"},Field{value:"3.48";stateKey:projectId+"/sim/input";editing:!simRunning;Layout.fillWidth:true},
     Txt{text:"仅投影输入到示意结果，不执行任何设备命令。";color:win.muted;Layout.fillWidth:true},
     RowLayout{Btn{objectName:"startSim";text:"开始模拟";enabled:!simRunning;primary:true;onClicked:{simRunning=true;simState="模拟中"}}Btn{objectName:"stopSim";text:"停止模拟";enabled:simRunning;onClicked:{simRunning=false;simState="已停止"}}}]}
-   Section{heading:"模拟输出与状态";Layout.fillWidth:true;Layout.preferredHeight:178;contents:[
+   Section{heading:"模拟输出与状态";Layout.fillWidth:true;contents:[
     RowLayout{Tag{caption:simState}Txt{text:simRunning?field(projectId+"/sim/input","3.48")+" m · 模拟投影":"无运行中输出";font.bold:true;Layout.fillWidth:true}},
     ItemRow{Layout.fillWidth:true;caption:"查看画面预览";detail:"设计候选";onClicked:openCanvasPage(0)},Txt{text:"无真实 RuntimeSnapshot 或设备接纳结果。";color:win.muted;Layout.fillWidth:true}]}
   }}
@@ -678,7 +735,19 @@ ApplicationWindow {
    }
   }
  }
- Popup{id:inspectPopup;modal:true;anchors.centerIn:parent;width:Math.min(340,win.width-28);height:300;ColumnLayout{anchors.fill:parent;anchors.margins:14;Txt{text:"检查器 · "+selectedName;font.bold:true;font.pixelSize:15;Layout.fillWidth:true}Txt{text:"对象标识"}Field{value:selectedId;Layout.fillWidth:true}Txt{text:"名称"}Field{value:selectedName;editing:true;Layout.fillWidth:true}Tag{caption:"离线模拟"}Item{Layout.fillHeight:true}Btn{text:"关闭";Layout.fillWidth:true;onClicked:inspectPopup.close()}}}
+ Popup{id:inspectPopup;objectName:"compactInspector";modal:true;anchors.centerIn:parent;width:Math.min(380,win.width-28);height:Math.min(420,win.height-48);padding:12;background:Rectangle{color:"white";border.color:win.border;radius:6}
+  ColumnLayout{anchors.fill:parent;spacing:8
+   RowLayout{Txt{text:"检查器 · "+selectedName;font.bold:true;font.pixelSize:15;Layout.fillWidth:true}Btn{text:"关闭";onClicked:inspectPopup.close()}}
+   RowLayout{Layout.fillWidth:true;Repeater{model:contextTabs();Btn{text:modelData;chosen:inspectorTab===index;Layout.fillWidth:true;onClicked:inspectorTab=index}}}
+   ScrollView{id:compactInspectorScroll;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;contentWidth:availableWidth
+    ColumnLayout{width:compactInspectorScroll.availableWidth;spacing:7
+     Repeater{model:inspectorFields();RowLayout{Layout.fillWidth:true;Txt{text:modelData[0];Layout.preferredWidth:105;color:win.muted;wrapMode:Text.Wrap}Field{value:modelData[1];Layout.fillWidth:true}}}
+     GridLayout{visible:page===10&&canvasSubpage===0&&inspectorTab===0;columns:2;Layout.fillWidth:true;Repeater{model:[["X",selectedPosition("x")],["Y",selectedPosition("y")]];ColumnLayout{Layout.fillWidth:true;Txt{text:modelData[0]}Field{value:modelData[1];Layout.fillWidth:true}}}}
+    }
+   }
+   Btn{objectName:"compactTypedInspectorAction";text:inspectorActionLabel();visible:text!==""&&selectedId!=="—";Layout.fillWidth:true;onClicked:{inspectPopup.close();inspectorAction()}}
+  }
+ }
  Rectangle{visible:toast!=="";anchors.bottom:parent.bottom;anchors.bottomMargin:42;anchors.horizontalCenter:parent.horizontalCenter;width:Math.min(420,parent.width-24);height:44;color:"#263b53";radius:5
   Txt{anchors.fill:parent;anchors.margins:8;horizontalAlignment:Text.AlignHCenter;text:toast;color:"white"}
  }
