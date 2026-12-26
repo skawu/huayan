@@ -139,7 +139,7 @@ Item {
         if (type === "IndustrialStatusLight") {
             // The explicit current state is authoritative in design preview.
             // Removing a property must not retain the previous item's value.
-            const resets = {state: undefined, status: "unknown", on: false}
+            const resets = {state: undefined, status: "unknown", on: false, tagFreshness: "", tagConnectivity: ""}
             for (const key in resets) {
                 if (!(key in props) && key in item) item[key] = resets[key]
             }
