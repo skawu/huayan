@@ -109,6 +109,10 @@ public:
     /// context (the immutable callback identity), not the mutable counter.
     std::int64_t activeAttemptGeneration() const;
 
+    /// Test seam: callback identities currently retained for a live/retiring
+    /// handle. Zero after owner destruction, even when other clients remain.
+    int callbackContextCountForSeam() const;
+
     /// Test seam (#1187 blocker 2 / packet 004): map a raw numeric wire quality
     /// onto the accepted domain quality value.  Exposed so the accepted
     /// semantics are provable behaviourally in both build configurations.

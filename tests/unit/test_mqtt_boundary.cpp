@@ -878,19 +878,48 @@ private slots:
     {
         const QString src = readSource(QStringLiteral(
             "src/adapters/mqtt-bridge/hy_mqtt_runtime_adapter.cpp"));
-        // Generation invalidation must precede handle destruction.
+        // Generation invalidation and the accepted disconnect drain must
+        // precede retirement. ZT#68 centralizes the actual Paho destruction:
+        // its pending failure callbacks need the old contexts until it returns.
         const int dIdx = src.indexOf(QStringLiteral("::disconnect()"));
-        QVERIFY(dIdx > 0);
-        const QString discBody = src.mid(
-            dIdx, src.indexOf(QStringLiteral("HyMqttRuntimeAdapter::drainInFlight"))
-                     - dIdx);
-        QVERIFY2(discBody.contains(QStringLiteral("generation.fetch_add")),
-                 "disconnect must invalidate the active generation");
-        QVERIFY2(discBody.indexOf(QStringLiteral("generation.fetch_add"))
-                     < discBody.indexOf(QStringLiteral("MQTTAsync_destroy")),
-                 "generation must be invalidated BEFORE handle destruction");
-        QVERIFY2(discBody.contains(QStringLiteral("drainInFlight")),
-                 "shutdown must drain admitted in-flight operations");
+        const int dEnd = src.indexOf(QStringLiteral("HyMqttRuntimeAdapter::drainInFlight"), dIdx);
+        QVERIFY(dIdx > 0 && dEnd > dIdx);
+        const QString discBody = src.mid(dIdx, dEnd - dIdx);
+        const int hIdx = src.indexOf(QStringLiteral("void destroyClientAndReleaseContexts()"));
+        const int hEnd = src.indexOf(QStringLiteral("void registerSubscription("), hIdx);
+        QVERIFY(hIdx > 0 && hEnd > hIdx);
+        const QString retireBody = src.mid(hIdx, hEnd - hIdx);
+        const auto safeRetirementOrder = [](const QString &disconnect, const QString &retire) {
+            const int invalidate = disconnect.indexOf(QStringLiteral("generation.fetch_add"));
+            const QString retireCall = QStringLiteral("m_impl->destroyClientAndReleaseContexts();");
+            const int firstRetire = disconnect.indexOf(retireCall);
+            const int finalRetire = disconnect.lastIndexOf(retireCall);
+            const int drain = disconnect.indexOf(QStringLiteral("drainInFlight();"));
+            const int destroy = retire.indexOf(QStringLiteral("MQTTAsync_destroy(&client);"));
+            const int registryLock = retire.indexOf(QStringLiteral("lock(registryMutex);"));
+            const int currentReset = retire.indexOf(QStringLiteral("currentAttempt.reset();"));
+            const int subClear = retire.indexOf(QStringLiteral("subscribePool.clear();"));
+            const int attemptClear = retire.indexOf(QStringLiteral("attemptPool.clear();"));
+            return invalidate >= 0 && firstRetire > invalidate
+                && drain > invalidate && finalRetire > drain
+                && destroy >= 0 && registryLock > destroy
+                && currentReset > registryLock && subClear > registryLock
+                && attemptClear > registryLock
+                && !disconnect.contains(QStringLiteral("MQTTAsync_destroy("));
+        };
+        QVERIFY2(safeRetirementOrder(discBody, retireBody),
+                 "invalidate and drain BEFORE retirement; destroy the Paho handle BEFORE locking/clearing context pools");
+        // Negative controls of the source-order check itself: an early retire,
+        // premature context release, or missing actual destroy cannot pass.
+        QVERIFY(!safeRetirementOrder(
+            QStringLiteral("m_impl->destroyClientAndReleaseContexts();") + discBody, retireBody));
+        QString earlyRelease = retireBody;
+        earlyRelease.remove(QStringLiteral("attemptPool.clear();"));
+        earlyRelease.prepend(QStringLiteral("attemptPool.clear();"));
+        QVERIFY(!safeRetirementOrder(discBody, earlyRelease));
+        QString missingDestroy = retireBody;
+        missingDestroy.remove(QStringLiteral("MQTTAsync_destroy(&client);"));
+        QVERIFY(!safeRetirementOrder(discBody, missingDestroy));
         // Every trampoline must carry the ownership guard, and the guard must be
         // constructed from the immutable attempt/request identity (blocker 1).
         QVERIFY2(src.contains(QStringLiteral("struct CallbackGuard")),

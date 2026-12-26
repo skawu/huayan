@@ -296,10 +296,9 @@ struct HyMqttRuntimeAdapter::Impl {
     /// Live attempt identity (raw pointer into `attemptPool`).  Kept only for
     /// introspection/teardown wiring; callbacks use their own context.
     std::shared_ptr<AttemptContext> currentAttempt;
-    /// Keeps every callback identity alive for the lifetime of this adapter.
-    /// paho cannot deliver a callback for a destroyed client, and this adapter
-    /// destroys the client before any pool entry is released (see disconnect),
-    /// so a context can never dangle.
+    /// Keeps every callback identity alive for the lifetime of this handle,
+    /// including synchronous failure callbacks during MQTTAsync_destroy.
+    /// A retired handle leaves no identities in these registries.
     std::list<std::shared_ptr<AttemptContext>> attemptPool;
     std::list<std::shared_ptr<SubscribeContext>> subscribePool;
 
@@ -310,10 +309,36 @@ struct HyMqttRuntimeAdapter::Impl {
     /// across connect/disconnect while callbacks may be running.
     mutable std::mutex registryMutex;
 
-    void registerAttempt(const std::shared_ptr<AttemptContext> &context)
+    void registerAttempt(const std::shared_ptr<AttemptContext> &context,
+                         bool current = false)
     {
         std::lock_guard<std::mutex> lock(registryMutex);
         attemptPool.push_back(context);
+        if (current)
+            currentAttempt = context;
+    }
+
+    void resetCurrentAttempt()
+    {
+        std::lock_guard<std::mutex> lock(registryMutex);
+        currentAttempt.reset();
+    }
+
+    /// Owner lifecycle only (m_mutex held). Locked Paho C 4a939ddb removes this
+    /// handle and its response/command queues under mqttasync_mutex; it may
+    /// synchronously invoke pending callbacks in freeResponses/freeCommands.
+    /// Those callbacks can acquire registryMutex, so never hold it over destroy.
+    /// Once destroy returns, neither background loop can find this handle.
+    /// The existing port epoch still rejects events already projected/queued.
+    void destroyClientAndReleaseContexts()
+    {
+        if (client)
+            MQTTAsync_destroy(&client);
+        client = nullptr;
+        std::lock_guard<std::mutex> lock(registryMutex);
+        currentAttempt.reset();
+        subscribePool.clear();
+        attemptPool.clear();
     }
 
     void registerSubscription(const std::shared_ptr<SubscribeContext> &context)
@@ -323,7 +348,7 @@ struct HyMqttRuntimeAdapter::Impl {
     }
 
     /// Resolve the owning shared identity of a raw callback context.  Every
-    /// context handed to paho is kept in a pool for the whole adapter lifetime,
+    /// context handed to paho is kept in a pool until its handle is destroyed,
     /// so this lookup always succeeds and a trampoline can extend the exact
     /// identity it was registered with instead of inferring it.
     std::shared_ptr<AttemptContext> retain(AttemptContext *raw) const
@@ -1207,8 +1232,6 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
     auto attempt = std::make_shared<Impl::AttemptContext>();
     attempt->generation = thisAttempt;
     attempt->impl = m_impl.get();
-    m_impl->currentAttempt = attempt;
-    m_impl->registerAttempt(attempt);          // blocker 6: registry is shared
     discardIssuedCorrelations();              // blockers 4/5: new session, new set
 
     // Stable per-instance identity across reconnect attempts: MQTT 3.1.1
@@ -1230,11 +1253,12 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
         return false;
     }
 
+    // No callback context is handed to Paho until create succeeds.
+    m_impl->registerAttempt(attempt, true);
     rc = MQTTAsync_setCallbacks(m_impl->client, attempt.get(), &onConnectionLost,
                                 &onMessageArrived, nullptr);
     if (rc != MQTTASYNC_SUCCESS) {
-        MQTTAsync_destroy(&m_impl->client);
-        m_impl->client = nullptr;
+        m_impl->destroyClientAndReleaseContexts();
         m_impl->connecting.store(false);
         m_impl->failSubscriptions();
         return false;
@@ -1253,8 +1277,7 @@ bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 
     rc = MQTTAsync_connect(m_impl->client, &opts);
     if (rc != MQTTASYNC_SUCCESS) {
-        MQTTAsync_destroy(&m_impl->client);
-        m_impl->client = nullptr;
+        m_impl->destroyClientAndReleaseContexts();
         m_impl->connected.store(false);
         m_impl->connecting.store(false);
         m_impl->failSubscriptions();
@@ -1282,7 +1305,7 @@ void HyMqttRuntimeAdapter::disconnect()
     m_impl->generation.fetch_add(1);
     const bool wasConnected = m_impl->connected.load();
     const bool wasConnecting = m_impl->connecting.load();
-    m_impl->currentAttempt.reset();
+    m_impl->resetCurrentAttempt();
     // Blockers 4/5: every correlation of the torn-down session dies with it, so
     // a delayed result can never be bound to the new session's generation.
     discardIssuedCorrelations();
@@ -1293,6 +1316,7 @@ void HyMqttRuntimeAdapter::disconnect()
     m_impl->failedSubAcks.store(0);
 
     if (!m_impl->client) {
+        m_impl->destroyClientAndReleaseContexts();
         m_impl->emitState(msg::ConnectionState::Disconnected);
         return;
     }
@@ -1325,10 +1349,7 @@ void HyMqttRuntimeAdapter::disconnect()
         }
     }
 
-    if (m_impl->client) {
-        MQTTAsync_destroy(&m_impl->client);
-        m_impl->client = nullptr;
-    }
+    m_impl->destroyClientAndReleaseContexts();
     m_impl->emitState(msg::ConnectionState::Disconnected);
 }
 
@@ -1773,8 +1794,18 @@ int HyMqttRuntimeAdapter::actionResultRejectedCount() const
 std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
 {
     // The identity handed to callbacks — not the mutable generation counter.
-    return m_impl && m_impl->currentAttempt
-        ? m_impl->currentAttempt->generation : 0;
+    if (!m_impl)
+        return 0;
+    std::lock_guard<std::mutex> lock(m_impl->registryMutex);
+    return m_impl->currentAttempt ? m_impl->currentAttempt->generation : 0;
+}
+
+int HyMqttRuntimeAdapter::callbackContextCountForSeam() const
+{
+    if (!m_impl)
+        return 0;
+    std::lock_guard<std::mutex> lock(m_impl->registryMutex);
+    return static_cast<int>(m_impl->attemptPool.size() + m_impl->subscribePool.size());
 }
 
 int HyMqttRuntimeAdapter::acceptedQualityForSeam(long long rawQuality)
@@ -2012,6 +2043,11 @@ int HyMqttRuntimeAdapter::actionResultRejectedCount() const
 }
 
 std::int64_t HyMqttRuntimeAdapter::activeAttemptGeneration() const
+{
+    return 0;
+}
+
+int HyMqttRuntimeAdapter::callbackContextCountForSeam() const
 {
     return 0;
 }
