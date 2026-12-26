@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="160" viewBox="0 0 260 160">
+<defs>
+<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f7fafc"/><stop offset=".45" stop-color="#b9c7d4"/><stop offset=".55" stop-color="#8fa3b5"/><stop offset="1" stop-color="#dce5ec"/></linearGradient>
+<linearGradient id="motor" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7192ac"/><stop offset=".5" stop-color="#35546c"/><stop offset="1" stop-color="#66849c"/></linearGradient>
+</defs>
+<g stroke="#526b80" stroke-width="2" stroke-linejoin="round">
+<path d="M15 72H56V88H15ZM190 72H231V88H190Z" fill="url(#steel)"/>
+<rect x="3" y="53" width="12" height="54" rx="1" fill="url(#steel)"/>
+<rect x="231" y="53" width="12" height="54" rx="1" fill="url(#steel)"/>
+<path d="M56 44V116L123 80Z M190 44V116L123 80Z" fill="url(#steel)"/>
+<rect x="116" y="30" width="14" height="45" fill="url(#steel)"/>
+<rect x="88" y="3" width="70" height="29" rx="3" fill="url(#motor)"/>
+<rect x="99" y="10" width="17" height="12" fill="#e5edf3"/>
+<circle cx="123" cy="80" r="13" fill="#8da5b8"/>
+<path d="M123 67V93" stroke-width="3"/>
+</g></svg>
