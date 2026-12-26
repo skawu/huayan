@@ -86,6 +86,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -830,6 +831,40 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    // The actual registered typed catalog must exactly match the admitted
+    // package BEFORE any durable ACTIVE marker is published. This immutable
+    // domain is used by both the real transport and the owner projection for
+    // this process; an empty domain is never interpreted as a wildcard.
+    std::shared_ptr<const std::set<std::string>> tagDomain;
+    if (packageAdmitted) {
+        std::set<std::string> registeredDomain;
+        for (const QString &name : tagService->getAllTags()) {
+            const auto id = name.toStdString();
+            if (id.empty() || QString::fromStdString(id) != name
+                || !registeredDomain.insert(id).second) {
+                qCritical() << "Runtime registered tag authority contains invalid or duplicate identities";
+                appendStartupLog(QStringLiteral("runtime activation: InvalidRegisteredTagDomain"));
+                return 1;
+            }
+        }
+        std::set<std::string> packageDomain;
+        for (const auto &tag : admittedPackage.tagDefinitions) {
+            const auto id = tag.name.toStdString();
+            if (id.empty() || QString::fromStdString(id) != tag.name
+                || !packageDomain.insert(id).second) {
+                qCritical() << "Admitted catalog contains invalid or duplicate tag identities";
+                appendStartupLog(QStringLiteral("runtime activation: InvalidAdmittedTagDomain"));
+                return 1;
+            }
+        }
+        if (registeredDomain != packageDomain) {
+            qCritical() << "Runtime registered tag authority does not match the admitted catalog";
+            appendStartupLog(QStringLiteral("runtime activation: TagDomainMismatch"));
+            return 1;
+        }
+        tagDomain = std::make_shared<const std::set<std::string>>(std::move(registeredDomain));
+    }
+
     // Activation runs only AFTER canonical ingest and typed-tag registry succeed.
     // Never publish a durable ACTIVE marker for an unusable runtime project.
     if (packageAdmitted) {
@@ -1155,18 +1190,27 @@ int main(int argc, char *argv[])
     //         MqttDataBridge(投影) → RuntimeDataBridge → ITagService → AlarmService
     // #1187：Runtime 不再持有 MQTT 会话；协议会话由已批准的 adapter 边界
     // (src/adapters/mqtt-bridge, paho.mqtt.c) 拥有，此处仅注入 Qt-free port。
-    auto messagingPort =
-        std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
-    auto *mqttDataBridge =
-        new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
+    // Only the formally admitted package uses the immutable scoped path.
+    // The established non-admitted developer/legacy projection is unchanged.
+    std::shared_ptr<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter> messagingPort;
+    huayan::dashboard::MqttDataBridge *mqttDataBridge = nullptr;
+    if (packageAdmitted) {
+        messagingPort =
+            std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>(tagDomain);
+        mqttDataBridge = new huayan::dashboard::MqttDataBridge(
+            std::move(messagingPort), tagDomain, runtimeDataBridge, &app);
+    } else {
+        messagingPort = std::make_shared<huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter>();
+        mqttDataBridge = new huayan::dashboard::MqttDataBridge(std::move(messagingPort), &app);
+    }
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
-        [runtimeDataBridge](const QString &tagPath, double value, int quality, qint64 timestamp) {
-            // TD-08 / #2715：样本四要素（value + timestamp + quality + source）必须同源穿越边界。
-            // 旧实现在此处丢弃 quality/timestamp 并调用无质量重载 ⇒ 权威 tag 状态只剩 value，
-            // 下游（AlarmService/HistoryService/Binding）一律只见默认 Good 且无样本时间。
-            // 质量码→canonical TagQuality 的转换由 applySample 显式完成（禁止直接类型转换）。
-            runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
-                                           QStringLiteral("mqtt"));
+        [runtimeDataBridge, mqttDataBridge, packageAdmitted](const QString &tagPath, double value,
+                                          int quality, qint64 timestamp) {
+            // Formal real samples are accepted once by the authority in the
+            // scoped owner projection. Preserve the old developer/mock route.
+            if (!packageAdmitted || mqttDataBridge->mockMode())
+                runtimeDataBridge->applySample(tagPath, QVariant(value), quality, timestamp,
+                                               QStringLiteral("mqtt"));
         });
 
     // #1177 ENG-P0·Runtime 纵向：启动即按 --broker 自动连接 broker，使真实数据纵向
