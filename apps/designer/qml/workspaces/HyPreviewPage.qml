@@ -2,10 +2,11 @@ pragma ComponentBehavior: Bound
 
 // preview 预览与仿真（#1177 第一阶段：目的建设页面）
 // 职责：以当前工程（未发布工作草稿）为隔离投影启动预览或仿真（IA 基线任务）；修订投影即当前工程，非历史基线。
-// 交互：修订选择 → 启动/停止预览 → 模拟运行态（tag 值 tick + 质量/新鲜度/连通性指示）
+// 交互：真实修订、画面与窗口选择 → 固定输入条件 → 启动/停止隔离回放
 //       → 边界声明：该投影不是生产 RuntimeSnapshot。
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 import "../components" as DesignerComponents
 
@@ -13,182 +14,371 @@ Rectangle {
     id: root
     color: HyTokens.surfacePanel
 
-    // 唯一工作台 ViewModel（由 HyDesignerShell 注入）；预览资格与阻断原因不再本地判断。
     property var workbench: ({})
-    // 只读成员表现引用投影由 Shell 从 Controller 解析后注入；P20 不重复调用 Controller。
     property var memberPresentationRefs: []
-
-    // 修订投影即当前工程本身（未发布工作草稿），而非历史基线——使「运行当前工程」字面成立，
-    // 杜绝占位假修订；模拟投影仍严格隔离、不连接现场设备（见底部边界声明 + 顶栏 PROTOTYPE MOCK 标记）。
-    // 投影可用性由真实条件决定：必须已绑定至少一条点位（objectBindings 非空）方可运行隔离模拟，
-    // 否则标记为 rejected（不可用于预览）——串联 tags/bindings 绑定 → preview 仿真的真实链路。
-    property var currentProject: ({})                    // 壳注入：当前工程身份
+    property var currentProject: ({})
+    property var projectProjection: ({})
+    property string projectionBlockReason: ""
+    property string projectFilePath: ""
+    property int editingRevision: -1
+    property string validationFactKey: ""
+    property bool simulationPreviewEnabled: true
     readonly property var previewModel: (root.workbench && root.workbench.preview)
         ? root.workbench.preview
         : ({ eligible: false, reason: "工作台模型未就绪", revisionState: "rejected",
-             revisionNote: "工作台模型未就绪", pageCount: 0, elementCount: 0, bindingCount: 0 })
-    property var revisions: ((currentProject && currentProject.projectId)
-        ? [{ id: currentProject.projectId,
-             label: (currentProject.name || "未命名工程") + " · 工作草稿",
-             state: root.previewModel.revisionState,
-             note: root.previewModel.revisionNote }]
-        : [])
-    property string selectedRevision: (revisions.length ? revisions[0].id : "")
+             revisionNote: "工作台模型未就绪" })
+
+    // Only the authoritative validation projection can supply a preview.
+    // Exact project path + ID + editing revision + binding/validation identity
+    // distinguish sessions even when two projects reuse names or object IDs.
+    readonly property string sourceRevisionKey: {
+        const p = root.projectProjection.project || {}
+        const pid = String((root.currentProject || {}).projectId || "")
+        if (!pid || String(p.projectId || "") !== pid || root.editingRevision < 0
+                || !root.projectFilePath || !root.validationFactKey)
+            return ""
+        return JSON.stringify([pid, root.projectFilePath, root.editingRevision, root.validationFactKey])
+    }
+    readonly property var currentInput: {
+        if (!root.sourceRevisionKey) return null
+        const p = root.projectProjection.project || {}
+        const pages = []
+        const pageIds = new Set()
+        for (const sourcePage of (p.pages || [])) {
+            if (!sourcePage || !sourcePage.id || pageIds.has(String(sourcePage.id))) return null
+            pageIds.add(String(sourcePage.id))
+            const items = []
+            const ids = new Set()
+            for (const item of (sourcePage.items || [])) {
+                if (!item || !item.id || ids.has(String(item.id))) return null
+                ids.add(String(item.id))
+                // Projection only: retain actual page/object identity and
+                // geometry, with no canvas loading or mutation.
+                items.push({
+                    id: String(item.id), pageId: String(sourcePage.id), type: String(item.type || ""),
+                    label: String(item.label || ((item.properties || {}).title) || item.id),
+                    assetId: String(item.assetId || ""), componentType: String(item.componentType || item.type || ""),
+                    designerEntryUri: root.safePreviewEntry(item),
+                    x: item.x, y: item.y, width: item.width, height: item.height,
+                    componentProperties: item.properties || {},
+                    bindingModels: item.bindingModels || []
+                })
+            }
+            pages.push({ id: String(sourcePage.id), title: String(sourcePage.title || sourcePage.id),
+                         width: sourcePage.width, height: sourcePage.height,
+                         background: typeof sourcePage.background === "string" ? sourcePage.background
+                             : (sourcePage.background || {}).color,
+                         items: items })
+        }
+        const refs = (root.memberPresentationRefs || []).filter(function (ref) {
+            return ref && String(ref.projectId || "") === String(p.projectId)
+                && Number(ref.revision) === root.editingRevision && pageIds.has(String(ref.pageId || ""))
+        })
+        // Freeze identity/type/unit only. Actual tag values and qualities are
+        // not an isolated simulation input, even when present in the document.
+        const tags = (p.tags || []).map(t => ({id: String(t.id || ""), name: String(t.name || ""),
+            dataType: String(t.dataType || ""), unit: String(t.unit || "")}))
+        return { key: root.sourceRevisionKey, projectId: String(p.projectId), filePath: root.projectFilePath,
+                 revision: root.editingRevision, validationKey: root.validationFactKey,
+                 entryPageId: String(p.entryPageId || ""), pages: pages, memberRefs: refs, tags: tags }
+    }
+    readonly property string inputSignature: root.currentInput ? JSON.stringify(root.currentInput) : ""
+    readonly property string selectedRevision: root.sourceRevisionKey
+    readonly property var revisions: root.sourceRevisionKey ? [{
+        id: root.sourceRevisionKey,
+        label: (root.currentProject.name || "未命名工程") + " · 编辑修订 r" + root.editingRevision,
+        state: root.previewModel.revisionState,
+        note: root.previewModel.revisionNote
+    }] : []
+    property var runSnapshot: null
     property bool running: false
+    property string invalidatedReason: ""
+    property string selectedPageId: ""
+    property string scenario: "normal"
+    property string viewportPreset: "page"
     property int tickCount: 0
-    // #1177 候选 B：preview 的隔离模拟预览只在全局「模拟预览」模式下可用（U4 边界不变）；
-    // 深化点：「运行当前工程」改为按 canvas/tags 实际绑定（objectBindings：objectId→Tag）驱动，
-    // 复用壳的 simulateValue 纯函数 mock，与 U4 画布 MOCK 值同源一致，形成端到端演示闭环。
-    property bool simulationPreviewEnabled: true
-    readonly property var _fallbackSimulate: function (objectId) {
-        if (!objectId) return ""
+    property var liveValues: ({})
+    readonly property var activeInput: root.running ? root.runSnapshot : root.currentInput
+    readonly property var pageOptions: root.activeInput ? root.activeInput.pages : []
+    readonly property var selectedPage: {
+        const pages = root.pageOptions || []
+        const id = root.selectedPageId || (root.activeInput && root.activeInput.entryPageId) || ""
+        return pages.find(p => p.id === id) || (pages.length > 0 ? pages[0] : null)
+    }
+    readonly property string activePageId: root.selectedPage ? root.selectedPage.id : ""
+    readonly property var canvasWidgets: root.selectedPage ? root.selectedPage.items : []
+    readonly property string effectiveScenario: root.running ? root.runSnapshot.scenario : root.scenario
+    readonly property string effectiveViewport: root.running ? root.runSnapshot.viewportPreset : root.viewportPreset
+    readonly property bool canStart: root.simulationPreviewEnabled && !root.running
+        && !root.projectionBlockReason && !!root.currentInput && root.currentInput.pages.length > 0
+        && root.previewModel.eligible && root.previewModel.revisionState === "validated"
+
+    // Built-in isolated renderers are known presentation-only QML. Do not
+    // execute arbitrary project QML/Runtime entries in a simulation.
+    function safePreviewEntry(item) {
+        if (String(item.assetSource || "") === "project") return ""
+        const kind = {
+            "component.industrial.pump": "IndustrialPump", "component.industrial.metric-card": "IndustrialMetricCard",
+            "component.industrial.status-light": "IndustrialStatusLight", "component.industrial.labeled-value": "IndustrialLabeledValue",
+            "component.industrial.tank": "IndustrialTank", "component.industrial.valve": "IndustrialValve",
+            "component.industrial.pipe": "IndustrialPipe"
+        }[String(item.assetId || "")]
+        if (!kind || (item.sourceVersion && item.sourceVersion !== "0.1.0")) return ""
+        if (item.type && item.type !== kind && item.componentType !== kind) return ""
+        const entry = "qrc:/huayan/designer/components/Hy" + kind + "Preview.qml"
+        if (item.designerEntryUri && item.designerEntryUri !== entry) return ""
+        return entry
+    }
+    function selectedRev() { return root.revisions.length ? root.revisions[0] : null }
+    function selectPage(pageId) {
+        if (!root.pageOptions.some(p => p.id === pageId)) return false
+        root.selectedPageId = pageId
+        return true
+    }
+    function startPreview() {
+        if (!root.canStart || !root.inputSignature) return false
+        // JSON copy, never an alias to current controller/overlay objects.
+        const frozen = JSON.parse(root.inputSignature)
+        frozen.scenario = root.scenario
+        frozen.viewportPreset = root.viewportPreset
+        root.runSnapshot = frozen
+        root.invalidatedReason = ""
+        root.tickCount = 0
+        root.running = true
+        root.fillSamples()
+        simTimer.start()
+        return true
+    }
+    function stopPreview(reason) {
+        simTimer.stop()
+        root.running = false
+        root.runSnapshot = null
+        root.liveValues = ({})
+        root.tickCount = 0
+        root.invalidatedReason = reason || ""
+    }
+    onInputSignatureChanged: {
+        if (root.running) root.stopPreview(root.projectionBlockReason || "工程身份或编辑修订已变化，旧模拟结果已失效，请重新校验并启动")
+        root.selectedPageId = ""
+    }
+    onProjectionBlockReasonChanged: {
+        if (root.projectionBlockReason && root.running) root.stopPreview(root.projectionBlockReason)
+    }
+    onSimulationPreviewEnabledChanged: {
+        if (!root.simulationPreviewEnabled && root.running)
+            root.stopPreview("隔离模拟已禁用，旧模拟结果已清除")
+    }
+    onPreviewModelChanged: {
+        if (root.running && !root.previewModel.eligible)
+            root.stopPreview("当前校验结果不再有效，旧模拟结果已失效")
+    }
+
+    readonly property var _fallbackSimulate: function (sourceKey) {
+        if (!sourceKey) return ""
         let h = 0
-        const s = String(objectId)
+        const s = String(sourceKey)
         for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0
         return "模拟 " + (h % 100)
     }
-    property var simulateValue: root._fallbackSimulate   // 壳注入；缺省用本地同构实现（面板自给）
-    property var objectBindings: ({})                    // 壳注入：objectId -> [ {tag, ...} ]
-    property var canvasWidgets: []                        // 壳注入：当前工程画布组件快照（lastCanvasWidgets），用于按真实几何回放
-    property var liveValues: ({})                        // key(objectId::tag) -> 模拟值字符串
+    property var simulateValue: root._fallbackSimulate
 
-    // 隔离模拟值 → 图元规范属性。只用于预览回放，绝不写工程事实或触碰现场数据。
-    function simulatedNumber(raw, fallback) {
-        const m = /(\d+)/.exec(String(raw || ""))
-        return m ? parseInt(m[1], 10) : fallback
+    function sampleTag(ref, idOnly) {
+        const tags = root.activeInput ? root.activeInput.tags : []
+        if (!ref) return null
+        const matches = tags.filter(t => t.id === ref || (!idOnly && t.name === ref))
+        if (matches.length !== 1) return null
+        const tag = matches[0]
+        if (["double", "int", "bool", "string"].indexOf(tag.dataType) < 0) return null
+        if (tag.id && tags.filter(t => t.id === tag.id).length !== 1) return null
+        return tag
     }
-
-    function simulatedPropertyValue(modelData, bm) {
-        const objectId = String((modelData && modelData.id) || "")
-        const source = String((bm && (bm.sourceRef || bm.tag || bm.source)) || "")
-        const target = String((bm && (bm.targetProperty || bm.property)) || "")
-        // 成员引用用稳定 pointId 作为样本键；同一成员点位的多个表现引用共享原始样本。
-        const key = String((bm && bm.simKey) || "") || (objectId + "::" + source)
-        const raw = root.liveValues[key]
-            || root.simulateValue(key + "|" + root.tickCount, "")
-        const n = root.simulatedNumber(raw, objectId.length * 7 + source.length)
-        if (target === "isRunning" || target === "hasAlarm" || target === "on" || target === "enabled")
-            return n % 3 === 0
-        if (target === "dischargePressure" || target.indexOf("Pressure") >= 0)
-            return (0.4 + (n % 96) / 100).toFixed(2)
-        if (target === "flowRate" || target.indexOf("Flow") >= 0)
-            return (18 + (n % 82)).toFixed(1)
-        if (target === "level" || target.indexOf("Level") >= 0)
-            return 25 + (n % 70)
-        if (target === "opening" || target.indexOf("Open") >= 0)
-            return n % 101
-        if (target === "temperature" || target.indexOf("Temperature") >= 0)
-            return (20 + (n % 60)).toFixed(1)
-        return raw
+    function sampleKey(tag) {
+        return !tag ? "" : tag.id ? "point::" + tag.id : tag.name ? "tag::" + tag.name : ""
     }
-
-    function simulatedComponentProperties(modelData) {
-        const out = Object.assign({}, (modelData && modelData.componentProperties) || {})
-        const objectId = String((modelData && modelData.id) || "")
-        const bms = []
-        const direct = (modelData && modelData.bindingModels) || []
-        for (let i = 0; i < direct.length; ++i) bms.push(direct[i])
-        const extras = (root.objectBindings && root.objectBindings[objectId]) || []
-        for (let i = 0; i < extras.length; ++i) {
-            const target = String((extras[i] && (extras[i].targetProperty || extras[i].property)) || "")
-            let exists = false
-            for (let k = 0; k < bms.length; ++k)
-                if (String((bms[k] && (bms[k].targetProperty || bms[k].property)) || "") === target) exists = true
-            if (!exists) bms.push(extras[i])
-        }
-        for (let i = 0; i < bms.length; ++i) {
-            const target = String((bms[i] && (bms[i].targetProperty || bms[i].property)) || "")
-            if (target) out[target] = root.simulatedPropertyValue(modelData, bms[i])
-        }
-        // 成员表现引用由 Controller 权威派生为只读模拟值；不写入 bindingModels，
-        // 也不把设计期 Unresolved 连接改称为现场连接。
-        const mrefs = root.memberPresentationRefs || []
-        let memberSimulated = 0
-        for (let i = 0; i < mrefs.length; ++i) {
-            const ref = mrefs[i] || {}
-            if (String(ref.widgetId || "") !== objectId) continue
-            const prop = String(ref.targetProperty || "")
-            if (!prop) continue
-            const pointId = String(ref.pointId || "")
-            if (!pointId || !String(ref.connectionId || "")
-                    || String(ref.status || "") === "disabled") {
-                out.__memberUnresolved = true
-                continue
-            }
-            out[prop] = root.simulatedPropertyValue(modelData, {
-                targetProperty: prop, simKey: "point::" + pointId
-            })
-            ++memberSimulated
-        }
-        if (memberSimulated > 0) out.__memberSimulation = true
-        if (root.running && bms.length > 0) {
-            out.tagFreshness = "fresh"
-            out.tagConnectivity = "connected"
-        }
-        return out
-    }
-
-    // 从真实绑定派生运行行：每个 objectId 的每条 Tag 绑定一行（与 tags 绑定同源）。
-    function bindingRows() {
-        const out = []
-        const b = root.objectBindings || {}
-        const ids = Object.keys(b)
-        for (let i = 0; i < ids.length; ++i) {
-            const arr = b[ids[i]] || []
-            if (!arr.length) { out.push({ objectId: ids[i], tag: "—", key: ids[i] + "::—" }); continue }
-            for (let j = 0; j < arr.length; ++j) {
-                const tag = (arr[j] && arr[j].tag) ? arr[j].tag : "—"
-                out.push({ objectId: ids[i], tag: tag, key: ids[i] + "::" + tag })
-            }
-        }
-        const mrefs = root.memberPresentationRefs || []
-        for (let i = 0; i < mrefs.length; ++i) {
-            const ref = mrefs[i] || {}
-            const pointId = String(ref.pointId || "")
-            if (!pointId || String(ref.status || "") === "disabled") continue
-            const prop = String(ref.targetProperty || "成员")
-            const simKey = "point::" + pointId
-            out.push({
-                objectId: String(ref.widgetId || ""),
-                tag: prop + " · " + pointId + "（模拟）",
-                key: simKey, simKey: simKey
-            })
-        }
-        return out
-    }
-
-    function selectedRev() {
-        for (let i = 0; i < revisions.length; ++i)
-            if (revisions[i].id === selectedRevision) return revisions[i]
+    function sourceForKey(key) {
+        if (key.indexOf("point::") === 0) return root.sampleTag(key.slice(7), true)
+        if (key.indexOf("tag::") === 0) return root.sampleTag(key.slice(5), false)
         return null
     }
-
-    // 画布回放区域尺寸：取所有组件几何右下角最大值（含最小画布）。
-    function _canvasBounds() {
-        let maxX = 200, maxY = 150
-        const ws = root.canvasWidgets || []
-        for (let i = 0; i < ws.length; ++i) {
-            const w = ws[i]; if (!w) continue
-            const ww = (w.w || w.width || 0), hh = (w.h || w.height || 0)
-            maxX = Math.max(maxX, (w.x || 0) + ww)
-            maxY = Math.max(maxY, (w.y || 0) + hh)
-        }
-        return { width: maxX, height: maxY }
+    function ordinaryKey(bm) {
+        if (!bm || bm.enabled === false || !bm.sourceRef || !bm.targetProperty
+                || (bm.sourceType && bm.sourceType !== "tag")
+                || (bm.sourcePath && bm.sourcePath !== "value")
+                || bm.transformExpression)
+            return ""
+        return root.sampleKey(root.sampleTag(String(bm.sourceRef), false))
     }
+    function memberPointKey(ref) {
+        return ref && ref.connectionId && ref.status !== "disabled"
+            ? root.sampleKey(root.sampleTag(String(ref.pointId || ""), true)) : ""
+    }
+    function bindingRows(pageId) {
+        const input = root.activeInput
+        if (!input) return []
+        const out = []
+        for (const page of input.pages) {
+            if (pageId && page.id !== pageId) continue
+            for (const item of page.items) {
+                for (const b of item.bindingModels || []) {
+                    const key = root.ordinaryKey(b)
+                    if (!key) continue
+                    out.push({ pageId: page.id, objectId: item.id,
+                               tag: String(b.sourceRef), key: key, simKey: key })
+                }
+                for (const ref of input.memberRefs || []) {
+                    if (String(ref.pageId) !== page.id || String(ref.widgetId) !== item.id
+                            || !ref.pointId || !ref.connectionId || ref.status === "disabled") continue
+                    const key = root.memberPointKey(ref)
+                    if (!key) continue
+                    out.push({pageId: page.id, objectId: item.id,
+                              tag: String(ref.targetProperty || "成员") + " · " + String(ref.pointId) + "（模拟）",
+                              key: key, simKey: key})
+                }
+            }
+        }
+        return out
+    }
+    function generateSample(key, tick) {
+        const source = root.sourceForKey(key)
+        if (!source) return null
+        // simulateValue is the local deterministic fixture generator, not a
+        // parser of received field data. Derive one typed sample per source.
+        const token = /^模拟 (\d+)$/.exec(String(root.simulateValue(key + "|" + tick, "")))
+        if (!token) return null
+        const n = Number(token[1])
+        if (!Number.isFinite(n)) return null
+        if (source.dataType === "bool") return n % 2 === 0
+        if (source.dataType === "int") return n
+        if (source.dataType === "string") return "模拟 " + n
+        if (source.dataType !== "double") return null
+        // These are isolated illustrative ranges only; no process limits or
+        // actual readings are inferred. Unit comes from the frozen source.
+        switch (source.unit) {
+        case "MPa": return Number((0.4 + (n % 96) / 100).toFixed(2))
+        case "m³/h": case "m3/h": return 18 + (n % 82)
+        case "%": return n % 101
+        case "℃": case "°C": return 20 + (n % 60)
+        case "RPM": case "rpm": return 600 + n * 12
+        default: return n / 10
+        }
+    }
+    function fillSamples() {
+        const next = {}
+        if (root.running && root.effectiveScenario !== "missing") {
+            const tick = root.effectiveScenario === "stale" ? 0 : root.tickCount
+            for (const row of root.bindingRows())
+                if (next[row.key] === undefined) next[row.key] = root.generateSample(row.key, tick)
+        }
+        root.liveValues = next
+    }
+    function hasSample(key) {
+        return root.running && key && root.liveValues[key] !== undefined && root.liveValues[key] !== null
+    }
+    function simulatedPropertyValue(modelData, bm) {
+        const key = String(bm.simKey || "") || root.ordinaryKey(bm)
+        if (!root.hasSample(key)) return null
+        const raw = root.liveValues[key]
+        const target = String(bm.targetProperty || "")
+        const finite = typeof raw === "number" && Number.isFinite(raw)
+        // Do not derive a separate measurement or device state for each
+        // target. Incompatible target types remain unobserved; all compatible
+        // bindings consume one canonical source value.
+        if (["isRunning", "hasAlarm", "on", "enabled", "showLabel", "emphasis"].indexOf(target) >= 0)
+            return typeof raw === "boolean" ? raw : null
+        if (["openPercent", "valveOpening", "opening", "level"].indexOf(target) >= 0)
+            return finite && raw >= 0 && raw <= 100 ? raw : null
+        if (target === "currentState") return finite && Number.isInteger(raw) && raw >= 0 && raw <= 3 ? raw : null
+        if (["dischargePressure", "flowRate", "temperature", "rpm", "capacity"].indexOf(target) >= 0
+                || target === "value" && modelData && modelData.assetId === "component.industrial.metric-card")
+            return finite ? raw : null
+        // Status values use the normal shared vocabulary; an arbitrary mock
+        // text or out-of-range state is unknown, not synthesized as running.
+        if (target === "state" || target === "status")
+            return typeof raw === "string" || typeof raw === "boolean" || finite && (raw === 0 || raw === 1) ? raw : null
+        return raw
+    }
+    function statusAwarePreview(modelData) {
+        return ["component.industrial.pump", "component.industrial.valve",
+                "component.industrial.tank", "component.industrial.status-light"].indexOf(
+                    String((modelData || {}).assetId || "")) >= 0
+    }
+    function simulatedComponentProperties(modelData) {
+        const out = Object.assign({}, (modelData && modelData.componentProperties) || {})
+        if (root.running && root.statusAwarePreview(modelData)) {
+            // Configuration examples are not observations. Only an eligible
+            // canonical binding or member reference may populate sample facts.
+            const asset = String(modelData.assetId || "")
+            const fields = asset === "component.industrial.pump"
+                ? ["isRunning", "hasAlarm", "dischargePressure", "flowRate", "rpm", "valveOpening"]
+                : asset === "component.industrial.valve" ? ["openPercent", "hasAlarm"]
+                : asset === "component.industrial.tank" ? ["level", "temperature", "hasAlarm"] : ["state"]
+            for (const field of fields) out[field] = null
+            if (asset === "component.industrial.pump") out.currentState = -1
+            if (asset === "component.industrial.status-light") {
+                out.status = "unknown"
+                out.on = false
+            }
+        }
+        const objectId = String((modelData && modelData.id) || "")
+        const pageId = String((modelData && modelData.pageId) || root.activePageId)
+        let simulated = 0
+        for (const b of (modelData && modelData.bindingModels) || []) {
+            if (b && b.targetProperty && b.enabled !== false) {
+                const value = root.simulatedPropertyValue(modelData, b)
+                out[b.targetProperty] = value
+                if (value !== null && value !== undefined) ++simulated
+            }
+        }
+        const refs = root.activeInput ? root.activeInput.memberRefs : []
+        for (const ref of refs) {
+            if (String(ref.pageId || "") !== pageId || String(ref.widgetId || "") !== objectId) continue
+            const prop = String(ref.targetProperty || "")
+            if (!prop) continue
+            if (!ref.pointId || !ref.connectionId || ref.status === "disabled") {
+                continue
+            }
+            const value = root.simulatedPropertyValue(modelData, {targetProperty: prop, simKey: root.memberPointKey(ref)})
+            out[prop] = value
+            if (value !== null && value !== undefined) ++simulated
+        }
+        if (root.running && root.statusAwarePreview(modelData)) {
+            const observed = simulated > 0 && root.effectiveScenario !== "missing"
+            out.tagFreshness = !observed ? "never-observed"
+                : root.effectiveScenario === "stale" ? "stale" : "fresh"
+            // This is the isolated sample channel, never the real connection.
+            out.tagConnectivity = observed ? "connected" : "unknown"
+        }
+        return out
+    }
+    function hasUnsupportedInput(item) {
+        if ((item.bindingModels || []).some(b => b && b.enabled !== false && !root.ordinaryKey(b))) return true
+        const refs = root.activeInput ? root.activeInput.memberRefs : []
+        return refs.some(ref => String(ref.pageId) === String(item.pageId)
+            && String(ref.widgetId) === String(item.id) && ref.status !== "disabled"
+            && !root.memberPointKey(ref))
+    }
+    function _canvasBounds() {
+        const p = root.selectedPage || {}
+        let x = Number(p.width) || 200, y = Number(p.height) || 150
+        for (const w of root.canvasWidgets) {
+            x = Math.max(x, (Number(w.x) || 0) + (Number(w.width) || 0))
+            y = Math.max(y, (Number(w.y) || 0) + (Number(w.height) || 0))
+        }
+        return {width: x, height: y}
+    }
+    readonly property int replayWidth: root.effectiveViewport === "1280x720" ? 1280
+        : root.effectiveViewport === "800x480" ? 800 : root._canvasBounds().width
+    readonly property int replayHeight: root.effectiveViewport === "1280x720" ? 720
+        : root.effectiveViewport === "800x480" ? 480 : root._canvasBounds().height
 
     Timer {
         id: simTimer
         interval: 800
         repeat: true
         onTriggered: {
+            if (!root.running) return
             root.tickCount += 1
-            const rows = root.bindingRows()
-            const next = {}
-            for (let i = 0; i < rows.length; ++i)
-                next[rows[i].key] = root.simulateValue(
-                    String(rows[i].simKey || (rows[i].objectId + "|" + rows[i].tag))
-                    + "|" + root.tickCount)
-            root.liveValues = next
+            root.fillSamples()
         }
     }
 
@@ -210,7 +400,7 @@ Rectangle {
                     font.bold: true
                 }
                 Text {
-                    text: "运行当前工程：按 canvas/tags 实际绑定（objectId→Tag）驱动隔离模拟预览；该投影不是生产 RuntimeSnapshot。"
+                    text: "运行已校验工程修订：固定工程输入、画面与点位来源，仅在隔离模拟中回放。"
                     color: HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 12
@@ -227,8 +417,9 @@ Rectangle {
                 Text {
                     id: runStateText
                     anchors.centerIn: parent
-                    text: root.running ? "运行中" : "已停止"
-                    color: root.running ? HyTokens.stateGood : HyTokens.textSecondary
+                    text: root.running ? "隔离模拟运行中" : root.invalidatedReason ? "结果已失效" : "已停止"
+                    color: root.running && root.effectiveScenario === "normal"
+                        && Object.keys(root.liveValues).some(key => root.hasSample(key)) ? HyTokens.stateGood : HyTokens.textSecondary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 12
                 }
@@ -237,6 +428,8 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 320
             spacing: HyTokens.spaceMd
 
             // ── 修订选择 ────────────────────────────────────────────────
@@ -304,15 +497,68 @@ Rectangle {
                                     font.pixelSize: 10
                                 }
                             }
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: modelData.state === "validated"
-                                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: root.selectedRevision = modelData.id
-                            }
                         }
                     }
 
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.projectionBlockReason || root.invalidatedReason || (root.previewModel.reason || "")
+                        visible: text.length > 0
+                        color: HyTokens.stateWarning
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: "工程文件：" + root.projectFilePath
+                        elide: Text.ElideMiddle
+                        font.pixelSize: 10
+                        color: HyTokens.textSecondary
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "回放画面"; color: HyTokens.textPrimary }
+                        ComboBox {
+                            objectName: "previewPageSelector"
+                            Layout.fillWidth: true
+                            model: root.pageOptions
+                            textRole: "title"
+                            valueRole: "id"
+                            currentIndex: root.pageOptions.findIndex(p => p.id === root.activePageId)
+                            enabled: root.pageOptions.length > 0
+                            onActivated: root.selectPage(String(currentValue))
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "窗口"; color: HyTokens.textPrimary }
+                        ComboBox {
+                            objectName: "previewViewportSelector"
+                            Layout.fillWidth: true
+                            model: [{label: "工程画面尺寸", key: "page"}, {label: "1280 × 720", key: "1280x720"},
+                                    {label: "800 × 480", key: "800x480"}]
+                            textRole: "label"
+                            valueRole: "key"
+                            currentIndex: root.viewportPreset === "1280x720" ? 1 : root.viewportPreset === "800x480" ? 2 : 0
+                            enabled: !root.running
+                            onActivated: root.viewportPreset = String(currentValue)
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text { text: "输入"; color: HyTokens.textPrimary }
+                        ComboBox {
+                            objectName: "previewScenarioSelector"
+                            Layout.fillWidth: true
+                            model: [{label: "正常模拟样本", key: "normal"}, {label: "无观测模拟", key: "missing"},
+                                    {label: "陈旧模拟样本", key: "stale"}]
+                            textRole: "label"
+                            valueRole: "key"
+                            currentIndex: root.scenario === "missing" ? 1 : root.scenario === "stale" ? 2 : 0
+                            enabled: !root.running
+                            onActivated: root.scenario = String(currentValue)
+                        }
+                    }
                     Item { Layout.fillHeight: true }
 
                     RowLayout {
@@ -322,8 +568,7 @@ Rectangle {
                             implicitWidth: startBtnText.implicitWidth + 24
                             implicitHeight: 32
                             radius: HyTokens.radiusSm
-                            color: (!root.simulationPreviewEnabled || root.running || !root.selectedRev() || root.selectedRev().state !== "validated")
-                                ? HyTokens.borderSubtleLight : HyTokens.brandPrimary
+                            color: root.canStart ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             Text {
                                 id: startBtnText
                                 anchors.centerIn: parent
@@ -335,13 +580,9 @@ Rectangle {
                             MouseArea {
                                 objectName: "previewSimulationStartButton"
                                 anchors.fill: parent
-                                enabled: root.simulationPreviewEnabled && !root.running && !!root.selectedRev() && root.selectedRev().state === "validated"
+                                enabled: root.canStart
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: {
-                                    root.running = true
-                                    root.tickCount = 0
-                                    simTimer.start()
-                                }
+                                onClicked: root.startPreview()
                             }
                         }
                         Rectangle {
@@ -360,10 +601,11 @@ Rectangle {
                                 font.pixelSize: 12
                             }
                             MouseArea {
+                                objectName: "previewSimulationStopButton"
                                 anchors.fill: parent
                                 enabled: root.running
                                 cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: { root.running = false; simTimer.stop() }
+                                onClicked: root.stopPreview("")
                             }
                         }
                     }
@@ -431,20 +673,25 @@ Rectangle {
                     }
 
                     Text {
-                        visible: root.bindingRows().length === 0
+                        visible: root.bindingRows(root.activePageId).length === 0
                         Layout.fillWidth: true
-                        text: "当前工程尚未绑定任何点位。在 tags 为对象绑定 Tag 后，回到此页即可运行该工程的隔离模拟预览。"
+                        text: "当前选中画面没有可用模拟绑定。该画面的配置仍可核对，未支持或无数据不冒充实时样本。"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 11
                         wrapMode: Text.WordWrap
                     }
-                    Repeater {
-                        model: root.bindingRows()
+                    ListView {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 4
+                        model: root.bindingRows(root.activePageId)
+                        ScrollBar.vertical: ScrollBar {}
                         delegate: Rectangle {
                             required property var modelData
-                            Layout.fillWidth: true
-                            implicitHeight: 56
+                            width: ListView.view.width
+                            height: 56
                             radius: HyTokens.radiusSm
                             color: HyTokens.surfacePanel
                             border.color: HyTokens.borderSubtleLight
@@ -457,13 +704,13 @@ Rectangle {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
-                                        text: modelData.objectId + " · " + modelData.tag
+                                        text: modelData.pageId + " / " + modelData.objectId + " · " + modelData.tag
                                         color: HyTokens.textSecondary
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                     Text {
-                                        text: root.running ? (root.liveValues[modelData.key] || "—") : "—"
+                                        text: root.hasSample(modelData.key) ? String(root.liveValues[modelData.key]) : "—"
                                         color: HyTokens.textPrimary
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 16
@@ -477,10 +724,10 @@ Rectangle {
                                         spacing: 4
                                         Rectangle {
                                             width: 8; height: 8; radius: 4
-                                            color: root.running ? HyTokens.stateGood : HyTokens.textSecondary
+                                            color: root.hasSample(modelData.key) && root.effectiveScenario === "normal" ? HyTokens.stateGood : HyTokens.textSecondary
                                         }
                                         Text {
-                                            text: root.running ? "good" : "unknown"
+                                            text: root.hasSample(modelData.key) && root.effectiveScenario === "normal" ? "good (sim)" : "unknown (sim)"
                                             color: HyTokens.textSecondary
                                             font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
@@ -493,7 +740,8 @@ Rectangle {
                                             color: root.running ? HyTokens.brandPrimary : HyTokens.textSecondary
                                         }
                                         Text {
-                                            text: root.running ? "fresh" : "never-observed"
+                                            text: root.hasSample(modelData.key) && root.effectiveScenario === "normal" ? "fresh (sim)"
+                                                : root.hasSample(modelData.key) && root.effectiveScenario === "stale" ? "stale (sim)" : "never-observed"
                                             color: HyTokens.textSecondary
                                             font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
@@ -506,7 +754,7 @@ Rectangle {
                                             color: HyTokens.brandPrimaryDark
                                         }
                                         Text {
-                                            text: "connected(sim)"
+                                            text: "隔离源 · 无现场连接"
                                             color: HyTokens.textSecondary
                                             font.family: HyTokens.fontCodeFamily
                                             font.pixelSize: 10
@@ -517,12 +765,11 @@ Rectangle {
                         }
                     }
 
-                    Item { Layout.fillHeight: true }
                     Text {
                         Layout.fillWidth: true
                         text: root.running
-                            ? "已接收 " + root.tickCount + " 个模拟样本；数据质量随模拟值变化（电机停止样本呈现非 good 时如实呈现）。"
-                            : "选择已验证修订并启动预览；样本仅在预览运行期间产生。"
+                            ? "模拟步 " + root.tickCount + " · 固定输入条件：" + root.effectiveScenario
+                            : "校验当前编辑修订后启动；停止或失效均清除样本。"
                         color: HyTokens.textSecondary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 10
@@ -532,7 +779,8 @@ Rectangle {
             }
         }
 
-        // ── 画面回放（按 canvas 画布真实几何回放 catalog 组件，打通 设计(canvas)→绑定(tags/15)→预览(preview) 闭环）──
+        // Real canonical page geometry is retained even for components not
+        // supported by the isolated built-in renderer slice.
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 400
@@ -544,61 +792,85 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: HyTokens.spaceMd
                 spacing: HyTokens.spaceSm
-
                 Text {
-                    text: root.running
-                        ? "画面回放 · 模拟值驱动（隔离数据，不是现场实时值）"
-                        : "画面回放（按 canvas 画布真实几何回放 catalog 组件）"
+                    text: (root.selectedPage ? root.selectedPage.title + " · " : "")
+                        + "窗口 " + root.replayWidth + " × " + root.replayHeight
+                        + (root.running ? " · 隔离模拟 " + root.effectiveScenario : " · 工程配置，未模拟")
                     color: HyTokens.textPrimary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 13
                     font.bold: true
                 }
-
                 Text {
-                    visible: (root.canvasWidgets || []).filter(function (w) { return !!w && !!w.fromAssetCatalog && (w.designerEntryUri || "").length > 0 }).length === 0
-                    Layout.fillWidth: true
-                    text: "当前工程画布暂无已渲染资产组件。在 canvas 拖入工业资产组件并保存后，回到此页即可回放其真实渲染。"
+                    visible: root.canvasWidgets.length === 0
+                    text: "该真实工程画面没有图元"
                     color: HyTokens.textSecondary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: 11
-                    wrapMode: Text.WordWrap
                 }
-
                 Flickable {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
-                    contentWidth: root._canvasBounds().width
-                    contentHeight: root._canvasBounds().height
-                    Rectangle {
-                        width: root._canvasBounds().width
-                        height: root._canvasBounds().height
-                        color: HyTokens.surfacePanel
-                        Repeater {
-                            model: root.canvasWidgets
-                            delegate: Item {
-                                required property var modelData
-                                visible: !!modelData && !!modelData.fromAssetCatalog && (modelData.designerEntryUri || "").length > 0
-                                x: modelData.x || 0
-                                y: modelData.y || 0
-                                width: modelData.w || modelData.width || 120
-                                height: modelData.h || modelData.height || 110
-                                DesignerComponents.HyComponentHost {
-                                    anchors.fill: parent
-                                    livePreview: !root.simulationPreviewEnabled
-                                    componentMetadata: ({
-                                        designerEntryUri: modelData.designerEntryUri || "",
-                                        runtimeEntryUri: modelData.runtimeEntryUri || "",
-                                        bindingModels: modelData.bindingModels || [],
-                                        name: modelData.label || "",
-                                        type: modelData.componentType || ""
-                                    })
-                                    // 模拟运行时：把 objectBindings 的模拟值映射到规范属性，
-                                    // 让画布上的真实工业图形随模拟点位变化；停止时回到工程默认属性。
-                                    componentProperties: root.running
-                                        ? root.simulatedComponentProperties(modelData)
-                                        : (modelData.componentProperties || {})
+                    contentWidth: root.replayWidth
+                    contentHeight: root.replayHeight
+                    Item {
+                        width: root.replayWidth
+                        height: root.replayHeight
+                        clip: true
+                        Rectangle {
+                            width: root._canvasBounds().width
+                            height: root._canvasBounds().height
+                            color: root.selectedPage && root.selectedPage.background
+                                ? root.selectedPage.background : HyTokens.surfacePanel
+                            Repeater {
+                                model: root.canvasWidgets
+                                delegate: Item {
+                                    required property var modelData
+                                    objectName: "previewWidget-" + modelData.pageId + "-" + modelData.id
+                                    x: modelData.x || 0
+                                    y: modelData.y || 0
+                                    width: modelData.width || 120
+                                    height: modelData.height || 110
+                                    DesignerComponents.HyComponentHost {
+                                        anchors.fill: parent
+                                        visible: !!modelData.designerEntryUri
+                                        // A disabled simulation never switches
+                                        // to a live runtime source.
+                                        livePreview: false
+                                        offlinePreview: root.running && (root.effectiveScenario === "missing"
+                                            || (!root.statusAwarePreview(modelData) && (root.effectiveScenario === "stale"
+                                                || root.hasUnsupportedInput(modelData))))
+                                        componentMetadata: ({
+                                            designerEntryUri: modelData.designerEntryUri,
+                                            name: modelData.label,
+                                            type: modelData.componentType
+                                        })
+                                        componentProperties: root.running
+                                            ? root.simulatedComponentProperties(modelData)
+                                            : modelData.componentProperties
+                                        showBindingBadge: false
+                                    }
+                                    Text {
+                                        anchors.top: parent.top
+                                        anchors.right: parent.right
+                                        visible: root.running && !!modelData.designerEntryUri && root.hasUnsupportedInput(modelData)
+                                        text: "部分绑定或表达式不支持隔离模拟"
+                                        color: HyTokens.stateCriticalRed
+                                        font.pixelSize: 11
+                                    }
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        visible: !modelData.designerEntryUri
+                                        color: HyTokens.surfacePanel
+                                        border.color: HyTokens.borderSubtleLight
+                                        Text {
+                                            anchors.fill: parent
+                                            anchors.margins: 4
+                                            wrapMode: Text.WordWrap
+                                            text: modelData.label + " · 该图元尚不支持隔离回放"
+                                            color: HyTokens.textSecondary
+                                            font.pixelSize: 10
+                                        }
+                                    }
                                 }
                             }
                         }

@@ -9,6 +9,8 @@ import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSe
 Item {
     id: root
     property bool offlinePreview: false
+    property string tagFreshness: ""
+    property string tagConnectivity: ""
     property string title: "储罐"
     property string medium: ""
     property var hasAlarm: undefined
@@ -17,13 +19,15 @@ Item {
     property var capacity: null       // m³
 
     // 合法 0% 与缺失必须区分；NaN/越界视为缺失，不钳制成正常值。
-    readonly property bool hasLevel: !root.offlinePreview && StatusSemantics.percent(root.level)
+    readonly property bool hasLevel: !root.offlinePreview && root.tagFreshness !== "never-observed" && StatusSemantics.percent(root.level)
     readonly property bool hasCapacity: StatusSemantics.finiteNumber(root.capacity)
-    readonly property bool hasTemperature: !root.offlinePreview && StatusSemantics.finiteNumber(root.temperature)
+    readonly property bool hasTemperature: !root.offlinePreview && root.tagFreshness !== "never-observed" && StatusSemantics.finiteNumber(root.temperature)
     readonly property real levelPct: root.hasLevel ? root.level : 0
     readonly property bool neverObserved: root.offlinePreview || (!root.hasLevel && !root.hasTemperature)
     readonly property var presentation: root.offlinePreview ? StatusSemantics.sample(undefined, "never-observed", 2, "unknown", false)
-        : StatusSemantics.device("tank", root.level, root.hasAlarm, undefined, undefined)
+        : root.tagFreshness === "stale" || root.tagFreshness === "never-observed"
+            ? StatusSemantics.sample(undefined, root.tagFreshness, 2, root.tagConnectivity, false)
+            : StatusSemantics.device("tank", root.level, root.hasAlarm, undefined, undefined)
     readonly property string statusText: root.presentation.text
     readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
       : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood

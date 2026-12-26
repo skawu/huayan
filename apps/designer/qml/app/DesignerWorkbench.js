@@ -261,9 +261,13 @@ function derive(facts) {
         validationStale: state.validationStale
     })
 
+    // Preview eligibility is based on its authoritative all-page input, not
+    // the number of widget overlays hydrated by a previously visited canvas.
+    const previewBindingCount = typeof f.previewBindingCount === "number"
+        ? f.previewBindingCount : objects.bindingCount
     const previewEligible = identity.hasProject && identity.ready && !state.dirty
         && state.validationRan && !state.validationStale
-        && objects.errorCount === 0 && objects.pageCount > 0 && objects.bindingCount > 0
+        && objects.errorCount === 0 && objects.pageCount > 0 && previewBindingCount > 0
 
     let previewReason = ""
     if (!identity.hasProject) previewReason = "请先创建或打开工程"
@@ -273,9 +277,12 @@ function derive(facts) {
     else if (state.validationStale) previewReason = "工程已变更，请重新校验"
     else if (objects.errorCount > 0) previewReason = "存在阻断校验错误"
     else if (objects.pageCount === 0) previewReason = "工程没有可预览画面"
-    else if (objects.bindingCount === 0) previewReason = "工程没有对象绑定"
+    else if (previewBindingCount === 0) previewReason = "工程没有对象绑定"
 
-    const publishEligible = previewEligible
+    // Publishing retains its existing gate; preview input is independent.
+    const publishEligible = identity.hasProject && identity.ready && !state.dirty
+        && state.validationRan && !state.validationStale
+        && objects.errorCount === 0 && objects.pageCount > 0 && objects.bindingCount > 0
 
     const primaryAction = life.primaryAction
     const primaryEnabled = primaryAction === "welcome" ? true
@@ -327,12 +334,12 @@ function derive(facts) {
             : previewReason + "；修复后可运行隔离模拟",
         pageCount: objects.pageCount,
         elementCount: objects.elementCount,
-        bindingCount: objects.bindingCount
+        bindingCount: previewBindingCount
     }
 
     const publish = {
         eligible: publishEligible,
-        reason: publishEligible ? "" : previewReason
+        reason: publishEligible ? "" : (previewReason || "工程没有对象绑定")
     }
 
     return {

@@ -8,22 +8,27 @@ import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSe
 Item {
     id: root
     property bool offlinePreview: false
+    property string tagFreshness: ""
+    property string tagConnectivity: ""
     property string title: "阀门"
     property var hasAlarm: undefined
-    readonly property bool observedAlarm: !root.offlinePreview && root.hasAlarm === true
+    readonly property bool observedAlarm: !root.offlinePreview && root.tagFreshness !== "never-observed"
+        && root.tagFreshness !== "stale" && root.hasAlarm === true
     property var openPercent: null    // 开度 0~100
     property var medium: ""
 
     // 正式 descriptor 的开度是 double；只接受真正的 number 与有限范围。
     // 数字文本/布尔/数组一律不在这里用 Number 猜测，避免 "0x10"、false、[42.5] 冒充有效开度。
-    readonly property bool openProvided: !root.offlinePreview && root.openPercent !== undefined
+    readonly property bool openProvided: !root.offlinePreview && root.tagFreshness !== "never-observed" && root.openPercent !== undefined
         && root.openPercent !== null && String(root.openPercent).trim() !== ""
-    readonly property bool hasOpen: !root.offlinePreview && typeof root.openPercent === "number"
+    readonly property bool hasOpen: !root.offlinePreview && root.tagFreshness !== "never-observed" && typeof root.openPercent === "number"
         && isFinite(root.openPercent) && root.openPercent >= 0 && root.openPercent <= 100
     readonly property bool openInvalid: root.openProvided && !root.hasOpen
     readonly property real openPct: root.hasOpen ? root.openPercent : 0
     readonly property var presentation: root.offlinePreview ? StatusSemantics.sample(undefined, "never-observed", 2, "unknown", false)
-        : StatusSemantics.device("valve", root.openPercent, root.hasAlarm, undefined, undefined)
+        : root.tagFreshness === "stale" || root.tagFreshness === "never-observed"
+            ? StatusSemantics.sample(undefined, root.tagFreshness, 2, root.tagConnectivity, false)
+            : StatusSemantics.device("valve", root.openPercent, root.hasAlarm, undefined, undefined)
     readonly property string statusText: root.presentation.text
     readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
       : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood
@@ -45,14 +50,16 @@ Item {
             visible: true
             Rectangle {
                 width: 6; height: 6; radius: 3
-                color: root.observedAlarm ? HyTokens.stateCritical
+                color: root.tagFreshness === "stale" ? HyTokens.stateWarning
+                    : root.observedAlarm ? HyTokens.stateCritical
                     : root.openInvalid ? HyTokens.stateWarning
                     : root.hasOpen ? HyTokens.stateGood : HyTokens.textDisabled
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
                 objectName: "valveSourceBadge"
-                text: root.hasOpen ? "设计/模拟 · 非现场"
+                text: root.tagFreshness === "stale" ? "历史模拟 · 非现场"
+                    : root.hasOpen ? "设计/模拟 · 非现场"
                     : root.observedAlarm ? "报警 · 开度未知"
                     : root.openInvalid ? "无效开度"
                     : "未接入 / 无数据"

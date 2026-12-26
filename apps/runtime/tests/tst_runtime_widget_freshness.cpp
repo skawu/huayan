@@ -433,8 +433,42 @@ void checkStatusLightSemantics(QQmlEngine& engine)
     check(text(preview) == QStringLiteral("无观测数据")
           && preview->property("dotColor").value<QColor>() != previewGood,
           "preview: offline overrides configured sample");
+    preview->setProperty("offlinePreview", false);
+    preview->setProperty("tagConnectivity", QStringLiteral("connected"));
+    preview->setProperty("tagFreshness", QStringLiteral("stale"));
+    check(text(preview).contains(QStringLiteral("陈旧")) && preview->property("dotColor").value<QColor>() != previewGood,
+          "isolated status light explicitly marks stale history, not configured normal");
+    preview->setProperty("tagFreshness", QStringLiteral("never-observed"));
+    check(text(preview) == QStringLiteral("无观测数据"), "isolated status light no observation overrides retained state");
+    preview->setProperty("tagFreshness", QString());
+    preview->setProperty("tagConnectivity", QString());
+    check(text(preview) == QStringLiteral("正常"), "leaving isolated status light replay restores design semantic");
     delete shared;
     delete preview;
+
+    for (const bool valve : {true, false}) {
+        QObject* equipment = instantiate(valve ? "qrc:/huayan/designer/components/HyIndustrialValvePreview.qml"
+                                             : "qrc:/huayan/designer/components/HyIndustrialTankPreview.qml");
+        if (!equipment) continue;
+        const char* value = valve ? "openPercent" : "level";
+        const char* valid = valve ? "hasOpen" : "hasLevel";
+        equipment->setProperty(value, 0.0);
+        equipment->setProperty("hasAlarm", false);
+        equipment->setProperty("tagConnectivity", QStringLiteral("connected"));
+        equipment->setProperty("tagFreshness", QStringLiteral("fresh"));
+        check(equipment->property(valid).toBool(), "isolated equipment accepts valid numeric zero");
+        equipment->setProperty("tagFreshness", QStringLiteral("stale"));
+        check(equipment->property(valid).toBool() && equipment->property("statusText").toString().contains(QStringLiteral("陈旧")),
+              "isolated equipment stale retains history with explicit non-live status");
+        equipment->setProperty("tagFreshness", QStringLiteral("never-observed"));
+        check(!equipment->property(valid).toBool() && equipment->property("statusText").toString() == QStringLiteral("无观测数据"),
+              "isolated equipment no observation suppresses configured numeric fact");
+        equipment->setProperty("tagFreshness", QString());
+        equipment->setProperty("tagConnectivity", QString());
+        check(equipment->property(valid).toBool() && !equipment->property("statusText").toString().contains(QStringLiteral("陈旧")),
+              "design equipment restored when isolated scenario is removed");
+        delete equipment;
+    }
 
     QQmlComponent controlled(&engine);
     controlled.setData(R"(

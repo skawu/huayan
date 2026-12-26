@@ -94,7 +94,11 @@ int main(int argc, char* argv[])
         o[QStringLiteral("ok")] = ok;
         o[QStringLiteral("detail")] = detail;
         steps.append(o);
-        if (!ok) res.ok = false;
+        if (!ok) {
+            res.ok = false;
+            std::cerr << "CLOSED_LOOP_STEP_FAIL: " << name.toStdString()
+                      << " | " << detail.toStdString() << std::endl;
+        }
     };
 
     // 阶段 A：真实「新建工程」——经 ProjectDocumentController.createProject 创建 canonical 工程身份。
@@ -462,13 +466,25 @@ int main(int argc, char* argv[])
                             const QVariantList revs = p20->property("revisions").value<QVariantList>();
                             if (revs.size() == 1) {
                                 const QVariantMap r0 = revs.first().toMap();
-                                const bool idMatch = r0[QStringLiteral("id")].toString() == curProjId;
-                                const bool stateOk = r0[QStringLiteral("state")].toString() == QStringLiteral("validated");
+                                // The frozen preview identity is a four-part validated revision,
+                                // not just projectId. Compare independently recorded authority.
+                                const QString revisionId = r0.value(QStringLiteral("id")).toString();
+                                const QJsonArray key = QJsonDocument::fromJson(revisionId.toUtf8()).array();
+                                const QString authorityPath = root->property("currentProjectFilePath").toString();
+                                const QString validationKey = root->property("validationFactKey").toString();
+                                const bool idMatch = key.size() == 4 && key.at(0).toString() == curProjId
+                                    && !authorityPath.isEmpty() && key.at(1).toString() == authorityPath
+                                    && key.at(2).toInt(-1) == controller.editingRevision()
+                                    && !validationKey.isEmpty() && key.at(3).toString() == validationKey
+                                    && key.at(3).toString() == p20->property("validationFactKey").toString()
+                                    && revisionId == p20->property("selectedRevision").toString();
+                                const bool stateOk = r0.value(QStringLiteral("state")).toString() == QStringLiteral("validated")
+                                    && root->property("validationRan").toBool() && !root->property("validationStale").toBool();
                                 revOk = idMatch && stateOk;
                                 revDetail = idMatch
-                                    ? (stateOk ? QStringLiteral("修订投影=当前工程且已绑定(状态 validated)")
-                                               : QStringLiteral("修订投影=当前工程但状态非 validated"))
-                                    : QStringLiteral("修订投影 id 与当前工程不符");
+                                    ? (stateOk ? QStringLiteral("修订投影与工程/路径/实际修订/有效校验事实完全吻合")
+                                               : QStringLiteral("修订身份吻合但有效校验状态不满足"))
+                                    : QStringLiteral("修订身份与权威工程/路径/修订/校验事实不符：") + revisionId;
                             } else {
                                 revDetail = QStringLiteral("revisions 数量=%1(期望 1)").arg(revs.size());
                             }

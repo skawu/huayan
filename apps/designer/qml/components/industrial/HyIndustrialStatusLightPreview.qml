@@ -7,6 +7,8 @@ import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as StatusSe
 Item {
     id: root
     property bool offlinePreview: false
+    property string tagFreshness: ""
+    property string tagConnectivity: ""
     property string assetId: ""
     property string title: "状态灯"
     property string label: ""
@@ -23,7 +25,9 @@ Item {
     // An invalid explicit state is never substituted by example defaults.
     readonly property var presentation: root.offlinePreview
         ? { state: "offline", tone: "neutral", text: "无观测数据" }
-        : StatusSemantics.configured(root.state !== undefined ? root.state
+        : root.tagFreshness === "stale" || root.tagFreshness === "never-observed"
+            ? StatusSemantics.sample(undefined, root.tagFreshness, 2, root.tagConnectivity, false)
+            : StatusSemantics.configured(root.state !== undefined ? root.state
               : StatusSemantics.normalized(root.status) === "normal" && !root.on
                 ? "stopped" : root.status)
     readonly property bool shownOn: presentation.tone !== "neutral"
