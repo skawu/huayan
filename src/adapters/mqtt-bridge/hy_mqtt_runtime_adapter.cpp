@@ -11,10 +11,12 @@
 
 #if HUAYAN_MQTT_ADAPTER
 #  include <MQTTAsync.h>
+#  include <rapidjson/document.h>
 #endif
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -30,6 +32,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -233,6 +236,13 @@ std::string inferSourceType(const std::string &topic)
 }  // namespace
 
 struct HyMqttRuntimeAdapter::Impl {
+    explicit Impl(std::shared_ptr<const std::set<std::string>> domain)
+        : acceptedTagDomain(std::move(domain)) {}
+
+    // Immutable for the adapter lifetime. A network callback never consults
+    // Qt objects or an authority that can change under it.
+    const std::shared_ptr<const std::set<std::string>> acceptedTagDomain;
+
     /// #1187 blocker 1: the *immutable* identity of one connect attempt.  Every
     /// trampoline is registered with its own context, so a late callback learns
     /// which attempt it belongs to from the context itself and never from the
@@ -510,8 +520,9 @@ struct HyMqttRuntimeAdapter::Impl {
         // Packet 005 blocker 1: resolve the route BEFORE admitting the
         // projection, so a non-matching topic can never pin teardown.
         const std::string tagPath = tagPathFromTopic(topic);
-        if (tagPath.empty())
-            return;
+        if (tagPath.empty()
+            || (acceptedTagDomain && !acceptedTagDomain->contains(tagPath)))
+            return; // no sink admission, parse, cache or owner-queue entry
         IRuntimeMessagingPort::TagSink sink;
         if (!admitTagSink(sink))       // packet 006: atomic snapshot+admission
             return;
@@ -521,19 +532,28 @@ struct HyMqttRuntimeAdapter::Impl {
         update.tagPath = tagPath;
         update.retainedReplay = retainedReplay;
 
-        const std::optional<WireTag> wire = parseWireTag(payload);
+        const std::optional<WireTag> wire = acceptedTagDomain
+            ? parseScopedWireTag(payload) : parseWireTag(payload);
         update.validPayload = wire.has_value();
         if (!wire.has_value()) {
             // Deterministic malformed-payload handling: never fabricate 0/Good.
             update.quality = static_cast<int>(msg::TagQuality::Bad);
-            update.value = lastKnownValue(tagPath);   // may stay 0 + Bad
+            // A scoped Runtime owner handles malformed input using its actual
+            // accepted current value. Legacy raw consumers retain the former
+            // compatibility fallback; the scoped adapter keeps no value cache.
+            if (!acceptedTagDomain)
+                update.value = lastKnownValue(tagPath);   // may stay 0 + Bad
         } else {
             update.value = wire->value;
             update.quality = wire->quality;
-            update.timestamp = wire->timestamp != 0 ? wire->timestamp
-                                                    : nowSeconds();
+            // The scoped authority consumes source time in milliseconds; zero
+            // is the explicit absence of source time, not a fabricated epoch.
+            // Preserve the existing raw-port seconds fallback for compatibility.
+            update.timestamp = acceptedTagDomain ? wire->timestamp
+                : (wire->timestamp != 0 ? wire->timestamp : nowSeconds());
         }
-        rememberValue(tagPath, update.value);
+        if (!acceptedTagDomain)
+            rememberValue(tagPath, update.value);
         sink(update);
     }
 
@@ -653,6 +673,7 @@ private:
     static std::string jsonString(const std::string &json, const char *primary,
                                   const char *alias);
     static std::optional<WireTag> parseWireTag(const std::string &payload);
+    static std::optional<WireTag> parseScopedWireTag(const std::string &payload);
     static std::optional<WireSource> parseWireSource(const std::string &payload);
     static std::optional<WireResult> parseWireActionResult(
         const std::string &payload);
@@ -802,6 +823,97 @@ HyMqttRuntimeAdapter::Impl::parseWireTag(const std::string &payload)
     long long ts = 0;
     if (jsonInt(payload, "timestamp", "ts", ts))
         tag.timestamp = static_cast<std::int64_t>(ts);
+    return tag;
+}
+
+// Only the admitted Runtime tag path requires a complete JSON object and a
+// genuine top-level finite number. Reuse the repository's locked parser;
+// leave historical raw/source/action paths unchanged.
+std::optional<HyMqttRuntimeAdapter::Impl::WireTag>
+HyMqttRuntimeAdapter::Impl::parseScopedWireTag(const std::string &payload)
+{
+    // The parser's stream terminator must not hide trailing non-JSON bytes.
+    if (payload.find('\0') != std::string::npos)
+        return std::nullopt;
+    rapidjson::Document document;
+    document.Parse<rapidjson::kParseValidateEncodingFlag
+                   | rapidjson::kParseIterativeFlag
+                   | rapidjson::kParseFullPrecisionFlag>(
+        payload.data(), payload.size());
+    if (document.HasParseError() || !document.IsObject())
+        return std::nullopt;
+
+    // Duplicate recognized names make the assertion ambiguous. Canonical
+    // fields retain their established precedence over the compatible aliases.
+    auto member = [&](const char *key, const char *alias,
+                      const auto &valid, bool &ok) -> const rapidjson::Value * {
+        const rapidjson::Value *primary = nullptr;
+        const rapidjson::Value *secondary = nullptr;
+        for (auto it = document.MemberBegin(); it != document.MemberEnd(); ++it) {
+            const std::string_view name(it->name.GetString(), it->name.GetStringLength());
+            const bool isPrimary = name == key;
+            if (!isPrimary && name != alias)
+                continue;
+            auto &slot = isPrimary ? primary : secondary;
+            if (slot || !valid(it->value)) {
+                ok = false;
+                return nullptr;
+            }
+            slot = &it->value;
+        }
+        return primary ? primary : secondary;
+    };
+    const auto finiteNumber = [](const rapidjson::Value &v) {
+        return v.IsNumber() && std::isfinite(v.GetDouble());
+    };
+    // JSON integral numbers such as 1.0/1e0 remain legitimate. A double
+    // integer outside its exact range is not an asserted integer timestamp.
+    const auto integral = [](const rapidjson::Value &v) {
+        if (v.IsInt64())
+            return true;
+        if (!v.IsDouble())
+            return false;
+        const double n = v.GetDouble();
+        return std::isfinite(n) && std::trunc(n) == n
+            && n >= -9007199254740991.0 && n <= 9007199254740991.0;
+    };
+    const auto asInteger = [](const rapidjson::Value &v) {
+        return v.IsInt64() ? v.GetInt64()
+                           : static_cast<std::int64_t>(v.GetDouble());
+    };
+    bool ok = true;
+    const auto *number = member("value", "v", finiteNumber, ok);
+    if (!ok || !number)
+        return std::nullopt;
+    WireTag tag;
+    tag.value = number->GetDouble();
+    tag.quality = static_cast<int>(msg::TagQuality::Uncertain);
+    const auto *quality = member("quality", "q", integral, ok);
+    if (!ok)
+        return std::nullopt;
+    if (quality)
+        tag.quality = normalizeQuality(asInteger(*quality));
+    const auto *qualityText = member("qualityText", "qt",
+        [](const rapidjson::Value &v) { return v.IsString(); }, ok);
+    if (!ok)
+        return std::nullopt;
+    if (qualityText) {
+        const std::string_view text(qualityText->GetString(), qualityText->GetStringLength());
+        if (text == "Bad")
+            tag.quality = static_cast<int>(msg::TagQuality::Bad);
+        else if (text == "Uncertain")
+            tag.quality = static_cast<int>(msg::TagQuality::Uncertain);
+        else if (text == "Good")
+            tag.quality = static_cast<int>(msg::TagQuality::Good);
+    }
+    const auto *timestamp = member("timestamp", "ts", integral, ok);
+    if (!ok)
+        return std::nullopt;
+    if (timestamp) {
+        tag.timestamp = asInteger(*timestamp);
+        if (tag.timestamp < 0)
+            return std::nullopt;
+    }
     return tag;
 }
 
@@ -1151,10 +1263,17 @@ void onDisconnectFailed(void *context, MQTTAsync_failureData * /*response*/)
 
 }  // namespace
 
-HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : m_impl(std::make_unique<Impl>())
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : m_impl(std::make_unique<Impl>(nullptr))
 {
-    // Wire-parsed results are routed through the public controlled projection,
-    // never applied straight to a sink.
+    // Wire-parsed results are routed through the public controlled projection.
+    m_impl->owner = this;
+}
+
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter(
+    std::shared_ptr<const std::set<std::string>> acceptedTagDomain)
+    : m_impl(std::make_unique<Impl>(acceptedTagDomain ? std::move(acceptedTagDomain)
+        : std::make_shared<const std::set<std::string>>()))
+{
     m_impl->owner = this;
 }
 
@@ -1866,7 +1985,12 @@ struct HyMqttRuntimeAdapter::Impl {
     IRuntimeMessagingPort::ActionOutcomeSink actionOutcomeSink;
 };
 
-HyMqttRuntimeAdapter::HyMqttRuntimeAdapter() : m_impl(std::make_unique<Impl>()) {}
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter()
+    : HyMqttRuntimeAdapter(nullptr) {}
+
+HyMqttRuntimeAdapter::HyMqttRuntimeAdapter(
+    std::shared_ptr<const std::set<std::string>> /*acceptedTagDomain*/)
+    : m_impl(std::make_unique<Impl>()) {}
 
 HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter() = default;
 

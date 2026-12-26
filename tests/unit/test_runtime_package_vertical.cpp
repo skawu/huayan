@@ -37,6 +37,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -1500,6 +1501,230 @@ private slots:
         QVERIFY(waitFor([&] { return authority.getTagValue(tag).toDouble() == 4.5
                                 && stateString(&authority, tag, "freshness")
                                  == QStringLiteral("fresh"); }));
+    }
+
+    // ZT#71: exercise the same scoped production composition and authoritative
+    // sample acceptance, not a second test-only signal-to-store writer.
+    void scopedRuntimeTagAuthorityRejectsUnknownAndInvalidRecovery()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        class RejectingTags final : public TagServiceAdapter {
+        public:
+            using TagServiceAdapter::TagServiceAdapter;
+            bool rejectFlow = false;
+            int rejected = 0;
+            bool updateRuntimeSample(const QString &name, const QVariant &value,
+                                     SampleQuality quality, qint64 timestamp,
+                                     const QString &source) override
+            {
+                if (rejectFlow && name == QStringLiteral("flow_rate")) {
+                    ++rejected;
+                    return false;
+                }
+                return TagServiceAdapter::updateRuntimeSample(name, value, quality, timestamp, source);
+            }
+        };
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        huayan::tagstore::InMemoryTagStore store;
+        RejectingTags tags(store, store, nullptr);
+        const QString flow = QStringLiteral("flow_rate");
+        const QString mode = QStringLiteral("模式");
+        QVERIFY(tags.registerTag(flow, QStringLiteral("double")));
+        QVERIFY(tags.registerTag(mode, QStringLiteral("int")));
+        RuntimeDataBridge authority(&tags);
+        std::atomic<int> admissions{0}; // outlives every registered callback
+        const auto domain = std::make_shared<const std::set<std::string>>(
+            std::set<std::string>{flow.toStdString(), mode.toStdString()});
+        auto adapter = std::make_shared<Adapter>(domain);
+        Bridge bridge(adapter, domain, &authority);
+        bridge.enforcePackageBrokerAuthorization(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()));
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &authority,
+            [&](int state) { authority.applySourceConnectivity(mapConnectionState(state)); });
+        int projections = 0;
+        QString projectedTag;
+        double projectedValue = 0;
+        int projectedQuality = -1;
+        qint64 projectedTimestamp = -1;
+        QObject::connect(&bridge, &Bridge::tagUpdated, &authority,
+            [&](const QString &tag, double value, int quality, qint64 timestamp) {
+                ++projections;
+                projectedTag = tag;
+                projectedValue = value;
+                projectedQuality = quality;
+                projectedTimestamp = timestamp;
+            });
+        auto sequence = [&](const QString &tag) {
+            return authority.getTagInfo(tag).value(QStringLiteral("sequence")).toULongLong();
+        };
+        const QString flowTopic = QStringLiteral("huayan/v1/tags/flow_rate");
+        const QString modeTopic = QStringLiteral("huayan/v1/tags/") + mode;
+        auto checkpoint = [&](const QString &name) {
+            broker.publish(QStringLiteral("_sys/health/") + name,
+                           QByteArray("{\"health\":\"connected\"}"));
+            return waitFor([&] {
+                for (const auto &item : bridge.diagnostics()) {
+                    if (item.toMap().value(QStringLiteral("name")).toString() == name)
+                        return true;
+                }
+                return false;
+            });
+        };
+        bridge.connectToBroker();
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        adapter->setAdmissionHookForSeam([&] { ++admissions; });
+
+        // Each unknown real wire topic is rejected before sink admission and
+        // cannot grow either adapter history or recovery bookkeeping. The
+        // following known sample is a FIFO wire barrier, not a timed guess.
+        for (int i = 0; i < 64; ++i) {
+            const QString unknown = QStringLiteral("huayan/v1/tags/unknown_%1").arg(i);
+            broker.publish(unknown, R"({"v":1,"q":0})");
+            broker.publish(unknown, "{}");
+            broker.publishRetainedReplay(unknown, R"({"v":2,"q":0})");
+        }
+        // No trimming, case-folding or Unicode substitution at admission.
+        broker.publish(QStringLiteral("huayan/v1/tags/FLOW_RATE"), R"({"v":3,"q":0})");
+        broker.publish(modeTopic + QStringLiteral(" "), R"({"v":3,"q":0})");
+        broker.publish(modeTopic, R"({"value":3.7,"quality":1,"qualityText":"Good","timestamp":1700000200000,"extra":{"ok":true}})");
+        QVERIFY(waitFor([&] { return projections == 1; }));
+        QCOMPARE(admissions.load(), 1);
+        QCOMPARE(projectedTag, mode);
+        QCOMPARE(projectedValue, authority.getTagValue(mode).toDouble());
+        QCOMPARE(projectedQuality, 0);
+        QCOMPARE(projectedTimestamp, qint64(1700000200000));
+        QCOMPARE(authority.getTagInfo(mode).value(QStringLiteral("sourceTimestamp")).toDateTime().toMSecsSinceEpoch(),
+                 qint64(1700000200000));
+        QCOMPARE(sequence(mode), qulonglong(1));
+        QCOMPARE(authority.getAllTags().size(), 2);
+        QVERIFY(!authority.hasTag(QStringLiteral("unknown_0")));
+        const auto acceptedModeValue = authority.getTagValue(mode);
+        broker.publish(modeTopic, R"({"v":9223372036854775808,"q":0})");
+        broker.publish(modeTopic, R"({"v":1e308,"q":0})");
+        broker.publish(modeTopic, R"({"v":9007199254740993,"q":0})");
+        QVERIFY(checkpoint(QStringLiteral("zt71-int-overflow")));
+        QCOMPARE(authority.getTagValue(mode), acceptedModeValue);
+        QCOMPARE(sequence(mode), qulonglong(1));
+        QCOMPARE(projections, 1);
+
+        // Invalid input is not a real first observation. Reject lexical
+        // prefixes, nonfinite numbers, nested fake values and ambiguous fields.
+        for (const QByteArray &bad : {
+                QByteArray("{}"), QByteArray(R"({"v":nan})"), QByteArray(R"({"v":inf})"),
+                QByteArray(R"({"v":1junk})"), QByteArray(R"({"nested":{"v":99}})"),
+                QByteArray(R"({"v":1,"v":2})"), QByteArray(R"({"v":2,"q":"0"})"),
+                QByteArray(R"({"v":2,"ts":-1})"),
+                QByteArray(R"({"v":2})") + QByteArray("\0junk", 5)})
+            broker.publish(flowTopic, bad);
+        QVERIFY(checkpoint(QStringLiteral("zt71-initial-invalid")));
+        QCOMPARE(stateString(&authority, flow, "observation"), QStringLiteral("never-observed"));
+        QCOMPARE(sequence(flow), qulonglong(0));
+        QCOMPARE(projections, 1);
+
+        // Initial retained behavior is unchanged for a truly valid scoped
+        // value; a loss preserves two independent authoritative samples.
+        broker.publishRetainedReplay(flowTopic, R"({"v":3.25,"q":0})");
+        QVERIFY(waitFor([&] { return authority.getTagValue(flow).toDouble() == 3.25; }));
+        QCOMPARE(sequence(flow), qulonglong(1));
+        QCOMPARE(projectedTimestamp, qint64(0));
+        QVERIFY(!authority.getTagInfo(flow).value(QStringLiteral("sourceTimestamp")).toDateTime().isValid());
+        QVERIFY(authority.getTagInfo(flow).value(QStringLiteral("receivedAt")).toDateTime().isValid());
+        const auto oldGeneration = adapter->sessionGeneration();
+        broker.dropClients();
+        QVERIFY(waitFor([&] { return stateString(&authority, flow, "freshness") == QStringLiteral("stale"); }));
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        QVERIFY(adapter->sessionGeneration() > oldGeneration);
+        QCOMPARE(stateString(&authority, mode, "freshness"), QStringLiteral("stale"));
+        broker.publish(modeTopic, R"({"v":9223372036854775808,"q":0})");
+        QVERIFY(checkpoint(QStringLiteral("zt71-int-recovery-overflow")));
+        QCOMPARE(stateString(&authority, mode, "freshness"), QStringLiteral("stale"));
+        QCOMPARE(sequence(mode), qulonglong(1));
+        const int beforeUnknownRecovery = admissions.load();
+        for (int i = 0; i < 32; ++i)
+            broker.publish(QStringLiteral("huayan/v1/tags/unknown_recovery_%1").arg(i),
+                           R"({"v":77,"q":0})");
+        QVERIFY(checkpoint(QStringLiteral("zt71-unknown-recovery")));
+        QCOMPARE(admissions.load(), beforeUnknownRecovery + 1); // only source barrier
+        QCOMPARE(projections, 2);
+
+        // An authority refusal on a real valid live sample is not a recovery
+        // proof. A subsequent malformed packet still cannot mark it Fresh.
+        tags.rejectFlow = true;
+        broker.publish(flowTopic, R"({"v":4.0,"q":0})");
+        QVERIFY(waitFor([&] { return tags.rejected == 1; }));
+        tags.rejectFlow = false;
+        broker.publish(flowTopic, "{}");
+        QVERIFY(checkpoint(QStringLiteral("zt71-refused-recovery")));
+        QCOMPARE(stateString(&authority, flow, "freshness"), QStringLiteral("stale"));
+        QCOMPARE(authority.getTagValue(flow).toDouble(), 3.25);
+        QCOMPARE(sequence(flow), qulonglong(1));
+        QCOMPARE(projections, 2);
+
+        broker.publishRetainedReplay(flowTopic, R"({"v":99,"q":0})");
+        broker.publish(flowTopic, R"({"v":1e999,"q":0})");
+        broker.publish(flowTopic, R"({"nested":{"v":99},"q":0})");
+        QVERIFY(checkpoint(QStringLiteral("zt71-recovery-invalid")));
+        QCOMPARE(stateString(&authority, flow, "freshness"), QStringLiteral("stale"));
+        broker.publish(flowTopic, R"({"v":4.5,"q":0.0,"ts":1700000201000})");
+        QVERIFY(waitFor([&] { return authority.getTagValue(flow).toDouble() == 4.5
+                          && stateString(&authority, flow, "freshness") == QStringLiteral("fresh"); }));
+        QCOMPARE(sequence(flow), qulonglong(2));
+        QCOMPARE(stateString(&authority, mode, "freshness"), QStringLiteral("stale"));
+
+        // The old adapter cache used to remember late retained=99 despite the
+        // bridge dropping it, then pass 99 back in a malformed Bad update.
+        broker.publishRetainedReplay(flowTopic, R"({"v":99,"q":0})");
+        broker.publish(flowTopic, "{}");
+        QVERIFY(waitFor([&] { return stateString(&authority, flow, "sampleQuality") == QStringLiteral("bad"); }));
+        QCOMPARE(authority.getTagValue(flow).toDouble(), 4.5);
+        QCOMPARE(projectedValue, 4.5);
+        QCOMPARE(projectedQuality, 1);
+        QCOMPARE(sequence(flow), qulonglong(3));
+        QCOMPARE(stateString(&authority, mode, "freshness"), QStringLiteral("stale"));
+        QVERIFY(tags.updateTagFreshness(flow, TagFreshness::Stale));
+        broker.publish(flowTopic, "{}");
+        QVERIFY(checkpoint(QStringLiteral("zt71-stale-invalid")));
+        QCOMPARE(stateString(&authority, flow, "freshness"), QStringLiteral("stale"));
+        QCOMPARE(sequence(flow), qulonglong(3));
+
+        // The accepted authority write can synchronously notify an observer
+        // that revokes the session. Its late projection/mark cannot survive
+        // the stopped epoch.
+        const int beforeRevoke = projections;
+        QObject::connect(&tags, &ITagService::tagValueChanged, &bridge,
+            [&](const QString &name, const QVariant &value) {
+                if (name == flow && value.toDouble() == 5.5)
+                    bridge.enforcePackageBrokerAuthorization(QString());
+            });
+        broker.publish(flowTopic, R"({"v":5.5,"q":0})");
+        QVERIFY(waitFor([&] { return !bridge.approvedBrokerConfigured(); }));
+        QCOMPARE(authority.getTagValue(flow).toDouble(), 5.5);
+        QCOMPARE(stateString(&authority, flow, "freshness"), QStringLiteral("stale"));
+        QCOMPARE(projections, beforeRevoke);
+        QVERIFY(!bridge.isConnected());
+        adapter->setAdmissionHookForSeam({});
+    }
+
+    void scopedEmptyDomainDoesNotAdmitTags()
+    {
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        std::atomic<int> tags{0}, sources{0};
+        Adapter adapter(std::make_shared<const std::set<std::string>>());
+        adapter.setTagSink([&](const huayan::runtime::messaging::TagUpdate &) { ++tags; });
+        adapter.setSourceSink([&](const huayan::runtime::messaging::SourceUpdate &) { ++sources; });
+        QVERIFY(adapter.connect(QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()).toStdString()));
+        QVERIFY(waitFor([&] { return adapter.isSubscribed(); }));
+        broker.publish(QStringLiteral("huayan/v1/tags/flow_rate"), R"({"v":9,"q":0})");
+        // A real following source message acknowledges that the prior wire
+        // packet was processed; tag-domain gating does not change source routing.
+        broker.publish(QStringLiteral("_sys/health/empty-domain"), R"({"health":"connected"})");
+        QVERIFY(waitFor([&] { return sources.load() == 1; }));
+        QCOMPARE(tags.load(), 0);
+        adapter.disconnect();
     }
 
     // Real-wire recovery cancellation and bounded refusal; independent of the
