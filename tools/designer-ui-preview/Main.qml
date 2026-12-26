@@ -29,6 +29,7 @@ ApplicationWindow {
  property int logicStage:0
  // P17 design-only mock editor state, isolated from other workspace behavior.
  property var alarmDraft: ({})
+ property var alarmDraftCache: ({})
  property string alarmTrialResult:"未试算"
  property string alarmTrialInput:"4.6"
  property bool alarmTrialKnown:true
@@ -39,13 +40,16 @@ ApplicationWindow {
  function alarmTagInfo(tag){return alarmTags().find(function(t){return t.id===tag})||null}
  function alarmValid(d){let t=alarmTagInfo(d.tag);if(!t)return false;if(t.type==="Bool")return (d.op==="="||d.op==="!=")&&(d.limit==="true"||d.limit==="false");return [">",">=","<","<=","=","!="].indexOf(d.op)>=0&&String(d.limit).trim()!==""&&isFinite(Number(d.limit))}
  function alarmCondition(d){let t=alarmTagInfo(d.tag);return d.tag+" "+d.op+" "+d.limit+(t&&t.unit?" "+t.unit:"")}
- function alarmRows(){let defs=projectKind==="tank"?[["AL-001","储罐高液位"]]:[["AL-001","储罐高液位"],["AL-002","排水泵故障"]];return defs.map(function(r){let draft=alarmDraftIdentity===projectId+"/"+r[0]&&selectedId===r[0]&&hasAlarmDraftEdits();let d=draft?alarmDraft:alarmConfig(r[0]);return [r[0],r[1],alarmCondition(d),(draft?"未确认 · ":"")+(alarmValid(d)?d.severity:"引用缺失 / 待修正")]})}
- function resetAlarmDraft(){if(page!==16||selectedId.indexOf("AL-")!==0)return;alarmDraft=Object.assign({},alarmConfig(selectedId));alarmDraftIdentity=projectId+"/"+selectedId;alarmTrialResult="未试算";let t=alarmTagInfo(alarmDraft.tag);alarmTrialInput=(t&&t.type==="Bool"||alarmDraft.tag==="P-101.Fault")?"true":"4.6";alarmTrialKnown=true}
- function editAlarm(k,v){if(alarmDraftIdentity!==projectId+"/"+selectedId)return;let d=Object.assign({},alarmDraft);d[k]=v;if(k==="tag"){let t=alarmTagInfo(v);if(t&&t.type==="Bool"){d.op="=";d.limit="true";alarmTrialInput="true"}else{d.op=">";d.limit="4.5";alarmTrialInput="4.6"}}alarmDraft=d;alarmTrialResult="未试算"}
+ function alarmRows(){let defs=projectKind==="tank"?[["AL-001","储罐高液位"]]:[["AL-001","储罐高液位"],["AL-002","排水泵故障"]];return defs.map(function(r){let draft=alarmDraftIdentity===projectId+"/"+r[0]&&selectedId===r[0]&&hasAlarmDraftEdits();let d=draft?alarmDraft:alarmConfig(r[0]);return [r[0],r[1],alarmCondition(d),(draft?"未确认 · ":"")+(alarmValid(d)?(!ruleIntentMatches(r[0],d)?"仅试算 / 条件意图不符":d.severity):"引用缺失 / 待修正")]})}
+ function resetAlarmDraft(){if(page!==16||selectedId.indexOf("AL-")!==0)return;clearToast();let k=projectId+"/"+selectedId;alarmDraft=Object.assign({},alarmDraftCache[k]||alarmConfig(selectedId));alarmDraftIdentity=k;alarmTrialResult="未试算";let t=alarmTagInfo(alarmDraft.tag);alarmTrialInput=(t&&t.type==="Bool"||alarmDraft.tag==="P-101.Fault")?"true":"4.6";alarmTrialKnown=true}
+ function cancelAlarmDraft(){let c=Object.assign({},alarmDraftCache);delete c[alarmDraftIdentity];alarmDraftCache=c;resetAlarmDraft()}
+ function editAlarm(k,v){if(alarmDraftIdentity!==projectId+"/"+selectedId)return;clearToast();let d=Object.assign({},alarmDraft);d[k]=v;if(k==="tag"){let t=alarmTagInfo(v);if(t&&t.type==="Bool"){d.op="=";d.limit="true";alarmTrialInput="true"}else{d.op=">";d.limit="4.5";alarmTrialInput="4.6"}}alarmDraft=d;let c=Object.assign({},alarmDraftCache);c[alarmDraftIdentity]=d;alarmDraftCache=c;alarmTrialResult="未试算"}
  function hasAlarmDraftEdits(){return alarmDraftIdentity===projectId+"/"+selectedId&&JSON.stringify(alarmDraft)!==JSON.stringify(alarmConfig(selectedId))}
- function applyAlarm(){if(!alarmValid(alarmDraft))return;let k=projectId+"/alarm/"+selectedId,v=Object.assign({},alarmDraft),a=Object.assign({},stateValues),b=Object.assign({},savedValues);a[k]=v;b[k]=v;stateValues=a;savedValues=b;rememberProject();notify("规则配置已确认 · 仅保留当前会话")}
- function tryAlarm(){let d=alarmDraft,t=alarmTagInfo(d.tag);if(!alarmValid(d)){alarmTrialResult="阻断 · 引用缺失或条件无效";return}if(!alarmTrialKnown){alarmTrialResult="未知 · 输入质量未知";return}let a,b;if(t.type==="Bool"){if(["true","false"].indexOf(alarmTrialInput)<0){alarmTrialResult="阻断 · 请输入 true 或 false";return}a=alarmTrialInput==="true";b=d.limit==="true"}else{if(String(alarmTrialInput).trim()===""||!isFinite(Number(alarmTrialInput))){alarmTrialResult="阻断 · 请输入有效数值";return}a=Number(alarmTrialInput);b=Number(d.limit)}let yes=({">":a>b,">=":a>=b,"<":a<b,"<=":a<=b,"=":a===b,"!=":a!==b})[d.op];alarmTrialResult=yes?"满足条件 · "+d.severity:"不满足条件 · 正常"}
- function alarmInspector(){let d=alarmDraftIdentity===projectId+"/"+selectedId?alarmDraft:alarmConfig(selectedId);let t=alarmTagInfo(d.tag);return [["规则标识",selectedId],["触发 Tag",d.tag],["引用状态",t?"存在 · "+t.type+(t.unit?" / "+t.unit:""):"缺失 · 禁止确认"],["条件",alarmCondition(d)],["级别",d.severity],["确认方式",d.ack],["恢复条件",d.recovery],["试算结果",alarmTrialResult]]}
+ function ruleIntentMatches(id,d){return id==="AL-002"?d.tag==="P-101.Fault"&&d.op==="="&&d.limit==="true":(d.tag==="T-101.Level"||d.tag==="T-102.Level")&&(d.op===">"||d.op===">=")}
+ function alarmConfirmable(){return alarmValid(alarmDraft)&&ruleIntentMatches(selectedId,alarmDraft)}
+ function applyAlarm(){if(!alarmConfirmable())return;let k=projectId+"/alarm/"+selectedId,v=Object.assign({},alarmDraft),a=Object.assign({},stateValues),b=Object.assign({},savedValues);a[k]=v;b[k]=v;stateValues=a;savedValues=b;let c=Object.assign({},alarmDraftCache);delete c[alarmDraftIdentity];alarmDraftCache=c;rememberProject();notify("规则配置已确认 · 仅保留当前会话")}
+ function tryAlarm(){let d=alarmDraft,t=alarmTagInfo(d.tag);if(!alarmValid(d)){alarmTrialResult="阻断 · 引用缺失或条件无效";return}if(!alarmTrialKnown){alarmTrialResult="未知 · 输入质量未知";return}let a,b;if(t.type==="Bool"){if(["true","false"].indexOf(alarmTrialInput)<0){alarmTrialResult="阻断 · 请输入 true 或 false";return}a=alarmTrialInput==="true";b=d.limit==="true"}else{if(String(alarmTrialInput).trim()===""||!isFinite(Number(alarmTrialInput))){alarmTrialResult="阻断 · 请输入有效数值";return}a=Number(alarmTrialInput);b=Number(d.limit)}let yes=({">":a>b,">=":a>=b,"<":a<b,"<=":a<=b,"=":a===b,"!=":a!==b})[d.op];alarmTrialResult=!ruleIntentMatches(selectedId,d)?(yes?"替代条件满足 · 仅试算":"替代条件不满足 · 仅试算"):yes?"满足条件 · "+d.severity:"不满足本条件"}
+ function alarmInspector(){let d=alarmDraftIdentity===projectId+"/"+selectedId?alarmDraft:alarmConfig(selectedId);let t=alarmTagInfo(d.tag);return [["规则标识",selectedId],["触发 Tag",d.tag],["引用状态",t?(!ruleIntentMatches(selectedId,d)?"仅试算 · 条件意图不符": "存在 · "+t.type+(t.unit?" / "+t.unit:"")):"缺失 · 禁止确认"],["条件",alarmCondition(d)],["级别",d.severity],["确认方式",d.ack],["恢复条件",d.recovery],["试算结果",alarmTrialResult]]}
  function mappedTag(tag){return field(projectId+"/mapping/"+tag,"no")==="yes"}
  function mappingStatus(tag){return mappedTag(tag)?"已确认（设计）":"待映射"}
  readonly property string pendingTag:projectKind==="tank"?"T-102.Level":"V-101.Open"
@@ -626,7 +630,7 @@ ApplicationWindow {
     RowLayout{Layout.fillWidth:true;Tag{caption:"离线设计 · 不产生实际告警";tone:"#946b0c"}Item{Layout.fillWidth:true}Btn{objectName:"alarmJumpTrial";text:"条件试算 ↓";onClicked:alarmScroll.jumpToTrial()}Tag{visible:!win.compact;caption:hasAlarmDraftEdits()?"有未确认修改":"配置未修改";tone:hasAlarmDraftEdits()?"#946b0c":"#647589"}}
     Section{heading:"告警规则";Layout.fillWidth:true;contents:[
      Repeater{model:rows(16);ItemRow{objectName:"alarmSelect"+index;Layout.fillWidth:true;caption:modelData[0]+" · "+modelData[1]+(win.compact?"":"  |  "+modelData[2]);detail:modelData[3];picked:selectedId===modelData[0];onClicked:{if(hasAlarmDraftEdits()){switchAlarm.targetId=modelData[0];switchAlarm.targetName=modelData[1];switchAlarm.targetRow=index;switchAlarm.open()}else{selectedRow=index;selectObject(modelData[1],modelData[0])}}}},
-     Txt{text:"已保存的规则配置按工程与规则身份独立保留；离开本页会放弃未确认修改。";color:win.muted;Layout.fillWidth:true;font.pixelSize:11}]}
+     Txt{text:"规则按工程与规则身份独立保留；离开本页保留未确认草稿，仅明确取消才放弃。";color:win.muted;Layout.fillWidth:true;font.pixelSize:11}]}
     GridLayout{columns:win.width>=1600?2:1;columnSpacing:12;rowSpacing:12;Layout.fillWidth:true
     Section{heading:"触发条件";Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;Layout.preferredWidth:win.width>=1600?680:400;contents:[
      Txt{text:"监测 Tag（来自当前工程点位）";font.bold:true},
@@ -638,8 +642,8 @@ ApplicationWindow {
       ColumnLayout{Layout.fillWidth:true;Txt{text:"告警级别"}Choice{objectName:"alarmSeverity";Layout.fillWidth:true;model:["提示","警告","严重"];currentIndex:Math.max(0,model.indexOf(alarmDraft.severity));onActivated:editAlarm("severity",model[currentIndex])}}
       ColumnLayout{Layout.fillWidth:true;Txt{text:"确认方式"}Choice{objectName:"alarmAck";Layout.fillWidth:true;model:["人工确认","自动确认（设计）"];currentIndex:Math.max(0,model.indexOf(alarmDraft.ack));onActivated:editAlarm("ack",model[currentIndex])}}
      },
-     Txt{text:"恢复条件";font.bold:true},Choice{objectName:"alarmRecovery";Layout.fillWidth:true;model:["条件解除","条件解除并人工确认"];currentIndex:Math.max(0,model.indexOf(alarmDraft.recovery));onActivated:editAlarm("recovery",model[currentIndex])},
-     RowLayout{Layout.fillWidth:true;Item{Layout.fillWidth:true}Btn{objectName:"alarmCancel";text:"取消修改";enabled:hasAlarmDraftEdits();onClicked:resetAlarmDraft()}Btn{objectName:"alarmApply";text:"确认配置";primary:true;enabled:hasAlarmDraftEdits()&&alarmValid(alarmDraft);onClicked:applyAlarm()}}]}
+     Text{visible:!ruleIntentMatches(selectedId,alarmDraft);text:selectedId==="AL-002"?"替代条件仅用于试算。P-101.Fault 尚缺失，不能确认排水泵故障规则。":"替代条件仅用于试算。储罐高液位规则要求储罐液位 Tag 与高限比较方式，当前不能确认。";font.family:"Noto Sans CJK SC";font.pixelSize:13;color:"#ad4f31";wrapMode:Text.Wrap;Layout.fillWidth:true},Txt{text:"恢复条件";font.bold:true},Choice{objectName:"alarmRecovery";Layout.fillWidth:true;model:["条件解除","条件解除并人工确认"];currentIndex:Math.max(0,model.indexOf(alarmDraft.recovery));onActivated:editAlarm("recovery",model[currentIndex])},
+     RowLayout{Layout.fillWidth:true;Item{Layout.fillWidth:true}Btn{objectName:"alarmCancel";text:"取消修改";enabled:hasAlarmDraftEdits();onClicked:cancelAlarmDraft()}Btn{objectName:"alarmApply";text:"确认配置";primary:true;enabled:hasAlarmDraftEdits()&&alarmConfirmable();onClicked:applyAlarm()}}]}
     Section{id:trialSection;heading:"条件试算";Layout.fillWidth:true;Layout.alignment:Qt.AlignTop;Layout.preferredWidth:win.width>=1600?420:400;contents:[
      Txt{text:alarmCondition(alarmDraft);font.bold:true;Layout.fillWidth:true},Text{text:"用设计态输入验证条件表达式。不连接运行环境、不发出告警或动作。";font.family:"Noto Sans CJK SC";font.pixelSize:13;wrapMode:Text.Wrap;color:win.muted;Layout.fillWidth:true},
      RowLayout{Layout.fillWidth:true;Txt{text:"输入质量"}Choice{objectName:"alarmQuality";Layout.fillWidth:true;model:["已知","未知"];currentIndex:alarmTrialKnown?0:1;onActivated:{alarmTrialKnown=currentIndex===0;alarmTrialResult="未试算"}}},
@@ -648,7 +652,7 @@ ApplicationWindow {
     ]}
    }
    }
-   Dialog{id:switchAlarm;objectName:"alarmSwitchDialog";modal:true;anchors.centerIn:parent;width:Math.min(380,win.width-30);title:"切换告警规则";property string targetId:"";property string targetName:"";property int targetRow:0;standardButtons:Dialog.Ok|Dialog.Cancel;Component.onCompleted:{standardButton(Dialog.Ok).text="放弃并切换";standardButton(Dialog.Ok).objectName="alarmSwitchConfirm";standardButton(Dialog.Cancel).text="继续编辑";standardButton(Dialog.Cancel).objectName="alarmSwitchCancel"} contentItem:Txt{text:"当前规则有未确认修改。放弃修改并切换？";wrapMode:Text.Wrap} onAccepted:{selectedRow=targetRow;selectObject(targetName,targetId)}}
+   Dialog{id:switchAlarm;objectName:"alarmSwitchDialog";modal:true;anchors.centerIn:parent;width:Math.min(380,win.width-30);title:"切换告警规则";property string targetId:"";property string targetName:"";property int targetRow:0;standardButtons:Dialog.Ok|Dialog.Cancel;Component.onCompleted:{standardButton(Dialog.Ok).text="放弃并切换";standardButton(Dialog.Ok).objectName="alarmSwitchConfirm";standardButton(Dialog.Cancel).text="继续编辑";standardButton(Dialog.Cancel).objectName="alarmSwitchCancel"} contentItem:Txt{text:"当前规则有未确认修改。放弃修改并切换？";wrapMode:Text.Wrap} onAccepted:{cancelAlarmDraft();selectedRow=targetRow;selectObject(targetName,targetId)}}
   }
  }
  Component{id:diagnosticEditor
