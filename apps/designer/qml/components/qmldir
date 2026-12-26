@@ -6,6 +6,7 @@ HyBindingActionPrototype 1.0 HyBindingActionPrototype.qml
 HyBindingsActionsPanel 1.0 HyBindingsActionsPanel.qml
 HyBottomPanel 1.0 HyBottomPanel.qml
 HyCanvasPanel 1.0 HyCanvasPanel.qml
+HyCapabilityUnavailablePage 1.0 HyCapabilityUnavailablePage.qml
 HyContextTree 1.0 HyContextTree.qml
 HyCanvasToolbar 1.0 HyCanvasToolbar.qml
 HyComponentHost 1.0 HyComponentHost.qml
