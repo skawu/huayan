@@ -120,7 +120,7 @@ bool topicMatches(const QString& filter, const QString& topic)
     return f.size() == t.size();
 }
 
-QByteArray encodePublish(const QString& topic, const QByteArray& payload)
+QByteArray encodePublish(const QString& topic, const QByteArray& payload, bool retained = false)
 {
     const QByteArray t = topic.toUtf8();
     QByteArray body;
@@ -130,7 +130,7 @@ QByteArray encodePublish(const QString& topic, const QByteArray& payload)
     body.append(payload);
 
     QByteArray packet;
-    packet.append(static_cast<char>(0x30));  // PUBLISH, QoS0, no retain
+    packet.append(static_cast<char>(retained ? 0x31 : 0x30));  // PUBLISH, QoS0
     packet.append(encodeRemainingLength(body.size()));
     packet.append(body);
     return packet;
@@ -186,6 +186,16 @@ public:
     {
         route(topic, payload);
     }
+
+    // Send a broker replay after the subscription is established, so the
+    // actual retained wire flag reaches a live Paho session.
+    void publishRetainedReplay(const QString& topic, const QByteArray& payload)
+    {
+        route(topic, payload, true);
+    }
+
+    // CONNACK and PINGRESP still operate; withhold just one SUBACK.
+    void withholdNextSubscribeAck() { m_withholdNextSubAck = true; }
 
 private:
     struct Client {
@@ -261,6 +271,10 @@ private:
             client->socket->write(QByteArray::fromHex("20020000"));
             break;
         case 8: {  // SUBSCRIBE -> SUBACK
+            if (m_withholdNextSubAck) {
+                m_withholdNextSubAck = false;
+                break;
+            }
             if (body.size() < 2) {
                 break;
             }
@@ -337,9 +351,9 @@ private:
         }
     }
 
-    void route(const QString& topic, const QByteArray& payload)
+    void route(const QString& topic, const QByteArray& payload, bool retained = false)
     {
-        const QByteArray frame = encodePublish(topic, payload);
+        const QByteArray frame = encodePublish(topic, payload, retained);
         const auto snapshot = m_clients;
         for (Client* client : snapshot) {
             if (!m_clients.contains(client) || !client->subscribed) {
@@ -356,6 +370,7 @@ private:
 
     QTcpServer m_server;
     QList<Client*> m_clients;
+    bool m_withholdNextSubAck = false;
 };
 
 TagConnectivity mapConnectionState(int state)
@@ -1462,8 +1477,9 @@ private slots:
         bridge.connectToBroker();
         QVERIFY(waitFor([&] { return bridge.isConnected(); }));
         const auto originalGeneration = adapter->sessionGeneration();
-        broker.publish(QStringLiteral("huayan/v1/tags/flow_rate"),
-                       R"({"v":3.25,"q":0,"ts":1700000200000})");
+        // Initial connection keeps its established retained-value behavior.
+        broker.publishRetainedReplay(QStringLiteral("huayan/v1/tags/flow_rate"),
+                                     R"({"v":3.25,"q":0,"ts":1700000200000})");
         QVERIFY(waitFor([&] { return authority.getTagValue(tag).toDouble() == 3.25; }));
         QCOMPARE(stateString(&authority, tag, "freshness"), QStringLiteral("fresh"));
         broker.dropClients();
@@ -1473,6 +1489,12 @@ private slots:
         QVERIFY(adapter->sessionGeneration() > originalGeneration);
         QCOMPARE(stateString(&authority, tag, "freshness"), QStringLiteral("stale"));
         QCOMPARE(authority.getTagValue(tag).toDouble(), 3.25);
+        broker.publishRetainedReplay(QStringLiteral("huayan/v1/tags/flow_rate"),
+                                     R"({"v":99.0,"q":0,"ts":1700000000000})");
+        broker.publish(QStringLiteral("huayan/v1/tags/flow_rate"), "{}");
+        QTest::qWait(300);
+        QCOMPARE(authority.getTagValue(tag).toDouble(), 3.25);
+        QCOMPARE(stateString(&authority, tag, "freshness"), QStringLiteral("stale"));
         broker.publish(QStringLiteral("huayan/v1/tags/flow_rate"),
                        R"({"v":4.5,"q":0,"ts":1700000201000})");
         QVERIFY(waitFor([&] { return authority.getTagValue(tag).toDouble() == 4.5
@@ -1544,11 +1566,115 @@ private slots:
                     bridge.disconnectFromBroker();
                 }
             });
+        int lastProjectedState = -1;
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &bridge,
+            [&](int state) { lastProjectedState = state; }); // later observer
         bridge.connectToBroker();
         QVERIFY(stopped);
+        QCOMPARE(lastProjectedState, static_cast<int>(msg::ConnectionState::Disconnected));
         QTest::qWait(600);
         QVERIFY(!bridge.isConnected());
         QVERIFY(!adapter->isConnected());
+    }
+
+    void authorityTransitionRejectsReentrantOldOrInheritedConnection()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        namespace msg = huayan::runtime::messaging;
+        MiniMqttBroker oldBroker, replacementBroker;
+        QVERIFY(oldBroker.start());
+        QVERIFY(replacementBroker.start());
+        auto adapter = std::make_shared<Adapter>();
+        Bridge bridge(adapter);
+        const auto oldEndpoint = QStringLiteral("tcp://127.0.0.1:%1").arg(oldBroker.port());
+        const auto replacement = QStringLiteral("tcp://127.0.0.1:%1").arg(replacementBroker.port());
+        bridge.enforcePackageBrokerAuthorization(oldEndpoint);
+        int connecting = 0;
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &bridge,
+            [&](int state) {
+                if (state == static_cast<int>(msg::ConnectionState::Connecting))
+                    ++connecting;
+                if (state == static_cast<int>(msg::ConnectionState::Disconnected)) {
+                    // Reentrant observer tries to reuse the old authority.
+                    bridge.setBrokerUrl(oldEndpoint);
+                    bridge.connectToBroker();
+                }
+            });
+        QObject::connect(&bridge, &Bridge::brokerAuthorizationChanged, &bridge,
+            [&] { bridge.connectToBroker(); });
+        bridge.connectToBroker();
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        QCOMPARE(connecting, 1);
+        bridge.enforcePackageBrokerAuthorization(QString());
+        QVERIFY(!bridge.approvedBrokerConfigured());
+        QCOMPARE(bridge.brokerUrl(), QString());
+        QTest::qWait(750);
+        QVERIFY(!bridge.isConnected());
+        QCOMPARE(connecting, 1);
+        bridge.enforcePackageBrokerAuthorization(replacement);
+        QCOMPARE(bridge.brokerUrl(), replacement);
+        QTest::qWait(750);
+        QVERIFY(!bridge.isConnected());
+        QCOMPARE(connecting, 1);
+        bridge.connectToBroker(); // only a fresh explicit request adopts new authority
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        QCOMPARE(connecting, 2);
+        int samples = 0;
+        QObject::connect(&bridge, &Bridge::tagUpdated, &bridge,
+            [&](const QString&, double, int, qint64) { ++samples; });
+        oldBroker.publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                          R"({"v":12.0,"q":0,"ts":1700000000000})");
+        QTest::qWait(250);
+        QCOMPARE(samples, 0);
+        replacementBroker.publish(QStringLiteral("huayan/v1/tags/flow_rate"),
+                                  R"({"v":13.0,"q":0,"ts":1700000000001})");
+        QVERIFY(waitFor([&] { return samples == 1; }));
+    }
+
+    void missingSubscriptionAckHasFullAttemptDeadline()
+    {
+        using Bridge = huayan::dashboard::MqttDataBridge;
+        using Adapter = huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter;
+        namespace msg = huayan::runtime::messaging;
+        MiniMqttBroker broker;
+        QVERIFY(broker.start());
+        auto adapter = std::make_shared<Adapter>();
+        Bridge bridge(adapter);
+        bridge.enforcePackageBrokerAuthorization(
+            QStringLiteral("tcp://127.0.0.1:%1").arg(broker.port()));
+        int connecting = 0;
+        int errors = 0;
+        QObject::connect(&bridge, &Bridge::runtimeConnectionStateChanged, &bridge,
+            [&](int state) {
+                if (state == static_cast<int>(msg::ConnectionState::Connecting))
+                    ++connecting;
+                if (state == static_cast<int>(msg::ConnectionState::Error))
+                    ++errors;
+            });
+        // Positive CONNACK, one of the full subscription set withheld; the
+        // initial attempt must terminate instead of claiming or retrying it.
+        broker.withholdNextSubscribeAck();
+        bridge.connectToBroker();
+        QVERIFY(waitFor([&] { return adapter->connectSuccessCallbackCount() >= 1; }));
+        QVERIFY(!bridge.isConnected());
+        QVERIFY2(waitFor([&] { return errors == 1; }, 12000),
+                 "full attempt must terminate despite missing SUBACK");
+        QTest::qWait(1000);
+        QCOMPARE(connecting, 1);
+        QVERIFY(!bridge.isConnected());
+
+        bridge.connectToBroker();
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }));
+        QCOMPARE(connecting, 2);
+        // On a genuinely established session's loss the first automatic
+        // attempt has a withheld ACK; a later retry must reach a true session.
+        broker.withholdNextSubscribeAck();
+        broker.dropClients();
+        QVERIFY(waitFor([&] { return errors == 2; }, 14000));
+        QVERIFY(waitFor([&] { return bridge.isConnected(); }, 14000));
+        QCOMPARE(connecting, 4);
+        QCOMPARE(errors, 2);
     }
 
     void unavailableRecoveredEndpointHasFiniteAttemptsAndNoFallback()
