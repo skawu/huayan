@@ -1,6 +1,7 @@
 /// Huayan — Runtime dashboard MQTT projection bridge implementation.
 
 #include "MqttDataBridge.h"
+#include "core/services/runtimedatabridge.h"
 
 #include <QDateTime>
 #include <QRandomGenerator>
@@ -24,6 +25,25 @@ MqttDataBridge::MqttDataBridge(
     : QObject(parent)
     , m_brokerUri("tcp://localhost:1883")
     , m_port(std::move(port))
+{
+    initialize();
+}
+
+MqttDataBridge::MqttDataBridge(
+    std::shared_ptr<msg::IRuntimeMessagingPort> port,
+    std::shared_ptr<const std::set<std::string>> acceptedTagDomain,
+    RuntimeDataBridge *authority, QObject *parent)
+    : QObject(parent)
+    , m_brokerUri("tcp://localhost:1883")
+    , m_port(std::move(port))
+    , m_acceptedTagDomain(acceptedTagDomain ? std::move(acceptedTagDomain)
+        : std::make_shared<const std::set<std::string>>())
+    , m_tagAuthority(authority)
+{
+    initialize();
+}
+
+void MqttDataBridge::initialize()
 {
     mockTimer_ = new QTimer(this);
     mockTimer_->setInterval(1000);
@@ -92,7 +112,8 @@ void MqttDataBridge::detachPortSinks()
 
 void MqttDataBridge::deliverTagUpdate(const msg::TagUpdate &update)
 {
-    if (sinksDetached_.load(std::memory_order_acquire))
+    if (sinksDetached_.load(std::memory_order_acquire)
+        || (m_acceptedTagDomain && !m_acceptedTagDomain->contains(update.tagPath)))
         return;
     const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     if (QThread::currentThread() != thread()) {
@@ -150,10 +171,11 @@ void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
     if (m_retiringTransport || m_teardownPending || !m_sessionRequested || m_mockMode
         || !endpointAuthorized() || !m_connected || !m_port || !m_port->isConnected())
         return;
-    // Real transport samples are projection-only here. Keeping a second real
-    // tag cache would split Runtime truth between MqttDataBridge and
-    // RuntimeDataBridge/ITagService. The existing tagUpdated handoff is the only
-    // real-data path into the canonical Runtime authority.
+    // The production adapter filters the same immutable domain before queuing
+    // a sample. Check again here: a future/test port cannot grow recovery
+    // bookkeeping or write outside the admitted Runtime engineering domain.
+    if (m_acceptedTagDomain && !m_acceptedTagDomain->contains(update.tagPath))
+        return;
     const QString tagPath = QString::fromStdString(update.tagPath);
     if (m_recoveryGeneration) {
         if (update.retainedReplay)
@@ -162,10 +184,101 @@ void MqttDataBridge::onPortTagUpdate(const msg::TagUpdate &update)
             qWarning() << "MqttDataBridge: invalid live sample during recovery; awaiting valid data";
             return;
         }
-        if (update.validPayload)
-            m_recoveredLiveTags.insert(tagPath);
     }
-    emit tagUpdated(tagPath, update.value, update.quality, update.timestamp);
+    double projectedValue = update.value;
+    bool numericProjection = true;
+    int projectedQuality = update.quality;
+    if (m_acceptedTagDomain) {
+        // This path is on the QObject owner thread, not the Paho callback.
+        // The single authority decides acceptance; no transport cache can
+        // impersonate its last value, including late retained/malformed wire
+        // deliveries. Read the actual stored QVariant, preserving typed values.
+        if (!m_tagAuthority || !m_tagAuthority->hasTag(tagPath))
+            return;
+        const auto info = m_tagAuthority->getTagInfo(tagPath);
+        QVariant value(update.value);
+        if (update.validPayload && info.value(QStringLiteral("dataType")).toString() == QStringLiteral("int")) {
+            // The transport contract is double. Preserve the existing ordinary
+            // fractional-to-int Qt conversion, but never accept overflow or an
+            // integer beyond the exactly representable wire range as Fresh.
+            if (!std::isfinite(update.value)
+                || update.value < -9007199254740991.0 || update.value > 9007199254740991.0) {
+                qWarning() << "MqttDataBridge: numeric sample outside registered integer range";
+                return;
+            }
+            bool convertible = false;
+            const auto converted = value.toLongLong(&convertible);
+            if (!convertible || converted < -9007199254740991LL || converted > 9007199254740991LL) {
+                qWarning() << "MqttDataBridge: numeric sample outside registered integer range";
+                return;
+            }
+        }
+        if (!update.validPayload) {
+            // Malformed input is not a first observation or a fresh update of
+            // stale data. Preserve the existing Bad-quality compatibility only
+            // while a real accepted sample is still observed and fresh.
+            if (info.value(QStringLiteral("observation")).toString() != QStringLiteral("observed")
+                || info.value(QStringLiteral("freshness")).toString() != QStringLiteral("fresh")) {
+                qWarning() << "MqttDataBridge: invalid sample without a fresh observed value";
+                return;
+            }
+            value = info.value(QStringLiteral("value"));
+            if (!value.isValid())
+                return;
+            projectedQuality = static_cast<int>(msg::TagQuality::Bad);
+        }
+        const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
+        if (!m_tagAuthority->applySample(tagPath, value, projectedQuality,
+                                         update.timestamp, QStringLiteral("mqtt")))
+            return;
+        // Authority notifications can re-enter stop/revoke synchronously.
+        // Do not let an accepted old sample mark a new generation recovered.
+        if (epoch != sinkEpoch_.load(std::memory_order_acquire)
+            || !m_sessionRequested || !endpointAuthorized() || !m_connected
+            || !m_port || !m_port->isConnected() || !m_tagAuthority)
+            return;
+
+        // Public sample projection is numeric-only. The actual committed
+        // typed value may differ from the wire double (int/bool); never
+        // fabricate a numeric result for nonnumeric or lossy values.
+        const QVariant committed = m_tagAuthority->getTagInfo(tagPath).value(QStringLiteral("value"));
+        switch (committed.metaType().id()) {
+        case QMetaType::Bool:
+            projectedValue = committed.toBool() ? 1.0 : 0.0;
+            break;
+        case QMetaType::Int:
+        case QMetaType::UInt:
+            projectedValue = committed.toDouble();
+            break;
+        case QMetaType::LongLong: {
+            const auto v = committed.toLongLong();
+            numericProjection = v >= -9007199254740991LL && v <= 9007199254740991LL;
+            projectedValue = static_cast<double>(v);
+            break;
+        }
+        case QMetaType::ULongLong: {
+            const auto v = committed.toULongLong();
+            numericProjection = v <= 9007199254740991ULL;
+            projectedValue = static_cast<double>(v);
+            break;
+        }
+        case QMetaType::Double:
+        case QMetaType::Float:
+            projectedValue = committed.toDouble();
+            numericProjection = std::isfinite(projectedValue);
+            break;
+        default:
+            numericProjection = false;
+        }
+    }
+    // Legacy raw-port bridge consumers keep old projection compatibility.
+    // Scoped Runtime marks recovery only after the authoritative acceptance.
+    if (m_recoveryGeneration && update.validPayload)
+        m_recoveredLiveTags.insert(tagPath);
+    // The S0 monitor's existing numeric projection remains supported; an
+    // invalid non-numeric authority value is never fabricated as numeric zero.
+    if (numericProjection)
+        emit tagUpdated(tagPath, projectedValue, projectedQuality, update.timestamp);
     if (qEnvironmentVariable("HUAYAN_MQTT_TRACE_SUBSCRIPTIONS") == QStringLiteral("1"))
         qInfo() << "[mqtt-bridge] phase=TAG_PROJECTED"
                 << "quality=" << update.quality

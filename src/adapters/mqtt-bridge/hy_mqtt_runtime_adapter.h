@@ -19,6 +19,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 
 namespace huayan::adapters::mqtt_bridge {
@@ -28,6 +29,11 @@ class HyMqttRuntimeAdapter final
     : public runtime::messaging::IRuntimeMessagingPort {
 public:
     HyMqttRuntimeAdapter();
+    /// Runtime composition supplies the exact immutable registered tag domain.
+    /// An empty domain admits no tags; the default constructor retains the
+    /// legacy raw-port compatibility path. Never replace an active domain.
+    explicit HyMqttRuntimeAdapter(
+        std::shared_ptr<const std::set<std::string>> acceptedTagDomain);
     ~HyMqttRuntimeAdapter() override;
 
     HyMqttRuntimeAdapter(const HyMqttRuntimeAdapter &) = delete;

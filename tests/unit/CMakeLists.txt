@@ -110,7 +110,7 @@ if(HUAYAN_BUILD_MQTT)
     # paho.mqtt.**c** async library (the repository vendors paho.mqtt.c only).
     include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
     huayan_resolve_paho_mqtt(PAHO_C_TEST_TARGET)
-    target_link_libraries(test_mqtt_boundary PRIVATE ${PAHO_C_TEST_TARGET})
+    target_link_libraries(test_mqtt_boundary PRIVATE ${PAHO_C_TEST_TARGET} rapidjson)
     target_compile_definitions(test_mqtt_boundary PRIVATE HUAYAN_MQTT_ADAPTER=1)
 
     target_compile_definitions(test_mqtt_boundary
@@ -204,7 +204,7 @@ target_include_directories(test_runtime_mqtt_live_link
 if(HUAYAN_BUILD_MQTT)
     include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
     huayan_resolve_paho_mqtt(PAHO_LIVE_LINK_TEST_TARGET)
-    target_link_libraries(test_runtime_mqtt_live_link PRIVATE ${PAHO_LIVE_LINK_TEST_TARGET})
+    target_link_libraries(test_runtime_mqtt_live_link PRIVATE ${PAHO_LIVE_LINK_TEST_TARGET} rapidjson)
     target_compile_definitions(test_runtime_mqtt_live_link PRIVATE HUAYAN_MQTT_ADAPTER=1)
 else()
     target_compile_definitions(test_runtime_mqtt_live_link PRIVATE HUAYAN_MQTT_ADAPTER=0)
@@ -262,7 +262,7 @@ if(HUAYAN_BUILD_MQTT)
     )
     include("${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake")
     huayan_resolve_paho_mqtt(PAHO_PKG_VERTICAL_TEST_TARGET)
-    target_link_libraries(test_runtime_package_vertical PRIVATE ${PAHO_PKG_VERTICAL_TEST_TARGET})
+    target_link_libraries(test_runtime_package_vertical PRIVATE ${PAHO_PKG_VERTICAL_TEST_TARGET} rapidjson)
     target_compile_definitions(test_runtime_package_vertical
         PRIVATE
         HUAYAN_MQTT_ADAPTER=1

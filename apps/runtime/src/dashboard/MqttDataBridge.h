@@ -13,15 +13,19 @@
 #include <QHash>
 #include <QSet>
 #include <QMutex>
+#include <QPointer>
 #include <QVector>
 #include <QQmlEngine>
 #include <QJSEngine>
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <set>
 #include <string>
 
 #include <huayan/runtime/messaging/IRuntimeMessagingPort.h>
+
+class RuntimeDataBridge;
 
 namespace huayan {
 namespace dashboard {
@@ -67,6 +71,13 @@ public:
     explicit MqttDataBridge(
         std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port,
         QObject *parent = nullptr);
+    /// Internal Runtime composition: project directly to the one registered
+    /// authority, and only announce a valid accepted sample as recovered.
+    /// The immutable domain must be shared with the concrete transport.
+    MqttDataBridge(
+        std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> port,
+        std::shared_ptr<const std::set<std::string>> acceptedTagDomain,
+        RuntimeDataBridge *authority, QObject *parent = nullptr);
     ~MqttDataBridge() override;
 
     MqttDataBridge(const MqttDataBridge&) = delete;
@@ -126,6 +137,7 @@ private slots:
     void onMockTimerTick();
 
 private:
+    void initialize();
     void wirePortSinks();
     bool endpointAuthorized() const;
     void startConnectionAttempt();
@@ -154,6 +166,8 @@ private:
     bool m_mockMode = false;
     bool m_connected = false;
     std::shared_ptr<huayan::runtime::messaging::IRuntimeMessagingPort> m_port;
+    const std::shared_ptr<const std::set<std::string>> m_acceptedTagDomain;
+    QPointer<RuntimeDataBridge> m_tagAuthority;
     std::atomic<bool> sinksDetached_{false};
     std::atomic<unsigned long long> sinkEpoch_{0};
 
