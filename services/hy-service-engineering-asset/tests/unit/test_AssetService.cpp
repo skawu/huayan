@@ -3,6 +3,9 @@
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -36,6 +39,39 @@ std::filesystem::path makeTempRoot(const char* suffix)
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
     return root;
+}
+
+std::string readBytes(const std::filesystem::path& file)
+{
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("test fixture cannot be opened: " + file.string());
+    }
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// Compare full bytes, relative names and directory structure: stronger than an
+// existence-only check and protects both the project and repository fixtures.
+std::map<std::string, std::string> snapshot(const std::filesystem::path& root)
+{
+    std::map<std::string, std::string> files;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(root)) {
+        const auto relative = entry.path().lexically_relative(root).generic_string();
+        files.emplace(relative + (entry.is_directory() ? "/" : ""),
+                      entry.is_directory() ? std::string{} : readBytes(entry.path()));
+    }
+    return files;
+}
+
+bool hasCode(const huayan::domain::engineering::AssetPackageValidationResult& result,
+             std::string_view code)
+{
+    for (const auto& item : result.items) {
+        if (item.code == code) {
+            return true;
+        }
+    }
+    return false;
 }
 
 huayan::service::engineeringasset::AssetServiceImpl makeService(const std::filesystem::path& root)
@@ -273,6 +309,9 @@ int main()
         check(inst.targetProjectId == "project-1", "targetProjectId 正确");
         check(!inst.assetReferenceJson.empty(), "assetReferenceJson 非空");
         check(!inst.modelFragmentsJson.empty(), "modelFragmentsJson 非空");
+        check(inst.warnings.size() == 1 &&
+                  inst.warnings.front().code == "ASSET_RECORD_VALIDATION_ONLY",
+              "实例化计划保留仓储校验边界警告");
         std::filesystem::remove_all(root);
     }
 
@@ -402,6 +441,149 @@ int main()
             instFailed = containsCode(ex.what(), "ASSET_INSTANTIATION_FAILED");
         }
         check(instFailed, "instantiate 抛出 ASSET_INSTANTIATION_FAILED");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 18: 真泵与真只读输送组件的仓储记录只读预检 ────────
+    {
+        std::cout << "\n[Test 18] 泵站与只读输送套件记录及Manifest整包拒绝\n";
+        using namespace huayan::domain::engineering;
+        const auto root = makeTempRoot("t18");
+        const auto assetsRoot = std::filesystem::path(HUAYAN_ASSET_FIXTURE_ROOT);
+        const auto pumpKit = readBytes(assetsRoot / "kits/kit.pump-station-monitoring.json");
+        const auto conveyorKit = readBytes(assetsRoot / "kits/kit.conveyor.monitoring-readonly.json");
+        check(pumpKit.find("component.industrial.pump") != std::string::npos &&
+                  pumpKit.find("component.industrial.metric-card") != std::string::npos,
+              "真泵站套件组件引用");
+        check(conveyorKit.find("component.industrial.belt-conveyor") != std::string::npos &&
+                  conveyorKit.find("component.industrial.motor") != std::string::npos &&
+                  conveyorKit.find("component.industrial.pump") == std::string::npos,
+              "真实只读输送套件不是泵替代");
+        std::ofstream(root / "original.hy", std::ios::binary) << "untouched-project-fixture";
+        auto repository = std::make_unique<huayan::infrastructure::engineering::AssetRepository>(root / "assets");
+        auto* repo = repository.get();
+        const auto addComponent = [&](const std::string& name) {
+            EngineeringAsset asset;
+            asset.assetId = "component.industrial." + name;
+            asset.assetVersion = "0.1.0";
+            asset.assetType = "component-asset";
+            asset.assetName = name;
+            asset.status = "released";
+            asset.modelPayloadJson = readBytes(assetsRoot / "components" /
+                                               ("component.industrial-" + name + ".json"));
+            check(asset.modelPayloadJson.find("\"id\": \"" + asset.assetId + "\"") != std::string::npos &&
+                      asset.modelPayloadJson.find("\"version\": \"0.1.0\"") != std::string::npos,
+                  "真实定义与仓储身份和版本一致");
+            (void)repo->createAsset(asset);
+            return AssetManifestItem{asset.assetId, asset.assetVersion, asset.assetType};
+        };
+        const std::vector<AssetManifestItem> pumpRefs{addComponent("pump"), addComponent("metric-card")};
+        const std::vector<AssetManifestItem> conveyorRefs{addComponent("belt-conveyor"), addComponent("motor")};
+        auto svc = huayan::service::engineeringasset::AssetServiceImpl(std::move(repository));
+        const auto pump = svc.createAssetPackage("泵站", "device-kit", pumpRefs, "tester");
+        const auto conveyor = svc.createAssetPackage("主运输只读", "device-kit", conveyorRefs, "tester");
+        const auto before = snapshot(root);
+        const auto pumpResult = svc.validateAssetPackage(pump.packageId);
+        const auto conveyorResult = svc.validateAssetPackage(conveyor.packageId);
+        check(pumpResult.passed && conveyorResult.passed, "两异质套件仓储记录合法");
+        check(hasCode(pumpResult, "ASSET_RECORD_VALIDATION_ONLY") &&
+                  hasCode(conveyorResult, "ASSET_RECORD_VALIDATION_ONLY"),
+              "不把仓储校验标成物理资产包通过");
+        check(snapshot(root) == before, "正例未写工程或仓储");
+        const auto expectReject = [&](const AssetPackage& candidate, std::string_view code,
+                                      const char* label) {
+            (void)repo->saveAssetPackage(candidate, candidate.packageVersion);
+            const auto original = snapshot(root);
+            const auto invalid = svc.validateAssetPackage(candidate.packageId);
+            check(!invalid.passed && hasCode(invalid, code), label);
+            bool refused = false;
+            try {
+                (void)svc.instantiateAssetPackage(candidate.packageId, candidate.packageVersion,
+                                                   "project-1", "tester");
+            } catch (const std::exception& ex) {
+                refused = containsCode(ex.what(), "ASSET_INSTANTIATION_FAILED");
+            }
+            check(refused, "整包实例化入口拒绝");
+            check(snapshot(root) == original, "负例未写工程或仓储");
+        };
+        auto invalid = pump;
+        invalid.manifest.assets.pop_back();
+        expectReject(invalid, "ASSET_MANIFEST_CONFLICT", "缺失Manifest成员拒绝");
+        invalid = pump;
+        invalid.status = "deprecated";
+        expectReject(invalid, "ASSET_STATE_CONFLICT", "已废弃包整包拒绝");
+        invalid = pump;
+        invalid.manifest.packageId = conveyor.packageId;
+        expectReject(invalid, "ASSET_MANIFEST_CONFLICT", "Manifest身份冲突拒绝");
+        invalid = pump;
+        invalid.assetRefs.push_back(invalid.assetRefs.front());
+        invalid.manifest.assets = invalid.assetRefs;
+        expectReject(invalid, "ASSET_MANIFEST_CONFLICT", "重复成员身份拒绝");
+        invalid = pump;
+        invalid.assetRefs[0].assetType = "object-template";
+        invalid.manifest.assets = invalid.assetRefs;
+        expectReject(invalid, "ASSET_MANIFEST_CONFLICT", "仓储类型冲突拒绝");
+        invalid = pump;
+        invalid.assetRefs[0].assetVersion.clear();
+        invalid.manifest.assets = invalid.assetRefs;
+        expectReject(invalid, "ASSET_PACKAGE_INVALID", "未钉版本拒绝");
+        invalid = pump;
+        invalid.manifest.dependencies.push_back({"asset", "missing-asset", "0.1.0", true});
+        expectReject(invalid, "ASSET_DEPENDENCY_MISSING", "Manifest依赖缺失拒绝");
+        invalid = pump;
+        invalid.manifest.contentHash = std::string(64, '0');
+        expectReject(invalid, "ASSET_INTEGRITY_NOT_VERIFIED", "声明但不可核证的内容摘要拒绝");
+        invalid = conveyor;
+        invalid.manifest.resources.push_back({"resource.unverified", "0.1.0", "icon"});
+        expectReject(invalid, "ASSET_RESOURCE_NOT_VERIFIED", "不可核证的资源拒绝");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 19: 实际仓储依赖闭包、版本、循环、状态 ────────────
+    {
+        std::cout << "\n[Test 19] 依赖闭包及循环 fail-closed\n";
+        const auto root = makeTempRoot("t19");
+        auto repository = std::make_unique<huayan::infrastructure::engineering::AssetRepository>(root);
+        auto* repo = repository.get();
+        auto svc = huayan::service::engineeringasset::AssetServiceImpl(std::move(repository));
+        auto a = svc.createAsset("A", "component-asset", "{}", "tester");
+        auto b = svc.createAsset("B", "component-asset", "{}", "tester");
+        auto c = svc.createAsset("C", "component-asset", "{}", "tester");
+        a.dependencies = {{"asset", b.assetId, b.assetVersion, true}};
+        b.dependencies = {{"asset", c.assetId, c.assetVersion, true}};
+        (void)repo->saveAsset(a, a.assetVersion);
+        (void)repo->saveAsset(b, b.assetVersion);
+        const auto pkg = svc.createAssetPackage("Dependency Kit", "device-kit",
+                                               {{a.assetId, a.assetVersion, a.assetType}}, "tester");
+        const auto verify = [&](const char* label, bool passed, std::string_view code = {}) {
+            const auto before = snapshot(root);
+            const auto result = svc.validateAssetPackage(pkg.packageId);
+            check(result.passed == passed && (code.empty() || hasCode(result, code)), label);
+            check(snapshot(root) == before, "依赖预检不写仓储");
+        };
+        verify("递归依赖已钉版本且存在", true);
+        b.dependencies[0].targetVersion = "9.9.9";
+        (void)repo->saveAsset(b, b.assetVersion);
+        verify("传递依赖版本冲突拒绝", false, "ASSET_VERSION_CONFLICT");
+        b.dependencies[0] = {"asset", "missing-optional", "1.0.0", false};
+        (void)repo->saveAsset(b, b.assetVersion);
+        verify("缺少明确可选依赖不阻断", true);
+        b.dependencies[0].required = true;
+        (void)repo->saveAsset(b, b.assetVersion);
+        verify("传递必需依赖缺失拒绝", false, "ASSET_DEPENDENCY_MISSING");
+        b.dependencies[0] = {"unknown-type", c.assetId, c.assetVersion, true};
+        (void)repo->saveAsset(b, b.assetVersion);
+        verify("未知必需依赖类型拒绝", false, "ASSET_DEPENDENCY_UNSUPPORTED");
+        b.dependencies[0].required = false;
+        (void)repo->saveAsset(b, b.assetVersion);
+        verify("未知可选类型也不得静默接受", false, "ASSET_DEPENDENCY_UNSUPPORTED");
+        b.dependencies[0] = {"asset", a.assetId, a.assetVersion, true};
+        (void)repo->saveAsset(b, b.assetVersion);
+        verify("循环依赖拒绝", false, "ASSET_DEPENDENCY_CYCLE");
+        b.dependencies[0] = {"asset", c.assetId, c.assetVersion, true};
+        (void)repo->saveAsset(b, b.assetVersion);
+        (void)svc.deprecateAsset(c.assetId, c.assetVersion, "retired", "tester");
+        verify("依赖已废弃拒绝", false, "ASSET_STATE_CONFLICT");
         std::filesystem::remove_all(root);
     }
 
