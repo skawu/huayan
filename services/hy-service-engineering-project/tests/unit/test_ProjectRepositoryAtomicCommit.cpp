@@ -24,6 +24,7 @@
 namespace fs = std::filesystem;
 
 #if defined(HUAYAN_TEST_LINUX_CRASH_RECOVERY)
+#include "Sha256.h"
 #include <cerrno>
 #include <csignal>
 #include <sys/wait.h>
@@ -112,8 +113,16 @@ bool sameHead(const ProjectDocument& a, const ProjectDocument& b)
         && a.content.presentation == b.content.presentation;
 }
 
+std::string sha256(const std::string& bytes)
+{
+    huayan::tests::assets::Sha256 hash;
+    hash.update(bytes);
+    return hash.hexDigest();
+}
+
 int runRecoveryChild(const char* mode, const fs::path& root, const fs::path& fixture)
 {
+    const auto started = std::chrono::steady_clock::now();
     const auto child = ::fork();
     if (child == 0) {
         // A freshly executed process is necessary: no inherited repository
@@ -128,6 +137,10 @@ int runRecoveryChild(const char* mode, const fs::path& root, const fs::path& fix
     do {
         result = ::waitpid(child, &status, 0);
     } while (result < 0 && errno == EINTR);
+    const auto elapsed = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - started).count();
+    std::cout << "  [EVIDENCE] " << mode << " child=" << child
+              << " waitStatus=" << status << " elapsedMs=" << elapsed << '\n';
     return result == child ? status : -1;
 }
 
@@ -175,6 +188,7 @@ void testProcessRecovery(const fs::path& root)
     check(status >= 0 && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL,
           "001 actual separate process SIGKILL after durable stage barrier");
 
+    std::cout << "  [EVIDENCE] base SHA256=" << sha256(original) << '\n';
     std::vector<fs::path> stages;
     for (const auto& entry : fs::directory_iterator(projectDir)) {
         if (entry.is_regular_file()
@@ -196,10 +210,15 @@ void testProcessRecovery(const fs::path& root)
     check(readBytes(target) == original, "001 committed file unchanged after abrupt process death");
 
     const auto stagedBytes = readBytes(stage);
+    std::cout << "  [EVIDENCE] candidate SHA256=" << sha256(stagedBytes)
+              << " revision=" << (staged ? staged->revision.revisionId.value : "<invalid>")
+              << " baseAfterCrash SHA256=" << sha256(readBytes(target)) << '\n';
     status = runRecoveryChild("--zt75-restart", isolated, fixture);
     check(status >= 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0,
           "001 fresh process begins from the committed identity/revision/data");
     check(readBytes(target) == original, "001 restart leaves original canonical bytes unchanged");
+    std::cout << "  [EVIDENCE] baseAfter001Restart SHA256="
+              << sha256(readBytes(target)) << '\n';
 
     // No commit evidence exists. A newer, valid candidate stage and a stale
     // temp name must not be mistaken for the authoritative project.json.
@@ -216,6 +235,11 @@ void testProcessRecovery(const fs::path& root)
     check(readBytes(target) == original && readBytes(stage) == stagedBytes
               && readBytes(temp) == stagedBytes && readBytes(fixture) == original,
           "006 no promotion, overwrite or alteration of source/isolated files");
+    std::cout << "  [EVIDENCE] baseAfter006Restart SHA256="
+              << sha256(readBytes(target)) << " stage SHA256="
+              << sha256(readBytes(stage)) << " temp SHA256="
+              << sha256(readBytes(temp)) << " source SHA256="
+              << sha256(readBytes(fixture)) << '\n';
     std::cout << "  [SCOPE] orphan cleanup/commit-evidence oracles 002-005 NOT VERIFIED; "
                  "Linux process boundary only, no power-loss/Windows claim\n";
 }

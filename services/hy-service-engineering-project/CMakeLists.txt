@@ -47,6 +47,8 @@ if(HUAYAN_BUILD_TESTS)
         target_compile_definitions(test_engineering_project_atomic_commit PRIVATE
             HUAYAN_TEST_LINUX_CRASH_RECOVERY
             HUAYAN_ZT75_FIXTURE="${CMAKE_SOURCE_DIR}/examples/projects/dual-pump-monitoring-canonical.hy")
+        target_include_directories(test_engineering_project_atomic_commit PRIVATE
+            "${CMAKE_SOURCE_DIR}/tests/assets/support")
         target_link_options(test_engineering_project_atomic_commit PRIVATE "-Wl,--wrap=fsync")
     endif()
     # #2199/#1177: canonical Reader enforces nested metadata/revision contracts.
