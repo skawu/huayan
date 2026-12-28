@@ -41,6 +41,14 @@ if(HUAYAN_BUILD_TESTS)
         LINK hy_application hy_domain hy_infrastructure hy_foundation
              hy_infrastructure_storage
         TIMEOUT 60)
+    # ZT#75: actual separate-process death at the real stage fsync boundary;
+    # wrap only this Linux test executable, never the production library.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_definitions(test_engineering_project_atomic_commit PRIVATE
+            HUAYAN_TEST_LINUX_CRASH_RECOVERY
+            HUAYAN_ZT75_FIXTURE="${CMAKE_SOURCE_DIR}/examples/projects/dual-pump-monitoring-canonical.hy")
+        target_link_options(test_engineering_project_atomic_commit PRIVATE "-Wl,--wrap=fsync")
+    endif()
     # #2199/#1177: canonical Reader enforces nested metadata/revision contracts.
     huayan_hy_service_test(test_engineering_project_nested_fields
         tests/unit/test_CanonicalNestedFields.cpp
