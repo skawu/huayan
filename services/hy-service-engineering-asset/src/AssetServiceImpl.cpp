@@ -1,9 +1,12 @@
 #include "AssetServiceImpl.h"
 
 #include <chrono>
+#include <map>
 #include <random>
+#include <set>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace huayan::service::engineeringasset {
 
@@ -266,32 +269,187 @@ domain::engineering::AssetPackageValidationResult AssetServiceImpl::validateAsse
 domain::engineering::AssetPackageValidationResult AssetServiceImpl::runPackageValidation(
     const domain::engineering::AssetPackage& package) const
 {
+    using domain::engineering::AssetManifestItem;
+    using domain::engineering::AssetDependency;
+    using domain::engineering::EngineeringAsset;
+
     domain::engineering::AssetPackageValidationResult result;
     result.packageId = package.packageId;
-    result.passed = true;
-    if (package.packageName.empty()) {
+    const auto reject = [&](const char* code, const char* message, const std::string& sourceId) {
         result.passed = false;
-        result.items.push_back({"error", "ASSET_PACKAGE_INVALID", "package name is empty", package.packageId});
+        result.items.push_back({"error", code, message, sourceId});
+    };
+
+    if (package.packageId.empty() || package.packageName.empty() ||
+        package.packageVersion.empty() || !isSupportedPackageType(package.packageType)) {
+        reject("ASSET_PACKAGE_INVALID", "package identity, name, version or type is invalid",
+               package.packageId);
     }
-    if (package.packageType.empty()) {
-        result.passed = false;
-        result.items.push_back({"error", "ASSET_PACKAGE_INVALID", "package type is empty", package.packageId});
+    if (package.status != "draft" && package.status != "released") {
+        reject("ASSET_STATE_CONFLICT", "package state does not permit use", package.packageId);
     }
+    if (package.manifest.manifestVersion != "1" ||
+        package.manifest.packageId != package.packageId ||
+        package.manifest.packageType != package.packageType) {
+        reject("ASSET_MANIFEST_CONFLICT", "manifest identity or contract does not match package",
+               package.packageId);
+    }
+    if (package.assetRefs.empty()) {
+        reject("ASSET_PACKAGE_INVALID", "package asset references are empty", package.packageId);
+    }
+    // The two existing representations of the same membership must agree. No implicit
+    // latest-version selection and no duplicate identity (even at different versions).
+    const auto indexRefs = [&](const std::vector<AssetManifestItem>& refs) {
+        std::map<std::string, const AssetManifestItem*> indexed;
+        for (const auto& ref : refs) {
+            if (ref.assetId.empty() || ref.assetVersion.empty() ||
+                !isSupportedAssetType(ref.assetType)) {
+                reject("ASSET_PACKAGE_INVALID", "asset reference id/version is empty or type invalid",
+                       package.packageId);
+                continue;
+            }
+            if (!indexed.emplace(ref.assetId, &ref).second) {
+                reject("ASSET_MANIFEST_CONFLICT", "duplicate asset identity", ref.assetId);
+            }
+        }
+        return indexed;
+    };
+    const auto assetRefs = indexRefs(package.assetRefs);
+    const auto manifestRefs = indexRefs(package.manifest.assets);
+    if (assetRefs.size() != manifestRefs.size()) {
+        reject("ASSET_MANIFEST_CONFLICT", "manifest and package membership differ", package.packageId);
+    }
+    for (const auto& [id, ref] : assetRefs) {
+        const auto it = manifestRefs.find(id);
+        if (it == manifestRefs.end() || it->second->assetVersion != ref->assetVersion ||
+            it->second->assetType != ref->assetType) {
+            reject("ASSET_MANIFEST_CONFLICT", "manifest asset identity/version/type differs", id);
+        }
+    }
+
+    // The repository port supplies versioned records, not physical resource paths or
+    // a canonical digest/permission authority. Never accept asserted integrity as proof.
+    if (!package.manifest.contentHash.empty()) {
+        reject("ASSET_INTEGRITY_NOT_VERIFIED", "declared content hash cannot be verified by asset repository",
+               package.packageId);
+    }
+    if (!package.resourceRefs.empty() || !package.manifest.resources.empty()) {
+        reject("ASSET_RESOURCE_NOT_VERIFIED", "declared resources cannot be verified by asset repository",
+               package.packageId);
+    }
+
+    std::vector<EngineeringAsset> assets;
+    try {
+        // AssetRepository returns a read-only snapshot under its mutex; all dependency
+        // lookups below use this same snapshot rather than chasing changing versions.
+        assets = m_repository->listAssets();
+    } catch (const std::exception&) {
+        reject("ASSET_REPOSITORY_READ_FAILED", "asset repository could not be read", package.packageId);
+        result.summary = "failed";
+        return result;
+    }
+    std::map<std::string, const EngineeringAsset*> indexedAssets;
+    std::set<std::string> ambiguousAssets;
+    for (const auto& asset : assets) {
+        if (!indexedAssets.emplace(asset.assetId, &asset).second) {
+            ambiguousAssets.insert(asset.assetId);
+        }
+    }
+    const auto resolve = [&](const std::string& id, const std::string& version, bool required)
+        -> const EngineeringAsset* {
+        if (id.empty() || version.empty()) {
+            reject("ASSET_PACKAGE_INVALID", "asset dependency id/version is empty", package.packageId);
+            return nullptr;
+        }
+        if (ambiguousAssets.contains(id)) {
+            reject("ASSET_MANIFEST_CONFLICT", "repository asset identity is ambiguous", id);
+            return nullptr;
+        }
+        const auto found = indexedAssets.find(id);
+        if (found == indexedAssets.end()) {
+            if (required) {
+                reject("ASSET_DEPENDENCY_MISSING", "asset reference not found", id);
+            }
+            return nullptr;
+        }
+        const auto* asset = found->second;
+        if (asset->assetVersion != version) {
+            reject("ASSET_VERSION_CONFLICT", "asset version mismatch", id);
+            return nullptr;
+        }
+        if (!isSupportedAssetType(asset->assetType) ||
+            (asset->status != "draft" && asset->status != "released")) {
+            reject("ASSET_STATE_CONFLICT", "asset type or state does not permit use", id);
+            return nullptr;
+        }
+        return asset;
+    };
+    const auto resolveDependency = [&](const AssetDependency& dependency) -> const EngineeringAsset* {
+        if (dependency.dependencyType != "asset") {
+            reject("ASSET_DEPENDENCY_UNSUPPORTED", "dependency type cannot be verified",
+                   dependency.targetId);
+            return nullptr;
+        }
+        return resolve(dependency.targetId, dependency.targetVersion, dependency.required);
+    };
+
+    // Walk the available records' dependency closure without recursion on untrusted
+    // input. Check every pinned edge; optional missing assets are not a required edge.
+    std::set<std::string> verifiedAssets;
+    std::set<std::string> activeAssets;
+    using Frame = std::pair<const EngineeringAsset*, std::size_t>;
+    const auto visit = [&](const EngineeringAsset* root) {
+        if (!root || verifiedAssets.contains(root->assetId)) {
+            return;
+        }
+        std::vector<Frame> stack;
+        const auto push = [&](const EngineeringAsset* asset) {
+            if (!asset->resourceRefs.empty()) {
+                reject("ASSET_RESOURCE_NOT_VERIFIED", "asset resources cannot be verified by asset repository",
+                       asset->assetId);
+            }
+            activeAssets.insert(asset->assetId);
+            stack.emplace_back(asset, 0);
+        };
+        push(root);
+        while (!stack.empty()) {
+            auto& [asset, next] = stack.back();
+            if (next == asset->dependencies.size()) {
+                activeAssets.erase(asset->assetId);
+                verifiedAssets.insert(asset->assetId);
+                stack.pop_back();
+                continue;
+            }
+            const auto* dependency = resolveDependency(asset->dependencies[next++]);
+            if (!dependency) {
+                continue;
+            }
+            if (activeAssets.contains(dependency->assetId)) {
+                reject("ASSET_DEPENDENCY_CYCLE", "asset dependency cycle", dependency->assetId);
+            } else if (!verifiedAssets.contains(dependency->assetId)) {
+                push(dependency);
+            }
+        }
+    };
     for (const auto& ref : package.assetRefs) {
-        if (ref.assetId.empty()) {
-            result.passed = false;
-            result.items.push_back({"error", "ASSET_PACKAGE_INVALID", "asset reference id is empty", package.packageId});
+        const auto* asset = resolve(ref.assetId, ref.assetVersion, true);
+        if (!asset) {
             continue;
         }
-        auto existing = m_repository->getAsset(ref.assetId);
-        if (!existing) {
-            result.passed = false;
-            result.items.push_back({"error", "ASSET_DEPENDENCY_MISSING", "asset reference not found", ref.assetId});
-        } else if (existing->assetVersion != ref.assetVersion) {
-            result.passed = false;
-            result.items.push_back({"error", "ASSET_VERSION_CONFLICT", "asset version mismatch", ref.assetId});
+        if (asset->assetType != ref.assetType) {
+            reject("ASSET_MANIFEST_CONFLICT", "asset type does not match reference", ref.assetId);
         }
+        visit(asset);
     }
+    for (const auto& dependency : package.manifest.dependencies) {
+        visit(resolveDependency(dependency));
+    }
+    if (result.passed) {
+        result.items.push_back({"warning", "ASSET_RECORD_VALIDATION_ONLY",
+                                "repository record validation does not establish physical package integrity or permissions",
+                                package.packageId});
+    }
+
     result.summary = result.passed ? "passed" : "failed";
     return result;
 }
@@ -322,6 +480,7 @@ domain::engineering::AssetInstantiationResult AssetServiceImpl::instantiateAsset
     result.assetReferenceJson = makeAssetReferenceJson(*package, targetProjectId);
     result.modelFragmentsJson = makeModelFragmentsJson(*package);
     result.resourceRefs = package->resourceRefs;
+    result.warnings = std::move(validation.items);
     return result;
 }
 
