@@ -397,11 +397,20 @@ ApplicationWindow {
    Rectangle{id:tabbar;visible:projectOpen;Layout.fillWidth:true;Layout.preferredHeight:38;color:"#e9eef4";border.color:win.border
     RowLayout{anchors.fill:parent;anchors.leftMargin:4;spacing:0
      Repeater{model:tabs.slice(Math.max(0,tabs.length-(win.compact?2:5)))
-      delegate: Rectangle{id:documentTab;objectName:"documentTab"+modelData;activeFocusOnTab:true;Accessible.role:Accessible.PageTab;Accessible.name:tabLabel(modelData);Accessible.selected:page===modelData;Keys.onReturnPressed:if(page!==modelData)go(modelData);Keys.onSpacePressed:if(page!==modelData)go(modelData);Layout.preferredWidth:win.compact?105:Math.min(142,(win.width-66-248-(inspect.visible?302:0)-100)/5);Layout.fillHeight:true;color:page===modelData?"white":"transparent";border.color:activeFocus?win.accent:win.border;border.width:activeFocus?2:1
+      delegate: Rectangle{id:documentTab;objectName:"documentTab"+modelData;activeFocusOnTab:true;Accessible.role:Accessible.PageTab;Accessible.name:tabLabel(modelData);Accessible.selected:page===modelData;function activateTitle(event){if(!activeFocus){event.accepted=false;return}event.accepted=true;if(!event.isAutoRepeat&&page!==modelData)go(modelData)}Keys.onReturnPressed:event=>activateTitle(event);Keys.onEnterPressed:event=>activateTitle(event);Keys.onSpacePressed:event=>activateTitle(event);Layout.preferredWidth:win.compact?105:Math.min(142,(win.width-66-248-(inspect.visible?302:0)-100)/5);Layout.fillHeight:true;color:page===modelData?"white":"transparent";border.color:activeFocus?win.accent:win.border;border.width:activeFocus?2:1
        Rectangle{height:2;width:parent.width;color:page===modelData?win.accent:"transparent"}
        Txt{anchors.fill:parent;anchors.margins:9;anchors.rightMargin:win.compact?22:26;text:tabLabel(modelData);font.bold:page===modelData}
        MouseArea{anchors.fill:parent;anchors.rightMargin:24;onClicked:go(modelData)}
-       ToolButton{objectName:"closeTab"+modelData;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter;width:23;height:28;text:"×";font.pixelSize:15;onClicked:closeTab(modelData)}
+       ToolButton{id:closeControl;objectName:"closeTab"+modelData;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter;width:23;height:28;text:"×";padding:0;activeFocusOnTab:true;hoverEnabled:true
+        readonly property string closeLabel:"关闭"+tabLabel(modelData)+"页签"
+        Accessible.role:Accessible.Button;Accessible.name:closeLabel
+        ToolTip.text:closeLabel;ToolTip.delay:450;ToolTip.timeout:3000;ToolTip.visible:enabled&&(hovered||activeFocus)
+        function closeFromKey(event){event.accepted=true;if(!event.isAutoRepeat)clicked()}
+        Keys.onReturnPressed:event=>closeFromKey(event);Keys.onEnterPressed:event=>closeFromKey(event)
+        contentItem:Txt{text:closeControl.text;font.pixelSize:16;color:closeControl.activeFocus?win.accent:win.ink;horizontalAlignment:Text.AlignHCenter}
+        background:Rectangle{radius:4;color:closeControl.down?"#c9dcff":closeControl.activeFocus||closeControl.hovered?win.soft:"transparent";border.width:closeControl.activeFocus?2:0;border.color:win.accent}
+        onClicked:closeTab(modelData)
+       }
       }
      }
      Item{Layout.fillWidth:true}
