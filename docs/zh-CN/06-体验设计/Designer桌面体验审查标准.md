@@ -171,7 +171,7 @@ Designer 是工业工程 IDE，为工程师完成建模、组态、数据、逻�
 4. [Qt 6.12 High DPI](https://doc.qt.io/qt-6.12/highdpi.html)、[Qt Quick Accessibility](https://doc.qt.io/qt-6/accessible-qtquick.html)、[Accessible](https://doc.qt.io/qt-6/qml-qtquick-accessible.html)、[Focus](https://doc.qt.io/qt-6/qtquickcontrols-focus.html)、[Action](https://doc.qt.io/qt-6.12/qml-qtquick-controls-action.html)、[QStyleHints](https://doc.qt.io/qt-6.12/qstylehints.html)、[QAccessibilityHints](https://doc.qt.io/qt-6.12/qaccessibilityhints.html)，指导逻辑尺寸、真焦点、标准命令共享、系统主题响应；实际API需在正式Kit核实。
 5. [ISA101](https://www.isa.org/standard/isa-101-01) 只辅助区分运行态工业状态表达，不把操作员HMI画面规范机械套用Designer IDE。
 
-相关既有规范：HY-UX-PRIN-001 v1.1、HY-UX-DES-002 v1.2、HY-UX-DS-001 v1.0（原记录仍有效；本稿提出变更评审，不自行生效）。
+相关既有规范：HY-UX-PRIN-001 v1.1、HY-UX-DES-002 v1.2、HY-UX-DS-001 v1.0（原记录仍有效；本修订已批准，待正式生效）。
 
 ## 7. 审查与裁决边界
 
