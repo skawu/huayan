@@ -181,11 +181,37 @@ public:
     [[nodiscard]] static ProjectDocumentReadResult
     readDocumentFromPathDiagnosed(const std::filesystem::path& target);
 
+    struct ProjectDocumentCopyResult {
+        application::engineering::ProjectWriteOutcome outcome{
+            application::engineering::ProjectWriteOutcome::PreCommitFailure};
+        ProjectDocumentReadStatus sourceStatus{ProjectDocumentReadStatus::FileUnavailable};
+        std::string detail;
+
+        [[nodiscard]] bool committed() const noexcept
+        {
+            return outcome == application::engineering::ProjectWriteOutcome::Committed;
+        }
+    };
+
+    /// 已保存工程备份/从备份独立恢复：读取一次 source 并经唯一 canonical
+    /// reader 验证后，把同一份原始字节提交至全新 target。保留身份、修订、
+    /// 扩展及未知字段；不改动源工程、不写入活动会话、不等同另存为。
+    /// 目标存在（含符号链接）或源损坏时 fail closed，不覆盖或重编码。
+    /// 新独立副本以仅创建者读写为默认，不继承源或父目录的宽权限；
+    /// 目标文件系统无法保证该策略时拒绝，源文件自身权限不变。
+    [[nodiscard]] static ProjectDocumentCopyResult copySavedDocumentToNewPath(
+        const std::filesystem::path& source, const std::filesystem::path& target);
+
     /// 稳定分类名（诊断、日志、证据与测试锚点使用）。
     [[nodiscard]] static const char* projectDocumentReadStatusName(
         ProjectDocumentReadStatus status) noexcept;
 
 private:
+    // The public reader and backup/copy use the same validation path.
+    // validatedBytes is populated only on a successful canonical read.
+    [[nodiscard]] static ProjectDocumentReadResult readDocumentFromPathDiagnosedImpl(
+        const std::filesystem::path& source, std::string* validatedBytes);
+
     /// #1222 Round-3 blocker 1：两个 path-targeted 入口的共享实现。
     /// `authority` 决定 canonical `content` 与派生 `ProjectModel` 谁是持久化真值。
     [[nodiscard]] static application::engineering::ProjectWriteOutcome

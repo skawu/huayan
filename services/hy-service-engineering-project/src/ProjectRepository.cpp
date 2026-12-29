@@ -1562,6 +1562,13 @@ static void requireCanonicalCoreFields(const rapidjson::Value& metadata,
 ProjectRepository::ProjectDocumentReadResult
 ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& target)
 {
+    return readDocumentFromPathDiagnosedImpl(target, nullptr);
+}
+
+ProjectRepository::ProjectDocumentReadResult
+ProjectRepository::readDocumentFromPathDiagnosedImpl(
+    const std::filesystem::path& target, std::string* validatedBytes)
+{
     ProjectDocumentReadResult result;
 
     // An existing directory (or special file) may be openable by ifstream
@@ -1700,6 +1707,42 @@ ProjectRepository::readDocumentFromPathDiagnosed(const std::filesystem::path& ta
     result.status = ProjectDocumentReadStatus::Ok;
     result.document = std::move(doc);
     result.detail.clear();
+    if (validatedBytes != nullptr) {
+        *validatedBytes = std::move(json);
+    }
+    return result;
+}
+
+ProjectRepository::ProjectDocumentCopyResult
+ProjectRepository::copySavedDocumentToNewPath(
+    const std::filesystem::path& source, const std::filesystem::path& target)
+{
+    using application::engineering::ProjectWriteOutcome;
+    using storage::PhysicalCommitStatus;
+    ProjectDocumentCopyResult result;
+    std::string validatedBytes;
+    const auto read = readDocumentFromPathDiagnosedImpl(source, &validatedBytes);
+    result.sourceStatus = read.status;
+    if (!read.ok()) {
+        result.detail = read.detail;
+        return result;
+    }
+
+    // No path existence check followed by replacing save: the atomic
+    // publication itself enforces a new destination across writers.
+    const auto write = storage::commitNewFileAtomically(target, validatedBytes);
+    switch (write.status) {
+    case PhysicalCommitStatus::Committed:
+        result.outcome = ProjectWriteOutcome::Committed;
+        break;
+    case PhysicalCommitStatus::PreCommitFailure:
+        result.outcome = ProjectWriteOutcome::PreCommitFailure;
+        break;
+    case PhysicalCommitStatus::OutcomeUnknownRecoveryRequired:
+        result.outcome = ProjectWriteOutcome::OutcomeUnknownRecoveryRequired;
+        break;
+    }
+    result.detail = write.detail;
     return result;
 }
 

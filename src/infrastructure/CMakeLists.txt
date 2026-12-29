@@ -15,3 +15,8 @@ target_include_directories(hy_infrastructure_storage PUBLIC
 target_link_libraries(hy_infrastructure_storage PUBLIC
     hy_foundation hy_infrastructure)
 target_compile_features(hy_infrastructure_storage PUBLIC cxx_std_20)
+
+# Create-only private backup: Windows explicit creator DACL and readback.
+if(WIN32)
+    target_link_libraries(hy_infrastructure_storage PRIVATE advapi32)
+endif()
