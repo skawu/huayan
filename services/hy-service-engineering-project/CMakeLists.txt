@@ -43,6 +43,17 @@ if(HUAYAN_BUILD_TESTS)
         DEFINITIONS
             FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0"
         TIMEOUT 60)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        huayan_hy_service_test(test_engineering_project_backup_publish_outcome
+            tests/unit/test_ProjectBackupPublishOutcome.cpp
+            SOURCES src/ProjectRepository.cpp
+            LINK hy_application hy_domain hy_infrastructure hy_foundation
+                 hy_infrastructure_storage Threads::Threads
+            DEFINITIONS
+                FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0"
+            TIMEOUT 60)
+        target_link_options(test_engineering_project_backup_publish_outcome PRIVATE "-Wl,--wrap=linkat")
+    endif()
     huayan_hy_service_test(test_engineering_project_atomic_commit
         tests/unit/test_ProjectRepositoryAtomicCommit.cpp
         SOURCES src/ProjectRepository.cpp

@@ -25,6 +25,10 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#if defined(__linux__)
+#include <sys/vfs.h>
+#include <linux/magic.h>
+#endif
 #endif
 
 namespace huayan::infrastructure::storage {
@@ -383,6 +387,26 @@ bool fileNameInPinnedDirectory(HANDLE file, const std::filesystem::path& name,
         && directoryStillSelected(actual.parent_path(), pinned);
 }
 
+// A known local namespace provider is evidence for collision classification,
+// not a claim about physical media or power-loss capability.
+bool localNtfsCollisionProvider(HANDLE directory, const std::wstring& path,
+                                const BY_HANDLE_FILE_INFORMATION& pinned)
+{
+    // DOS extended paths of pinned directories: do not allow UNC or an
+    // unqualified path to accidentally resolve to the process drive.
+    if (path.size() < 7 || path[0] != L'\\' || path[1] != L'\\'
+        || path[2] != L'?' || path[3] != L'\\' || path[5] != L':' || path[6] != L'\\')
+        return false;
+    std::wstring root(32768, L'\0');
+    if (!GetVolumePathNameW(path.c_str(), root.data(), static_cast<DWORD>(root.size()))
+        || GetDriveTypeW(root.c_str()) != DRIVE_FIXED) return false;
+    wchar_t fsName[32]{};
+    DWORD serial = 0;
+    return GetVolumeInformationByHandleW(directory, nullptr, 0, &serial, nullptr,
+                                         nullptr, fsName, 32)
+        && serial == pinned.dwVolumeSerialNumber && std::wstring(fsName) == L"NTFS";
+}
+
 PhysicalCommitResult secureCreateOnly(const std::filesystem::path& target, const std::string& content)
 {
     PhysicalCommitResult result;
@@ -403,6 +427,14 @@ PhysicalCommitResult secureCreateOnly(const std::filesystem::path& target, const
         return failedNewCommit(result, "cannot pin a non-reparse target directory");
     const auto path = openedObjectPath(directory.value);
     if (path.empty()) return failedNewCommit(result, "cannot resolve pinned target directory");
+    const auto targetPath = std::filesystem::path(path) / target.filename();
+    // Reject known existing targets before attempting publication.
+    // The actual rename still enforces no-replace across all writers.
+    if (GetFileAttributesW(targetPath.wstring().c_str()) != INVALID_FILE_ATTRIBUTES)
+        return failedNewCommit(result, "create-only target already exists");
+    const DWORD probeError = GetLastError();
+    if (probeError != ERROR_FILE_NOT_FOUND)
+        return failedNewCommit(result, winError("cannot establish initial target availability", probeError));
 
     // Explicit current-user owner and non-inheriting single-user DACL,
     // applied in the create operation, before any project bytes are written.
@@ -483,8 +515,29 @@ PhysicalCommitResult secureCreateOnly(const std::filesystem::path& target, const
     rename->FileNameLength = static_cast<DWORD>(bytes);
     std::memcpy(rename->FileName, name.data(), bytes);
     if (!SetFileInformationByHandle(file.value, FileRenameInfo, rename,
-                                    static_cast<DWORD>(renameBuffer.size())))
-        return fail(winError("atomic create-only handle rename failed"));
+                                    static_cast<DWORD>(renameBuffer.size()))) {
+        const DWORD error = GetLastError();
+        // A lost acknowledgement can hide a successful rename. Except for
+        // an evidenced distinct local conflict, never dispose of the held
+        // object: it may already be the published target.
+        if ((error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS)
+            && localNtfsCollisionProvider(directory.value, path, pinned)) {
+            WindowsHandle existing{CreateFileW(targetPath.wstring().c_str(), FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)};
+            BY_HANDLE_FILE_INFORMATION occupied{}, stillStage{};
+            if (existing && GetFileInformationByHandle(existing.value, &occupied)
+                && occupied.dwVolumeSerialNumber == pinned.dwVolumeSerialNumber
+                && !sameHandleIdentity(occupied, stageInfo)
+                && GetFileInformationByHandle(file.value, &stillStage)
+                && sameHandleIdentity(stillStage, stageInfo) && stillStage.nNumberOfLinks == 1
+                && creatorOnlyAcl(file.value, creator)
+                && fileNameInPinnedDirectory(file.value, stage.filename(), pinned)
+                && directoryStillSelected(parent, pinned))
+                return fail(winError("atomic create-only target conflict", error));
+        }
+        return uncertainNewCommit(result, winError("create-only publication outcome unknown; retained recovery artifacts", error));
+    }
     // Commit point crossed; never delete the resulting target or retry as a
     // fresh operation. Windows lacks general directory fsync; use the file
     // flush plus held-handle rename and directory/security readback.
@@ -550,6 +603,20 @@ bool samePrivateName(int directory, const std::filesystem::path& name,
         && privateFile(entry) && sameIdentity(entry, expected);
 }
 
+// Known local kernel namespace semantics for collision classification only;
+// fstatfs is not evidence of the backing device or power-loss durability.
+bool localPosixCollisionProvider(int directory)
+{
+#if defined(__linux__)
+    struct statfs info{};
+    return ::fstatfs(directory, &info) == 0
+        && (info.f_type == EXT4_SUPER_MAGIC || info.f_type == TMPFS_MAGIC);
+#else
+    (void)directory;
+    return false;
+#endif
+}
+
 PhysicalCommitResult secureCreateOnly(const std::filesystem::path& target, const std::string& content)
 {
     PhysicalCommitResult result;
@@ -561,6 +628,13 @@ PhysicalCommitResult secureCreateOnly(const std::filesystem::path& target, const
     struct stat pinned{};
     if (!directory || ::fstat(directory.value, &pinned) != 0 || !trustedDirectory(pinned))
         return failedNewCommit(result, "create-only target directory must be creator-owned and not group/other-writable");
+    // Known existing targets can be rejected without trying to publish.
+    // linkat below independently enforces no-replace across all writers.
+    struct stat initialTarget{};
+    if (::fstatat(directory.value, name.c_str(), &initialTarget, AT_SYMLINK_NOFOLLOW) == 0)
+        return failedNewCommit(result, "create-only target already exists");
+    if (errno != ENOENT)
+        return failedNewCommit(result, errnoText("cannot establish initial target availability"));
 
     // O_EXCL + 0600 from creation, never close then reopen by pathname.
     // The held directory fd anchors all namespace operations to one
@@ -617,8 +691,23 @@ PhysicalCommitResult secureCreateOnly(const std::filesystem::path& target, const
         return fail("directory/security changed before create-only publication");
     // Link in the anchored trusted directory; neither target nor source inode
     // can be replaced by this atomic create-only operation.
-    if (::linkat(directory.value, stage.c_str(), directory.value, name.c_str(), 0) != 0)
-        return fail(errnoText("atomic create-only link failed"));
+    if (::linkat(directory.value, stage.c_str(), directory.value, name.c_str(), 0) != 0) {
+        const int error = errno;
+        // A returned error is not proof the target was not created. Preserve
+        // the publication/recovery artifacts unless a local conflict with
+        // a distinct target and the original private stage is evidenced.
+        if (error == EEXIST && localPosixCollisionProvider(directory.value)) {
+            struct stat occupied{}, stillStage{};
+            if (::fstatat(directory.value, name.c_str(), &occupied, AT_SYMLINK_NOFOLLOW) == 0
+                && !sameIdentity(occupied, stageInfo)
+                && ::fstat(file.value, &stillStage) == 0 && privateFile(stillStage)
+                && sameIdentity(stillStage, stageInfo) && stillStage.st_nlink == 1
+                && samePrivateName(directory.value, stage, stageInfo)
+                && directoryStillSelected(parent, directory.value, pinned))
+                return fail(std::string("atomic create-only target conflict: ") + std::strerror(error));
+        }
+        return uncertainNewCommit(result, std::string("create-only publication outcome unknown; retained recovery artifacts: ") + std::strerror(error));
+    }
     // Publication crossed; do not remove/retry target on uncertainty.
     const bool retired = cleanup();
     if (!retired || faultInjected(PhysicalCommitFault::PostCommitConfirmation))

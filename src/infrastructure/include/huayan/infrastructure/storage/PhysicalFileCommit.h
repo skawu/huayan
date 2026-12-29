@@ -67,6 +67,8 @@ struct PhysicalCommitResult {
 /// 用户可写；Windows 显式受保护的创建者 DACL。先证明实际权限，再写入；
 /// 持有唯一 fd/HANDLE 完成写入/屏障/发布，不按路径重开。不能证明安全时拒绝，
 /// 不使用 exists-then-replace，不回退继承宽权限，不改变普通保存。
+/// 发布调用返回错误但不能证明未提交时，保留可能的目标及私有 stage，返回
+/// OutcomeUnknownRecoveryRequired；只有已证明未提交的冲突才允许普通失败。
 [[nodiscard]] PhysicalCommitResult commitNewFileAtomically(
     const std::filesystem::path& target, const std::string& content);
 
