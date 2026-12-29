@@ -56,6 +56,7 @@ Item {
     }
     readonly property color resolvedText: {
         if (!root.enabled) return HyTheme.controlDisabledText
+        if (HyTheme.isHighContrast && root.effectivePressed) return HyTheme.controlPressedText
         if (root.selected) return HyTheme.controlSelectedText
         return HyTheme.controlText
     }

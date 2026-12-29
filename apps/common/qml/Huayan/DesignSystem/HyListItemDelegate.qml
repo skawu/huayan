@@ -55,6 +55,7 @@ Item {
     }
     readonly property color resolvedText: {
         if (!root.enabled) return HyTheme.controlDisabledText
+        if (HyTheme.isHighContrast && root.effectivePressed) return HyTheme.controlPressedText
         if (root.selected) return HyTheme.controlSelectedText
         return HyTheme.controlText
     }
@@ -129,7 +130,7 @@ Item {
                 visible: root.subtext !== ""
                 Layout.fillWidth: true
                 text: root.subtext
-                color: HyTheme.controlTextHint
+                color: HyTheme.isHighContrast ? root.resolvedText : HyTheme.controlTextHint
                 font.family: HyTheme.fontFamily
                 font.pixelSize: HyTheme.fontSizeCaption
                 elide: Text.ElideRight

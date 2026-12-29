@@ -18,6 +18,7 @@ QtObject {
     readonly property string name: "designer-" + effective.toLowerCase()
     readonly property string kind: effective.toLowerCase()
     readonly property bool isDark: effective === "Dark"
+    readonly property bool isHighContrast: effective === "HighContrast"
     readonly property bool reducedMotion: appearanceProvider ? appearanceProvider.reducedMotion : false
     function syncAppearance() {
         if (appearanceProvider)
@@ -72,7 +73,9 @@ QtObject {
     // 通用控件（按钮、工具按钮、列表/表格项、标签）的填充与文字。
     readonly property color controlFill: HyTokens.surfacePanel
     readonly property color controlFillHover: HyTokens.surfacePanelAlt
-    readonly property color controlFillPressed: HyTokens.borderSubtle
+    // Pressed controls use the complete native selection pair in high contrast.
+    readonly property color controlFillPressed: isHighContrast ? HyTokens.selectionBackground : HyTokens.borderSubtle
+    readonly property color controlPressedText: isHighContrast ? HyTokens.selectionText : HyTokens.textPrimary
     readonly property color controlText: HyTokens.textPrimary
     readonly property color controlTextHint: HyTokens.textSecondary
     readonly property color controlTextDisabled: HyTokens.textDisabled

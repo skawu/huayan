@@ -5547,6 +5547,7 @@ ApplicationWindow {
                                             Text {
                                                 Layout.preferredWidth: Math.min(106, implicitWidth)
                                                 text: String(fieldGroup.desc.name || fieldGroup.propId)
+                                                    + (fieldGroup.desc.kind === "bindable" ? " · 可绑定" : "")
                                                 color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeBody
                                                 wrapMode: Text.Wrap
                                             }
@@ -5557,7 +5558,7 @@ ApplicationWindow {
                                                 Layout.minimumWidth: 48
                                                 implicitHeight: HyTokens.controlHeightMd
                                                 Accessible.name: String(fieldGroup.desc.name || fieldGroup.propId) + (fieldGroup.desc.unit ? " " + fieldGroup.desc.unit : "")
-                                                Accessible.description: fieldGroup.fieldError
+                                                Accessible.description: [fieldGroup.desc.kind === "bindable" ? "可绑定" : "", fieldGroup.fieldError].filter(function (part) { return part.length > 0 }).join("；")
                                                 text: (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
                                                 background: Rectangle {
                                                     radius: HyTokens.radiusSm; color: HyTokens.surfacePanel

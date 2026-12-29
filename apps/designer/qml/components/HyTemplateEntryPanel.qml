@@ -333,7 +333,7 @@ Rectangle {
                                         }
                                         Text {
                                             text: String(modelData.description || "铸造独立可编辑工程")
-                                            color: HyTokens.textSecondary
+                                            color: card.selected && HyTheme.isHighContrast ? HyTokens.selectionText : HyTokens.textSecondary
                                             font.pixelSize: HyTokens.fontSizeCaption
                                             font.family: HyTokens.fontFamily
                                             Layout.fillWidth: true

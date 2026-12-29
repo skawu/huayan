@@ -77,9 +77,11 @@ QtObject {
             // even when the system contrast policy intentionally uses one ink.
             const ink = system.windowText
             _designerPalette = {
-                brandPrimary: system.highlight, brandPrimaryHover: system.highlight, brandPrimaryPressed: system.highlight, brandSoft: system.highlight,
-                surfaceCanvas: system.window, surfacePanel: system.window, surfacePanelAlt: system.button, surfaceElevated: system.window, surfaceOverlay: system.window,
-                textPrimary: ink, textSecondary: ink, textDisabled: system.disabledText, textOnAccent: system.highlightedText,
+                // Brand foreground/soft background is the coherent WindowText/Window pair.
+                // Native selection retains its independent Highlight/HighlightedText pair.
+                brandPrimary: ink, brandPrimaryHover: ink, brandPrimaryPressed: ink, brandSoft: system.window,
+                surfaceCanvas: system.window, surfacePanel: system.window, surfacePanelAlt: system.window, surfaceElevated: system.window, surfaceOverlay: system.window,
+                textPrimary: ink, textSecondary: ink, textDisabled: system.disabledText, textOnAccent: system.window,
                 selectionBackground: system.highlight, selectionText: system.highlightedText, fillDisabled: system.disabledBase, fillReadOnly: system.window,
                 stateGood: ink, stateWarning: ink, stateCritical: ink, stateOffline: ink, stateUncertain: ink, stateBad: ink, stateStale: ink, stateSimulated: ink,
                 borderSubtle: ink, borderStrong: ink, borderFocus: system.highlight, shadowColor: system.window, focusRingColor: system.highlight

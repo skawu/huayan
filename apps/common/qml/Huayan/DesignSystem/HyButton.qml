@@ -70,7 +70,8 @@ Item {
         if (ma.containsMouse) return hoverFill
         return baseFill
     }
-    readonly property color resolvedText: root.enabled ? baseText : HyTheme.controlDisabledText
+    readonly property color resolvedText: !root.enabled ? HyTheme.controlDisabledText
+        : (HyTheme.isHighContrast && root.effectivePressed && root.variant !== "primary") ? HyTheme.controlPressedText : baseText
     readonly property color resolvedBorder: {
         if (!root.enabled) return HyTheme.controlDisabledBorder
         if (ma.containsMouse) return hoverBorder

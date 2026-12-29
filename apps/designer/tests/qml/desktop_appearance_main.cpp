@@ -138,6 +138,8 @@ int main(int argc, char **argv)
     };
     auto *numeric=findItem(findItem,window->contentItem(),"inspProp_value");
     if (!verify(numeric && numeric->isVisible(),"real numeric asset Inspector field")) return 1;
+    check(findVisibleText(findVisibleText,window->contentItem(),QStringLiteral("实时值 · 可绑定")),
+          "actual bindable field semantics visible in Inspector");
     const QString oldValue=numeric->property("text").toString();
     numeric->forceActiveFocus(); QTest::qWait(20);
     QTest::keyClick(window,Qt::Key_A,Qt::ControlModifier); QTest::keyClick(window,Qt::Key_X); QTest::keyClick(window,Qt::Key_Return); QTest::qWait(60);
@@ -197,5 +199,79 @@ int main(int argc, char **argv)
           "Space on Close removes only selected tab");
     auto *nextTitle=findItem(findItem,window->contentItem(),"editorTabTitle-"+root->property("activeSessionKey").toString());
     check(nextTitle && window->activeFocusItem()==nextTitle,"focus restored to authoritative successor title");
+    // Synthetic platform-role injection checks actual singleton bindings and
+    // real control combinations. It is not an OS/Windows high-contrast test.
+    QQmlComponent hc(&engine);
+    hc.setData(R"QML(import QtQuick
+import Huayan.DesignSystem 1.0
+Item {
+    property var originalProvider: null
+    property QtObject synthetic: QtObject {
+        property string desired: "Light"
+        property string effective: "HighContrast"
+        property var systemColors: ({})
+        property bool reducedMotion: true
+        property real textScale: 1.0
+        signal appearanceChanged()
+    }
+    function apply(colors) {
+        if (!originalProvider) originalProvider = HyTheme.appearanceProvider
+        synthetic.systemColors = colors
+        HyTheme.appearanceProvider = synthetic
+        synthetic.appearanceChanged()
+    }
+    function restore() { HyTheme.appearanceProvider = originalProvider }
+    property color brandFg: HyTokens.brandPrimary
+    property color brandBg: HyTokens.brandSoft
+    property color accentFg: HyTokens.textOnAccent
+    property color accentBg: HyTokens.brandPrimary
+    property color selectionFg: HyTokens.selectionText
+    property color selectionBg: HyTokens.selectionBackground
+    property alias secondary: secondary
+    property alias ghost: ghost
+    property alias primary: primaryButton
+    property alias tool: tool
+    property alias selectedTool: selectedTool
+    property alias tab: selectedTab
+    property alias list: selectedList
+    property alias cell: selectedCell
+    HyButton { id: secondary; variant: "secondary"; _keyHeld: true }
+    HyButton { id: ghost; variant: "ghost"; _keyHeld: true }
+    HyButton { id: primaryButton; variant: "primary"; _keyHeld: true }
+    HyToolButton { id: tool; _keyHeld: true }
+    HyToolButton { id: selectedTool; checkable: true; checked: true; _keyHeld: true }
+    HyTabItem { id: selectedTab; selected: true; _keyHeld: true }
+    HyListItemDelegate { id: selectedList; selected: true; _keyHeld: true; subtext: "detail" }
+    HyTableCellDelegate { id: selectedCell; selected: true; _keyHeld: true }
+})QML",QUrl());
+    std::unique_ptr<QObject> hcProbe(hc.create());
+    if (!verify(hcProbe != nullptr,"synthetic high-contrast provider and real controls loaded")) return 1;
+    auto pairedContrast = [&](QObject *obj,const char *fg,const char *bg,const QString &name){
+        const QColor f=obj->property(fg).value<QColor>(), b=obj->property(bg).value<QColor>();
+        const double x=luminance(f), y=luminance(b), ratio=(qMax(x,y)+.05)/(qMin(x,y)+.05);
+        std::printf("synthetic HC %s: %.8f\n",name.toUtf8().constData(),ratio);
+        check(f.isValid() && b.isValid() && ratio>=4.5,"synthetic HC actual pair >=4.5");
+    };
+    const QList<QVariantMap> palettes{
+        {{"window","#000000"},{"windowText","#FFFFFF"},{"base","#000000"},{"text","#FFFFFF"},
+         {"button","#000000"},{"buttonText","#FFFFFF"},{"highlight","#FFFF00"},{"highlightedText","#000000"},
+         {"disabledText","#A0A0A0"},{"disabledBase","#000000"}},
+        {{"window","#FFFFFF"},{"windowText","#000000"},{"base","#FFFFFF"},{"text","#000000"},
+         {"button","#FFFFFF"},{"buttonText","#000000"},{"highlight","#000080"},{"highlightedText","#FFFFFF"},
+         {"disabledText","#606060"},{"disabledBase","#FFFFFF"}}
+    };
+    for(const QVariantMap &colors:palettes) {
+        check(invoke(hcProbe.get(),"apply",QVariant(colors)),"inject explicit synthetic HC roles");
+        QTest::qWait(20);
+        pairedContrast(hcProbe.get(),"brandFg","brandBg","brand-soft");
+        pairedContrast(hcProbe.get(),"accentFg","accentBg","primary accent");
+        pairedContrast(hcProbe.get(),"selectionFg","selectionBg","native selection");
+        for(const char *role:{"secondary","ghost","primary","tool","selectedTool","tab","list","cell"}) {
+            QObject *control=hcProbe->property(role).value<QObject *>();
+            if (verify(control!=nullptr,"real HC control exists"))
+                pairedContrast(control,"resolvedText","resolvedFill",QString::fromLatin1(role));
+        }
+    }
+    check(QMetaObject::invokeMethod(hcProbe.get(),"restore"),"restore actual appearance provider after synthetic check");
     return failures==0?0:1;
 }
