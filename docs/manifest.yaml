@@ -620,26 +620,35 @@ topics:
   - topic: experience-design-principles
     doc_id: HY-UX-PRIN-001
     source_path: docs/zh-CN/06-体验设计/体验设计原则.md
-    lifecycle_code: effective
+    lifecycle_code: approved
     canonical: true
   - topic: experience-design-system
     doc_id: HY-UX-DS-001
     source_path: docs/zh-CN/06-体验设计/设计系统.md
-    lifecycle_code: effective
+    lifecycle_code: approved
     canonical: true
   - topic: experience-designer-interaction
     doc_id: HY-UX-DES-001
     source_path: docs/zh-CN/06-体验设计/Designer交互设计入口.md
-    lifecycle_code: effective
+    lifecycle_code: approved
     canonical: true
   - topic: experience-designer-information-architecture
     doc_id: HY-UX-DES-002
     source_path: docs/zh-CN/06-体验设计/Designer信息架构与页面基线.md
-    lifecycle_code: effective
+    lifecycle_code: approved
     canonical: true
     trace_links:
       - "#930"
       - "#1151"
+  - topic: experience-designer-desktop-acceptance
+    doc_id: HY-UX-CHK-001
+    source_path: docs/zh-CN/06-体验设计/Designer桌面体验审查标准.md
+    lifecycle_code: approved
+    canonical: true
+    trace_links:
+      - "#930"
+      - "#1177"
+      - "#1209"
   - topic: experience-runtime-interaction
     doc_id: HY-UX-RT-001
     source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md

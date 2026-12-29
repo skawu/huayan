@@ -6,18 +6,18 @@ document_type: category-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: approved
+lifecycle: 已批准
 implementation_scope: current-and-target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: ux-owner
 reviewers: [product-owner, architecture-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-08-31
-review_due: 2027-01-29
+approved_on: 2026-12-29
+effective_on: null
+last_reviewed: 2026-12-29
+review_due: 2027-06-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-06 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-06 | 1.3 | 已批准 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-07-29 | 2026-08-31 |
+| 体验设计负责人 | 项目负责人 | — | 2026-12-29 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -53,10 +53,13 @@ generated_from: null
 
 ## 本类别内容
 
-- [体验设计原则](体验设计原则.md)（已生效）
-- [设计系统](设计系统.md)（已生效）
-- [Designer 交互设计入口](Designer交互设计入口.md)（已生效）
-- [Designer 信息架构与页面基线](Designer信息架构与页面基线.md)（已生效）
+- [体验设计原则](体验设计原则.md)（修订已批准、待生效）
+- [设计系统](设计系统.md)（修订已批准、待生效）
+- [Designer 交互设计入口](Designer交互设计入口.md)（修订已批准、待生效）
+- [Designer 信息架构与页面基线](Designer信息架构与页面基线.md)（修订已批准、待生效）
+- [Designer 桌面体验审查标准](Designer桌面体验审查标准.md)（已批准、待生效；原批准源 74eb78d8165419638b431dd92e3b6f0454763ca1）
+
+旧 `main` 各已生效修订在正式替换之前继续有效；批准设计目标不代表产品实现或发布。
 - [Runtime 交互设计入口](Runtime交互设计入口.md)（已生效）
 
 ## 已生效 V1.1 工作流与页面架构事实
@@ -71,7 +74,7 @@ generated_from: null
 
 ## 约束与限制
 
-本类别不重新设计已冻结流程，不声明 #1018 Draft 已实现，不批准暗色主题、新品牌、新 Runtime 页面或真实现场写入。
+本类别不重新设计已冻结流程，不声明 #1018 Draft 已实现；Designer 多主题目标已批准，实际实现与生效仍按生命周期和真实证据处理。不授权新品牌、新 Runtime 主题/页面或真实现场写入。
 
 ## 相关文档与追踪
 
@@ -84,6 +87,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.3 | 2026-12-29 | 同步Designer已批准多主题体验原则及审查标准入口，未宣告生效 | 体验设计负责人 | 项目负责人批准设计原则及Checklist |
 | 1.2 | 2026-08-31 | 增加 V1.1 Designer/Runtime 产品工作流与页面架构入口（HY-UX-WORKFLOW-001）并说明其与既有页面基线的关系 | 体验设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 登记 Designer 七工作区与 23 页面 canonical 基线 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 收敛 P0-UX 四项体验事实源 | 体验设计负责人 | 项目负责人 |

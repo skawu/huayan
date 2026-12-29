@@ -6,18 +6,18 @@ document_type: designer-information-architecture
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: approved
+lifecycle: 已批准
 implementation_scope: target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: ux-owner
 reviewers: [product-owner, architecture-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-08-04
-effective_on: 2026-08-04
-last_reviewed: 2026-08-04
-review_due: 2027-02-04
+approved_on: 2026-12-29
+effective_on: null
+last_reviewed: 2026-12-29
+review_due: 2027-06-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-DES-002 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-UX-DES-002 | 1.3 | 已批准 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-08-04 | 2026-08-04 |
+| 体验设计负责人 | 项目负责人 | — | 2026-12-29 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -55,7 +55,7 @@ generated_from: null
 
 应用壳采用“一级工作区活动栏 → 上下文资源树 → 编辑器页签”三层导航，并协调检查器、问题面板和状态栏。面板可折叠和调整，不允许自由漂浮形成另一套工作方式。
 
-新建工程先进入项目驾驶舱；继续开发恢复上次有效上下文；项目驾驶舱始终可达。工作区切换只改变视图上下文，不创建独立工程副本。对象在资源树、编辑器、检查器和问题中心之间保持同一稳定身份与选择上下文。
+各工作区按主要工程任务决定主区域：画面使用画布，模型使用结构/编辑区，数据使用表格/映射，逻辑使用规则与绑定，运行配置使用配置/问题与定位，发布使用阶段/制品证据；项目使用工程入口与驾驶舱。所有主题共用相同布局/对象/命令/导航，不另建第二套产品路径。支持平台菜单、工具栏、快捷键、上下文菜单、窗口行为、可调整停靠与状态栏；命令身份、可用条件、焦点和操作结果一致。新建工程先进入项目驾驶舱；继续开发恢复上次有效上下文；项目驾驶舱始终可达。工作区切换只改变视图上下文，不创建独立工程副本。对象在资源树、编辑器、检查器和问题中心之间保持同一稳定身份与选择上下文。
 
 ## 七个一级工作区
 
@@ -72,6 +72,8 @@ generated_from: null
 七个工作区承载九个功能域，不要求功能域与工作区一一对应。Binding 与 Action 共享对象选择、调试和受控写入上下文，因此进入“逻辑”工作区；Alarm、History 与 Trend 共享运行规则和时间语义，因此进入“运行配置”工作区。首次配置和缺口修复可以使用八阶段引导；引导完成后必须回归七工作区，不得把 Designer 永久实现为线性向导。
 
 ## 二十三个主页面
+
+以下使用正式语义路由，顺序与历史 P01–P23一一对应（历史编号保留用于追溯，不是用户步骤或模块名）。
 
 | 页面 | 名称 | 主要任务 |
 |---|---|---|
@@ -115,7 +117,7 @@ G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程�
 - 固定版本：Sites v2；
 - 源状态：`438a1d3ce3a294f928d1290ad1a8a6fb36758d67`；
 - 交互入口：<https://huayan-designer-g2.maoxudong0813.chatgpt.site>；
-- 设计基准：1920×1080、浅色现代工业工程 IDE；
+- 历史 G2/G3 设计基准：1920×1080、浅色现代工业工程 IDE；仅作为该次批准原型的历史锚点，后续 Designer 以已批准多主题现代工业/现代科技桌面方向与 HY-UX-CHK-001 进行真实正式壳验证；
 - Owner 通过记录：GitHub Issue #930 的 G2/G3 Gate。
 
 为避免站点、权限或网络不可用时失去验收锚点，仓库保留 G2 评审包中的三张静态参考。它们是按文档版面缩放后的评审截图，用于核对稳定壳层、区域、层级、相对尺寸、色彩和状态，不把截图中的虚构泵站数据提升为产品或工程事实，也不以截图像素尺寸替代 1920×1080 运行验收：
@@ -128,18 +130,24 @@ G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程�
 
 ## 核心验收基线
 
-1. 1920×1080 基准下，应用壳、七工作区、三层导航和 23 个页面路由与批准原型保持一致。
-2. 工作区和页面切换保持工程、对象、编辑器与问题定位上下文。
-3. 页面骨架覆盖 loading、empty、error、read-only、disabled 或 blocked 等必要状态，不用空白页或假数据掩盖缺失能力。
-4. 页面入口不得突破 Designer/Runtime/Backend、ProjectDocument、Qt 与源码目录边界。
-5. 实现状态必须区分 current、target、transition 与 blocked；页面可达不等于业务能力完成。
+1. 保持七工作区、三层导航和23稳定路由，按任务主次与正式生产入口审查，不以模拟原型或旧单一主题证明当前实际产品合格；完整设计、组件、正式壳和实机/体验分别按 HY-UX-CHK-001 的26项 Checklist 和23页覆盖台账核验。
+2. 同一真实工程/对象跨区稳定，经合法编辑、保存、校验定位及发布受控状态追溯；正常、空、错误、取消、恢复及适用负例逐行登记，随版本变更风险复验；不以局部首纵切或旧路由全通过冒充全产品。
+3. 工作区和页面切换保持工程、对象、编辑器与问题定位上下文。
+4. 页面骨架覆盖 loading、empty、error、read-only、disabled 或 blocked 等必要状态，不用空白页或假数据掩盖缺失能力。
+5. 页面入口不得突破 Designer/Runtime/Backend、ProjectDocument、Qt 与源码目录边界。
+6. 实现状态必须区分 current、target、transition 与 blocked；页面可达不等于业务能力完成。
 
 ## 约束与限制
 
 本文不授权修改 G1–G7、R1–R30、产品流程、架构边界、ProjectDocument 契约或真实现场写入；不定义 Atomic Task 编号、分支和进度；不允许当前 QML 文件名或截图反向修改本基线。
 
+## 已批准变更来源
+
+2026-12-29 项目负责人批准的桌面体验原则及 Checklist，精确源 [评审定稿](https://github.com/skawu/huayan/commit/74eb78d8165419638b431dd92e3b6f0454763ca1)。本修订仅传播该批准范围；旧生效版本在正式替换前仍有效，开发基线合入及正式生效均需按生命周期处理。
+
 ## 相关文档与追踪
 
+- [Designer 桌面体验审查标准](Designer桌面体验审查标准.md)（HY-UX-CHK-001）
 - [Designer 交互设计入口](Designer交互设计入口.md)
 - [设计系统](设计系统.md)
 - [Designer 架构](../04-系统架构/Designer架构.md)
@@ -150,6 +158,7 @@ G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.3 | 2026-12-29 | 保留七工作区23稳定路由与历史P编号；同步按任务主次、多主题桌面壳及全覆盖独立验收 | 体验设计负责人 | 项目负责人批准设计原则及Checklist；传播待正式生效 |
 | 1.2 | 2026-08-04 | 按 G1–G6 冻结基线恢复 Binding/Action 与 Alarm/History/Trend 的工作区归属，并区分预览工程修订投影与生产 RuntimeSnapshot/RuntimePackage | 体验设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 登记 G2/G3 固定原型版本与三张持久静态验收参考 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-30 | 将已批准的七工作区、23 页面及其稳定实现投影恢复为正式 canonical 基线 | 体验设计负责人 | 项目负责人 |
