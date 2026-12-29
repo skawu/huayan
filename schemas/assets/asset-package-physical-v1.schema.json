@@ -1,0 +1,314 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.dev/schemas/assets/asset-package-physical-v1.schema.json",
+  "title": "Huayan physical asset package manifest v1",
+  "description": "A1.3 B1 structural schema. Production strict codec additionally rejects invalid UTF-8, BOM, duplicate keys/identities, non-decimal integer lexemes, nonportable paths, version overflow, aggregate limits. Neither schema nor parse proves source, authorization, resource semantics or package acceptance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "packageId",
+    "packageVersion",
+    "packageType",
+    "sourceKind",
+    "sourceId",
+    "licenseId",
+    "compatibility",
+    "resources",
+    "dependencies"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "huayan.asset-package.physical/v1"
+    },
+    "packageId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "packageVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})$"
+    },
+    "packageType": {
+      "type": "string",
+      "enum": [
+        "asset-package",
+        "device-kit",
+        "industry-template"
+      ]
+    },
+    "sourceKind": {
+      "type": "string",
+      "enum": [
+        "installation",
+        "organization",
+        "local"
+      ]
+    },
+    "sourceId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "licenseId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{0,63}$",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "definitionProfile",
+        "preflightVersion",
+        "schemas"
+      ],
+      "properties": {
+        "definitionProfile": {
+          "const": "huayan.assets.definitions/1"
+        },
+        "preflightVersion": {
+          "const": 1
+        },
+        "schemas": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "component",
+            "kit",
+            "template"
+          ],
+          "properties": {
+            "component": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "kit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "minLength": 64,
+              "maxLength": 64
+            },
+            "template": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "minLength": 64,
+              "maxLength": 64
+            }
+          }
+        }
+      }
+    },
+    "resources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 512,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "kind",
+          "id",
+          "version",
+          "usageType",
+          "bytes",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "pattern": "^(?!asset-package\\.manifest\\.json(?:/|$))(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:[./]|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?(?:/(?!(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:[./]|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9_-])?){0,7}$",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "component",
+              "kit",
+              "template",
+              "graphic",
+              "documentation",
+              "license"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})$"
+          },
+          "usageType": {
+            "type": "string",
+            "enum": [
+              "definition",
+              "graphic-static",
+              "documentation",
+              "license"
+            ]
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8388608
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "component",
+                    "kit",
+                    "template"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "path": {
+                  "pattern": "\\.json$"
+                },
+                "usageType": {
+                  "const": "definition"
+                },
+                "bytes": {
+                  "maximum": 1048576
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "graphic"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "path": {
+                  "pattern": "\\.png$"
+                },
+                "usageType": {
+                  "const": "graphic-static"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "documentation"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "path": {
+                  "pattern": "\\.(txt|md)$"
+                },
+                "usageType": {
+                  "const": "documentation"
+                },
+                "bytes": {
+                  "maximum": 1048576
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "license"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "path": {
+                  "pattern": "\\.(txt|md)$"
+                },
+                "usageType": {
+                  "const": "license"
+                },
+                "bytes": {
+                  "maximum": 1048576
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceKind",
+          "sourceId",
+          "packageId",
+          "packageVersion",
+          "packageDigest"
+        ],
+        "properties": {
+          "sourceKind": {
+            "type": "string",
+            "enum": [
+              "installation",
+              "organization",
+              "local"
+            ]
+          },
+          "sourceId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "packageId": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "packageVersion": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})\\.(0|[1-9][0-9]{0,9})$"
+          },
+          "packageDigest": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "minLength": 64,
+            "maxLength": 64
+          }
+        }
+      }
+    }
+  }
+}
