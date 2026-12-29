@@ -628,6 +628,92 @@ int main(int argc, char** argv) {
         } else check(false, "second kit confirmation controls available");
     }
     if (!canvas) return 1;
+    // U2: insert actual non-pump assets via the canvas toolbox payload,
+    // bind real engineering tags, save and reopen. The declarations are
+    // available even when the asset has no default bindingModels.
+    struct BindingProbe { QString assetId; QString target; QString tag; QString widgetId; QVariantList targets; };
+    BindingProbe probes[] = {
+        {QStringLiteral("component.industrial.tank"), QStringLiteral("level"),
+         QStringLiteral("u2.tank.level"), {}, {QStringLiteral("level"), QStringLiteral("temperature"),
+         QStringLiteral("capacity"), QStringLiteral("hasAlarm")}},
+        {QStringLiteral("component.industrial.valve"), QStringLiteral("openPercent"),
+         QStringLiteral("u2.valve.open"), {}, {QStringLiteral("openPercent"), QStringLiteral("hasAlarm")}}
+    };
+    const auto targetList = [&](const QVariantMap& widget) {
+        QVariant out;
+        return QMetaObject::invokeMethod(canvas, "bindingTargetsForWidget",
+            Q_RETURN_ARG(QVariant, out), Q_ARG(QVariant, QVariant(widget))) ? out.toList() : QVariantList{};
+    };
+    for (auto& probe : probes) {
+        QVariantMap entry;
+        for (const QVariant& value : canvas->property("toolboxComponents").toList()) {
+            const auto candidate = value.toMap();
+            if (candidate.value(QStringLiteral("id")).toString() == probe.assetId)
+                entry = candidate;
+        }
+        check(entry.value(QStringLiteral("catalogSource")).toString() == QStringLiteral("installed"),
+              "canvas toolbox preserves installed source identity");
+        QObject* library = canvas->findChild<QObject*>(QStringLiteral("canvasDockedLibrary"));
+        QVariant normalized, payload;
+        const bool hasPayload = library && QMetaObject::invokeMethod(library, "normalizeAssetComponent",
+            Q_RETURN_ARG(QVariant, normalized), Q_ARG(QVariant, QVariant(entry))) &&
+            QMetaObject::invokeMethod(library, "componentPayload", Q_RETURN_ARG(QVariant, payload),
+                Q_ARG(QVariant, normalized));
+        check(hasPayload && insert(canvas, payload.toMap(), 80, 100, invoked),
+              "production toolbox payload inserts actual non-pump asset");
+        if (!hasPayload || widgets(canvas).isEmpty()) continue;
+        const auto inserted = widgets(canvas).last().toMap();
+        probe.widgetId = inserted.value(QStringLiteral("id")).toString();
+        check(inserted.value(QStringLiteral("assetId")).toString() == probe.assetId &&
+              inserted.value(QStringLiteral("bindableProperties")).toList() == probe.targets &&
+              shell->property("selectedObjectBindableProperties").toList() == probe.targets,
+              "all declared targets available immediately in actual selected-object projection");
+        auto wrong = inserted;
+        wrong.insert(QStringLiteral("sourceVersion"), QStringLiteral("unavailable-version"));
+        check(targetList(wrong).isEmpty(), "wrong locked version cannot reuse stale selectable targets");
+        wrong = inserted;
+        wrong.insert(QStringLiteral("assetSource"), QStringLiteral("unknown"));
+        check(targetList(wrong).isEmpty(), "unknown source cannot borrow installed declarations");
+        wrong = inserted;
+        wrong.insert(QStringLiteral("assetSource"), QStringLiteral("project"));
+        wrong.remove(QStringLiteral("bindableProperties"));
+        check(targetList(wrong).isEmpty(), "project type never borrows installed declarations");
+        const QVariantMap tag{{QStringLiteral("name"), probe.tag},
+                              {QStringLiteral("dataType"), QStringLiteral("double")}};
+        QVariant created, selected, accepted;
+        check(QMetaObject::invokeMethod(shell, "addProjectTag", Q_RETURN_ARG(QVariant, created),
+            Q_ARG(QVariant, QVariant(tag))) && created.toBool() &&
+            QMetaObject::invokeMethod(shell, "selectWidgetById",
+            Q_RETURN_ARG(QVariant, selected), Q_ARG(QVariant, QVariant(probe.widgetId))) && selected.toBool() &&
+            QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Q_RETURN_ARG(QVariant, accepted),
+                Q_ARG(QVariant, QVariant(probe.tag)), Q_ARG(QVariant, QVariant(probe.target)),
+                Q_ARG(QVariant, QVariant(QStringLiteral("value"))), Q_ARG(QVariant, QVariant())) &&
+            accepted.toBool(), "selected declared target binds a real independent engineering tag");
+    }
+    QVariant savedU2;
+    check(QMetaObject::invokeMethod(shell, "saveActivePage", Q_RETURN_ARG(QVariant, savedU2)) &&
+          savedU2.toBool(), "save actual non-pump asset bindings");
+    QMetaObject::invokeMethod(shell, "openProjectAt", Q_ARG(QVariant, QVariant(copy)));
+    QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("canvas"))));
+    QTest::qWait(500);
+    canvas = canvasOf(shell);
+    if (!canvas) return 1;
+    for (const auto& probe : probes) {
+        QVariant selected;
+        const auto canonical = controller.editingItem(probe.widgetId);
+        bool bindingFound = false;
+        for (const auto& value : canonical.value(QStringLiteral("bindingModels")).toList()) {
+            const auto binding = value.toMap();
+            bindingFound |= binding.value(QStringLiteral("targetProperty")).toString() == probe.target &&
+                            binding.value(QStringLiteral("sourceRef")).toString() == probe.tag;
+        }
+        check(!probe.widgetId.isEmpty() && bindingFound &&
+              !canonical.contains(QStringLiteral("bindableProperties")) &&
+              QMetaObject::invokeMethod(shell, "selectWidgetById", Q_RETURN_ARG(QVariant, selected),
+                  Q_ARG(QVariant, QVariant(probe.widgetId))) && selected.toBool() &&
+              shell->property("selectedObjectBindableProperties").toList() == probe.targets,
+              "save/reopen preserves binding and derives targets without persisting a second authority");
+    }
     const int beforeClosed = widgets(canvas).size();
     // A closed project must reject mutation even when a caller provides a valid asset.
     canvas->setProperty("hasProject", false);
