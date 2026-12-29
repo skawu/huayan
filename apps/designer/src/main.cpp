@@ -18,6 +18,7 @@
 #include <QFont>
 #include <QQmlApplicationEngine>
 #include "hylocaldiagnosticmodel.h"
+#include "hystartuptrace.h"
 #include <QQmlError>
 #include <QQmlContext>
 #include <QTimer>
@@ -86,6 +87,7 @@ static QString normalizedPageId(QObject *shell, const QString &value)
 }
 
 int main(int argc, char *argv[]) {
+    HyStartupTrace startupTrace;
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     // #1177 组态编辑：NativeStyle 会忽略应用自定义的 control background，导致检查器的
@@ -153,19 +155,18 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-designer-startup.log"));
-    auto appendStartupLog = [&startupLogPath](const QString &message) {
-        QFile file(startupLogPath);
-        if (file.open(QIODevice::Append | QIODevice::Text)) {
-            QTextStream stream(&file);
-            // 冷启动取证需要可证时钟点：designer startup → designer window shown。
-            stream << QDateTime::currentDateTime().toString(
-                          QStringLiteral("yyyy-MM-ddTHH:mm:ss.zzz")) << " " << message << Qt::endl;
-        }
+    const bool startupTraceOpened = startupTrace.open();
+    const QString startupLogPath = startupTrace.path();
+    auto appendStartupLog = [&startupTrace](const QString &message) {
+        startupTrace.append(message);
     };
-    QFile::remove(startupLogPath);
-    appendStartupLog(QStringLiteral("designer startup"));
-    installStartupCrashDiagnostics(startupLogPath);
+    if (startupTraceOpened) {
+        qInfo() << "Designer startup log:" << startupLogPath;
+        appendStartupLog(QStringLiteral("designer startup"));
+        installStartupCrashDiagnostics(startupLogPath);
+    } else {
+        qWarning() << "Designer startup log unavailable (isolated trace creation failed)";
+    }
 
     // #3102 视觉证据：offscreen 平台在 Windows 上不会自动回退到系统 CJK 字体，
     // 导致真实 Qt 帧里的中文全部是方框。只在证据模式（QT_QPA_PLATFORM=offscreen）
@@ -751,9 +752,11 @@ int main(int argc, char *argv[]) {
     SampleHelper sampleHelper;
     engine.rootContext()->setContextProperty(QStringLiteral("sampleHelper"), &sampleHelper);
 
+    engine.rootContext()->setContextProperty(QStringLiteral("startupDiagnosticLogPath"), startupLogPath);
     engine.load(url);
+    const bool productionRootLoaded = !engine.rootObjects().isEmpty();
 
-    if (engine.rootObjects().isEmpty()) {
+    if (!productionRootLoaded) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qCritical() << "Failed to load designer UI:" << url;
         // fallback error page：主界面加载失败时展示兜底页并进入事件循环，
@@ -793,6 +796,20 @@ int main(int argc, char *argv[]) {
                 if (!rootObject->setProperty("captureReviewMode", true)) {
                     qCritical() << "Screenshot failed: review privacy mode unavailable";
                     return 3;
+                }
+            }
+            // The fallback error window is not evidence of a successful first
+            // frame. Record the first observed normal root frame dispatch separately
+            // from visibility and from actual user input response.
+            if (auto *quickWindow = qobject_cast<QQuickWindow *>(window)) {
+                if (productionRootLoaded) {
+                    auto firstFrame = std::make_shared<bool>(false);
+                    QObject::connect(quickWindow, &QQuickWindow::frameSwapped, &app,
+                        [firstFrame, &appendStartupLog]() {
+                            if (*firstFrame) return;
+                            *firstFrame = true;
+                            appendStartupLog(QStringLiteral("designer first observed frame swapped (GUI dispatch; input NOT VERIFIED)"));
+                        }, Qt::QueuedConnection);
                 }
             }
             window->show();

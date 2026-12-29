@@ -255,3 +255,13 @@ huayan_designer_add_unit_test(Validation tst_designer_validation.cpp TIMEOUT 60)
 
 # #1177：新建点位垂直切片——UI 携带 tags 须收敛进编辑文档（不另建事实源）
 huayan_designer_add_unit_test(TagsConvergence tst_designer_tags_convergence.cpp TIMEOUT 60)
+
+# SR74 AC01: process-isolated startup diagnostics, without loading the GUI.
+add_executable(HuayanDesignerStartupTrace tst_startup_trace.cpp)
+target_link_libraries(HuayanDesignerStartupTrace PRIVATE Qt6::Core)
+add_test(NAME Designer.Diagnostics.StartupTrace COMMAND HuayanDesignerStartupTrace)
+set_tests_properties(Designer.Diagnostics.StartupTrace PROPERTIES TIMEOUT 30)
+if(WIN32)
+    set_property(TEST Designer.Diagnostics.StartupTrace APPEND PROPERTY
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()

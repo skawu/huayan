@@ -144,8 +144,18 @@ function Start-AndWatchProcess {
             $startArgs.ArgumentList = $ArgumentList
         }
         
+        # PID alone can be reused. Snapshot existing traces before launch and
+        # accept exactly one new trace for the actual child PID.
+        $trackDesigner = [System.IO.Path]::GetFileNameWithoutExtension($FilePath) -eq "HuayanDesigner"
+        $priorTracePaths = @()
+        if ($trackDesigner) {
+            $priorTracePaths = @(Get-ChildItem -LiteralPath $env:TEMP -Filter "huayan-designer-startup-*.log" -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+        }
+        $startupClock = [System.Diagnostics.Stopwatch]::StartNew()
         $process = Start-Process @startArgs
-        $startTime = Get-Date
+        $windowHandleObservedMilliseconds = $null
+        $firstFrameObservedMilliseconds = $null
+        $designerTracePath = $null
         $mainWindowHandle = [IntPtr]::Zero
         $mainWindowTitle = ""
         $visualSignals = New-Object System.Collections.ArrayList
@@ -156,7 +166,7 @@ function Start-AndWatchProcess {
         
         while ($true) {
             $process.Refresh()
-            $elapsed = (Get-Date) - $startTime
+            $elapsed = $startupClock.Elapsed
             
             # Check if process exited
             if ($process.HasExited) {
@@ -166,9 +176,24 @@ function Start-AndWatchProcess {
             }
             
             # Poll MainWindowHandle
-            if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+            if ($mainWindowHandle -eq [IntPtr]::Zero -and $process.MainWindowHandle -ne [IntPtr]::Zero) {
                 $mainWindowHandle = $process.MainWindowHandle
+                $windowHandleObservedMilliseconds = $startupClock.Elapsed.TotalMilliseconds
                 Write-Host "  MainWindowHandle detected: $mainWindowHandle after $([math]::Round($elapsed.TotalSeconds, 1))s" -ForegroundColor Green
+            }
+            if ($trackDesigner -and $null -eq $firstFrameObservedMilliseconds) {
+                $newTraces = @(Get-ChildItem -LiteralPath $env:TEMP -Filter "huayan-designer-startup-$($process.Id)-*.log" -File -ErrorAction SilentlyContinue | Where-Object { $priorTracePaths -notcontains $_.FullName })
+                if ($newTraces.Count -eq 1) {
+                    $designerTracePath = $newTraces[0].FullName
+                    $runId = [regex]::Escape($newTraces[0].Name)
+                    $firstFrame = Select-String -LiteralPath $designerTracePath -Pattern "^\S+ pid=$($process.Id) run_id=$runId elapsed_ns=\d+ designer first observed frame swapped \(GUI dispatch; input NOT VERIFIED\)$" -ErrorAction SilentlyContinue
+                    if ($firstFrame) {
+                        $firstFrameObservedMilliseconds = $startupClock.Elapsed.TotalMilliseconds
+                    }
+                }
+            }
+            if ($mainWindowHandle -ne [IntPtr]::Zero -and
+                (-not $trackDesigner -or $null -ne $firstFrameObservedMilliseconds)) {
                 break
             }
             
@@ -216,6 +241,14 @@ function Start-AndWatchProcess {
             Start-Sleep -Milliseconds 200
         }
         
+        if ($trackDesigner) {
+            if ($null -eq $firstFrameObservedMilliseconds) {
+                Write-Host "  Designer frame observation: NOT VERIFIED (no matching process trace event)" -ForegroundColor Yellow
+            } else {
+                Write-Host "  Designer first observed frame dispatch: $([math]::Round($firstFrameObservedMilliseconds, 1))ms (polling observation, not input responsiveness)" -ForegroundColor Gray
+            }
+        }
+
         # Read full stdout/stderr (with retry for file lock after Stop-Process)
         $stdout = ""
         $stderr = ""
@@ -257,6 +290,10 @@ function Start-AndWatchProcess {
         
         return [pscustomobject]@{
             MainWindowHandle = $mainWindowHandle
+            WindowHandleObservedMilliseconds = $windowHandleObservedMilliseconds
+            FirstFrameObservedMilliseconds = $firstFrameObservedMilliseconds
+            DesignerTracePath = $designerTracePath
+            InputResponsiveness = "NOT VERIFIED (window visibility only)"
             MainWindowTitle = $mainWindowTitle
             VisualSignals = ,$visualSignals
             ExitedEarly = $exitedEarly
@@ -344,6 +381,10 @@ if (Test-Path $installDesignerExe) {
         Source = "install"
         App = "Designer"
         Passed = $installDesignerPassed
+        WindowHandleObservedMilliseconds = $result.WindowHandleObservedMilliseconds
+        FirstFrameObservedMilliseconds = $result.FirstFrameObservedMilliseconds
+        InputResponsiveness = $result.InputResponsiveness
+        DesignerTraceFile = $(if ($result.DesignerTracePath) { Split-Path -Leaf $result.DesignerTracePath } else { $null })
         Handle = $result.MainWindowHandle.ToString()
         Title = $result.MainWindowTitle
         SignalCount = $result.VisualSignals.Count
@@ -520,6 +561,10 @@ if (-not $packageFile) {
             Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
             $summaryItems += [pscustomobject]@{
                 Source = "package"; App = "Designer"; Passed = $packageDesignerPassed
+                WindowHandleObservedMilliseconds = $result.WindowHandleObservedMilliseconds
+                FirstFrameObservedMilliseconds = $result.FirstFrameObservedMilliseconds
+                InputResponsiveness = $result.InputResponsiveness
+                DesignerTraceFile = $(if ($result.DesignerTracePath) { Split-Path -Leaf $result.DesignerTracePath } else { $null })
                 Handle = $result.MainWindowHandle.ToString(); Title = $result.MainWindowTitle
                 SignalCount = $result.VisualSignals.Count; StdOut = $result.StdOut; StdErr = $result.StdErr
             }
