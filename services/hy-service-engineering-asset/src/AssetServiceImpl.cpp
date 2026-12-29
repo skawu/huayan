@@ -66,12 +66,19 @@ std::string makeModelFragmentsJson(const domain::engineering::AssetPackage& pack
 }  // namespace
 
 AssetServiceImpl::AssetServiceImpl(
-    std::unique_ptr<application::engineering::IAssetRepository> repository)
-    : m_repository(std::move(repository))
+    std::unique_ptr<application::engineering::IAssetRepository> repository,
+    std::shared_ptr<const DevPhysicalPreflightContext> physical)
+    : m_repository(std::move(repository)), m_physical(std::move(physical))
 {
     if (!m_repository) {
         throw std::invalid_argument("ASSET_PARAM_ERROR: repository is null");
     }
+}
+
+PhysicalPreflightResult AssetServiceImpl::preflightPhysicalAssetPackage(std::string_view opaqueGrantId) const noexcept
+{
+    if (!m_physical) return {PhysicalPreflightStatus::NotVerified, PhysicalPreflightError::SourceUnverified, {}};
+    return m_physical->preflight(opaqueGrantId);
 }
 
 std::int64_t AssetServiceImpl::nowEpochSec()
