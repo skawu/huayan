@@ -64,10 +64,17 @@ struct DevTrustConfig {
     std::map<std::string, OriginBinding> origins;
     std::map<std::string, ReadGrant> grants;
     std::map<std::string, std::string> roots; // rootId -> sourceId
+    // Actual trusted handle registration identity digest, one per rootId.
+    // Application composition verifies against the live pinned registration.
+    std::map<std::string, std::string> rootRegistrationDigests;
     std::map<std::string, DevSubjectBinding> subjects; // subjectId -> OS identity
     std::set<std::string> revokedOrigins, revokedGrants, revokedKeys;
     bool operator==(const DevTrustConfig&) const = default;
 };
+// Deterministic trusted-policy generation. Grant/origin records are separately
+// signed and excluded to avoid circularity; their full snapshot is rechecked.
+std::optional<std::string> devPolicyRevisionDigest(const DevTrustConfig&) noexcept;
+
 class DevTrustPolicyProvider {
 public:
     virtual ~DevTrustPolicyProvider() = default;

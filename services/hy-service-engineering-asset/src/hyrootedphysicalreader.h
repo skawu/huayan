@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,6 +21,17 @@ enum class RootedReadError {
     DeadlineExceeded
 };
 std::string_view rootedReadErrorCode(RootedReadError error) noexcept;
+
+// Verify the actual current thread's real/effective/saved/filesystem identity.
+// The grant subject and VFS subject must be identical; unsupported or
+// ambiguous kernel evidence is never accepted.
+bool currentLinuxFilesystemIdentityMatches(std::uint32_t effectiveUid,
+                                          std::uint32_t effectiveGid) noexcept;
+
+// Bind a trusted root registration to its current kernel identity and name.
+// This is not a signature or independent proof of local physical backing.
+std::optional<std::string> physicalRootRegistrationDigest(
+    int parentFd, std::string_view name, int rootFd) noexcept;
 
 // Exactly one non-resettable budget for the whole dependency closure. A caller
 // also reserves graph edges; reader counters are private and all sizes are

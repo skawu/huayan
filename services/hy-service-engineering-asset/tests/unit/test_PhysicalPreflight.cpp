@@ -2,6 +2,7 @@
 #include "hyphysicalauthority.h"
 #include "hyphysicalmanifest.h"
 #include "hyphysicalpreflight.h"
+#include "hyrootedphysicalreader.h"
 
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <openssl/evp.h>
@@ -302,7 +303,8 @@ public:
 };
 std::shared_ptr<DevTrustConfig> configForPublic(const TrustedDefinitionProfile& p,
         const std::optional<DevSubjectBinding>& subject, const std::string& originPub,
-        const std::string& grantPub, std::uint64_t now, const std::vector<Package>& packages) {
+        const std::string& grantPub, std::uint64_t now, const std::vector<Package>& packages,
+        const std::map<std::string,std::string>& actualRoots) {
     auto c=std::make_shared<DevTrustConfig>();
     auto profileDigest=definitionProfileDigest(p);
     require(profileDigest.has_value(),"trusted definition profile digest");
@@ -311,17 +313,17 @@ std::shared_ptr<DevTrustConfig> configForPublic(const TrustedDefinitionProfile& 
     c->keys["key.origin"]={DevKeyRole::Origin,originPub,{"fixture.dev"}};
     c->keys["key.grant"]={DevKeyRole::ReadGrant,grantPub,{"fixture.dev"}};
     c->subjects["subject.dev"]=subject.value_or(DevSubjectBinding{1000,1000,{}});
-    // Deterministic external fixture policy binds registry/profile, independent
-    // public key identities, subject and root registrations. Not package input.
-    const auto& sb=c->subjects.at("subject.dev");
-    std::string policyBytes="HY-TEST-DEV-POLICY/1\n"+c->definitionProfileDigest+"\n"+
-        sha(originPub)+"\n"+sha(grantPub)+"\n"+std::to_string(sb.uid)+":"+std::to_string(sb.gid)+"\n";
-    for(auto group:sb.supplementaryGroups) policyBytes+=std::to_string(group)+",";
+    // Pure signature tests use explicitly synthetic root IDs. Live fixture
+    // signs actual fd-derived identities, but same-subject fixture is not a
+    // qualified independently assembled DEV distribution.
     for(const auto& pkg:packages) {
         c->roots[pkg.rootId]=pkg.manifest.sourceId;
-        policyBytes+="\n"+pkg.rootId+"="+pkg.manifest.sourceId;
+        c->rootRegistrationDigests[pkg.rootId]=actualRoots.empty()
+           ? sha("signature-only-fixture:"+pkg.rootId) : actualRoots.at(pkg.rootId);
     }
-    c->policyRevisionDigest=sha(policyBytes);
+    auto generation=devPolicyRevisionDigest(*c);
+    require(generation.has_value(),"canonical policy generation");
+    c->policyRevisionDigest=*generation;
     for(const auto& pkg:packages) {
         const auto& m=pkg.manifest;
         OriginBinding o;
@@ -385,11 +387,11 @@ std::vector<unsigned char> receiveSignature(int fd) {
 // The reader receives public keys + typed signature bytes; no private PEM,
 // key handles, or signer callback cross the pipe to the application process.
 int signerChild(int fd,const TrustedDefinitionProfile& p,const std::optional<DevSubjectBinding>& subject,
-                std::uint64_t now,const std::vector<Package>& packages) {
+                std::uint64_t now,const std::vector<Package>& packages,const std::map<std::string,std::string>& actualRoots) {
     try {
         auto origin=makeKey(),grant=makeKey();
         auto originPub=pub(origin.get()),grantPub=pub(grant.get());
-        auto c=configForPublic(p,subject,originPub,grantPub,now,packages);
+        auto c=configForPublic(p,subject,originPub,grantPub,now,packages,actualRoots);
         writeFrame(fd,originPub);writeFrame(fd,grantPub);
         for(const auto& pkg:packages) {
             const auto& o=c->origins.at("origin."+pkg.name);
@@ -401,13 +403,14 @@ int signerChild(int fd,const TrustedDefinitionProfile& p,const std::optional<Dev
     }catch(...){return 1;}
 }
 std::shared_ptr<DevTrustConfig> fixtureSignedConfig(const TrustedDefinitionProfile& p,
-        const std::optional<DevSubjectBinding>& subject,const std::vector<Package>& packages) {
+        const std::optional<DevSubjectBinding>& subject,const std::vector<Package>& packages,
+        const std::map<std::string,std::string>& actualRoots={}) {
     const auto now=nowUtc();
     int fds[2];require(::pipe2(fds,O_CLOEXEC)==0,"isolated signer pipe");
     const auto pid=::fork();
     if(pid==0) {
         ::close(fds[0]);
-        const int status=signerChild(fds[1],p,subject,now,packages);
+        const int status=signerChild(fds[1],p,subject,now,packages,actualRoots);
         ::close(fds[1]);::_exit(status);
     }
     if(pid<0) {::close(fds[0]);::close(fds[1]);throw std::runtime_error("isolated signer fork");}
@@ -420,7 +423,7 @@ std::shared_ptr<DevTrustConfig> fixtureSignedConfig(const TrustedDefinitionProfi
     };
     try {
         auto originPub=readFrame(fds[0]);auto grantPub=readFrame(fds[0]);
-        c=configForPublic(p,subject,originPub,grantPub,now,packages);
+        c=configForPublic(p,subject,originPub,grantPub,now,packages,actualRoots);
         for(const auto& pkg:packages) {
             c->origins.at("origin."+pkg.name).signature=receiveSignature(fds[0]);
             c->grants.at(pkg.grantId).signature=receiveSignature(fds[0]);
@@ -429,15 +432,17 @@ std::shared_ptr<DevTrustConfig> fixtureSignedConfig(const TrustedDefinitionProfi
         ::close(fds[0]);(void)waitChild();throw;
     }
     ::close(fds[0]);require(waitChild(),"dedicated signer exited successfully");
-    check(true,"dedicated fixture signer exited; application has public keys and DER signatures only");
+    check(true,"dedicated dual-key fixture signer exited; application has public keys and DER signatures only");
+    std::cout<<"NOT VERIFIED independent issuing authority isolation; both fixture keys lived in one child process\n";
     return c;
 }
 #else
 std::shared_ptr<DevTrustConfig> fixtureSignedConfig(const TrustedDefinitionProfile& p,
-        const std::optional<DevSubjectBinding>& subject,const std::vector<Package>& packages) {
+        const std::optional<DevSubjectBinding>& subject,const std::vector<Package>& packages,
+        const std::map<std::string,std::string>& actualRoots={}) {
     std::cout<<"NOT VERIFIED independent signer process; same-process core signature fixture only\n";
     auto origin=makeKey(),grant=makeKey();
-    auto c=configForPublic(p,subject,pub(origin.get()),pub(grant.get()),nowUtc(),packages);
+    auto c=configForPublic(p,subject,pub(origin.get()),pub(grant.get()),nowUtc(),packages,actualRoots);
     for(const auto& pkg:packages) {
         auto& o=c->origins.at("origin."+pkg.name);auto& g=c->grants.at(pkg.grantId);
         o.signature=sign(origin.get(),canonicalOriginPayload(o));g.signature=sign(grant.get(),canonicalReadGrantPayload(g));
@@ -506,12 +511,17 @@ bool qualifiedLive(const TrustedDefinitionProfile& p,const std::vector<Package>&
     write(project/"sentinel.hy","unchanged original project");
     Fd parent(source);require(parent.value>=0,"fixture parent FD");
     DevPhysicalPreflightContext::Roots roots;
+    std::map<std::string,std::string> actualRootIds;
     for(const auto& pkg:packages) {
         auto path=source/pkg.name;materialize(path,pkg);Fd pinned(path);
         auto root=PhysicalRootRegistration::create(parent.value,pkg.name,pinned.value,pkg.manifest.sourceId);
         require(bool(root),"real pinned root registration");
+        auto identity=physicalRootRegistrationDigest(root->parentFd(),root->name(),root->pinnedRootFd());
+        require(identity.has_value(),"real fixture fd identity");
+        actualRootIds.emplace(pkg.rootId,*identity);
         roots.emplace(pkg.rootId,std::move(root));
     }
+    policy->config=fixtureSignedConfig(p,currentDevSubject(),packages,actualRootIds);
     auto ctx=std::make_shared<const DevPhysicalPreflightContext>(policy,p,std::move(roots));
     auto svc=service(record,ctx);
     auto baselineRecord=snapshot(record),baselineProject=snapshot(project);
@@ -528,7 +538,7 @@ bool qualifiedLive(const TrustedDefinitionProfile& p,const std::vector<Package>&
         check(result.status==S::QualifiedDev && result.error==E::None && result.snapshot &&
               result.snapshot->trustDomain=="DEV" && result.snapshot->rootPackageId=="fixture."+std::string(name) &&
               result.snapshot->packages.size()==expected,
-              std::string("real DEV physical preflight ")+name);
+              std::string("same-subject DEV filesystem fixture preflight ")+name);
         if(result.snapshot) for(const auto& pkg:result.snapshot->packages) {
             auto m=parsePhysicalManifest(pkg.rawManifest);
             const auto originalPkg=std::find_if(packages.begin(),packages.end(),[&](const auto& original){
@@ -551,7 +561,7 @@ bool qualifiedLive(const TrustedDefinitionProfile& p,const std::vector<Package>&
     check(rejected(invoke("unknown.grant"),E::AccessDenied),"unknown opaque grant denied");
     check(rejected(invoke("grant.pump-old"),E::SchemaInvalid),"schema-invalid current pump denied");
     check(rejected(invoke("grant.bad-license"),E::LicenseDenied),"unknown license denied");
-    check(rejected(invoke("grant.bad-dep"),E::DependencyMissing),"wrong dependency digest denied");
+    check(rejected(invoke("grant.bad-dep"),E::DependencyConflict),"wrong dependency digest denied");
     check(rejected(invoke("grant.missing-dep"),E::DependencyMissing),"missing dependency denied");
     check(rejected(invoke("grant.bad-reference"),E::DependencyConflict),"exact reference version mismatch denied");
     check(rejected(invoke("grant.duplicate-asset"),E::DuplicateIdentity),"duplicate identity across signed packages denied");
@@ -636,7 +646,7 @@ int main(int argc,char** argv) {
         policy->config=fixtureSignedConfig(p,subject,packages);
         auto verified=verifyDevGrant(*policy,fullPump.grantId);
         check(verified.error==(subject?AuthorityError::None:AuthorityError::AccessDenied) &&
-              bool(verified.grant)==bool(subject),"authentic independent signatures and actual OS identity boundary");
+              bool(verified.grant)==bool(subject),"authentic dual-key signatures and actual OS identity boundary");
         auto originalPolicy=policy->config;
         auto bad=std::make_shared<DevTrustConfig>(*originalPolicy);
         bad->grants[fullPump.grantId].signature.push_back(0);policy->config=bad;
@@ -645,6 +655,12 @@ int main(int argc,char** argv) {
         check(verifyDevGrant(*policy,fullPump.grantId).error==AuthorityError::SourceUnverified,"same real key denied");
         bad=std::make_shared<DevTrustConfig>(*originalPolicy);bad->revokedOrigins.insert("origin.pump");policy->config=bad;
         check(verifyDevGrant(*policy,fullPump.grantId).error==AuthorityError::AuthorityRevoked,"origin revocation denied");
+        bad=std::make_shared<DevTrustConfig>(*originalPolicy);bad->definitionProfileDigest=sha("different trusted definition profile");policy->config=bad;
+        check(verifyDevGrant(*policy,fullPump.grantId).error==AuthorityError::SourceUnverified,"same revision profile substitution denied");
+        bad=std::make_shared<DevTrustConfig>(*originalPolicy);bad->subjects["subject.dev"].uid+=1;policy->config=bad;
+        check(verifyDevGrant(*policy,fullPump.grantId).error==AuthorityError::SourceUnverified,"same revision subject substitution denied");
+        bad=std::make_shared<DevTrustConfig>(*originalPolicy);bad->rootRegistrationDigests[fullPump.rootId]=sha("different registered root");policy->config=bad;
+        check(verifyDevGrant(*policy,fullPump.grantId).error==AuthorityError::SourceUnverified,"same revision root registration substitution denied");
         policy->config=originalPolicy;
 #ifdef __linux__
         {
@@ -664,7 +680,10 @@ int main(int argc,char** argv) {
         const auto base=env("HUAYAN_PHYSICAL_QUALIFICATION_ROOT");
         if(base.empty()||!eligibleFs(base))std::cout<<"NOT VERIFIED qualified ext4/nodev caller-owned root unavailable\n";
         if(subject&&registryVerified&&!base.empty()&&eligibleFs(base))
-            qualified=qualifiedLive(p,packages,policy,base);
+            {
+            (void)qualifiedLive(p,packages,policy,base);
+            std::cout<<"NOT VERIFIED actual independently assembled read-only root and independent issuing authority qualification\n";
+        }
 #else
         std::cout<<"NOT VERIFIED real Linux physical capability backend unavailable\n";
 #endif

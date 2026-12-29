@@ -1,4 +1,5 @@
 #include "hyphysicalauthority.h"
+#include "hyrootedphysicalreader.h"
 
 #include <algorithm>
 #include <array>
@@ -228,15 +229,81 @@ std::optional<Bytes> canonicalReadGrantPayload(const ReadGrant& g) {
     return b;
 }
 
+std::optional<std::string> devPolicyRevisionDigest(const DevTrustConfig& p) noexcept {
+    try {
+        constexpr std::size_t maxEntries=4096;
+        if (!digest(p.definitionProfileDigest) || p.keys.empty() || p.keys.size()>128 ||
+            p.roots.empty() || p.roots.size()>maxEntries || p.rootRegistrationDigests.size()!=p.roots.size() || p.subjects.empty() ||
+            p.subjects.size()>maxEntries) return std::nullopt;
+        auto b=prefix("HUAYAN-ASSET-DEV-POLICY-GENERATION-V1");
+        dfield(b,p.definitionProfileDigest);
+        auto ids=[&](const auto& entries) {
+            if (entries.size()>maxEntries) return false;
+            n32(b,static_cast<std::uint32_t>(entries.size()));
+            for (const auto& entry:entries) {
+                if (!id(entry)) return false;
+                sfield(b,entry);
+            }
+            return true;
+        };
+        n32(b,static_cast<std::uint32_t>(p.keys.size()));
+        for (const auto& [issuer,key]:p.keys) {
+            if (!id(issuer) || (key.role!=DevKeyRole::Origin && key.role!=DevKeyRole::ReadGrant) ||
+                key.sourceIds.empty()) return std::nullopt;
+            auto publicPart=publicKey(key.publicKeyPem);
+            if (!publicPart) return std::nullopt;
+            // Canonical SPKI DER binds the actual public key, not PEM formatting.
+            const int length=i2d_PUBKEY(publicPart.get(),nullptr);
+            if (length<=0 || length>8192) return std::nullopt;
+            Bytes der(static_cast<std::size_t>(length)); auto* out=der.data();
+            if (i2d_PUBKEY(publicPart.get(),&out)!=length) return std::nullopt;
+            sfield(b,issuer);
+            sfield(b,key.role==DevKeyRole::Origin ? "origin" : readScope);
+            sfield(b,{reinterpret_cast<const char*>(der.data()),der.size()});
+            if (!ids(key.sourceIds)) return std::nullopt;
+        }
+        n32(b,static_cast<std::uint32_t>(p.roots.size()));
+        for (const auto& [root,sourceId]:p.roots) {
+            const auto registration=p.rootRegistrationDigests.find(root);
+            if (!id(root) || !id(sourceId) || registration==p.rootRegistrationDigests.end() ||
+                !digest(registration->second)) return std::nullopt;
+            sfield(b,root);sfield(b,sourceId);dfield(b,registration->second);
+        }
+        n32(b,static_cast<std::uint32_t>(p.subjects.size()));
+        std::size_t groupBudget=65536;
+        for (const auto& [subject,binding]:p.subjects) {
+            if (!id(subject) || !binding.uid || !binding.gid ||
+                binding.uid==UINT32_MAX || binding.gid==UINT32_MAX ||
+                binding.supplementaryGroups.size()>groupBudget) return std::nullopt;
+            groupBudget-=binding.supplementaryGroups.size();
+            sfield(b,subject);n32(b,binding.uid);n32(b,binding.gid);
+            n32(b,static_cast<std::uint32_t>(binding.supplementaryGroups.size()));
+            for (const auto group:binding.supplementaryGroups) {
+                if (!group || group==UINT32_MAX) return std::nullopt;
+                n32(b,group);
+            }
+        }
+        if (!ids(p.revokedOrigins) || !ids(p.revokedGrants) || !ids(p.revokedKeys)) return std::nullopt;
+        std::array<unsigned char,32> hash{}; unsigned length{};
+        if (EVP_Digest(b.data(),b.size(),hash.data(),&length,EVP_sha256(),nullptr)!=1 || length!=hash.size())
+            return std::nullopt;
+        constexpr std::string_view hex="0123456789abcdef";
+        std::string result;result.reserve(64);
+        for (const auto byte:hash) {result.push_back(hex[byte>>4]);result.push_back(hex[byte&15]);}
+        return result;
+    } catch (...) { return std::nullopt; }
+}
+
 std::optional<DevSubjectBinding> currentDevSubject() noexcept {
 #if defined(__linux__)
     try {
-        if (!initialIdentityMap("/proc/self/uid_map") || !initialIdentityMap("/proc/self/gid_map") || !noCapabilities()) return std::nullopt;
+        if (!initialIdentityMap("/proc/thread-self/uid_map") || !initialIdentityMap("/proc/thread-self/gid_map") || !noCapabilities()) return std::nullopt;
         uid_t ru{}, eu{}, su{};
         gid_t rg{}, eg{}, sg{};
         if (getresuid(&ru, &eu, &su) != 0 || getresgid(&rg, &eg, &sg) != 0 || !eu || !eg ||
             ru != eu || su != eu || rg != eg || sg != eg || eu != geteuid() || eg != getegid() ||
-            eu == std::numeric_limits<uid_t>::max() || eg == std::numeric_limits<gid_t>::max()) return std::nullopt;
+            eu == std::numeric_limits<uid_t>::max() || eg == std::numeric_limits<gid_t>::max() ||
+            !currentLinuxFilesystemIdentityMatches(static_cast<std::uint32_t>(eu),static_cast<std::uint32_t>(eg))) return std::nullopt;
         const int count = getgroups(0, nullptr);
         if (count < 0 || count > 65536) return std::nullopt;
         std::vector<gid_t> groups(static_cast<std::size_t>(count));
@@ -247,7 +314,15 @@ std::optional<DevSubjectBinding> currentDevSubject() noexcept {
             result.supplementaryGroups.insert(static_cast<std::uint32_t>(g));
         }
         // Detect observable changes while taking identity; we never elevate.
-        if (eu != geteuid() || eg != getegid() || !noCapabilities()) return std::nullopt;
+        uid_t ru2{}, eu2{}, su2{}; gid_t rg2{}, eg2{}, sg2{};
+        std::vector<gid_t> groups2(groups.size());
+        if (getresuid(&ru2,&eu2,&su2) != 0 || getresgid(&rg2,&eg2,&sg2) != 0 ||
+            ru2 != ru || eu2 != eu || su2 != su || rg2 != rg || eg2 != eg || sg2 != sg ||
+            eu != geteuid() || eg != getegid() ||
+            getgroups(count,groups2.data()) != count || groups2 != groups ||
+            !currentLinuxFilesystemIdentityMatches(static_cast<std::uint32_t>(eu),static_cast<std::uint32_t>(eg)) || !noCapabilities() ||
+            !initialIdentityMap("/proc/thread-self/uid_map") || !initialIdentityMap("/proc/thread-self/gid_map"))
+            return std::nullopt;
         return result;
     } catch (...) { return std::nullopt; }
 #else
@@ -290,7 +365,7 @@ DevGrantVerification verifyDevGrant(const DevTrustPolicyProvider& provider, std:
             return fail(Err::SourceUnverified);
         if (p->revokedGrants.contains(g.grantId) || p->revokedOrigins.contains(g.originId) || p->revokedKeys.contains(g.issuerKeyId))
             return fail(Err::AuthorityRevoked);
-        if (g.policyRevisionDigest != p->policyRevisionDigest) return fail(Err::AuthorityRevoked);
+        if (g.policyRevisionDigest != p->policyRevisionDigest) return fail(Err::SourceUnverified);
         if (g.expiresAtUtcSeconds <= g.issuedAtUtcSeconds || g.expiresAtUtcSeconds - g.issuedAtUtcSeconds > 300) return fail(Err::GrantExpired);
         const auto oi = p->origins.find(g.originId);
         if (oi == p->origins.end()) return fail(Err::SourceUnverified);
@@ -300,6 +375,8 @@ DevGrantVerification verifyDevGrant(const DevTrustPolicyProvider& provider, std:
             o.packageDigest != g.packageDigest || o.issuedAtUtcSeconds > g.issuedAtUtcSeconds || o.issuerKeyId == g.issuerKeyId)
             return fail(Err::SourceUnverified);
         if (p->revokedKeys.contains(o.issuerKeyId)) return fail(Err::AuthorityRevoked);
+        const auto actualRevision=devPolicyRevisionDigest(*p);
+        if (!actualRevision || *actualRevision!=p->policyRevisionDigest) return fail(Err::SourceUnverified);
         const auto ok = p->keys.find(o.issuerKeyId), gk = p->keys.find(g.issuerKeyId);
         if (ok == p->keys.end() || gk == p->keys.end() || ok->second.role != DevKeyRole::Origin || gk->second.role != DevKeyRole::ReadGrant ||
             !ok->second.sourceIds.contains(g.sourceId) || !gk->second.sourceIds.contains(g.sourceId)) return fail(Err::SourceUnverified);

@@ -1,6 +1,8 @@
 #include "hyrootedphysicalreader.h"
 
 #include <algorithm>
+#include <array>
+#include <openssl/evp.h>
 #include <limits>
 #include <map>
 #include <set>
@@ -192,11 +194,16 @@ E metadata(int fd, Metadata& out, PhysicalReadBudget& budget)
 E currentAccess(int fd, bool directory, PhysicalReadBudget& budget)
 {
     if (budget.expired()) return E::DeadlineExceeded;
+    const auto uid=::geteuid(), gid=::getegid();
+    if (!currentLinuxFilesystemIdentityMatches(uid,gid))
+        return expiredOr(budget,E::AccessDenied);
     // Actual current VFS access for this inode under the effective subject,
     // including ACLs. A prior successful open/read is not authorization now.
     if (::syscall(SYS_faccessat2, fd, "", R_OK | (directory ? X_OK : 0),
                   AT_EMPTY_PATH | AT_EACCESS) != 0)
         return expiredOr(budget, osError(errno));
+    if (!currentLinuxFilesystemIdentityMatches(uid,gid))
+        return expiredOr(budget,E::AccessDenied);
     return expiredOr(budget, E::None);
 }
 
@@ -287,11 +294,13 @@ E principal(Principal& out, PhysicalReadBudget& budget, bool proveNamespace)
     std::vector<gid_t> groups(static_cast<std::size_t>(count));
     if (count && ::getgroups(count, groups.data()) != count) return E::SourceUnverified;
     std::sort(groups.begin(), groups.end());
+    if (!currentLinuxFilesystemIdentityMatches(euid,egid))
+        return expiredOr(budget,E::AccessDenied);
     out={euid,egid,std::move(groups)};
     if (proveNamespace) {
-        auto [uids,ue]=procText("/proc/self/uid_map",4096,budget);
+        auto [uids,ue]=procText("/proc/thread-self/uid_map",4096,budget);
         if (ue != E::None) return ue;
-        auto [gids,ge]=procText("/proc/self/gid_map",4096,budget);
+        auto [gids,ge]=procText("/proc/thread-self/gid_map",4096,budget);
         if (ge != E::None) return ge;
         if (!fullIdentityMap(uids) || !fullIdentityMap(gids)) return E::SourceUnverified;
     }
@@ -318,7 +327,7 @@ E qualifiedFilesystem(int fd, std::uint64_t mountId, PhysicalReadBudget& budget)
         fs.f_type != EXT4_SUPER_MAGIC || !(vfs.f_flag & ST_NODEV)) return E::SourceUnverified;
     // The magic is shared with ext2/ext3. Bind kernel statx mount ID to the
     // actual mountinfo record, which must identify an ext4 mount with nodev.
-    auto [mounts,error]=procText("/proc/self/mountinfo",4u*1024u*1024u,budget);
+    auto [mounts,error]=procText("/proc/thread-self/mountinfo",4u*1024u*1024u,budget);
     if (error != E::None) return error;
     std::istringstream lines(mounts);
     std::string line;
@@ -399,6 +408,107 @@ struct DirCloser {
 };
 
 } // namespace
+
+// No setfsuid/setfsgid probing: even a query-style call can have surprising
+// mutation semantics. Read a real procfs thread status and verify the four
+// identity columns against actual same-thread kernel IDs before and after.
+bool currentLinuxFilesystemIdentityMatches(std::uint32_t uid,
+                                          std::uint32_t gid) noexcept
+{
+    try {
+        auto matchesKernel = [&] {
+            uid_t r{},e{},sv{}; gid_t gr{},ge{},gs{};
+            return uid && gid && uid != std::numeric_limits<std::uint32_t>::max() &&
+                gid != std::numeric_limits<std::uint32_t>::max() &&
+                ::getresuid(&r,&e,&sv)==0 && ::getresgid(&gr,&ge,&gs)==0 &&
+                r==uid && e==uid && sv==uid && gr==gid && ge==gid && gs==gid;
+        };
+        if (!matchesKernel()) return false;
+        PhysicalReadBudget readBudget;
+        auto [status,error]=procText("/proc/thread-self/status",1024u*1024u,readBudget);
+        if (error != E::None) return false;
+        std::istringstream lines(status);
+        std::string line;
+        bool haveUid=false,haveGid=false;
+        while (std::getline(lines,line)) {
+            const bool isUid=line.starts_with("Uid:");
+            const bool isGid=line.starts_with("Gid:");
+            if (!isUid && !isGid) continue;
+            bool& have=isUid ? haveUid : haveGid;
+            if (have) return false;
+            have=true;
+            std::istringstream values(line.substr(4));
+            std::uint64_t real{},effective{},saved{},filesystem{};
+            std::string extra;
+            const std::uint64_t expected=isUid ? uid : gid;
+            if (!(values>>real>>effective>>saved>>filesystem) || (values>>extra) ||
+                real!=expected || effective!=expected || saved!=expected ||
+                filesystem!=expected) return false;
+        }
+        return haveUid && haveGid && !readBudget.expired() && matchesKernel();
+    } catch (...) { return false; }
+}
+
+std::optional<std::string> physicalRootRegistrationDigest(
+    int parentFd, std::string_view name, int rootFd) noexcept
+{
+    try {
+        if (!oneName(name) || parentFd < 0 || rootFd < 0) return std::nullopt;
+        PhysicalReadBudget budget;
+        Metadata parent, root, current, parentAfter, rootAfter;
+        auto identityMatches=[](const Metadata& a,const Metadata& b) {
+            return a.mount==b.mount && a.stat.st_dev==b.stat.st_dev &&
+                   a.stat.st_ino==b.stat.st_ino && validKind(a,true) && validKind(b,true);
+        };
+        if (metadata(parentFd,parent,budget)!=E::None ||
+            metadata(rootFd,root,budget)!=E::None ||
+            !validKind(parent,true) || !validKind(root,true) ||
+            parent.mount!=root.mount || parent.stat.st_dev!=root.stat.st_dev ||
+            qualifiedFilesystem(rootFd,root.mount,budget)!=E::None) return std::nullopt;
+        // Actual mount namespace identity, since mount IDs are namespace scoped.
+        Fd ns(::open("/proc/thread-self/ns/mnt",O_RDONLY|O_CLOEXEC));
+        struct stat nsStat{};
+        struct statfs nsFs{};
+        if (!ns || ::fstat(ns.get(),&nsStat)!=0 || ::fstatfs(ns.get(),&nsFs)!=0 ||
+            nsFs.f_type!=NSFS_MAGIC) return std::nullopt;
+        auto [named,error]=openRelative(parentFd,name,kInspectDirectory,budget);
+        if (error!=E::None || metadata(named.get(),current,budget)!=E::None ||
+            !identityMatches(root,current) ||
+            metadata(parentFd,parentAfter,budget)!=E::None ||
+            metadata(rootFd,rootAfter,budget)!=E::None ||
+            !identityMatches(parent,parentAfter) || !identityMatches(root,rootAfter) ||
+            budget.expired()) return std::nullopt;
+        Fd nsAfter(::open("/proc/thread-self/ns/mnt",O_RDONLY|O_CLOEXEC));
+        struct stat nsAfterStat{};
+        struct statfs nsAfterFs{};
+        if (!nsAfter || ::fstat(nsAfter.get(),&nsAfterStat)!=0 ||
+            ::fstatfs(nsAfter.get(),&nsAfterFs)!=0 || nsAfterFs.f_type!=NSFS_MAGIC ||
+            nsAfterStat.st_dev!=nsStat.st_dev || nsAfterStat.st_ino!=nsStat.st_ino)
+            return std::nullopt;
+        std::string canonical="HUAYAN-ASSET-DEV-ROOT-IDENTITY-V1";
+        canonical.push_back('\0');
+        auto number=[&](std::uint64_t n) {
+            for (int shift=56;shift>=0;shift-=8)
+                canonical.push_back(static_cast<char>((n>>shift)&0xff));
+        };
+        number(nsStat.st_dev); number(nsStat.st_ino);
+        number(parent.mount); number(parent.stat.st_dev); number(parent.stat.st_ino);
+        number(root.mount); number(root.stat.st_dev); number(root.stat.st_ino);
+        number(name.size()); canonical.append(name);
+        std::array<unsigned char,EVP_MAX_MD_SIZE> digest{};
+        unsigned int size{};
+        if (EVP_Digest(canonical.data(),canonical.size(),digest.data(),&size,
+                       EVP_sha256(),nullptr)!=1 || size!=32 || budget.expired())
+            return std::nullopt;
+        constexpr char hex[]="0123456789abcdef";
+        std::string result; result.reserve(64);
+        for (unsigned i=0;i<size;++i) {
+            result.push_back(hex[digest[i]>>4]);
+            result.push_back(hex[digest[i]&15]);
+        }
+        return result;
+    } catch (...) { return std::nullopt; }
+}
 
 struct RootedPhysicalReader::Impl {
     PhysicalReadBudget* budget{};
@@ -551,6 +661,15 @@ struct RootedPhysicalReader::Impl {
 };
 
 #else
+bool currentLinuxFilesystemIdentityMatches(std::uint32_t, std::uint32_t) noexcept
+{
+    return false;
+}
+std::optional<std::string> physicalRootRegistrationDigest(
+    int, std::string_view, int) noexcept
+{
+    return std::nullopt;
+}
 struct RootedPhysicalReader::Impl {};
 #endif
 

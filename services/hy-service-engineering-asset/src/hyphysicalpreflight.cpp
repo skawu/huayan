@@ -337,6 +337,14 @@ public:
             if (auto error = mapRead(node.reader->recheck(budget_)); error != E::None) return fail(error);
         }
         for (const auto& node : nodes_) {
+            const auto& rootId = node.authority.grant.rootId;
+            const auto registration = roots_.find(rootId);
+            const auto expected = node.authority.policy->rootRegistrationDigests.find(rootId);
+            if (registration == roots_.end() || !registration->second ||
+                expected == node.authority.policy->rootRegistrationDigests.end()) return fail(E::SourceUnverified);
+            const auto& root = *registration->second;
+            const auto actual = physicalRootRegistrationDigest(root.parentFd(), root.name(), root.pinnedRootFd());
+            if (!actual || *actual != expected->second) return fail(E::SourceUnverified);
             if (auto error = mapAuthority(recheckDevGrant(policy_, node.authority)); error != E::None) return fail(error);
         }
         // One observable policy cut at transaction completion. No claim is
@@ -373,6 +381,10 @@ private:
         if (nodes_.size() >= 16) return bad(E::ResourceLimit);
         auto found = roots_.find(grant.grant.rootId);
         if (found == roots_.end() || !found->second || found->second->sourceId() != grant.grant.sourceId) return bad(E::AccessDenied);
+        const auto registered = grant.policy->rootRegistrationDigests.find(grant.grant.rootId);
+        const auto actualRegistration = physicalRootRegistrationDigest(found->second->parentFd(), found->second->name(), found->second->pinnedRootFd());
+        if (registered == grant.policy->rootRegistrationDigests.end() || !actualRegistration ||
+            registered->second != *actualRegistration) return bad(E::SourceUnverified);
         auto [reader, readErr] = RootedPhysicalReader::open(found->second->parentFd(), found->second->name(), found->second->pinnedRootFd(), budget_);
         if (!reader || readErr != RootedReadError::None) return bad(mapRead(readErr));
         auto raw = reader->readManifest(budget_);
