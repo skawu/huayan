@@ -50,7 +50,7 @@ Window {
                       "• Incompatible Qt runtime libraries\n" +
                       "• Insufficient system resources\n\n" +
                       "Please check the startup log for details:\n" +
-                      "%TEMP%/huayan-designer-startup.log"
+                      (typeof startupDiagnosticLogPath !== "undefined" && startupDiagnosticLogPath.length > 0 ? startupDiagnosticLogPath : "Startup trace unavailable")
                 font.pixelSize: 14
                 color: tokens.pageAccentSoft
                 wrapMode: Text.WordWrap

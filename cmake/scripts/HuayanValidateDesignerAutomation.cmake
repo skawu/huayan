@@ -12,7 +12,7 @@
 #     boundary 阶段；仅由 CI / `ctest -L validate` 显式执行。
 #   - 若当前 Scope 未构建 Designer（如 backend-local），exe 不存在 ⇒ SKIP（exit 0），
 #     不影响其它门禁与跨 Scope 的 verify 收敛。
-#   - 落盘成功/失败的同时，Designer 会把结果写入 %TEMP%/huayan-designer-startup.log
+#   - 落盘成功/失败的同时，Designer 会把结果写入 %TEMP%/huayan-designer-startup-<PID>-<unique>.log
 #     （"Automation open/save completed" / "Automation open failed" / "Automation save failed"），
 #     CI 可据此定位，无需依赖 GUI 子系统 exe 不可见的 stdout。
 
@@ -94,7 +94,7 @@ execute_process(
 if(NOT _da_rc EQUAL 0)
     message(FATAL_ERROR
         "[FAIL] Designer 自动化 CLI 退出码=${_da_rc}（期望 0）。\n"
-        "       详见启动日志 %TEMP%/huayan-designer-startup.log 的"
+        "       详见启动日志 %TEMP%/huayan-designer-startup-<PID>-<unique>.log 的"
         " 'Automation open/save completed' / 'Automation open failed' / 'Automation save failed'。")
 endif()
 
