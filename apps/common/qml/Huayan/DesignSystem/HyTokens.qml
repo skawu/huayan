@@ -52,6 +52,12 @@ QtObject {
     property var _designerPalette: ({})
     property real _designerTextScale: 1.0
     property bool _reducedMotion: false
+    property bool _designerHighContrast: false
+    readonly property bool designerHighContrast: _designerHighContrast
+    // Custom selected surfaces must not borrow WindowText against Highlight.
+    function selectedForeground(active, fallback) {
+        return active && _designerHighContrast ? selectionText : fallback
+    }
     function roleColor(role) {
         return _designerPalette[role] === undefined ? authoredColor(role) : _designerPalette[role]
     }
@@ -91,6 +97,7 @@ QtObject {
         } else {
             _designerPalette = light
         }
+        _designerHighContrast = kind === "HighContrast" && !!(system && system.window && system.text)
         _designerTextScale = Math.max(1, Number(scale) || 1)
         _reducedMotion = Boolean(reduced)
     }

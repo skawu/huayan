@@ -458,10 +458,10 @@ Rectangle {
                             anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 6
                             Column {
                                 Layout.fillWidth: true
-                                Text { text: modelData.name || modelData.id; color: root.inkColor; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
+                                Text { text: modelData.name || modelData.id; color: HyTokens.selectedForeground(modelData.id === root.selectedId, root.inkColor); font.family: HyTokens.fontFamily; font.pixelSize: 12 }
                                 Text {
                                     text: (modelData.category || "") + " · v" + (modelData.version || "1.0.0") + " · " + ((modelData.bindingModels || []).length) + " 默认绑定"
-                                    color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10
+                                    color: HyTokens.selectedForeground(modelData.id === root.selectedId, root.mutedColor); font.family: HyTokens.fontFamily; font.pixelSize: 10
                                 }
                             }
                             Button {
@@ -506,7 +506,7 @@ Rectangle {
                             visible: root.draftDirty
                             Layout.preferredWidth: 76; Layout.preferredHeight: 22; radius: 11
                             color: HyTokens.selectionBackground; border.width: 1; border.color: root.dangerColor
-                            Label { anchors.centerIn: parent; text: "● 未保存"; color: root.dangerColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                            Label { anchors.centerIn: parent; text: "● 未保存"; color: HyTokens.selectedForeground(true, root.dangerColor); font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                         }
                     }
 
@@ -761,7 +761,7 @@ Rectangle {
                                 Rectangle {
                                     Layout.preferredWidth: 60; Layout.preferredHeight: 18; radius: 9
                                     color: HyTokens.selectionBackground; border.width: 1; border.color: root.successColor
-                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: root.successColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                                    Label { anchors.centerIn: parent; text: "v" + (root.draft.version || "1.0.0"); color: HyTokens.selectedForeground(true, root.successColor); font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                                 }
                                 Item { Layout.fillWidth: true }
                                 Text { text: ((root.draft.bindingModels || []).length) + " 默认绑定 · " + ((root.draft.editableProperties || []).length) + " 默认属性"; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }

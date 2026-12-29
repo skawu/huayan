@@ -432,7 +432,7 @@ Item {
                         Label {
                             Layout.fillWidth: true
                             text: modelData.objectName + " · " + modelData.memberName + "  ← 点位「" + modelData.pointName + "」"
-                            color: HyTokens.textPrimary; font.pixelSize: HyTokens.fontSizeBody; font.bold: true
+                            color: HyTokens.selectedForeground(root.selectedConnectionId === modelData.id, HyTokens.textPrimary); font.pixelSize: HyTokens.fontSizeBody; font.bold: true
                             elide: Text.ElideRight
                         }
                         Label {
@@ -440,7 +440,7 @@ Item {
                             text: "设计期采集：" + (modelData.dataSourceLabel || "未配置")
                                 + (modelData.tagPath ? (" / 路径 " + modelData.tagPath) : "")
                                 + "  ·  " + modelData.resolution + "  ·  非运行映射"
-                            color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption
+                            color: HyTokens.selectedForeground(root.selectedConnectionId === modelData.id, HyTokens.textSecondary); font.pixelSize: HyTokens.fontSizeCaption
                             elide: Text.ElideRight
                         }
                     }

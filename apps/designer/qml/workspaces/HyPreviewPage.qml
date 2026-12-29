@@ -463,7 +463,7 @@ Rectangle {
                             color: modelData.id === root.selectedRevision ? HyTokens.selectionBackground : HyTokens.surfacePanel
                             border.color: modelData.id === root.selectedRevision ? HyTokens.brandPrimary : HyTokens.borderSubtleLight
                             border.width: 1
-                            opacity: modelData.state === "rejected" ? 0.55 : 1.0
+                            opacity: modelData.state === "rejected" && !HyTheme.isHighContrast ? 0.55 : 1.0
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: 8
@@ -471,20 +471,20 @@ Rectangle {
                                 Rectangle {
                                     Layout.alignment: Qt.AlignVCenter
                                     width: 10; height: 10; radius: 5
-                                    color: modelData.state === "validated" ? HyTokens.stateGood : HyTokens.stateCriticalRed
+                                    color: HyTokens.selectedForeground(modelData.id === root.selectedRevision, modelData.state === "validated" ? HyTokens.stateGood : HyTokens.stateCriticalRed)
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 1
                                     Text {
                                         text: modelData.label
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedRevision, HyTokens.textPrimary)
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 11
                                     }
                                     Text {
                                         text: modelData.note
-                                        color: HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedRevision, HyTokens.textSecondary)
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
@@ -492,7 +492,7 @@ Rectangle {
                                 Text {
                                     visible: modelData.state === "rejected"
                                     text: "不可用于预览"
-                                    color: HyTokens.stateCriticalRed
+                                    color: HyTokens.selectedForeground(modelData.id === root.selectedRevision, HyTokens.stateCriticalRed)
                                     font.family: HyTokens.fontFamily
                                     font.pixelSize: 10
                                 }

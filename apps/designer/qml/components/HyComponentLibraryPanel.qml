@@ -338,7 +338,7 @@ Item {
                         id: categoryLabel
                         anchors.centerIn: parent
                         text: modelData.label
-                        color: root.activeCategory === modelData.key ? root.accentColor : root.mutedInkColor
+                        color: HyTokens.selectedForeground(root.activeCategory === modelData.key, root.activeCategory === modelData.key ? root.accentColor : root.mutedInkColor)
                         font.pixelSize: 10
                         font.family: root.bodyFont
                     }

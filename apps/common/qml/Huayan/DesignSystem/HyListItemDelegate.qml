@@ -95,7 +95,7 @@ Item {
         x: 0
         width: HyTokens.selectionBarWidth
         height: parent.height
-        color: HyTheme.controlSelectedBorder
+        color: HyTokens.selectedForeground(true, HyTheme.controlSelectedBorder)
         radius: HyTokens.radiusXs
     }
 

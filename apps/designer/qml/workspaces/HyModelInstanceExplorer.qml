@@ -1585,16 +1585,16 @@ Rectangle {
                 Rectangle {
                     anchors { left: parent.left; top: parent.top; bottom: parent.bottom }
                     width: 4; radius: 2
-                    color: (modelData.id === root.highlightedType || modelData.drifted > 0) ? root.accentColor : root.borderColor
+                    color: HyTokens.selectedForeground(modelData.id === root.highlightedType, (modelData.id === root.highlightedType || modelData.drifted > 0) ? root.accentColor : root.borderColor)
                 }
                 RowLayout {
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 8
-                    Text { text: (modelData.name || modelData.id); color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
-                    Text { text: "v" + modelData.version; color: root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 10 }
+                    Text { text: (modelData.name || modelData.id); color: HyTokens.selectedForeground(modelData.id === root.highlightedType, root.inkColor); font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 12 }
+                    Text { text: "v" + modelData.version; color: HyTokens.selectedForeground(modelData.id === root.highlightedType, root.mutedColor); font.family: HyTokens.fontFamily; font.pixelSize: 10 }
                     Item { Layout.fillWidth: true }
                     Text {
                         text: modelData.count + " 实例" + (modelData.drifted > 0 ? " · " + modelData.drifted + " 待升级" : "") + (modelData.unresolved > 0 ? " · " + modelData.unresolved + " 待核对" : (modelData.drifted === 0 ? " · 已同步" : ""))
-                        color: modelData.drifted > 0 ? root.accentColor : root.successColor
+                        color: HyTokens.selectedForeground(modelData.id === root.highlightedType, modelData.drifted > 0 ? root.accentColor : root.successColor)
                         font.family: HyTokens.fontFamily; font.pixelSize: 10
                     }
                     Button {

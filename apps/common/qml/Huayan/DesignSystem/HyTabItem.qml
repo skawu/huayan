@@ -96,7 +96,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - HyTokens.spaceMd
         height: HyTokens.selectionBarThickness
-        color: HyTheme.controlSelectedBorder
+        color: HyTokens.selectedForeground(true, HyTheme.controlSelectedBorder)
         radius: HyTokens.radiusXs
     }
 

@@ -4019,6 +4019,7 @@ ApplicationWindow {
 
                         Rectangle {
                             id: activityButton
+                            objectName: "activitySurface-" + parent.modelData.id
                             anchors.centerIn: parent
                             width: root.activityButtonSize
                             height: root.activityRowHeight - 4
@@ -4036,7 +4037,7 @@ ApplicationWindow {
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
                                 width: HyTokens.selectionBarWidth
-                                color: HyTokens.brandPrimary
+                                color: HyTokens.selectedForeground(true, HyTokens.brandPrimary)
                                 visible: root.activeWorkspaceId === activityButton.parent.modelData.id
                             }
 
@@ -4052,8 +4053,9 @@ ApplicationWindow {
                                 asynchronous: true
 
                                 ShapePath {
+                                    objectName: "activityGlyph-" + activityButton.parent.modelData.id
                                     strokeColor: root.activeWorkspaceId === activityButton.parent.modelData.id
-                                                 ? HyTokens.brandPrimary
+                                                 ? HyTokens.selectedForeground(true, HyTokens.brandPrimary)
                                                  : (root.workbench.shell.workspaceNav.interactive
                                                     ? HyTokens.textSecondary : HyTokens.textDisabled)
                                     strokeWidth: 1.8
@@ -4084,9 +4086,10 @@ ApplicationWindow {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: 3
+                                objectName: "activityLabel-" + activityButton.parent.modelData.id
                                 text: activityButton.parent.modelData.label
                                 color: root.activeWorkspaceId === activityButton.parent.modelData.id
-                                       ? HyTokens.brandPrimary
+                                       ? HyTokens.selectedForeground(true, HyTokens.brandPrimary)
                                        : (root.workbench.shell.workspaceNav.interactive
                                           ? HyTokens.textSecondary : HyTokens.textDisabled)
                                 font.family: HyTokens.fontFamily

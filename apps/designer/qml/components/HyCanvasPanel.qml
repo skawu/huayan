@@ -3272,7 +3272,7 @@ Rectangle {
                                     }
                                     contentItem: Text {
                                         text: pinButton.text
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(pinButton.hovered, HyTokens.textPrimary)
                                         font.pixelSize: 9
                                         font.family: root.bodyFont
                                         horizontalAlignment: Text.AlignHCenter
@@ -3295,7 +3295,7 @@ Rectangle {
                                     }
                                     contentItem: Text {
                                         text: upgradeButton.text
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(upgradeButton.hovered, HyTokens.textPrimary)
                                         font.pixelSize: 9
                                         font.family: root.bodyFont
                                         horizontalAlignment: Text.AlignHCenter

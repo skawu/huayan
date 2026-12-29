@@ -139,7 +139,7 @@ Rectangle {
             Text {
                 visible: treeRow.expandable
                 text: treeRow.expanded ? "▾" : "▸"
-                color: HyTokens.textSecondary
+                color: HyTokens.selectedForeground(treeRow.selected, HyTokens.textSecondary)
                 font.pixelSize: 10
                 font.family: HyTokens.fontFamily
                 Layout.preferredWidth: 10
@@ -169,7 +169,7 @@ Rectangle {
             Text {
                 visible: treeRow.meta.length > 0
                 text: treeRow.meta
-                color: HyTokens.textDisabled
+                color: HyTokens.selectedForeground(treeRow.selected, HyTokens.textDisabled)
                 font.pixelSize: HyTokens.fontSizeCaption
                 font.family: HyTokens.fontFamily
             }

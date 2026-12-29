@@ -252,6 +252,28 @@ Item {
         std::printf("synthetic HC %s: %.8f\n",name.toUtf8().constData(),ratio);
         check(f.isValid() && b.isValid() && ratio>=4.5,"synthetic HC actual pair >=4.5");
     };
+    check(invoke(root,"activatePage",QVariant(QStringLiteral("canvas"))),"actual canvas route for HC selected consumer checks");
+    QTest::qWait(100);
+    auto *navSurface=findItem(findItem,window->contentItem(),"activitySurface-screen");
+    auto *navLabel=findItem(findItem,window->contentItem(),"activityLabel-screen");
+    QObject *navGlyph=navSurface ? navSurface->findChild<QObject *>("activityGlyph-screen") : nullptr;
+    auto *toolbarItem=findItem(findItem,window->contentItem(),"canvasToolbar");
+    auto findActiveTool=[](auto &&self,QQuickItem *item)->QQuickItem*{
+        if(item->property("activeTool").toBool() && item->isVisible()) return item;
+        for(auto *child:item->childItems()) if(auto *found=self(self,child)) return found;
+        return nullptr;
+    };
+    auto *activeTool=toolbarItem ? findActiveTool(findActiveTool,toolbarItem) : nullptr;
+    auto *toolText=activeTool ? activeTool->property("contentItem").value<QQuickItem *>() : nullptr;
+    auto *toolBg=activeTool ? activeTool->property("background").value<QQuickItem *>() : nullptr;
+    check(navSurface && navLabel && navGlyph && toolText && toolBg,"actual selected workspace glyph/label and toolbar controls found");
+    auto actualPair=[&](QObject *fg,const char *fgRole,QObject *bg,const char *bgRole,const char *description) {
+        if (!fg || !bg) {check(false,description);return;}
+        const QColor f=fg->property(fgRole).value<QColor>(), b=bg->property(bgRole).value<QColor>();
+        const double x=luminance(f),y=luminance(b),ratio=(qMax(x,y)+.05)/(qMin(x,y)+.05);
+        std::printf("synthetic HC actual %s: %.8f\n",description,ratio);
+        check(f.isValid() && b.isValid() && ratio>=4.5,description);
+    };
     const QList<QVariantMap> palettes{
         {{"window","#000000"},{"windowText","#FFFFFF"},{"base","#000000"},{"text","#FFFFFF"},
          {"button","#000000"},{"buttonText","#FFFFFF"},{"highlight","#FFFF00"},{"highlightedText","#000000"},
@@ -266,6 +288,9 @@ Item {
         pairedContrast(hcProbe.get(),"brandFg","brandBg","brand-soft");
         pairedContrast(hcProbe.get(),"accentFg","accentBg","primary accent");
         pairedContrast(hcProbe.get(),"selectionFg","selectionBg","native selection");
+        actualPair(navLabel,"color",navSurface,"color","formal activity label / selected surface");
+        actualPair(navGlyph,"strokeColor",navSurface,"color","formal activity vector / selected surface");
+        actualPair(toolText,"color",toolBg,"color","formal canvas active tool label / selected surface");
         for(const char *role:{"secondary","ghost","primary","tool","selectedTool","tab","list","cell"}) {
             QObject *control=hcProbe->property(role).value<QObject *>();
             if (verify(control!=nullptr,"real HC control exists"))

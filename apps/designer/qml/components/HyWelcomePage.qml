@@ -179,13 +179,13 @@ Rectangle {
             color: segment.selectedMode ? HyTokens.selectionBackground
                    : segment.hovered ? HyTokens.surfacePanelAlt : HyTokens.surfacePanel
             border.width: segment.selectedMode ? 1 : 0
-            border.color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.borderSubtle
+            border.color: HyTokens.selectedForeground(segment.selectedMode, segment.selectedMode ? HyTokens.brandPrimary : HyTokens.borderSubtle)
             Rectangle {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: segment.selectedMode ? 2 : 1
-                color: segment.selectedMode ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                color: HyTokens.selectedForeground(segment.selectedMode, segment.selectedMode ? HyTokens.brandPrimary : HyTokens.borderSubtle)
             }
             Rectangle {
                 anchors.right: parent.right
