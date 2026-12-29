@@ -32,6 +32,26 @@ if(HUAYAN_BUILD_TESTS)
         SOURCES src/AssetServiceImpl.cpp src/AssetRepository.cpp
         LINK hy_application hy_domain hy_infrastructure hy_asset_physical_preflight hy_asset_physical_manifest rapidjson OpenSSL::Crypto
         DEFINITIONS HUAYAN_ASSET_REPO_ROOT="${CMAKE_SOURCE_DIR}")
+    # Explicit test-only Linux qualification executable. Not an automatic
+    # CTest: requires three independently configured unprivileged identities,
+    # trusted read-only assembly and verified VM storage. Never install.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_executable(test_engineering_asset_physical_qualification EXCLUDE_FROM_ALL
+            tests/unit/test_PhysicalQualification.cpp
+            src/AssetServiceImpl.cpp src/AssetRepository.cpp)
+        target_include_directories(test_engineering_asset_physical_qualification PRIVATE
+            src
+            ${CMAKE_SOURCE_DIR}/src/application/include
+            ${CMAKE_SOURCE_DIR}/src/domain/include
+            ${CMAKE_SOURCE_DIR}/src/foundation/include
+            ${CMAKE_SOURCE_DIR}/src/infrastructure/include)
+        target_compile_features(test_engineering_asset_physical_qualification PRIVATE cxx_std_20)
+        target_link_libraries(test_engineering_asset_physical_qualification PRIVATE
+            hy_application hy_domain hy_infrastructure hy_asset_physical_preflight
+            hy_asset_physical_manifest rapidjson OpenSSL::Crypto)
+        target_compile_definitions(test_engineering_asset_physical_qualification PRIVATE
+            HUAYAN_ASSET_REPO_ROOT="${CMAKE_SOURCE_DIR}")
+    endif()
     huayan_hy_service_test(test_engineering_asset_service
         tests/unit/test_AssetService.cpp
         SOURCES src/AssetServiceImpl.cpp src/AssetRepository.cpp
