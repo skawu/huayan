@@ -1,0 +1,85 @@
+# One isolated DEV qualification attempt; this file lives only on the
+# temporary no-PR branch. The reviewed product and harness are pinned separately.
+name: Huayan DEV physical qualification delta once
+on:
+  push:
+    branches:
+      - feature/zt74-dev-qualification-delta-once-20261229
+    paths:
+      - '.github/workflows/physical-qualification-once.yml'
+permissions:
+  contents: read
+concurrency:
+  group: huayan-zt74-dev-physical-qualification-delta-once-20261229
+  cancel-in-progress: false
+jobs:
+  qualification:
+    if: github.repository == 'skawu/huayan' && github.event_name == 'push' && github.ref == 'refs/heads/feature/zt74-dev-qualification-delta-once-20261229'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HUAYAN_QUALIFICATION_HARNESS_SHA: '79487713073e1d01cfee7ab0e83e3280880f0804'
+    steps:
+      - name: Exact isolated checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+      - name: Qualify actual isolated role entry before installing anything
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash services/hy-service-engineering-asset/tests/qualification/hyphysicalqualification.sh \
+            --preflight-only "$GITHUB_WORKSPACE" "$GITHUB_SHA" "$HUAYAN_QUALIFICATION_HARNESS_SHA"
+      - name: Pin exact reviewed dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$HUAYAN_QUALIFICATION_HARNESS_SHA"
+          git submodule update --init --depth 1 depends/rapidjson depends/spdlog
+          test "$(git -C depends/rapidjson rev-parse HEAD)" = '3b2441b87f99ab65f37b141a7b548ebadb607b96'
+          test "$(git -C depends/spdlog rev-parse HEAD)" = '79524ddd08a4ec981b7fea76afd08ee05f83755d'
+      - name: Setup official Qt 6.12.1 base
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.12.1'
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b'
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: false
+      - name: Install minimal Ubuntu build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libssl-dev libgl1-mesa-dev libxkbcommon-dev
+      - name: Build only isolated qualification executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=services/hy-service-engineering-asset/src
+          g++ --version | head -1
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Wpedantic \
+            -Wno-deprecated-declarations -Wno-class-memaccess \
+            -isystem depends/rapidjson/include -I"$src" \
+            -Isrc/application/include -Isrc/domain/include \
+            -Isrc/infrastructure/include -Isrc/foundation/include \
+            -Isrc/common/include -Idepends/spdlog/include \
+            "$src/hyphysicalmanifest.cpp" "$src/hyphysicalauthority.cpp" \
+            "$src/hyrootedphysicalreader.cpp" "$src/hyphysicalpreflight.cpp" \
+            "$src/AssetServiceImpl.cpp" "$src/AssetRepository.cpp" \
+            services/hy-service-engineering-asset/tests/unit/test_PhysicalQualification.cpp \
+            -lcrypto -pthread -o "$RUNNER_TEMP/huayan-dev-qualification"
+          sha256sum "$RUNNER_TEMP/huayan-dev-qualification"
+      - name: Run only unresolved qualification delta and controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${QT_ROOT_DIR:-}"
+          bash services/hy-service-engineering-asset/tests/qualification/hyphysicalqualification.sh \
+            --confirm-ephemeral-vm-delta "$GITHUB_WORKSPACE" "$GITHUB_SHA" \
+            "$RUNNER_TEMP/huayan-dev-qualification" "$QT_ROOT_DIR" \
+            "$HUAYAN_QUALIFICATION_HARNESS_SHA"
