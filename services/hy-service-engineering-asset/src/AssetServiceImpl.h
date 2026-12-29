@@ -1,5 +1,7 @@
 #pragma once
 
+#include "hyphysicalpreflight.h"
+
 #include <huayan/application/engineering/IAssetRepository.h>
 #include <huayan/application/engineering/IAssetService.h>
 
@@ -11,7 +13,8 @@ namespace huayan::service::engineeringasset {
 class AssetServiceImpl final : public application::engineering::IAssetService {
 public:
     explicit AssetServiceImpl(
-        std::unique_ptr<application::engineering::IAssetRepository> repository);
+        std::unique_ptr<application::engineering::IAssetRepository> repository,
+        std::shared_ptr<const DevPhysicalPreflightContext> physical = {});
 
     ~AssetServiceImpl() override = default;
 
@@ -61,6 +64,9 @@ public:
     domain::engineering::AssetPackageValidationResult validateAssetPackage(
         std::string_view packageId) const override;
 
+    // Internal physical read-only DEV intent; a record validation never invokes it.
+    [[nodiscard]] PhysicalPreflightResult preflightPhysicalAssetPackage(std::string_view opaqueGrantId) const noexcept;
+
     domain::engineering::AssetInstantiationResult instantiateAssetPackage(
         std::string_view packageId,
         std::string_view packageVersion,
@@ -69,6 +75,7 @@ public:
 
 private:
     std::unique_ptr<application::engineering::IAssetRepository> m_repository;
+    std::shared_ptr<const DevPhysicalPreflightContext> m_physical;
 
     static std::string generateAssetId();
     static std::string generatePackageId();
