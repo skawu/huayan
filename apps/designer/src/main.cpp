@@ -803,13 +803,10 @@ int main(int argc, char *argv[]) {
             // from visibility and from actual user input response.
             if (auto *quickWindow = qobject_cast<QQuickWindow *>(window)) {
                 if (productionRootLoaded) {
-                    auto firstFrame = std::make_shared<bool>(false);
                     QObject::connect(quickWindow, &QQuickWindow::frameSwapped, &app,
-                        [firstFrame, &appendStartupLog]() {
-                            if (*firstFrame) return;
-                            *firstFrame = true;
-                            appendStartupLog(QStringLiteral("designer first observed frame swapped (GUI dispatch; input NOT VERIFIED)"));
-                        }, Qt::QueuedConnection);
+                        [&startupTrace]() {
+                            startupTrace.append(QStringLiteral("designer first observed frame swapped (GUI dispatch; input NOT VERIFIED)"));
+                        }, Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
                 }
             }
             window->show();
