@@ -286,6 +286,15 @@ topics:
     source_path: docs/zh-CN/05-软件设计/模型与资产详细设计.md
     lifecycle_code: effective
     canonical: true
+  - topic: asset-package-physical-authority-proposal
+    doc_id: HY-ARCH-ASSET-074
+    source_path: docs/zh-CN/13-过程产物/工业资产包物理权威接纳技术方案.md
+    lifecycle_code: draft
+    canonical: true
+    trace_links:
+      - "#2697"
+      - "#1519"
+      - "#2401"
   - topic: software-design-designer-core
     doc_id: HY-SWD-DES-001
     source_path: docs/zh-CN/05-软件设计/Designer核心详细设计.md
