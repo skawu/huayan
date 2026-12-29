@@ -30,16 +30,16 @@ Item {
             ? StatusSemantics.sample(undefined, root.tagFreshness, 2, root.tagConnectivity, false)
             : StatusSemantics.device("valve", root.openPercent, root.hasAlarm, undefined, undefined)
     readonly property string statusText: root.presentation.text
-    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
-      : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood
-      : root.hasOpen ? HyTokens.textSecondary : HyTokens.textDisabled
+    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical")
+      : root.presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning") : root.presentation.tone === "good" ? HyTokens.authoredColor("stateGood")
+      : root.hasOpen ? HyTokens.authoredColor("textSecondary") : HyTokens.authoredColor("textDisabled")
 
     Rectangle {
         anchors.fill: parent
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.observedAlarm ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("borderSubtle")
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -50,10 +50,10 @@ Item {
             visible: true
             Rectangle {
                 width: 6; height: 6; radius: 3
-                color: root.tagFreshness === "stale" ? HyTokens.stateWarning
-                    : root.observedAlarm ? HyTokens.stateCritical
-                    : root.openInvalid ? HyTokens.stateWarning
-                    : root.hasOpen ? HyTokens.stateGood : HyTokens.textDisabled
+                color: root.tagFreshness === "stale" ? HyTokens.authoredColor("stateWarning")
+                    : root.observedAlarm ? HyTokens.authoredColor("stateCritical")
+                    : root.openInvalid ? HyTokens.authoredColor("stateWarning")
+                    : root.hasOpen ? HyTokens.authoredColor("stateGood") : HyTokens.authoredColor("textDisabled")
                 anchors.verticalCenter: parent.verticalCenter
             }
             Text {
@@ -63,7 +63,7 @@ Item {
                     : root.observedAlarm ? "报警 · 开度未知"
                     : root.openInvalid ? "无效开度"
                     : "未接入 / 无数据"
-                color: HyTokens.textSecondary; font.pixelSize: 9
+                color: HyTokens.authoredColor("textSecondary"); font.pixelSize: 9
             }
         }
 
@@ -100,13 +100,13 @@ Item {
                     width: parent.width
                     spacing: 6
                     Rectangle { width: 8; height: 8; radius: 4; color: root.statusColor; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
+                    Text { text: root.title; color: HyTokens.authoredColor("textPrimary"); font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
                     objectName: "valveOpeningText"
                     text: root.hasOpen ? ("开度 " + root.openPct + " %")
                         : root.openInvalid ? "开度 — · 无效值" : "开度 —"
-                    color: root.hasOpen ? HyTokens.textPrimary : HyTokens.textDisabled
+                    color: root.hasOpen ? HyTokens.authoredColor("textPrimary") : HyTokens.authoredColor("textDisabled")
                     font.pixelSize: 12
                 }
                 Text {

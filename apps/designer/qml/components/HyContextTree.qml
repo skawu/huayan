@@ -338,7 +338,7 @@ Rectangle {
             Rectangle {
                 Layout.fillWidth: true
                 visible: !root.entryContext && root.searchQuery.length === 0
-                implicitHeight: 52
+                implicitHeight: 46
                 radius: HyTokens.radiusMd
                 color: HyTokens.surfacePanelAlt
                 border.width: 1
@@ -352,7 +352,7 @@ Rectangle {
                     spacing: 2
 
                     Text {
-                        text: root.projectReady && root.projectName.length > 0 ? root.projectName : "工程上下文"
+                        text: root.workspaceLabel.length > 0 ? root.workspaceLabel : "工程上下文"
                         color: HyTokens.textPrimary
                         font.pixelSize: HyTokens.fontSizeBody
                         font.weight: HyTokens.fontWeightTitle
@@ -364,7 +364,7 @@ Rectangle {
                         text: root.projectDirty
                               ? "有未保存修改 · 工作区命令需先保存"
                               : (root.workspaceLabel.length > 0
-                                 ? "当前：" + root.workspaceLabel + " · 工作区可用"
+                                 ? "工程资源 · 工作区可用"
                                  : "工程就绪 · 工作区可用")
                         color: HyTokens.textSecondary
                         font.pixelSize: HyTokens.fontSizeCaption
@@ -602,7 +602,7 @@ Rectangle {
             }
 
             TreeRow {
-                label: root.projectReady && root.projectName.length > 0 ? root.projectName : "（无工程）"
+                label: root.projectReady ? "当前工程" : "（无工程）"
                 visible: !root.entryContext && root.searchQuery.trim().length === 0 && !root.projectFocus
                 expandable: true
                 expanded: true

@@ -17,6 +17,12 @@ Item {
                            contentRow.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightMd
     activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: root.text || root.tooltipText
+    Accessible.checkable: root.checkable
+    Accessible.checked: root.checked
+    Accessible.onPressAction: root._activate()
+    onActiveFocusChanged: if (!activeFocus) root._keyHeld = false
     // 稳定可访问性/自动化锚点：调用方未显式给 objectName 时，按可见文字落定一个。
     // Repeater delegate 的绑定式 objectName 在 Qt 6.8 句柄化 delegate 首帧可能落空，
     // 这里兜底保证每个真实工具按钮都能被辅助技术与自动化测试唯一定位。
@@ -53,7 +59,7 @@ Item {
         if (!root.enabled)
             return
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root._activate()
+            if (!event.isAutoRepeat) root._activate()
             event.accepted = true
         } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
             root._keyHeld = true
@@ -63,7 +69,7 @@ Item {
     Keys.onReleased: (event) => {
         if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
             root._keyHeld = false
-            root._activate()
+            if (!event.isAutoRepeat) root._activate()
             event.accepted = true
         }
     }

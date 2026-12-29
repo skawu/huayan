@@ -29,16 +29,16 @@ Item {
             ? StatusSemantics.sample(undefined, root.tagFreshness, 2, root.tagConnectivity, false)
             : StatusSemantics.device("tank", root.level, root.hasAlarm, undefined, undefined)
     readonly property string statusText: root.presentation.text
-    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
-      : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood
-      : root.hasLevel ? HyTokens.textSecondary : HyTokens.textDisabled
+    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical")
+      : root.presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning") : root.presentation.tone === "good" ? HyTokens.authoredColor("stateGood")
+      : root.hasLevel ? HyTokens.authoredColor("textSecondary") : HyTokens.authoredColor("textDisabled")
 
     Rectangle {
         anchors.fill: parent
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.presentation.tone === "critical" ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("borderSubtle")
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -47,8 +47,8 @@ Item {
             anchors.margins: 8
             spacing: 4
             visible: true
-            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.textDisabled; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: root.neverObserved ? "未接入 / 无数据" : "设计/模拟 · 非现场"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.authoredColor("textDisabled"); anchors.verticalCenter: parent.verticalCenter }
+            Text { text: root.neverObserved ? "未接入 / 无数据" : "设计/模拟 · 非现场"; color: HyTokens.authoredColor("textSecondary"); font.pixelSize: 9 }
         }
 
         Row {
@@ -90,7 +90,7 @@ Item {
                     }
                     Text {
                         text: root.title
-                        color: HyTokens.textPrimary
+                        color: HyTokens.authoredColor("textPrimary")
                         font.pixelSize: 13
                         font.bold: true
                         elide: Text.ElideRight
@@ -99,20 +99,20 @@ Item {
                 }
                 Text {
                     text: root.hasLevel ? ("液位 " + String(root.level) + " %") : "液位 —"
-                    color: root.hasLevel ? HyTokens.textPrimary : HyTokens.textDisabled
+                    color: root.hasLevel ? HyTokens.authoredColor("textPrimary") : HyTokens.authoredColor("textDisabled")
                     font.pixelSize: 12
                 }
                 Text {
                     text: (root.medium.length > 0 ? root.medium + " · " : "") + (root.hasCapacity ? ("容积 " + root.capacity + " m³") : "容积未设置")
                     width: parent.width
                     elide: Text.ElideRight
-                    color: HyTokens.textSecondary
+                    color: HyTokens.authoredColor("textSecondary")
                     font.pixelSize: 10
                 }
                 Text {
                     objectName: "tankStatusText"
                     text: (root.hasTemperature ? "温度 " + root.temperature + " ℃ · " : "") + root.statusText
-                    color: HyTokens.textSecondary
+                    color: HyTokens.authoredColor("textSecondary")
                     font.pixelSize: 10
                     elide: Text.ElideRight
                     width: parent.width

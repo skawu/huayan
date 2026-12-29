@@ -42,16 +42,16 @@ Item {
         : StatusSemantics.device("pump", undefined, root.hasAlarm, root.isRunning, root.currentState)
     readonly property bool faulted: root.presentation.state === "alarm"
     readonly property string statusText: root.presentation.text
-    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.stateCritical
-      : root.presentation.tone === "warning" ? HyTokens.stateWarning : root.presentation.tone === "good" ? HyTokens.stateGood : HyTokens.textSecondary
+    readonly property color statusColor: root.presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical")
+      : root.presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning") : root.presentation.tone === "good" ? HyTokens.authoredColor("stateGood") : HyTokens.authoredColor("textSecondary")
 
     Rectangle {
         anchors.fill: parent
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.faulted ? HyTokens.stateCritical
-                      : !root.neverObserved && root.currentState === 3 ? HyTokens.stateWarning : HyTokens.borderSubtle
+        border.color: root.faulted ? HyTokens.authoredColor("stateCritical")
+                      : !root.neverObserved && root.currentState === 3 ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("borderSubtle")
 
         Row {
             anchors.fill: parent
@@ -96,7 +96,7 @@ Item {
                     }
                     Text {
                         text: root.title + (root.unitName ? " · " + root.unitName : "")
-                        color: HyTokens.textPrimary
+                        color: HyTokens.authoredColor("textPrimary")
                         font.pixelSize: root.compact ? 11 : 13
                         font.bold: true
                         elide: Text.ElideRight
@@ -105,12 +105,12 @@ Item {
                 }
                 Text {
                     text: "压力 " + root.shownPressure + " MPa"
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: root.compact ? 10 : 12
                 }
                 Text {
                     text: "流量 " + root.shownFlow + " m³/h"
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: root.compact ? 10 : 12
                 }
                 Text {
@@ -123,7 +123,7 @@ Item {
                     visible: !root.compact
                     text: root.neverObserved ? "设计期草稿 · 未接入采集"
                           : (root.hasPressure || root.hasFlow ? "已绑定值" : "设计态示例") + " · 未连接实时数据"
-                    color: HyTokens.textSecondary
+                    color: HyTokens.authoredColor("textSecondary")
                     font.pixelSize: 9
                     elide: Text.ElideRight
                     width: parent.width

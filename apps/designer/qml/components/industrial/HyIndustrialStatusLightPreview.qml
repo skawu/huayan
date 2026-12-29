@@ -32,19 +32,19 @@ Item {
                 ? "stopped" : root.status)
     readonly property bool shownOn: presentation.tone !== "neutral"
     readonly property string shownStatus: presentation.state
-    readonly property color dotColor: presentation.tone === "good" ? HyTokens.stateGood
-        : presentation.tone === "warning" ? HyTokens.stateWarning
-        : presentation.tone === "critical" ? HyTokens.stateCritical : HyTokens.textDisabled
+    readonly property color dotColor: presentation.tone === "good" ? HyTokens.authoredColor("stateGood")
+        : presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning")
+        : presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("textDisabled")
     readonly property string statusText: presentation.text
 
     Rectangle {
         anchors.fill: parent
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.offlinePreview ? HyTokens.borderSubtle
-                     : root.shownStatus === "alarm" ? HyTokens.stateCritical
-                     : (root.shownStatus === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
+        border.color: root.offlinePreview ? HyTokens.authoredColor("borderSubtle")
+                     : root.shownStatus === "alarm" ? HyTokens.authoredColor("stateCritical")
+                     : (root.shownStatus === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("borderSubtle"))
 
         Row {
             anchors.fill: parent
@@ -66,7 +66,7 @@ Item {
                 Text {
                     visible: root.showLabel
                     text: (root.label && root.label.length > 0) ? root.label : root.title
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: root.compact ? 11 : 13
                     font.bold: true
                     elide: Text.ElideRight
@@ -81,7 +81,7 @@ Item {
                 Text {
                     visible: !root.compact
                     text: root.offlinePreview ? "离线只读 · 未连接实时数据" : "设计态示例 · 未连接实时数据"
-                    color: HyTokens.textSecondary
+                    color: HyTokens.authoredColor("textSecondary")
                     font.pixelSize: 10
                 }
             }

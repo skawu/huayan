@@ -16,15 +16,15 @@ Item {
 
     readonly property bool hasFlow: !root.offlinePreview && root.flowRate !== undefined && root.flowRate !== null && String(root.flowRate) !== ""
     readonly property bool flowing: root.hasFlow && parseFloat(root.flowRate) > 0
-    readonly property color statusColor: root.observedAlarm ? HyTokens.stateCritical
-        : (root.flowing ? HyTokens.stateGood : HyTokens.textDisabled)
+    readonly property color statusColor: root.observedAlarm ? HyTokens.authoredColor("stateCritical")
+        : (root.flowing ? HyTokens.authoredColor("stateGood") : HyTokens.authoredColor("textDisabled"))
 
     Rectangle {
         anchors.fill: parent
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.observedAlarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.observedAlarm ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("borderSubtle")
 
         // 设计态示例角标：未连接实时数据时出现，明确区分示例值与真实工况。
         Row {
@@ -35,8 +35,8 @@ Item {
             // 小卡片上角标与标题行会挤在一起；设计态语义已由文字列明确表达，
             // 故只在非紧凑卡片显示角标。
             visible: !root.hasFlow && root.height >= 120
-            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.stateWarning; anchors.verticalCenter: parent.verticalCenter }
-            Text { text: root.offlinePreview ? "离线只读" : "设计态示例"; color: HyTokens.textSecondary; font.pixelSize: 9 }
+            Rectangle { width: 6; height: 6; radius: 3; color: HyTokens.authoredColor("stateWarning"); anchors.verticalCenter: parent.verticalCenter }
+            Text { text: root.offlinePreview ? "离线只读" : "设计态示例"; color: HyTokens.authoredColor("textSecondary"); font.pixelSize: 9 }
         }
 
         // 权威图形：与 Runtime 共用的 HyPipeSegment（Canvas 管体 + 介质色 + 流动圆点动画）。
@@ -72,18 +72,18 @@ Item {
                     width: parent.width
                     spacing: 6
                     Rectangle { width: 8; height: 8; radius: 4; color: root.statusColor; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
+                    Text { text: root.title; color: HyTokens.authoredColor("textPrimary"); font.pixelSize: 13; font.bold: true; elide: Text.ElideRight; width: parent.width - 14 }
                 }
                 Text {
                     text: "流量 " + (root.offlinePreview ? "—" : (root.hasFlow ? root.flowRate : "示例 48.2")) + " m³/h"
-                    color: root.hasFlow ? HyTokens.textPrimary : HyTokens.textDisabled
+                    color: root.hasFlow ? HyTokens.authoredColor("textPrimary") : HyTokens.authoredColor("textDisabled")
                     font.pixelSize: 11
                 }
                 Text {
                     text: root.offlinePreview ? "压力 — · 无观测数据" : (root.pressure !== undefined && root.pressure !== null && String(root.pressure) !== "")
                         ? ("压力 " + root.pressure + " MPa")
                         : "未连接实时数据（设计态示例）"
-                    color: HyTokens.textSecondary
+                    color: HyTokens.authoredColor("textSecondary")
                     font.pixelSize: 9
                     elide: Text.ElideRight
                     width: parent.width

@@ -28,6 +28,23 @@ ApplicationWindow {
     visible: true
     title: "Huayan Designer"
     color: HyTokens.surfaceCanvas
+    // Actual Basic Controls (including dialogs and menus) share the same
+    // effective application roles as custom primitives. No ProjectDocument
+    // presentation.theme writes are performed for desktop preferences.
+    readonly property var desktopAppearance: typeof designerAppearance !== "undefined" ? designerAppearance : null
+    palette.window: HyTokens.surfaceCanvas
+    palette.windowText: HyTokens.textPrimary
+    palette.base: HyTokens.surfacePanel
+    palette.alternateBase: HyTokens.surfacePanelAlt
+    palette.text: HyTokens.textPrimary
+    palette.button: HyTokens.surfacePanelAlt
+    palette.buttonText: HyTokens.textPrimary
+    palette.highlight: HyTokens.selectionBackground
+    palette.highlightedText: HyTokens.selectionText
+    palette.placeholderText: HyTokens.textSecondary
+    palette.mid: HyTokens.borderStrong
+    palette.toolTipBase: HyTokens.surfaceElevated
+    palette.toolTipText: HyTokens.textPrimary
     // #1177 P0-B：进程退出前保护——存在未保存修改且未获准关闭时，拦截关闭并弹出 保存/放弃/取消 确认。
     onClosing: function(close) {
         if (!root._allowClose && root.currentProject && root.currentProject.projectId && root.projectDirty) {
@@ -767,6 +784,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        if (root.desktopAppearance) HyTheme.appearanceProvider = root.desktopAppearance
         // V06/P0：不在这里强制 1920x1080。真实初始几何由 main.cpp 按屏幕可用工作区
         // （正常启动）或 --geometry（取证参数）在 show 后设置，避免大屏外溢/小屏裁切。
         root.ensureCurrentProject()
@@ -3204,8 +3222,9 @@ ApplicationWindow {
         let activeIndex = -1
         for (let i = 0; i < sessions.length; ++i)
             if (sessions[i] && sessions[i].key === key) { activeIndex = i; break }
-        if (activeIndex < 0 || activeIndex >= row.children.length) return
-        const tab = row.children[activeIndex]
+        if (activeIndex < 0) return
+        const tab = editorTabsRepeater.itemAt(activeIndex)
+        if (!tab) return
         if (tab.x < flick.contentX) flick.contentX = Math.max(0, tab.x - 8)
         else if (tab.x + tab.width > flick.contentX + flick.width)
             flick.contentX = Math.max(0, tab.x + tab.width - flick.width + 8)
@@ -3240,6 +3259,19 @@ ApplicationWindow {
             root.clearPageObjectSelection(pageId)
         }
         return true
+    }
+    function closeEditorTabAndRestoreFocus(key) {
+        if (!root.closeObjectTab(key)) return
+        Qt.callLater(function () {
+            const sessions = root.editorSessions || []
+            for (let i = 0; i < sessions.length; ++i) {
+                if (sessions[i].key !== root.activeSessionKey) continue
+                const item = editorTabsRepeater.itemAt(i)
+                if (item) { item.titleFocus.forceActiveFocus(Qt.TabFocusReason); return }
+            }
+            // If no tab survives, keep a predictable keyboard entry into content.
+            pageHost.forceActiveFocus(Qt.TabFocusReason)
+        })
     }
     // 回到集合页时清掉页面内部残留的对象选择，不让幽灵选中态延续。
     function clearPageObjectSelection(pageId) {
@@ -3659,7 +3691,7 @@ ApplicationWindow {
         enabled: !!root.activeEditorSession && root.activeEditorSession.type === "object"
         onActivated: {
             const active = root.activeEditorSession
-            if (active && active.type === "object") root.closeObjectTab(active.key)
+            if (active && active.type === "object") root.closeEditorTabAndRestoreFocus(active.key)
         }
     }
     // Ctrl+K：把焦点交给资源树搜索框（命令/资源定位入口）。不新增第二工程事实源。
@@ -3669,9 +3701,43 @@ ApplicationWindow {
         onActivated: root.focusResourceSearchTick++
     }
 
+    menuBar: MenuBar {
+        objectName: "designerCommandMenu"
+        Menu {
+            title: "文件"
+            MenuItem { text: "新建工程 (Ctrl+N)"; onTriggered: root.requestNewProject("未命名工程") }
+            MenuItem { text: "打开工程 (Ctrl+O)"; onTriggered: root.requestOpenProjectFile() }
+            MenuSeparator {}
+            MenuItem { text: "保存 (Ctrl+S)"; enabled: root.workbench.commands.canSave; onTriggered: root.saveActivePage() }
+            MenuItem { text: "另存为"; enabled: root.workbench.commands.canSaveAs; onTriggered: root.requestSaveProjectFile() }
+        }
+        Menu {
+            title: "编辑"
+            MenuItem { text: "页面管理"; enabled: root.workbench.identity.hasProject; onTriggered: root.navigateTo("screen.manage") }
+            MenuItem { text: "模型定义"; enabled: root.workbench.identity.hasProject; onTriggered: root.navigateTo("model.definition") }
+            MenuItem { text: "点位与绑定"; enabled: root.workbench.identity.hasProject; onTriggered: root.navigateTo("bindings") }
+        }
+        Menu {
+            title: "视图"
+            MenuItem { text: "资源面板"; checkable: true; checked: root.contextPanelExpanded; enabled: root.workbench.shell.contextPanel.visible; onTriggered: root.contextPanelExpanded = checked }
+            MenuItem { text: "检查器"; checkable: true; checked: root.inspectorExpanded; enabled: root.workbench.shell.inspectorToggle.visible; onTriggered: root.inspectorExpanded = checked }
+            MenuSeparator {}
+            MenuItem { objectName: "themeLight"; text: "浅色"; checkable: true; checked: HyTheme.desired === "Light"; enabled: !!root.desktopAppearance; onTriggered: HyTheme.choose("Light") }
+            MenuItem { objectName: "themeDark"; text: "深色"; checkable: true; checked: HyTheme.desired === "Dark"; enabled: !!root.desktopAppearance; onTriggered: HyTheme.choose("Dark") }
+            MenuItem { objectName: "themeSystem"; text: "跟随系统"; checkable: true; checked: HyTheme.desired === "System"; enabled: !!root.desktopAppearance; onTriggered: HyTheme.choose("System") }
+            MenuItem { text: "系统高对比已优先启用"; enabled: false; visible: HyTheme.effective === "HighContrast" }
+        }
+        Menu {
+            title: "工程"
+            MenuItem { text: "运行校验"; enabled: root.workbench.commands.canValidate; onTriggered: root.executeLifecycleAction("validation") }
+            MenuItem { text: "隔离模拟预览"; enabled: root.workbench.commands.canPreview; onTriggered: root.executeLifecycleAction("preview") }
+            MenuItem { text: "发布准备"; enabled: root.workbench.commands.canPublish; onTriggered: root.executeLifecycleAction("publish") }
+        }
+    }
+
     header: Rectangle {
         objectName: "appHeaderUnit"
-        implicitHeight: root.compactHeader ? 88 : 56
+        implicitHeight: root.compactHeader ? 84 : 48
         color: HyTokens.surfacePanel
         border.color: HyTokens.borderSubtle
         border.width: HyTokens.borderWidthDefault
@@ -3734,77 +3800,6 @@ ApplicationWindow {
                 }
             }
 
-            // 桌面软件式菜单：按工程 / 编辑 / 校验 / 运行 / 发布组织，命令仍来自 workbench.
-            RowLayout {
-                spacing: HyTokens.spaceXs
-                Repeater {
-                    model: [
-                        { label: "工程", items: [
-                            { text: "新建工程 (Ctrl+N)", action: "new", enabled: true },
-                            { text: "打开工程 (Ctrl+O)", action: "open", enabled: true },
-                            { text: "保存 (Ctrl+S)", action: "save", enabled: false },
-                            { text: "另存为", action: "saveAs", enabled: false }
-                        ] },
-                        { label: "编辑", items: [
-                            { text: "页面管理 (画面列表)", action: "pageManager", enabled: false },
-                            { text: "模型定义", action: "model", enabled: false },
-                            { text: "点位与绑定", action: "bindings", enabled: false }
-                        ] },
-                        { label: "校验", items: [
-                            { text: "运行校验", action: "validation", enabled: false }
-                        ] },
-                        { label: "运行", items: [
-                            { text: "隔离模拟预览", action: "preview", enabled: false }
-                        ] },
-                        { label: "发布", items: [
-                            { text: "发布准备", action: "publish", enabled: false }
-                        ] }
-                    ]
-                    delegate: Button {
-                        required property var modelData
-                        flat: true
-                        // 窄屏保留工程/编辑/校验：编辑菜单的页面管理/模型定义/点位绑定是
-                        // 右侧工具栏没有的独有命令，不能靠隐藏整类菜单换空间；运行/发布的
-                        // 校验/预览/发布准备在右侧工具栏均有对应按钮，可收起。
-                        visible: root.width >= 1500 || modelData.label === "工程"
-                                 || modelData.label === "编辑" || modelData.label === "校验"
-                        text: modelData.label
-                        Layout.preferredHeight: HyTokens.controlHeightSm
-                        font.pixelSize: HyTokens.fontSizeCaption
-                        font.family: HyTokens.fontFamily
-                        onClicked: menuPopup.popup()
-                        Menu {
-                            id: menuPopup
-                            Repeater {
-                                model: modelData.items
-                                delegate: MenuItem {
-                                    required property var modelData
-                                    text: modelData.text
-                                    enabled: modelData.action === "new" || modelData.action === "open"
-                                             || (modelData.action === "pageManager" || modelData.action === "model" || modelData.action === "bindings")
-                                                && root.workbench.identity.hasProject
-                                             || (modelData.action === "save" && root.workbench.commands.canSave)
-                                             || (modelData.action === "saveAs" && root.workbench.commands.canSaveAs)
-                                             || (modelData.action === "validation" && root.workbench.commands.canValidate)
-                                             || (modelData.action === "preview" && root.workbench.commands.canPreview)
-                                             || (modelData.action === "publish" && root.workbench.commands.canPublish)
-                                    onTriggered: {
-                                        if (modelData.action === "new") root.requestNewProject("未命名工程")
-                                        else if (modelData.action === "open") root.requestOpenProjectFile()
-                                        else if (modelData.action === "save") root.saveActivePage()
-                                        else if (modelData.action === "saveAs") root.requestSaveProjectFile()
-                                        else if (modelData.action === "pageManager") root.navigateTo("screen.manage")
-                                        else if (modelData.action === "model") root.navigateTo("model.definition")
-                                        else if (modelData.action === "bindings") root.navigateTo("bindings")
-                                        else root.executeLifecycleAction(modelData.action)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
                 Item { Layout.fillWidth: true }
             }
             RowLayout {
@@ -3820,11 +3815,11 @@ ApplicationWindow {
                 outlined: true
                 glyphPath: "M1.5 9 H4 L6 4 L9 12 L11 7 H14.5"
                 visible: root.workbench.shell.appHeader.modeBoundary.visible
-                text: root.simulationPreviewEnabled ? "模拟预览" : "离线只读"
+                text: root.simulationPreviewEnabled ? "画布模拟" : "离线只读"
                 checkable: false
                 tooltipText: root.simulationPreviewEnabled
-                    ? "当前为模拟数据，未连接实时数据源；切换至离线只读"
-                    : "当前离线只读，未连接实时数据源；切换至模拟预览"
+                    ? "画布内使用示例数据，不启动运行预览、不连接现场；切换至离线只读"
+                    : "画布内离线只读，不连接现场；切换至画布模拟"
                 Accessible.description: tooltipText
                 onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
             }
@@ -3894,9 +3889,9 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-preview"
-                outlined: true
+                outlined: enabled
                 glyphPath: "M4 2 L13 8 L4 14 Z"
-                text: "预览"
+                text: "运行预览"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
                 enabled: root.workbench.commands.canPreview
                 tooltipText: enabled ? "进入隔离模拟预览 (F5)" : ("不可预览：" + root.workbench.preview.reason)
@@ -3904,7 +3899,7 @@ ApplicationWindow {
             }
             HyToolButton {
                 objectName: "topbar-publish"
-                outlined: true
+                outlined: enabled
                 glyphPath: "M8 2 V10 M4.5 5.5 L8 2 L11.5 5.5 M2 10 V14 H14 V10"
                 text: root.width < 1500 ? "发布" : "发布准备"
                 visible: root.workbench.shell.appHeader.projectCommands.visible
@@ -3966,7 +3961,7 @@ ApplicationWindow {
                 text: root.statusMessage.length > 0
                       ? root.statusMessage
                       : root.workbench.view.statusText
-                color: root.statusMessage.length > 0 ? HyTokens.textSecondary : HyTokens.textDisabled
+                color: root.statusMessage.length > 0 ? HyTokens.textPrimary : HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
                 horizontalAlignment: Text.AlignHCenter
@@ -4281,85 +4276,77 @@ ApplicationWindow {
                             spacing: 4
 
                             Repeater {
+                                id: editorTabsRepeater
                                 model: root.editorSessions
-
                                 delegate: Rectangle {
                                     id: editorSessionTab
                                     required property var modelData
                                     required property int index
                                     readonly property bool isActiveTab: root.activeSessionKey === modelData.key
                                     readonly property bool isObjectTab: modelData.type === "object"
-
-                                    Layout.preferredHeight: 30
+                                    property alias titleFocus: tabTitle
+                                    Layout.preferredHeight: Math.max(32, HyTokens.fontSizeControl + 16)
                                     Layout.alignment: Qt.AlignVCenter
-                                    activeFocusOnTab: true
-                                    Accessible.role: Accessible.Button
-                                    Accessible.name: editorSessionTab.modelData.title
-                                    Accessible.checkable: true
-                                    Accessible.checked: editorSessionTab.isActiveTab
-                                    onActiveFocusChanged: if (activeFocus) {
-                                        const left = editorSessionTab.x
-                                        const right = left + editorSessionTab.width
-                                        if (left < editorTabsFlick.contentX)
-                                            editorTabsFlick.contentX = left
-                                        else if (right > editorTabsFlick.contentX + editorTabsFlick.width)
-                                            editorTabsFlick.contentX = Math.min(right - editorTabsFlick.width,
-                                                Math.max(0, editorTabsFlick.contentWidth - editorTabsFlick.width))
-                                    }
                                     Layout.maximumWidth: 240
-                                    Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 46 : 26))
-                                    radius: 4
+                                    Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 48 : 24))
+                                    radius: HyTokens.radiusSm
                                     color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
-                                    border.width: activeFocus ? HyTokens.focusRingWidth : (isActiveTab ? 1 : 0)
-                                    border.color: activeFocus ? HyTokens.brandPrimary : HyTokens.borderSubtle
+                                    border.width: isActiveTab ? 1 : 0
+                                    border.color: HyTokens.borderSubtle
+                                    function showFocusedTab() {
+                                        const left = x, right = left + width
+                                        if (left < editorTabsFlick.contentX) editorTabsFlick.contentX = left
+                                        else if (right > editorTabsFlick.contentX + editorTabsFlick.width)
+                                            editorTabsFlick.contentX = Math.min(right - editorTabsFlick.width, Math.max(0, editorTabsFlick.contentWidth - editorTabsFlick.width))
+                                    }
+                                    function activateSession() {
+                                        if (isObjectTab) root.activateObjectTab(modelData.kind, modelData.objectId, modelData.pageId, modelData.title, modelData.parentId)
+                                        else root.activatePage(modelData.pageId)
+                                    }
                                     Rectangle {
                                         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
-                                        height: HyTokens.selectionBarThickness
-                                        color: HyTokens.brandPrimary
+                                        height: HyTokens.selectionBarThickness; color: HyTokens.brandPrimary
                                         visible: editorSessionTab.isActiveTab
                                     }
-
-                                    Text {
-                                        id: tabText
-                                        anchors.left: parent.left
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.right: closeMark.left
-                                        anchors.leftMargin: 8
-                                        text: editorSessionTab.modelData.title
-                                        color: editorSessionTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
-                                        font.pixelSize: 12
-                                        font.family: HyTokens.fontFamily
-                                        elide: Text.ElideRight
+                                    Item {
+                                        id: tabTitle
+                                        objectName: "editorTabTitle-" + editorSessionTab.modelData.key
+                                        anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                        anchors.right: editorSessionTab.isObjectTab ? tabClose.left : parent.right
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.PageTab
+                                        Accessible.name: editorSessionTab.modelData.title
+                                        Accessible.selected: editorSessionTab.isActiveTab
+                                        Accessible.onPressAction: editorSessionTab.activateSession()
+                                        onActiveFocusChanged: if (activeFocus) editorSessionTab.showFocusedTab()
+                                        Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.width: tabTitle.activeFocus ? HyTokens.focusRingWidth : 0; border.color: HyTokens.focusRingColor; radius: HyTokens.radiusSm }
+                                        Text {
+                                            id: tabText
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                            anchors.margins: HyTokens.spaceSm
+                                            text: editorSessionTab.modelData.title
+                                            color: editorSessionTab.isActiveTab ? HyTokens.textPrimary : HyTokens.textSecondary
+                                            font.pixelSize: HyTokens.fontSizeControl; font.family: HyTokens.fontFamily
+                                            elide: Text.ElideRight
+                                        }
+                                        TapHandler { onTapped: { tabTitle.forceActiveFocus(Qt.MouseFocusReason); editorSessionTab.activateSession() } }
+                                        Keys.onReturnPressed: event => { event.accepted = true; editorSessionTab.activateSession() }
+                                        Keys.onSpacePressed: event => { event.accepted = true; if (!event.isAutoRepeat) editorSessionTab.activateSession() }
+                                        HoverHandler { id: editorTabHover }
+                                        ToolTip { visible: editorTabHover.hovered; text: editorSessionTab.modelData.title; delay: 500 }
                                     }
-                                    ToolTip { visible: editorTabHover.hovered; text: editorSessionTab.modelData.title; delay: 500 }
-                                    HoverHandler { id: editorTabHover }
-
-                                    Text {
-                                        id: closeMark
+                                    HyToolButton {
+                                        id: tabClose
+                                        objectName: "editorTabClose-" + editorSessionTab.modelData.key
                                         visible: editorSessionTab.isObjectTab
-                                        anchors.right: parent.right
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        anchors.rightMargin: 7
-                                        text: "×"
-                                        color: HyTokens.textSecondary
-                                        font.pixelSize: 14
-                                        TapHandler { onTapped: root.closeObjectTab(editorSessionTab.modelData.key) }
+                                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                        anchors.rightMargin: 2; width: 26; height: 26
+                                        glyphPath: "M4 4 L12 12 M12 4 L4 12"
+                                        tooltipText: "关闭 " + editorSessionTab.modelData.title
+                                        Accessible.name: tooltipText
+                                        onActiveFocusChanged: if (activeFocus) editorSessionTab.showFocusedTab()
+                                        onClicked: root.closeEditorTabAndRestoreFocus(editorSessionTab.modelData.key)
                                     }
-
-                                    function activateSession() {
-                                            if (editorSessionTab.isObjectTab) {
-                                                root.activateObjectTab(editorSessionTab.modelData.kind,
-                                                                       editorSessionTab.modelData.objectId,
-                                                                       editorSessionTab.modelData.pageId,
-                                                                       editorSessionTab.modelData.title,
-                                                                       editorSessionTab.modelData.parentId)
-                                            } else {
-                                                root.activatePage(editorSessionTab.modelData.pageId)
-                                            }
-                                    }
-                                    Keys.onReturnPressed: editorSessionTab.activateSession()
-                                    Keys.onSpacePressed: editorSessionTab.activateSession()
-                                    TapHandler { onTapped: editorSessionTab.activateSession() }
                                 }
                             }
                         }
@@ -5220,13 +5207,14 @@ ApplicationWindow {
                             }
                             Repeater {
                                 model: root.contextSelection.fields || []
-                                delegate: ColumnLayout {
+                                delegate: RowLayout {
                                     required property var modelData
                                     Layout.fillWidth: true
-                                    spacing: 2
+                                    spacing: HyTokens.spaceSm
+                                    Layout.alignment: Qt.AlignTop
                                     Text {
-                                        Layout.fillWidth: true
                                         text: modelData.label || ""
+                                        Layout.preferredWidth: Math.min(100, implicitWidth)
                                         color: HyTokens.textSecondary
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: HyTokens.fontSizeCaption
@@ -5294,16 +5282,34 @@ ApplicationWindow {
                             visible: inspectorContainer.hasSel
                             spacing: HyTokens.spaceMd
 
-                            // 只显示用户可读的图元名称，不暴露内部 type / objectId。
-                            Text {
+                            // 对象头与具体属性组分层，不重复内部类型编码。
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: (inspectorContainer.w && inspectorContainer.w.displayLabel
-                                       && String(inspectorContainer.w.displayLabel).length > 0)
-                                      ? String(inspectorContainer.w.displayLabel) : "未命名图元"
-                                color: HyTokens.textPrimary
-                                font.family: HyTokens.fontFamily
-                                font.pixelSize: HyTokens.fontSizeBody
-                                font.weight: Font.Medium
+                                spacing: 2
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: (inspectorContainer.w && inspectorContainer.w.displayLabel
+                                           && String(inspectorContainer.w.displayLabel).length > 0)
+                                          ? String(inspectorContainer.w.displayLabel) : "未命名图元"
+                                    color: HyTokens.textPrimary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizePanelTitle
+                                    font.weight: HyTokens.fontWeightTitle
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: {
+                                        if (!inspectorContainer.w) return ""
+                                        const type = String(inspectorContainer.w.type || "")
+                                        const asset = root.objectAppearanceOptions().find(function (c) { return c.type === type })
+                                        return asset ? asset.label : "画面图元"
+                                    }
+                                    color: HyTokens.textSecondary
+                                    font.family: HyTokens.fontFamily
+                                    font.pixelSize: HyTokens.fontSizeCaption
+                                    elide: Text.ElideRight
+                                }
                             }
 
                             // 属性页
@@ -5424,9 +5430,9 @@ ApplicationWindow {
                                     font.weight: HyTokens.fontWeightTitle
                                 }
                                 GridLayout {
-                                    columns: 2
+                                    columns: width >= 276 && HyTokens.fontSizeBody <= 14 ? 4 : 2
                                     rowSpacing: HyTokens.spaceSm
-                                    columnSpacing: HyTokens.spaceMd
+                                    columnSpacing: HyTokens.spaceSm
                                     Layout.fillWidth: true
 
                                     Text { text: "X"; color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
@@ -5526,54 +5532,62 @@ ApplicationWindow {
                                     model: inspectorContainer.isAsset
                                         ? root.instancePropertySchema(inspectorContainer.w)
                                         : []
-                                    delegate: Item {
-                                        // pragma ComponentBehavior: Bound 下 delegate 的 modelData
-                                        // 必须显式声明为 required，否则解析为空（字段全空）。
+                                    delegate: ColumnLayout {
+                                        id: fieldGroup
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 58
+                                        spacing: HyTokens.spaceXs
                                         readonly property var desc: modelData || ({})
                                         readonly property string propId: String(desc.id || "")
-                                        readonly property var currentValue: root.componentPropertyValue(
-                                            inspectorContainer.w, propId, desc.defaultValue)
+                                        readonly property var currentValue: root.componentPropertyValue(inspectorContainer.w, propId, desc.defaultValue)
                                         property string fieldError: ""
-                                        Text {
-                                            id: propFieldLabel
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            color: parent.fieldError.length ? HyTokens.stateCritical : HyTokens.textSecondary
-                                            text: parent.fieldError.length
-                                                  ? (String(desc.name || propId) + " · " + parent.fieldError)
-                                                  : (String(desc.name || propId)
-                                                     + (desc.unit ? (" (" + desc.unit + ")") : "")
-                                                     + (desc.kind === "bindable" ? " · 可绑定" : ""))
-                                            font.pixelSize: HyTokens.fontSizeCaption
-                                        }
-                                        TextField {
-                                            id: propField
-                                            objectName: "inspProp_" + propId
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.top: parent.top
-                                            anchors.topMargin: 20
-                                            height: HyTokens.controlHeightMd
-                                            text: (currentValue === undefined || currentValue === null)
-                                                  ? "" : String(currentValue)
-                                            // 按 schema 显式校验：非法值不写工程权威，错误就地可见。
-                                            onEditingFinished: {
-                                                const r = root.validatePropertyInput(desc, text)
-                                                parent.fieldError = r.ok ? "" : r.message
-                                                if (!r.ok) {
-                                                    // 非法输入不写权威，并把输入框还原为当前有效值。
-                                                    text = (currentValue === undefined || currentValue === null)
-                                                           ? "" : String(currentValue)
-                                                    return
-                                                }
-                                                root.applyInspectorEdit(propId, r.value)
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: HyTokens.spaceSm
+                                            Text {
+                                                Layout.preferredWidth: Math.min(106, implicitWidth)
+                                                text: String(fieldGroup.desc.name || fieldGroup.propId)
+                                                color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeBody
+                                                wrapMode: Text.Wrap
                                             }
-                                            ToolTip.visible: parent.fieldError.length > 0
-                                            ToolTip.text: parent.fieldError
+                                            TextField {
+                                                id: propField
+                                                objectName: "inspProp_" + fieldGroup.propId
+                                                Layout.fillWidth: true
+                                                Layout.minimumWidth: 48
+                                                implicitHeight: HyTokens.controlHeightMd
+                                                Accessible.name: String(fieldGroup.desc.name || fieldGroup.propId) + (fieldGroup.desc.unit ? " " + fieldGroup.desc.unit : "")
+                                                Accessible.description: fieldGroup.fieldError
+                                                text: (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
+                                                background: Rectangle {
+                                                    radius: HyTokens.radiusSm; color: HyTokens.surfacePanel
+                                                    border.width: propField.activeFocus || fieldGroup.fieldError.length ? HyTokens.focusRingWidth : 1
+                                                    border.color: fieldGroup.fieldError.length ? HyTokens.stateCritical : (propField.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong)
+                                                }
+                                                onEditingFinished: {
+                                                    const r = root.validatePropertyInput(fieldGroup.desc, text)
+                                                    fieldGroup.fieldError = r.ok ? "" : r.message
+                                                    if (!r.ok) {
+                                                        text = (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
+                                                        return
+                                                    }
+                                                    root.applyInspectorEdit(fieldGroup.propId, r.value)
+                                                }
+                                            }
+                                            Text {
+                                                visible: !!fieldGroup.desc.unit
+                                                text: fieldGroup.desc.unit || ""
+                                                color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption
+                                            }
+                                        }
+                                        Text {
+                                            Layout.fillWidth: true
+                                            visible: fieldGroup.fieldError.length > 0
+                                            text: "! " + fieldGroup.fieldError
+                                            color: HyTokens.stateCritical; font.pixelSize: HyTokens.fontSizeBody
+                                            wrapMode: Text.Wrap
+                                            Accessible.role: Accessible.AlertMessage
+                                            Accessible.name: text
                                         }
                                     }
                                 }

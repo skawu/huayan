@@ -19,6 +19,7 @@
 #include <QQmlApplicationEngine>
 #include "hylocaldiagnosticmodel.h"
 #include "hystartuptrace.h"
+#include "hydesignerappearance.h"
 #include <QQmlError>
 #include <QQmlContext>
 #include <QTimer>
@@ -628,7 +629,11 @@ int main(int argc, char *argv[]) {
     }
 
     HyLocalDiagnosticModel localDiagnosticModel(&app);
+    HyDesignerAppearance designerAppearance(app);
+    qInfo() << "Designer application appearance:" << designerAppearance.desired()
+            << designerAppearance.effective() << "font scale" << designerAppearance.textScale();
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("designerAppearance", &designerAppearance);
     engine.rootContext()->setContextProperty("localDiagnosticModel", &localDiagnosticModel);
     QVariantMap designerAutomation;
     if (parser.isSet(QStringLiteral("automation-save"))) {

@@ -18,6 +18,7 @@ FocusScope {
     property alias text: input.text
     property alias readOnly: input.readOnly
     property string placeholder: ""
+    property string accessibleLabel: placeholder
     property bool error: false
     property string errorText: ""
 
@@ -87,6 +88,8 @@ FocusScope {
 
     TextInput {
         id: input
+        Accessible.name: root.accessibleLabel
+        Accessible.description: root.error ? root.errorText : ""
         focus: true
         anchors.fill: parent
         anchors.leftMargin: HyTokens.controlPaddingX

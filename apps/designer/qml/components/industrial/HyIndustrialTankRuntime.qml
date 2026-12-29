@@ -27,8 +27,8 @@ Item {
     function forTone(tone) {
         const key = tone === "good" ? "themeSuccess" : tone === "critical" ? "themeDanger" : tone === "warning" ? "themeWarning" : "themeMuted"
         return root.theme && root.theme[key] !== undefined ? root.theme[key]
-          : tone === "good" ? HyTokens.stateGood : tone === "critical" ? HyTokens.stateCritical
-          : tone === "warning" ? HyTokens.stateWarning : HyTokens.textSecondary
+          : tone === "good" ? HyTokens.authoredColor("stateGood") : tone === "critical" ? HyTokens.authoredColor("stateCritical")
+          : tone === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("textSecondary")
     }
     property var level: undefined
     property var temperature: undefined
@@ -45,24 +45,24 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.presentation.tone === "neutral" ? HyTokens.borderSubtle : root.statusColor
+        border.color: root.presentation.tone === "neutral" ? HyTokens.authoredColor("borderSubtle") : root.statusColor
 
         Column {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 6
-            Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true }
+            Text { text: root.title; color: HyTokens.authoredColor("textPrimary"); font.pixelSize: 13; font.bold: true }
             Item {
                 width: parent.width
                 height: Math.max(54, parent.height - 64)
                 Rectangle {
                     anchors.fill: parent
                     radius: 6
-                    color: HyTokens.surfacePanelAlt
+                    color: HyTokens.authoredColor("surfacePanelAlt")
                     border.width: 1
-                    border.color: HyTokens.borderSubtle
+                    border.color: HyTokens.authoredColor("borderSubtle")
                     clip: true
                     Rectangle {
                         anchors.bottom: parent.bottom
@@ -78,7 +78,7 @@ Item {
                     anchors.centerIn: parent
                     objectName: "tankRuntimeValue"
                     text: root.hasLevel ? root.levelPct + " %" : "—"
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: 14
                     font.bold: true
                 }

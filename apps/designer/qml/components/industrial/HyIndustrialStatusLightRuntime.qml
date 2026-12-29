@@ -81,18 +81,18 @@ Item {
                                       String(info.connectivity || "").toLowerCase(), false)
     }
     readonly property string statusText: presentation.text
-    readonly property color dotColor: presentation.tone === "good" ? HyTokens.stateGood
-        : presentation.tone === "warning" ? HyTokens.stateWarning
-        : presentation.tone === "critical" ? HyTokens.stateCritical : HyTokens.textDisabled
+    readonly property color dotColor: presentation.tone === "good" ? HyTokens.authoredColor("stateGood")
+        : presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning")
+        : presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("textDisabled")
 
     Rectangle {
         anchors.fill: parent
         radius: 8
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.presentation.tone === "critical" ? HyTokens.stateCritical
-                    : root.presentation.tone === "warning" ? HyTokens.stateWarning
-                    : HyTokens.borderSubtle
+        border.color: root.presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical")
+                    : root.presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning")
+                    : HyTokens.authoredColor("borderSubtle")
 
         RowLayout {
             anchors.fill: parent
@@ -110,7 +110,7 @@ Item {
                 Text {
                     visible: root.showLabel
                     text: (root.label && root.label.length > 0) ? root.label : root.title
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: 12
                     font.bold: true
                     elide: Text.ElideRight

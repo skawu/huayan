@@ -6,6 +6,7 @@
 # ── HuayanDesigner（工程 IDE 主程序） ──
 qt_add_executable(HuayanDesigner
     main.cpp
+    hydesignerappearance.h
     projectdocumentcontroller.cpp
     projectdocumentcontroller.h
     hylocaldiagnosticmodel.h

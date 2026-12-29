@@ -65,10 +65,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.status === "alarm" ? HyTokens.stateCritical
-                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
+        border.color: root.status === "alarm" ? HyTokens.authoredColor("stateCritical")
+                     : (root.status === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("borderSubtle"))
 
         Column {
             anchors.fill: parent
@@ -76,22 +76,22 @@ Item {
             spacing: 6
             Text {
                 text: root.title
-                color: HyTokens.textPrimary
+                color: HyTokens.authoredColor("textPrimary")
                 font.pixelSize: 13
                 font.bold: true
             }
             Text {
                 text: (root.value !== undefined && root.value !== null ? root.value : "--")
                       + (root.unit ? " " + root.unit : "")
-                color: HyTokens.brandPrimary
+                color: HyTokens.authoredColor("brandPrimary")
                 font.pixelSize: 26
                 font.bold: true
             }
             Text {
                 text: root.status === "alarm" ? "告警"
                      : (root.status === "warning" ? "预警" : "正常")
-                color: root.status === "alarm" ? HyTokens.stateCritical
-                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
+                color: root.status === "alarm" ? HyTokens.authoredColor("stateCritical")
+                     : (root.status === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("stateGood"))
                 font.pixelSize: 11
             }
         }

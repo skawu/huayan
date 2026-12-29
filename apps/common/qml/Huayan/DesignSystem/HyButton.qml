@@ -15,6 +15,10 @@ Item {
                             contentRow.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightMd
     activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: root.text
+    Accessible.onPressAction: if (root.enabled && !root.busy) root.clicked()
+    onActiveFocusChanged: if (!activeFocus) root._keyHeld = false
 
     property string text: ""
     property string variant: "primary"   // primary | secondary | ghost
@@ -29,7 +33,7 @@ Item {
         if (!root.enabled || root.busy)
             return
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.clicked()
+            if (!event.isAutoRepeat) root.clicked()
             event.accepted = true
         } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
             root._keyHeld = true
@@ -40,7 +44,7 @@ Item {
         if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
             root._keyHeld = false
             if (root.enabled && !root.busy)
-                root.clicked()
+                if (!event.isAutoRepeat) root.clicked()
             event.accepted = true
         }
     }
