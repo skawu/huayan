@@ -13,6 +13,7 @@
 #include <QVariantMap>
 #include <QVariantList>
 #include <QDir>
+#include <QTemporaryDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -116,6 +117,122 @@ int main(int argc, char** argv) {
           && rtTags.at(1).toObject().value(QStringLiteral("name")).toString() == QStringLiteral("motor_status"),
           "tags converged into canonical content.data.tags after save+reload (single authority)");
     QFile::remove(tmp);
+
+    // Real isolated project + two independent Controllers (no QML or live source connection).
+    {
+        QTemporaryDir dir;
+        const auto path = dir.filePath(QStringLiteral("canonical-tags.hy"));
+        const QString sample = QStringLiteral(HUAYAN_SOURCE_ROOT)
+            + QStringLiteral("/examples/projects/dual-pump-monitoring-canonical.hy");
+        const auto bytes = [](const QString &file) {
+            QFile f(file);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{};
+        };
+        const auto dataOf = [](const QVariantMap &d) {
+            return QJsonDocument::fromJson(d.value(QStringLiteral("canonicalContent")).toMap()
+                .value(QStringLiteral("data")).toString().toUtf8()).object();
+        };
+        const auto tagsOf = [](const QVariantMap &d) {
+            return QJsonArray::fromVariantList(d.value(QStringLiteral("project")).toMap()
+                .value(QStringLiteral("tags")).toList());
+        };
+        const auto hasTag = [](const QJsonArray &tags, const QString &name) {
+            for (const auto &tag : tags)
+                if (tag.toObject().value(QStringLiteral("name")).toString() == name) return true;
+            return false;
+        };
+        const QString opaqueKey = QStringLiteral("futureOpaqueData");
+        const QJsonObject opaque{{QStringLiteral("version"), 5},
+                                  {QStringLiteral("items"), QJsonArray{true, 17}}};
+        bool prepared = dir.isValid() && QFile::copy(sample, path);
+        if (prepared) {
+            auto root = QJsonDocument::fromJson(bytes(path)).object();
+            auto content = root.value(QStringLiteral("content")).toObject();
+            auto data = content.value(QStringLiteral("data")).toObject();
+            prepared = !data.isEmpty();
+            data.insert(opaqueKey, opaque);
+            content.insert(QStringLiteral("data"), data);
+            root.insert(QStringLiteral("content"), content);
+            QFile f(path);
+            const auto encoded = QJsonDocument(root).toJson(QJsonDocument::Compact);
+            prepared = prepared && f.open(QIODevice::WriteOnly | QIODevice::Truncate)
+                && f.write(encoded) == encoded.size() && f.flush();
+        }
+        check(prepared, "isolated real dual-pump canonical copy with opaque sibling");
+        ProjectDocumentController first;
+        const bool opened = prepared && first.beginEditing(first.loadProject(path));
+        const auto source = opened ? first.addEditingDataSource(first.editingRevision()) : QVariantMap{};
+        const auto sourceId = source.value(QStringLiteral("id")).toString();
+        const auto connections = first.editingMeasurementConnections();
+        const QString memberId = connections.isEmpty() ? QString{} :
+            connections.first().toMap().value(QStringLiteral("id")).toString();
+        const bool ready = opened && !sourceId.isEmpty() && !memberId.isEmpty()
+            && first.updateEditingDataSource(sourceId, QStringLiteral("config.host"),
+                QStringLiteral("pump.example.invalid"), first.editingRevision())
+            && first.updateEditingDataSource(sourceId, QStringLiteral("enabled"), true, first.editingRevision());
+        const auto previous = dataOf(first.editingDocument());
+        const auto rev = first.editingRevision();
+        const auto tag = ready ? first.addEditingTagDraft(QStringLiteral("zt126.design.point"),
+            QStringLiteral("bool"), QString{}, QStringLiteral("design-only"), rev) : QVariantMap{};
+        const auto staged = dataOf(first.editingDocument());
+        check(ready && !tag.isEmpty() && first.editingRevision() == rev + 1
+            && staged.value(QStringLiteral("tags")).toArray() == tagsOf(first.editingDocument())
+            && hasTag(staged.value(QStringLiteral("tags")).toArray(), QStringLiteral("zt126.design.point"))
+            && staged.value(opaqueKey) == opaque && previous.value(opaqueKey) == opaque,
+            "add point updates both projections atomically and preserves opaque data sibling");
+        const auto configure = [&](ProjectDocumentController &c, const QString &tagPath) {
+            return !c.configureEditingConnectionSource(memberId, sourceId, tagPath,
+                c.editingRevision()).isEmpty();
+        };
+        const bool firstSaved = !tag.isEmpty() && configure(first, QStringLiteral("pump.zt126.first"))
+            && first.saveEditingProject(path);
+        const bool nextSaved = firstSaved && configure(first, QStringLiteral("pump.zt126.next"))
+            && first.saveEditingProject(path);
+        check(nextSaved, "subsequent same-session member save retains refreshed disk tag baseline");
+        ProjectDocumentController oldWriter, external;
+        const bool oldReady = nextSaved && oldWriter.beginEditing(oldWriter.loadProject(path))
+            && configure(oldWriter, QStringLiteral("pump.zt126.stale"));
+        const bool externalSaved = nextSaved && external.beginEditing(external.loadProject(path))
+            && !external.addEditingTagDraft(QStringLiteral("zt126.external.point"), QStringLiteral("bool"),
+                QString{}, QStringLiteral("external writer"), external.editingRevision()).isEmpty()
+            && external.saveEditingProject(path);
+        const auto savedBytes = bytes(path);
+        const auto beforeRejectedDoc = oldWriter.editingDocument();
+        const auto beforeRejectedRev = oldWriter.editingRevision();
+        check(oldReady && externalSaved && !savedBytes.isEmpty()
+            && !oldWriter.saveEditingProject(path)
+            && oldWriter.lastError() == QStringLiteral("MEMBER_CONNECTION_TAGS_CONCURRENT_CHANGE")
+            && bytes(path) == savedBytes && oldWriter.editingDocument() == beforeRejectedDoc
+            && oldWriter.editingRevision() == beforeRejectedRev,
+            "independent writer changes real disk tags; stale member save refuses with zero mutation");
+        const bool recovered = externalSaved && oldWriter.beginEditing(oldWriter.loadProject(path))
+            && configure(oldWriter, QStringLiteral("pump.zt126.recovered")) && oldWriter.saveEditingProject(path);
+        const auto stored = recovered ? dataOf(oldWriter.loadProject(path)) : QJsonObject{};
+        bool storedMember = false;
+        for (const auto &member : stored.value(QStringLiteral("objectMemberConnections")).toArray()) {
+            const auto item = member.toObject();
+            if (item.value(QStringLiteral("id")).toString() == memberId
+                && item.value(QStringLiteral("source")).toObject().value(QStringLiteral("tagPath")).toString()
+                    == QStringLiteral("pump.zt126.recovered")) storedMember = true;
+        }
+        check(recovered && storedMember && stored.value(opaqueKey) == opaque
+            && hasTag(stored.value(QStringLiteral("tags")).toArray(), QStringLiteral("zt126.external.point"))
+            && hasTag(stored.value(QStringLiteral("tags")).toArray(), QStringLiteral("zt126.design.point")),
+            "explicit reopen saves new member edit without losing either point or opaque data");
+        auto malformed = oldWriter.loadProject(path);
+        auto malformedSlots = malformed.value(QStringLiteral("canonicalContent")).toMap();
+        malformedSlots.insert(QStringLiteral("data"), QStringLiteral("[not-an-object]"));
+        malformed.insert(QStringLiteral("canonicalContent"), malformedSlots);
+        ProjectDocumentController invalid;
+        const bool invalidOpen = invalid.beginEditing(malformed);
+        const auto invalidBefore = invalid.editingDocument();
+        const auto invalidRev = invalid.editingRevision();
+        check(invalidOpen && invalid.addEditingTagDraft(QStringLiteral("zt126.invalid.point"),
+            QStringLiteral("bool"), QString{}, QString{}, invalidRev).isEmpty()
+            && invalid.lastError() == QStringLiteral("TAG_DATA_SLOT_INVALID")
+            && invalid.editingRevision() == invalidRev && invalid.editingDocument() == invalidBefore,
+            "malformed canonical data authority refuses tag mutation without revision or document change");
+    }
 
     std::printf("\nTAGS-CONVERGENCE: %s\n", g_failures == 0 ? "ALL PASS" : "FAILURES PRESENT");
     return g_failures == 0 ? 0 : 1;
