@@ -6354,10 +6354,20 @@ QVariantMap ProjectDocumentController::addEditingTagDraft(
         {QStringLiteral("description"), description}
     };
     tags.append(tag);
+    // Keep the engineering view and its canonical data slot in the same
+    // authority transaction. The baseline is the original opened disk tags,
+    // not the changed in-memory catalog; retain it for the member save gate.
+    namespace dr = huayan::designer::objectdraft;
+    QJsonObject data;
+    if (!dr::sessionSlot(doc, QStringLiteral("data"), &data)) {
+        setLastError(QStringLiteral("TAG_DATA_SLOT_INVALID"));
+        return {};
+    }
+    data.insert(QStringLiteral("tags"), QJsonArray::fromVariantList(tags));
     project.insert(QStringLiteral("tags"), tags);
     doc.insert(QStringLiteral("project"), project);
+    dr::setSessionSlot(&doc, QStringLiteral("data"), data);
     m_editingDocument = doc;
-    m_tagDefinitionsBaseline.clear();
     ++m_editingRevision;
     emit editingRevisionChanged();
     emit editingDocumentChanged();
