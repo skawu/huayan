@@ -480,6 +480,33 @@ function(huayan_stage_test_inventory)
                 set(_count_${_l} "${CMAKE_MATCH_1}")
             endif()
         endif()
+        # A valid aggregate unit count cannot hide a missing required
+        # BindingLifecycle group. Match exact CTest names, not substrings.
+        if(_l STREQUAL "unit" AND "designer" IN_LIST HUAYAN_SCOPE_PRODUCTS_${HUAYAN_SCOPE})
+            set(_binding_expected
+                Designer.Shell.BindingLifecycle.G6
+                Designer.Shell.BindingLifecycle.G7
+                Designer.Shell.BindingLifecycle.G3
+                Designer.Shell.BindingLifecycle.G4)
+            if(HUAYAN_SCOPE STREQUAL "full-platform")
+                list(APPEND _binding_expected Designer.Shell.BindingLifecycle)
+            endif()
+            string(REPLACE "\r" "" _binding_listing "${_l_out}")
+            string(REPLACE "\n" ";" _binding_lines "${_binding_listing}")
+            foreach(_binding_case IN LISTS _binding_expected)
+                set(_binding_found OFF)
+                foreach(_binding_line IN LISTS _binding_lines)
+                    if(_binding_line MATCHES "^[ 	]*Test +#[0-9]+: +(.+)$"
+                       AND CMAKE_MATCH_1 STREQUAL _binding_case)
+                        set(_binding_found ON)
+                        break()
+                    endif()
+                endforeach()
+                if(NOT _binding_found)
+                    message(FATAL_ERROR "[FAIL] Designer required unit gate missing: ${_binding_case}")
+                endif()
+            endforeach()
+        endif()
         message(NOTICE "    label[${_l}] = ${_count_${_l}}")
     endforeach()
 
