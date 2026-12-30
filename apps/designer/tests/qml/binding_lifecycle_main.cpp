@@ -7,6 +7,8 @@
 // 证据边界：offscreen headless、同一进程内重新打开；不等价真实桌面 GUI、跨进程退出重启、
 // 非实现者试用或真实设备运行。断言通过只证明上述范围内的工程事实。
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QJSValue>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QQuickItem>
@@ -2821,6 +2823,40 @@ bool checkStaleBindingDraft(QObject* root, const QString& source, const QString&
     return open(source) && (ensureCanvasLoaded(root), true);
 }
 
+// Qualification prototype only: record actual independently established
+// cross-group fixture facts without changing any original assertion or wait.
+static void recordPartitionBoundary(QObject* root, const QString& tmpPath, const QString& scope)
+{
+    const QString localRoot = QFileInfo(tmpPath).absolutePath();
+    QVariantMap state;
+    const QStringList keys = {"currentProject","currentProjectFilePath","projectReady","projectDirty",
+        "selectedObjectId","activePageId","activeInspectorTab","objectBindings","lastCanvasWidgets",
+        "_loadedPagesProjectId","_canvasLoadedProjectId","bindingEditorContext","bindingFormDrafts",
+        "openTabs","objectTabs","lastSessionByPage","activeSessionKey","editorSessions"};
+    for (const auto& key : keys) {
+        auto value = root->property(key.toUtf8().constData());
+        if (value.metaType().id() == qMetaTypeId<QJSValue>())
+            value = value.value<QJSValue>().toVariant();
+        state.insert(key,value);
+    }
+    auto* window = qobject_cast<QQuickWindow*>(root);
+    if (window) state.insert("windowSize",QVariantList{window->width(),window->height()});
+    auto* canvas = findCanvas(root);
+    if (canvas) {
+        for (auto key : {"canvasWidgets","_loadedPages","selectedWidgetId","currentPageId"}) {
+            auto value = canvas->property(key);
+            if (value.metaType().id() == qMetaTypeId<QJSValue>())
+                value = value.value<QJSValue>().toVariant();
+            state.insert(QStringLiteral("canvas.")+QString::fromLatin1(key),value);
+        }
+    }
+    QFile f(tmpPath);
+    if (f.open(QIODevice::ReadOnly)) state.insert("canonicalBytesSha256",
+        QString::fromLatin1(QCryptographicHash::hash(f.readAll(),QCryptographicHash::Sha256).toHex()));
+    auto text = QString::fromUtf8(QJsonDocument::fromVariant(state).toJson(QJsonDocument::Compact));
+    text.replace(localRoot,QStringLiteral("$TESTDIR"));
+    std::printf("PARTITION_BOUNDARY %s %s\n",qPrintable(scope),qPrintable(text));
+}
 int main(int argc, char** argv)
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -2828,6 +2864,15 @@ int main(int argc, char** argv)
     qputenv("QT_QPA_PLATFORM", QByteArrayLiteral("offscreen"));
     qputenv("QT_QPA_PLATFORM_PLUGIN_PATH", QByteArrayLiteral(HUAYAN_QT_OFFSCREEN_PLUGIN_DIR));
     QGuiApplication app(argc, argv);
+    int group=0;
+    for(const auto& arg: app.arguments()) if(arg.startsWith("--qualification-group=")) {
+        bool ok=false;group=arg.mid(22).toInt(&ok);
+        if(!ok || group<1 || group>7) return 2;
+    }
+    const auto finish=[&](int actual) {
+        std::printf("PARTITION_GROUP %d %s (%d failures)\n",actual,g_failures?"FAIL":"PASS",g_failures);
+        return g_failures?1:0;
+    };
 
     const QString hyPath = QStringLiteral(HUAYAN_SOURCE_ROOT)
         + QStringLiteral("/examples/projects/pump-station-monitoring-canonical.hy");
@@ -2911,6 +2956,7 @@ int main(int argc, char** argv)
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
     QTest::qWait(60);
     ensureCanvasLoaded(root);
+    if (group == 0 || group == 1 || group == 5 || group == 6) {
     const bool workspaceIdentityOk = checkWorkspaceBindingIdentity(root, tmpPath, testDir.filePath("workspace-identity.hy"));
     check(workspaceIdentityOk, "ZT92 formal shell workspace/binding identity journey");
     // On a failed journey the active document/page is not guaranteed to be
@@ -2923,6 +2969,12 @@ int main(int argc, char** argv)
         std::printf("ZT92 WORKSPACE IDENTITY %s (%d failures)\n", g_failures ? "FAIL" : "PASS", g_failures);
         return g_failures ? 1 : 0;
     }
+
+        recordPartitionBoundary(root,tmpPath,"G1_TO_G2");
+        if (group == 1) return finish(1);
+    }
+    if (group == 0 || group == 2 || group == 5 || group == 6) {
+        recordPartitionBoundary(root,tmpPath,"G2_START");
 
     {
         QObject* canvas = findCanvas(root);
@@ -3145,6 +3197,9 @@ int main(int argc, char** argv)
     testP15FallbackUserPaths(root, tmpPath);
     // 2) 真实 canonical 形状审计（before/after、修订与未知字段）
     testCanonicalDiskAudit(root, tmpPath);
+        if (group == 6) return finish(6);
+    }
+    if (group == 0 || group == 2 || group == 5 || group == 7) {
     // 3) 真实资产实例：加载 → 预览 → 编辑 → 保存 → 重开 的继承优先级
     writeAssetScenario(assetPath);
     testAssetInheritanceEndToEnd(root, &controller, assetPath);
@@ -3203,6 +3258,9 @@ int main(int argc, char** argv)
         check(guardRet4.toBool(), "R2-QA(guard restored): valid owner + ready can save again");
     }
 
+        if (group == 2 || group == 5 || group == 7) return finish(group);
+    }
+    if (group == 0 || group == 3) {
     // ===== #3073 R3：云端 Owner 审查决定的两个剩余反例 =====
     // A) 正式 valueType 与下拉类型一致性（真实 bindings 控件 → 保存 → 磁盘 → 重开）。
     testFormalValueTypeConsistency(root, typedPath);
@@ -3230,6 +3288,9 @@ int main(int argc, char** argv)
         checkPath(QStringLiteral("{\"obj-p4\":[{\"targetProperty\":\"value\",\"sourceRef\":\"pressure\",\"sourcePath\":\"\"}]}"),
                   QStringLiteral("value"));
     }
+        if (group == 3) return finish(3);
+    }
+    if (group == 0 || group == 4) {
     // B) 纯继承资产：解除覆盖后即时态与重开态一致（独立工程，不扰动 R2 场景）。
     writePureInheritanceScenario(pureAssetPath);
     testAssetUnbindOverrideConsistency(root, pureAssetPath);
@@ -3254,6 +3315,8 @@ int main(int argc, char** argv)
     writeP15AddScenario(bindingsPageAddPath);
     testP15IndependentAddThenUnbind(root, bindingsPageAddPath);
 
+        if (group == 4) return finish(4);
+    }
     if (g_failures == 0)
         std::printf("BINDING-LIFECYCLE PASS\n");
     else

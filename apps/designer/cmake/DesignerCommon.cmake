@@ -131,7 +131,7 @@ endfunction()
 # 命名规则：target = HuayanDesigner<Suffix>，CTest = Designer.Shell.<Suffix>，
 # 以 offscreen 平台运行（不抢真实桌面）。自动带上 canonical controller 源码
 # 与产品 QML 资源，因此测试驱动的是真实持久化 Authority 与真实 QML。
-function(huayan_designer_add_qml_test _suffix _main_src)
+function(huayan_designer_create_qml_test _suffix _main_src)
     set(_target "HuayanDesigner${_suffix}")
     add_executable(${_target}
         "${HUAYAN_DESIGNER_TESTS_QML_DIR}/${_main_src}"
@@ -141,8 +141,13 @@ function(huayan_designer_add_qml_test _suffix _main_src)
     )
     huayan_designer_test_common(${_target})
     target_link_libraries(${_target} PRIVATE Qt6::Test)
+endfunction()
+
+# Register the same executable more than once without duplicating resources or
+# changing its real Qt/OpenSSL environment. ARGN is the per-test command line.
+function(huayan_designer_register_qml_test _suffix _target)
     add_test(NAME Designer.Shell.${_suffix}
-        COMMAND ${_target}
+        COMMAND ${_target} ${ARGN}
         WORKING_DIRECTORY "${HUAYAN_DESIGNER_TESTS_QML_DIR}")
     # QML tests that load the production Shell (HyDesignerApp.qml) need the Qt
     # SDK's QML import tree (QtQuick.Controls/Layouts/Shapes/Dialogs). The test
@@ -171,6 +176,11 @@ function(huayan_designer_add_qml_test _suffix _main_src)
                 ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${_crypto_dir}")
         endif()
     endif()
+endfunction()
+
+function(huayan_designer_add_qml_test _suffix _main_src)
+    huayan_designer_create_qml_test(${_suffix} ${_main_src} ${ARGN})
+    huayan_designer_register_qml_test(${_suffix} HuayanDesigner${_suffix})
 endfunction()
 
 # huayan_designer_add_unit_test(<Suffix> <main.cpp> [TIMEOUT <sec>])

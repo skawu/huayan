@@ -124,7 +124,23 @@ huayan_designer_add_qml_test(RealPageBehavior real_page_behavior_main.cpp)
 huayan_designer_add_qml_test(RealPumpStation real_pump_station_main.cpp)
 
 # ── 2g) #1177 ENG-P0：bindings Binding 完整生命周期（新增/修改/解除/双对象/稳定 id） ──
-huayan_designer_add_qml_test(BindingLifecycle binding_lifecycle_main.cpp)
+huayan_designer_create_qml_test(BindingLifecycle binding_lifecycle_main.cpp)
+# Four independent processes preserve all 449 original assertions in order
+# after removing the 21 repeated setup assertions (Windows qualification
+# run 52714274048). Each retains the original CI 180s limit.
+foreach(_binding_group IN ITEMS 6 7 3 4)
+    huayan_designer_register_qml_test(BindingLifecycle.G${_binding_group}
+        HuayanDesignerBindingLifecycle --qualification-group=${_binding_group})
+    set_tests_properties(Designer.Shell.BindingLifecycle.G${_binding_group}
+        PROPERTIES TIMEOUT 180)
+endforeach()
+# Full-platform verify (including nightly) and release retain the integrated
+# original no-argument entry in addition to the independent gate. Legacy
+# explicit builds without a scope retain that original entry as well.
+if(HUAYAN_SCOPE STREQUAL "full-platform" OR NOT HUAYAN_SCOPE)
+    huayan_designer_register_qml_test(BindingLifecycle HuayanDesignerBindingLifecycle)
+    set_tests_properties(Designer.Shell.BindingLifecycle PROPERTIES TIMEOUT 180)
+endif()
 
 # ── 2h) #1177：右侧检查器真实可操作验证（真实控件路径，不用内部 apply 函数） ──
 huayan_designer_add_qml_test(InspectorEdit inspector_edit_main.cpp)
