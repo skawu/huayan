@@ -55,15 +55,15 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.alarm ? HyTokens.stateCritical : HyTokens.borderSubtle
+        border.color: root.alarm ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("borderSubtle")
 
         Column {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 6
-            Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true }
+            Text { text: root.title; color: HyTokens.authoredColor("textPrimary"); font.pixelSize: 13; font.bold: true }
             Item {
                 width: parent.width
                 height: Math.max(40, parent.height - 64)
@@ -73,25 +73,25 @@ Item {
                     width: parent.width - 8
                     height: 14
                     radius: 7
-                    color: root.alarm ? HyTokens.stateCritical : (root.flowing ? HyTokens.brandPrimary : HyTokens.borderSubtle)
+                    color: root.alarm ? HyTokens.authoredColor("stateCritical") : (root.flowing ? HyTokens.authoredColor("brandPrimary") : HyTokens.authoredColor("borderSubtle"))
                     opacity: 0.4
                 }
                 Text {
                     anchors.centerIn: parent
                     text: root.flowing ? "▶ 流动" : "■ 静止"
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: 13
                     font.bold: true
                 }
             }
             Text {
                 text: "流量 " + (root.flowRate !== undefined && root.flowRate !== null ? root.flowRate : "--") + " m³/h"
-                color: HyTokens.textPrimary
+                color: HyTokens.authoredColor("textPrimary")
                 font.pixelSize: 12
             }
             Text {
                 text: (root.pressure !== undefined && root.pressure !== null ? root.pressure : "--") + " MPa · " + (root.alarm ? "报警" : "正常")
-                color: root.alarm ? HyTokens.stateCritical : HyTokens.stateGood
+                color: root.alarm ? HyTokens.authoredColor("stateCritical") : HyTokens.authoredColor("stateGood")
                 font.pixelSize: 11
             }
         }

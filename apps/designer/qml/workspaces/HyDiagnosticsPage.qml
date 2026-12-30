@@ -327,7 +327,7 @@ Rectangle {
                                 Text {
                                     Layout.preferredWidth: 110
                                     text: modelData.tag
-                                    color: HyTokens.textPrimary
+                                    color: HyTokens.selectedForeground(modelData.tag === root.selectedTag, HyTokens.textPrimary)
                                     font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
@@ -335,7 +335,7 @@ Rectangle {
                                 Text {
                                     Layout.preferredWidth: 80
                                     text: modelData.value
-                                    color: HyTokens.textPrimary
+                                    color: HyTokens.selectedForeground(modelData.tag === root.selectedTag, HyTokens.textPrimary)
                                     font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 11
                                 }
@@ -344,11 +344,11 @@ Rectangle {
                                     spacing: 4
                                     Rectangle {
                                         width: 8; height: 8; radius: 4
-                                        color: HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.tag === root.selectedTag, HyTokens.textSecondary)
                                     }
                                     Text {
                                         text: modelData.dataType
-                                        color: HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.tag === root.selectedTag, HyTokens.textSecondary)
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 10
                                     }
@@ -356,14 +356,14 @@ Rectangle {
                                 Text {
                                     Layout.preferredWidth: 110
                                     text: modelData.freshness
-                                    color: modelData.freshness === "stale" ? HyTokens.stateWarning : HyTokens.textSecondary
+                                    color: HyTokens.selectedForeground(modelData.tag === root.selectedTag, modelData.freshness === "stale" ? HyTokens.stateWarning : HyTokens.textSecondary)
                                     font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 10
                                 }
                                 Text {
                                     Layout.fillWidth: true
                                     text: modelData.source
-                                    color: HyTokens.textSecondary
+                                    color: HyTokens.selectedForeground(modelData.tag === root.selectedTag, HyTokens.textSecondary)
                                     font.family: HyTokens.fontCodeFamily
                                     font.pixelSize: 10
                                 }

@@ -140,26 +140,26 @@ Rectangle {
                                     Rectangle {
                                         Layout.alignment: Qt.AlignVCenter
                                         width: 8; height: 8; radius: 4
-                                        color: root.kindMeta[modelData.kind] ? root.kindMeta[modelData.kind].color : HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, root.kindMeta[modelData.kind] ? root.kindMeta[modelData.kind].color : HyTokens.textSecondary)
                                     }
                                     Text {
                                         Layout.fillWidth: true
                                         text: modelData.label
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.textPrimary)
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: 12
                                         elide: Text.ElideRight
                                     }
                                     Text {
                                         text: root.kindMeta[modelData.kind] ? root.kindMeta[modelData.kind].label : ""
-                                        color: HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.textSecondary)
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }
                                     Text {
                                         visible: modelData.id === root.startPageId
                                         text: "起始"
-                                        color: HyTokens.stateGood
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.stateGood)
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: 10
                                     }

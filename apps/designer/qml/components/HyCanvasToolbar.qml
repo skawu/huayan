@@ -87,7 +87,7 @@ Rectangle {
 
         contentItem: Text {
             text: toolButton.text
-            color: toolButton.enabled ? root.inkColor : root.mutedInkColor
+            color: HyTokens.selectedForeground(toolButton.activeTool, toolButton.enabled ? root.inkColor : root.mutedInkColor)
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: tokens.fontXs

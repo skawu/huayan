@@ -157,13 +157,13 @@ Item {
                                         Layout.preferredWidth: HyTokens.statusDotSize
                                         Layout.preferredHeight: HyTokens.statusDotSize
                                         radius: width / 2
-                                        color: modelData.color
+                                        color: HyTokens.selectedForeground(modelData.key === root.pageState, modelData.color)
                                     }
 
                                     Text {
                                         id: stateText
                                         text: modelData.label
-                                        color: HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.key === root.pageState, HyTokens.textSecondary)
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: HyTokens.fontSizeCaption
                                     }

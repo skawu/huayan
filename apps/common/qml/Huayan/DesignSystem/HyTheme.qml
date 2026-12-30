@@ -4,16 +4,42 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Huayan.DesignSystem
 
-// HyTheme —— Designer Alpha 浅色主题门面。
-// Runtime 页面主题与 Designer 应用壳分离；Alpha 仅实现浅色 Designer 主题。
-// 保留未来主题切换的接口（kind / isDark），但不实现或宣称支持完整暗色主题。
+// HyTheme —— Designer 统一主题门面。
+// Runtime 页面主题与 Designer 应用壳分离；仅正式 Designer 接入应用外观策略。
 // 控件状态颜色在此集中解析，保证“统一状态处理”：所有基础控件消费本门面的调色板，
 // 不在控件内部自行计算状态色。
 QtObject {
-    // 主题元数据（未来多主题切换的预留接口，Alpha 仅 light 生效）。
-    readonly property string name: "designer-light"
-    readonly property string kind: "light"
-    readonly property bool isDark: false
+    id: theme
+    // One application theme resolver; only the formal Designer shell attaches
+    // its Qt platform appearance. Historical Runtime/default use stays light.
+    property var appearanceProvider: null
+    readonly property string desired: appearanceProvider ? appearanceProvider.desired : "System"
+    readonly property string effective: appearanceProvider ? appearanceProvider.effective : "Light"
+    readonly property string name: "designer-" + effective.toLowerCase()
+    readonly property string kind: effective.toLowerCase()
+    readonly property bool isDark: effective === "Dark"
+    readonly property bool isHighContrast: effective === "HighContrast"
+    readonly property bool reducedMotion: appearanceProvider ? appearanceProvider.reducedMotion : false
+    // The platform provider is application state, not a color token. Attach
+    // through the public callable contract; keep mutable storage internal.
+    function attachAppearance(provider) {
+        const previous = appearanceProvider
+        appearanceProvider = provider
+        return previous
+    }
+    function syncAppearance() {
+        if (appearanceProvider)
+            HyTokens.applyDesignerPalette(appearanceProvider.effective, appearanceProvider.systemColors, appearanceProvider.textScale, appearanceProvider.reducedMotion)
+    }
+    function choose(kind) {
+        if (appearanceProvider) appearanceProvider.desired = kind
+    }
+    onAppearanceProviderChanged: syncAppearance()
+    onEffectiveChanged: syncAppearance()
+    property Connections _platformUpdates: Connections {
+        target: theme.appearanceProvider
+        function onAppearanceChanged() { theme.syncAppearance() }
+    }
 
     // ── 表面语义 ──
     readonly property color surfaceCanvas: HyTokens.surfaceCanvas
@@ -54,7 +80,9 @@ QtObject {
     // 通用控件（按钮、工具按钮、列表/表格项、标签）的填充与文字。
     readonly property color controlFill: HyTokens.surfacePanel
     readonly property color controlFillHover: HyTokens.surfacePanelAlt
-    readonly property color controlFillPressed: HyTokens.borderSubtle
+    // Pressed controls use the complete native selection pair in high contrast.
+    readonly property color controlFillPressed: isHighContrast ? HyTokens.selectionBackground : HyTokens.borderSubtle
+    readonly property color controlPressedText: isHighContrast ? HyTokens.selectionText : HyTokens.textPrimary
     readonly property color controlText: HyTokens.textPrimary
     readonly property color controlTextHint: HyTokens.textSecondary
     readonly property color controlTextDisabled: HyTokens.textDisabled
@@ -79,7 +107,7 @@ QtObject {
     // 输入控件专属调色板。
     readonly property color inputFill: HyTokens.surfacePanel
     readonly property color inputText: HyTokens.textPrimary
-    readonly property color inputBorder: HyTokens.borderSubtle
+    readonly property color inputBorder: appearanceProvider ? HyTokens.borderStrong : HyTokens.borderSubtle
     readonly property color inputBorderHover: HyTokens.borderStrong
     readonly property color inputBorderFocus: HyTokens.brandPrimary
     readonly property color inputErrorBorder: HyTokens.stateCritical

@@ -129,7 +129,7 @@ Rectangle {
                                     x: 0; y: 4
                                     width: 3; height: parent.height - 8
                                     radius: 2
-                                    color: HyTokens.brandPrimary
+                                    color: HyTokens.selectedForeground(true, HyTokens.brandPrimary)
                                 }
 
                                 RowLayout {
@@ -143,7 +143,7 @@ Rectangle {
                                         visible: (root._tree[catName] || []).length > 0
                                         text: root._expanded[catName] === true ? "\u25BC" : "\u25B6"
                                         color: root._selectedKey === catName
-                                            ? HyTokens.brandPrimary
+                                            ? HyTokens.selectedForeground(true, HyTokens.brandPrimary)
                                             : HyTokens.textSecondary
                                         font.pixelSize: 9
                                         Layout.preferredWidth: 14
@@ -153,7 +153,7 @@ Rectangle {
                                     Text {
                                         text: catName
                                         color: root._selectedKey === catName
-                                            ? HyTokens.textPrimary
+                                            ? HyTokens.selectedForeground(true, HyTokens.textPrimary)
                                             : HyTokens.textSecondary
                                         font.pixelSize: 12
                                         font.bold: root._selectedKey === catName
@@ -219,13 +219,13 @@ Rectangle {
                                             x: 0; y: 4
                                             width: 3; height: parent.height - 8
                                             radius: 2
-                                            color: HyTokens.brandPrimary
+                                            color: HyTokens.selectedForeground(true, HyTokens.brandPrimary)
                                         }
 
                                         Text {
                                             text: modelData
                                             color: root._selectedKey === itemKey
-                                                ? HyTokens.textPrimary
+                                                ? HyTokens.selectedForeground(true, HyTokens.textPrimary)
                                                 : HyTokens.textSecondary
                                             font.pixelSize: 11
                                             font.family: HyTokens.fontFamily

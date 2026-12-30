@@ -41,9 +41,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 8
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: HyTokens.borderSubtle
+        border.color: HyTokens.authoredColor("borderSubtle")
     }
     RowLayout {
         anchors.fill: parent
@@ -67,7 +67,7 @@ Item {
                 wrapMode: Text.Wrap
                 visible: graphic.status === Image.Error
                 text: "设备图形不可用"
-                color: HyTokens.stateWarning
+                color: HyTokens.authoredColor("stateWarning")
                 font.pixelSize: 11
             }
         }
@@ -81,7 +81,7 @@ Item {
                 elide: Text.ElideRight
                 font.pixelSize: 13
                 font.bold: true
-                color: HyTokens.textPrimary
+                color: HyTokens.authoredColor("textPrimary")
             }
             Repeater {
                 model: root.readings
@@ -90,7 +90,7 @@ Item {
                     Layout.fillWidth: true
                     text: modelData.label + "  " + modelData.text
                     font.pixelSize: 12
-                    color: modelData.text === "—" ? HyTokens.textDisabled : HyTokens.textPrimary
+                    color: modelData.text === "—" ? HyTokens.authoredColor("textDisabled") : HyTokens.authoredColor("textPrimary")
                     elide: Text.ElideRight
                 }
             }
@@ -98,7 +98,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.observationText
                 elide: Text.ElideRight
-                color: HyTokens.textSecondary
+                color: HyTokens.authoredColor("textSecondary")
                 font.pixelSize: 10
             }
             Item { Layout.fillHeight: true }

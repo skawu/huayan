@@ -25,8 +25,8 @@ Item {
     ]
     property var bindingModels: _defaultBindingModels
 
-    readonly property color dotColor: root.status === "alarm" ? HyTokens.stateCritical
-        : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
+    readonly property color dotColor: root.status === "alarm" ? HyTokens.authoredColor("stateCritical")
+        : (root.status === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("stateGood"))
 
     // 通用绑定消费：把 tag 值写入目标运行态属性（value/label/unit/status/emphasis）。
     function applyBinding(model) {
@@ -74,10 +74,10 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 8
-        color: root.emphasis ? HyTokens.brandSoft : HyTokens.surfacePanel
+        color: root.emphasis ? HyTokens.authoredColor("brandSoft") : HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.status === "alarm" ? HyTokens.stateCritical
-                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
+        border.color: root.status === "alarm" ? HyTokens.authoredColor("stateCritical")
+                     : (root.status === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("borderSubtle"))
 
         RowLayout {
             anchors.fill: parent
@@ -88,7 +88,7 @@ Item {
                 spacing: 1
                 Text {
                     text: (root.label && root.label.length > 0) ? root.label : root.title
-                    color: HyTokens.textSecondary
+                    color: HyTokens.authoredColor("textSecondary")
                     font.pixelSize: 11
                     elide: Text.ElideRight
                     Layout.fillWidth: true
@@ -97,13 +97,13 @@ Item {
                     spacing: 4
                     Text {
                         text: (root.value !== undefined && root.value !== null) ? String(root.value) : "--"
-                        color: HyTokens.brandPrimary
+                        color: HyTokens.authoredColor("brandPrimary")
                         font.pixelSize: 18
                         font.bold: true
                     }
                     Text {
                         text: root.unit ? root.unit : ""
-                        color: HyTokens.textSecondary
+                        color: HyTokens.authoredColor("textSecondary")
                         font.pixelSize: 12
                     }
                 }

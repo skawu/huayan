@@ -34,7 +34,7 @@ Item {
     readonly property color panelAltColor: tokens.surfacePanelAlt
     readonly property color panelSoftColor: tokens.fillReadOnly
     readonly property color borderColor: tokens.borderSubtle
-    readonly property color highlightColor: tokens.selectionBackground
+    readonly property color highlightColor: tokens.designerHighContrast ? tokens.brandPrimary : tokens.selectionBackground
     readonly property color inkColor: tokens.textPrimary
     readonly property color mutedInkColor: tokens.textSecondary
     readonly property color accentColor: tokens.brandPrimary

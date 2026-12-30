@@ -6,8 +6,8 @@ document_type: designer-information-architecture
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: approved
-lifecycle: 已批准
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
 document_revision: "1.3"
 product_baseline: all
@@ -15,7 +15,7 @@ owner: ux-owner
 reviewers: [product-owner, architecture-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-12-29
-effective_on: null
+effective_on: 2026-12-30
 last_reviewed: 2026-12-29
 review_due: 2027-06-29
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-DES-002 | 1.3 | 已批准 | Huayan 全生命周期 |
+| HY-UX-DES-002 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | — | 2026-12-29 |
+| 体验设计负责人 | 项目负责人 | 2026-12-30 | 2026-12-29 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -143,7 +143,7 @@ G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程�
 
 ## 已批准变更来源
 
-2026-12-29 项目负责人批准的桌面体验原则及 Checklist，精确源 [评审定稿](https://github.com/skawu/huayan/commit/74eb78d8165419638b431dd92e3b6f0454763ca1)。本修订仅传播该批准范围；旧生效版本在正式替换前仍有效，开发基线合入及正式生效均需按生命周期处理。
+2026-12-29 项目负责人批准的桌面体验原则及 Checklist，精确源 [评审定稿](https://github.com/skawu/huayan/commit/74eb78d8165419638b431dd92e3b6f0454763ca1)。2026-12-30 项目负责人明确批准仅 HY-UX-DES-002 v1.3 信息架构正式生效，替代 v1.2 的同一规范事实；仅设计基线生效，不表示 Designer 产品体验、Windows 实机或发行验收通过，其他文档仍按各自生命周期处理。
 
 ## 相关文档与追踪
 
@@ -158,7 +158,7 @@ G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.3 | 2026-12-29 | 保留七工作区23稳定路由与历史P编号；同步按任务主次、多主题桌面壳及全覆盖独立验收 | 体验设计负责人 | 项目负责人批准设计原则及Checklist；传播待正式生效 |
+| 1.3 | 2026-12-29 | 保留七工作区23稳定路由与历史P编号；同步按任务主次、多主题桌面壳及全覆盖独立验收 | 体验设计负责人 | 项目负责人批准设计原则及Checklist；2026-12-30 批准仅本信息架构正式生效 |
 | 1.2 | 2026-08-04 | 按 G1–G6 冻结基线恢复 Binding/Action 与 Alarm/History/Trend 的工作区归属，并区分预览工程修订投影与生产 RuntimeSnapshot/RuntimePackage | 体验设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 登记 G2/G3 固定原型版本与三张持久静态验收参考 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-30 | 将已批准的七工作区、23 页面及其稳定实现投影恢复为正式 canonical 基线 | 体验设计负责人 | 项目负责人 |

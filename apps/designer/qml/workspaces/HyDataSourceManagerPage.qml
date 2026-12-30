@@ -306,14 +306,14 @@ Rectangle {
                                     width: 10
                                     height: 10
                                     radius: 5
-                                    color: root.statusColor(modelData.status)
+                                    color: HyTokens.selectedForeground(modelData.id === root.selectedId, root.statusColor(modelData.status))
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
                                     Text {
                                         text: modelData.name
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.textPrimary)
                                         font.family: HyTokens.fontFamily
                                         font.pixelSize: 13
                                         elide: Text.ElideRight
@@ -323,7 +323,7 @@ Rectangle {
                                         text: modelData.protocol + " · " + modelData.host
                                               + (modelData.port > 0 ? ":" + modelData.port : "")
                                               + " · " + root.statusLabel(modelData.status)
-                                        color: HyTokens.textSecondary
+                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.textSecondary)
                                         font.family: HyTokens.fontCodeFamily
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
@@ -333,7 +333,7 @@ Rectangle {
                                 Text {
                                     visible: root.canEdit
                                     text: "删除"
-                                    color: HyTokens.stateCritical
+                                    color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.stateCritical)
                                     font.family: HyTokens.fontFamily
                                     font.pixelSize: 12
                                     MouseArea {

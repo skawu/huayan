@@ -28,18 +28,18 @@ Item {
         return "0.00"
     }
     readonly property string shownValue: root.offlinePreview ? "—" : (root.hasValue ? String(root.value) : root.designSample)
-    readonly property color statusColor: root.offlinePreview ? HyTokens.textDisabled
-        : root.status === "alarm" ? HyTokens.stateCritical
-        : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.stateGood)
+    readonly property color statusColor: root.offlinePreview ? HyTokens.authoredColor("textDisabled")
+        : root.status === "alarm" ? HyTokens.authoredColor("stateCritical")
+        : (root.status === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("stateGood"))
 
     Rectangle {
         anchors.fill: parent
         radius: 10
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.offlinePreview ? HyTokens.borderSubtle
-                     : root.status === "alarm" ? HyTokens.stateCritical
-                     : (root.status === "warning" ? HyTokens.stateWarning : HyTokens.borderSubtle)
+        border.color: root.offlinePreview ? HyTokens.authoredColor("borderSubtle")
+                     : root.status === "alarm" ? HyTokens.authoredColor("stateCritical")
+                     : (root.status === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("borderSubtle"))
 
         Column {
             anchors.fill: parent
@@ -58,7 +58,7 @@ Item {
                 }
                 Text {
                     text: (root.label && root.label.length > 0) ? root.label : root.title
-                    color: HyTokens.textPrimary
+                    color: HyTokens.authoredColor("textPrimary")
                     font.pixelSize: root.compact ? 11 : 13
                     font.bold: true
                     elide: Text.ElideRight
@@ -68,7 +68,7 @@ Item {
 
             Text {
                 text: root.shownValue + (root.unit ? " " + root.unit : "")
-                color: HyTokens.brandPrimary
+                color: HyTokens.authoredColor("brandPrimary")
                 font.pixelSize: (root.compact ? 18 : 20) + (root.emphasis ? 2 : 0)
                 font.bold: true
             }
@@ -77,7 +77,7 @@ Item {
                 visible: !root.compact
                 text: root.offlinePreview ? "离线只读 · 无观测数据"
                     : (root.hasValue ? "设计配置值" : "设计态示例") + " · 未连接实时数据"
-                color: HyTokens.textSecondary
+                color: HyTokens.authoredColor("textSecondary")
                 font.pixelSize: 10
             }
         }

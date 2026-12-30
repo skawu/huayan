@@ -14,6 +14,11 @@ Item {
     implicitWidth: Math.max(HyTokens.tabMinWidth, tabText.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightLg
     activeFocusOnTab: true
+    Accessible.role: Accessible.PageTab
+    Accessible.name: root.text
+    Accessible.selected: root.selected
+    Accessible.onPressAction: if (root.enabled) root.clicked()
+    onActiveFocusChanged: if (!activeFocus) root._keyHeld = false
 
     property string text: ""
     property bool selected: false
@@ -26,7 +31,7 @@ Item {
         if (!root.enabled)
             return
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            root.clicked()
+            if (!event.isAutoRepeat) root.clicked()
             event.accepted = true
         } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
             root._keyHeld = true
@@ -37,7 +42,7 @@ Item {
         if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
             root._keyHeld = false
             if (root.enabled)
-                root.clicked()
+                if (!event.isAutoRepeat) root.clicked()
             event.accepted = true
         }
     }
@@ -51,6 +56,7 @@ Item {
     }
     readonly property color resolvedText: {
         if (!root.enabled) return HyTheme.controlDisabledText
+        if (HyTheme.isHighContrast && root.effectivePressed) return HyTheme.controlPressedText
         if (root.selected) return HyTheme.controlSelectedText
         return HyTheme.controlText
     }
@@ -90,7 +96,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - HyTokens.spaceMd
         height: HyTokens.selectionBarThickness
-        color: HyTheme.controlSelectedBorder
+        color: HyTokens.selectedForeground(true, HyTheme.controlSelectedBorder)
         radius: HyTokens.radiusXs
     }
 

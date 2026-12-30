@@ -388,7 +388,7 @@ Rectangle {
                                 Text {
                                     text: root.pageTitle(pageRow.modelData)
                                     Layout.preferredWidth: 300
-                                    color: HyTokens.textPrimary
+                                    color: HyTokens.selectedForeground(pageRow.active, HyTokens.textPrimary)
                                     font.pixelSize: HyTokens.fontSizeControl
                                     font.family: HyTokens.fontFamily
                                     elide: Text.ElideRight
@@ -396,14 +396,14 @@ Rectangle {
                                 Text {
                                     text: String(root.pageObjectCount(pageRow.modelData))
                                     Layout.preferredWidth: 96
-                                    color: HyTokens.textSecondary
+                                    color: HyTokens.selectedForeground(pageRow.active, HyTokens.textSecondary)
                                     font.pixelSize: HyTokens.fontSizeControl
                                     font.family: HyTokens.fontFamily
                                 }
                                 Text {
                                     text: pageRow.modelData.id === root.entryPageId ? "起始画面" : ""
                                     Layout.preferredWidth: 80
-                                    color: HyTokens.stateGood
+                                    color: HyTokens.selectedForeground(pageRow.active, HyTokens.stateGood)
                                     font.pixelSize: HyTokens.fontSizeCaption
                                     font.family: HyTokens.fontFamily
                                 }

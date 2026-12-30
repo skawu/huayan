@@ -98,8 +98,14 @@ Rectangle {
     property real canvasPanY: 0
     property int currentPageWidth: 1920
     property int currentPageHeight: 1080
-    // 浅色冻结主题：底/面板/边框取 HyTokens，文字用深墨色，对比度可读。
-    property color currentPageBackgroundColor: HyTokens.surfaceCanvas
+    // Engineering page appearance is document evidence, not desktop chrome.
+    // The legacy fallback uses the same authored raw palette as the assets.
+    property color currentPageBackgroundColor: {
+        const page = (root._loadedPages || [])[root.currentPageIndex] || ({})
+        const bg = page.background
+        return bg && typeof bg.color === "string" && bg.color.length > 0
+                ? bg.color : HyTokens.authoredColor("surfaceCanvas")
+    }
     property color canvasTone: HyTokens.surfaceCanvas
     property color canvasGrid: HyTokens.borderSubtle
     property color canvasFrame: HyTokens.borderStrong
@@ -3169,9 +3175,9 @@ Rectangle {
                                 anchors.margins: 1
                                 height: 40
                                 radius: 6
-                                color: HyTokens.surfacePanel
+                                color: HyTokens.authoredColor("surfacePanel")
                                 border.width: 1
-                                border.color: HyTokens.borderSubtle
+                                border.color: HyTokens.authoredColor("borderSubtle")
 
                                 ColumnLayout {
                                     anchors.fill: parent
@@ -3187,7 +3193,7 @@ Rectangle {
                                         // 命令式兜底：部分 delegate 在绑定求值时尚未拿到
                                         // modelData，静态初值 + onCompleted 赋值保证一定有文字。
                                         Component.onCompleted: typeLine.text = widgetCard.typeLabel + " · 设计态示例"
-                                        color: HyTokens.brandPrimary
+                                        color: HyTokens.authoredColor("brandPrimary")
                                         font.pixelSize: 10
                                         font.family: HyTokens.fontFamily
                                         elide: Text.ElideRight
@@ -3199,7 +3205,7 @@ Rectangle {
                                         // 否则会出现 1.3（工程静态值）与 1.28（组件内真实值）并存（审计报告 P0-7）。
                                         text: String(modelData.displayLabel && String(modelData.displayLabel).length > 0
                                                      ? modelData.displayLabel : "未命名图元")
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.authoredColor("textPrimary")
                                         font.pixelSize: 11
                                         font.bold: true
                                         font.family: HyTokens.fontFamily
@@ -3214,7 +3220,7 @@ Rectangle {
                                         text: bindings.length > 0
                                               ? "← " + String((bindings[0] || {}).sourceRef || (bindings[0] || {}).source || "")
                                               : "未绑定点位"
-                                        color: bindings.length > 0 ? HyTokens.textSecondary : HyTokens.textDisabled
+                                        color: bindings.length > 0 ? HyTokens.authoredColor("textSecondary") : HyTokens.authoredColor("textDisabled")
                                         font.pixelSize: 9
                                         font.family: HyTokens.fontCodeFamily
                                         elide: Text.ElideRight
@@ -3266,7 +3272,7 @@ Rectangle {
                                     }
                                     contentItem: Text {
                                         text: pinButton.text
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(pinButton.hovered, HyTokens.textPrimary)
                                         font.pixelSize: 9
                                         font.family: root.bodyFont
                                         horizontalAlignment: Text.AlignHCenter
@@ -3289,7 +3295,7 @@ Rectangle {
                                     }
                                     contentItem: Text {
                                         text: upgradeButton.text
-                                        color: HyTokens.textPrimary
+                                        color: HyTokens.selectedForeground(upgradeButton.hovered, HyTokens.textPrimary)
                                         font.pixelSize: 9
                                         font.family: root.bodyFont
                                         horizontalAlignment: Text.AlignHCenter

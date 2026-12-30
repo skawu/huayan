@@ -59,8 +59,8 @@ Item {
         return StatusSemantics.device("pump", undefined, alarm, running, state)
     }
     readonly property string statusText: presentation.text
-    readonly property color statusColor: presentation.tone === "good" ? HyTokens.stateGood
-        : presentation.tone === "critical" ? HyTokens.stateCritical : presentation.tone === "warning" ? HyTokens.stateWarning : HyTokens.textSecondary
+    readonly property color statusColor: presentation.tone === "good" ? HyTokens.authoredColor("stateGood")
+        : presentation.tone === "critical" ? HyTokens.authoredColor("stateCritical") : presentation.tone === "warning" ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("textSecondary")
     readonly property bool fault: presentation.state === "alarm"
     readonly property bool warning: presentation.state === "warning"
     readonly property var observedPressure: observed("dischargePressure")
@@ -79,24 +79,24 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 12
-        color: HyTokens.surfacePanel
+        color: HyTokens.authoredColor("surfacePanel")
         border.width: 1
-        border.color: root.fault ? HyTokens.stateCritical
-                      : root.warning ? HyTokens.stateWarning : HyTokens.borderSubtle
+        border.color: root.fault ? HyTokens.authoredColor("stateCritical")
+                      : root.warning ? HyTokens.authoredColor("stateWarning") : HyTokens.authoredColor("borderSubtle")
 
         Column {
             anchors.fill: parent
             anchors.margins: 12
             spacing: 4
-            Text { text: root.title; color: HyTokens.textPrimary; font.pixelSize: 13; font.bold: true }
+            Text { text: root.title; color: HyTokens.authoredColor("textPrimary"); font.pixelSize: 13; font.bold: true }
             Text {
                 objectName: "pumpLiveStatusText"
                 text: root.statusText
                 color: root.statusColor
                 font.pixelSize: 12
             }
-            Text { text: "压力 " + (StatusSemantics.finiteNumber(root.observedPressure) ? root.observedPressure : "—") + " MPa"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
-            Text { text: "流量 " + (StatusSemantics.finiteNumber(root.observedFlow) ? root.observedFlow : "—") + " m³/h"; color: HyTokens.brandPrimary; font.pixelSize: 13 }
+            Text { text: "压力 " + (StatusSemantics.finiteNumber(root.observedPressure) ? root.observedPressure : "—") + " MPa"; color: HyTokens.authoredColor("brandPrimary"); font.pixelSize: 13 }
+            Text { text: "流量 " + (StatusSemantics.finiteNumber(root.observedFlow) ? root.observedFlow : "—") + " m³/h"; color: HyTokens.authoredColor("brandPrimary"); font.pixelSize: 13 }
             Text {
                 text: "采集状态 · " + root.statusText
                 color: root.statusColor

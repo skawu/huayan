@@ -51,7 +51,7 @@ Rectangle {
 
         width: cellWidth
         text: ""
-        color: textColor
+        color: HyTokens.selectedForeground(rowItem.active, textColor)
         font.pixelSize: 12
         font.family: mono ? HyTokens.fontCodeFamily : HyTokens.fontFamily
         verticalAlignment: Text.AlignVCenter

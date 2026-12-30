@@ -51,7 +51,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: "只读"
-                color: HyTokens.textSecondary
+                color: HyTokens.selectedForeground(root.active || mouseArea.hovered, HyTokens.textSecondary)
                 font.pixelSize: HyTokens.fontSizeCaption
             }
         }
@@ -63,7 +63,7 @@ Rectangle {
     component Cell: Text {
         property bool mono: false
         text: ""
-        color: HyTokens.textPrimary
+        color: HyTokens.selectedForeground(root.active || mouseArea.hovered, HyTokens.textPrimary)
         font.pixelSize: 12
         font.family: mono ? HyTokens.fontCodeFamily : HyTokens.fontFamily
         verticalAlignment: Text.AlignVCenter
