@@ -12,6 +12,16 @@ Rectangle {
 
     // #1177 U2：接收 Shell 的共享选中身份与绑定表，使 canvas 选中对象 = 此处绑定目标。
     property string selectedObjectId: ""
+    readonly property string pointBindingTargetKey: hostShell && hostShell.bindingEditorTarget
+        ? hostShell.bindingEditorTarget.key : ""
+    readonly property string pointBindingDraftKey: hostShell && hostShell.bindingEditorTarget
+        ? hostShell.bindingEditorTarget.draftKey + "|point" : ""
+    function restorePointBindingForm() {
+        const draft = hostShell && root.pointBindingDraftKey
+            ? hostShell.bindingFormDrafts[root.pointBindingDraftKey] : null
+        if (tagInput) tagInput.text = draft ? draft.tag : ""
+    }
+    onPointBindingDraftKeyChanged: root.restorePointBindingForm()
     property var objectBindings: ({})
     property var currentBindings: []
     // Point-table selection is distinct from the shared canvas widget identity.
@@ -126,7 +136,7 @@ Rectangle {
         }
         root.tagUsageRows = rows
         root.healthSummary = (total === 0
-            ? "暂无跨页绑定：在画面选中控件后，可在本页或绑定编辑器绑定数据点位。"
+            ? "暂无跨页绑定：在画面选中图元后，可以从绑定检查器打开点位快捷绑定。"
             : ("有效绑定 " + healthy + " 个，悬空绑定 " + dangling.length + " 个（指向已不存在的点位）。"))
             + (root.designMemberRefCount > 0
                 ? " 另有 " + root.designMemberRefCount + " 条设计期成员引用（未接采集，非实时值）。" : "")
@@ -138,7 +148,7 @@ Rectangle {
             ? store[root.selectedObjectId].slice() : []
     }
     onSelectedObjectIdChanged: { root.refreshBindings(); root.computeHealth() }
-    onObjectBindingsChanged: root.computeHealth()
+    onObjectBindingsChanged: { root.refreshBindings(); root.computeHealth() }
     onProjectTagsChanged: { root.computeHealth(); root.syncInspector() }
     // 工程事实变化（含成员连接/画面引用）即重算，避免统计滞后。
     Connections {
@@ -167,7 +177,7 @@ Rectangle {
         ])
     }
     onHealthSummaryChanged: root.syncInspector()
-    Component.onCompleted: { root.computeHealth(); root.syncInspector() }
+    Component.onCompleted: { root.computeHealth(); root.refreshBindings(); root.restorePointBindingForm(); root.syncInspector() }
 
     // #1177 新建点位：本页只收集输入并发出意图，落盘由壳的「保存」命令经 C++ 权威完成。
     // 明确标注这是「设计态点位定义」，不冒充已连接设备/实时值。
@@ -284,15 +294,21 @@ Rectangle {
             color: HyTokens.surfacePanel
             border.width: 1
             border.color: HyTokens.textSecondary
-            Layout.preferredHeight: 110
+            Layout.preferredHeight: root.selectedObjectId.length > 0
+                ? 110 : Math.max(56, quickBindingBody.implicitHeight + 24)
 
             ColumnLayout {
+                id: quickBindingBody
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 6
 
                 Text {
-                    text: selectedObjectId ? ("选中对象：" + selectedObjectId) : "未选中对象（先在 canvas 选择画布控件，再回来此处绑定 Tag）"
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: selectedObjectId && root.hostShell && root.hostShell.bindingEditorTarget
+                        ? ("明确绑定目标：" + root.hostShell.bindingEditorTarget.label + " · 数值属性")
+                        : "未选中绑定目标。请从画面绑定检查器打开点位快捷绑定。"
                     color: HyTokens.textPrimary
                     font.family: HyTokens.fontFamily
                     font.pixelSize: 12
@@ -301,6 +317,7 @@ Rectangle {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    visible: root.selectedObjectId.length > 0
                     spacing: 6
 
                     TextField {
@@ -308,7 +325,14 @@ Rectangle {
                         objectName: "pointManagerBindingInput"
                         Layout.fillWidth: true
                         implicitHeight: 30
-                        placeholderText: "点表 / Tag 名（如 pump.current）"
+                        placeholderText: "选择现有点位名称"
+                        enabled: selectedObjectId.length > 0
+                        onTextEdited: {
+                            const key = root.pointBindingDraftKey
+                            if (!key || !root.hostShell) return
+                            if (text.length) root.hostShell.rememberBindingForm(key, { tag: text })
+                            else root.hostShell.forgetBindingForm(key)
+                        }
                         color: HyTokens.textPrimary
                         font.family: HyTokens.fontFamily
                         font.pixelSize: 12
@@ -329,13 +353,15 @@ Rectangle {
                                 return
                             }
                             if (root.hostShell) {
-                                if (!root.hostShell.bindTagToSelectedObject(name, "value")) {
+                                if (!root.hostShell.validateBindingEditorTarget(root.pointBindingTargetKey)
+                                        || !root.hostShell.bindTagToSelectedObject(name, "value")) {
                                     root.feedback = root.hostShell.statusMessage || "绑定失败，请核对所选对象和目标属性。"
                                     return
                                 }
                                 root.feedback = "绑定已更新，请保存工程"
                                 root.refreshBindings()
                                 root.computeHealth()
+                                root.hostShell.forgetBindingForm(root.pointBindingDraftKey)
                                 tagInput.text = ""
                             }
                         }
@@ -344,6 +370,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
+                    visible: root.selectedObjectId.length > 0
                     text: "已绑定：" + (currentBindings.length
                         ? currentBindings.map(function (b) { return (b && typeof b === "object") ? (b.sourceRef || "") : b }).join("，")
                         : "（无）")

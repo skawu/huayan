@@ -369,15 +369,29 @@ int main(int argc, char* argv[])
             {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
             {QStringLiteral("fromAssetCatalog"), true},
             {QStringLiteral("objectRef"), manualId}};
-        const QVariantMap readingInfo{
-            {QStringLiteral("id"), QStringLiteral("component.industrial.metric-card")},
-            {QStringLiteral("assetId"), QStringLiteral("component.industrial.metric-card")},
-            {QStringLiteral("type"), QStringLiteral("IndustrialMetricCard")},
-            {QStringLiteral("label"), QStringLiteral("阀位反馈 B")},
-            {QStringLiteral("designerEntryUri"), QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricCardPreview.qml")},
-            {QStringLiteral("sourceVersion"), QStringLiteral("0.1.0")},
-            {QStringLiteral("fromAssetCatalog"), true},
-            {QStringLiteral("objectRef"), manualId}};
+        // The production asset tray supplies the complete installed catalog
+        // identity. Do not synthesize a versionless/URI-incomplete asset whose
+        // binding contract cannot legitimately be inferred.
+        QVariantMap readingInfo;
+        const auto installed = controller.assetCatalog().value(QStringLiteral("components")).toList();
+        for (const QVariant& asset : installed) {
+            const auto entry = asset.toMap();
+            if (entry.value(QStringLiteral("id")).toString() == QStringLiteral("component.industrial.metric-card")) {
+                readingInfo = entry;
+                break;
+            }
+        }
+        eng::check(!readingInfo.isEmpty(), "manual path obtains real installed metric-card asset");
+        if (readingInfo.isEmpty()) return 1;
+        readingInfo.insert(QStringLiteral("label"), QStringLiteral("阀位反馈 B"));
+        readingInfo.insert(QStringLiteral("displayName"), QStringLiteral("阀位反馈 B"));
+        readingInfo.insert(QStringLiteral("fromAssetCatalog"), true);
+        readingInfo.insert(QStringLiteral("catalogSource"), QStringLiteral("installed"));
+        // Fixture specifically tests adding a member to an unoccupied reading
+        // target. Keep the real asset identity and declared property contract;
+        // do not prepopulate its optional default direct Tag binding.
+        readingInfo.insert(QStringLiteral("bindingModels"), QVariantList{});
+        readingInfo.insert(QStringLiteral("objectRef"), manualId);
         QVariant placed;
         const bool valveOk = QMetaObject::invokeMethod(canvasPage, "insertCanvasComponent",
             Q_RETURN_ARG(QVariant, placed), Q_ARG(QVariant, QVariant(valveInfo)),
@@ -400,7 +414,8 @@ int main(int argc, char* argv[])
         }
         eng::check(!manualReadingId.isEmpty() && manualObjectRefOk,
             "manual widgets keep the stable object identity of the new device");
-        window->setProperty("selectedObjectId", manualReadingId);
+        eng::check(eng::invokeBool(window, "selectWidgetById", QVariant(manualReadingId)),
+            "manual target selected on real canvas before member link");
         QVariant linked;
         const bool linkOk = QMetaObject::invokeMethod(window,
             "linkSelectedWidgetToMemberConnection", Q_RETURN_ARG(QVariant, linked),

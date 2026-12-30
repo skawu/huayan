@@ -434,6 +434,8 @@ ApplicationWindow {
             Qt.callLater(root.selectPendingCanvasPage)
             return true
         }
+        if (target.pageId === "bindings" && target.widgetId)
+            return root.openCanvasBindingEditor(String(target.widgetId))
         if (target.widgetId) root.selectedObjectId = String(target.widgetId)
         if (target.inspectorTab) root.activeInspectorTab = String(target.inspectorTab)
         if (target.libraryMode) root.libraryMode = String(target.libraryMode)
@@ -758,6 +760,8 @@ ApplicationWindow {
         root.resetValidationState()
         root.openTabs = ["welcome"]
         root.objectTabs = []
+        root.bindingDocumentGeneration += 1
+        root.bindingEditorContext = null
         root.activeWorkspaceId = "project"
         root.refreshRecentProjects()
     }
@@ -1175,27 +1179,16 @@ ApplicationWindow {
 
     function linkSelectedWidgetToMemberConnection(connectionId, targetProperty) {
         const ctrl = projectDocumentController
-        const widgetId = String(root.selectedObjectId || "")
+        const target = root.checkedBindingIdentity(root.bindingEditorTarget)
+        const widgetId = target ? target.widgetId : ""
         const prop = String(targetProperty || "").trim()
-        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession || !widgetId || !prop) {
+        if (!root.projectReady || !ctrl || !ctrl.hasEditingSession || !widgetId || !prop
+                || root.bindingPropertiesForTarget(root.bindingEditorTarget).indexOf(prop) < 0) {
             root.showStatus("请先选中画面组件及其显示属性")
             return false
         }
-        const instances = root.projectModelInstances()
-        let pageId = ""
-        for (let i = 0; i < instances.length; ++i) {
-            if (String(instances[i].id || "") !== widgetId) continue
-            if (pageId) {
-                root.showStatus("组件身份跨画面重复，拒绝建立成员关联")
-                return false
-            }
-            pageId = String(instances[i]._pageId || "")
-        }
-        if (!pageId) {
-            root.showStatus("无法在当前工程找到选中的组件")
-            return false
-        }
-        const item = root.bindingItemForEditing(widgetId)
+        const pageId = target.pageId
+        const item = target.item
         if (!item || root.bindingSourceOccupied(item.bindingModels, prop)
                 || root.bindingSourceOccupied(item.bindings, prop)
                 || root.bindingSourceOccupied((root.objectBindings || {})[widgetId], prop)) {
@@ -1216,6 +1209,138 @@ ApplicationWindow {
     // Binding workspace selection is independent of the last visited canvas.
     // Resolve stable identity against the live document; never edit a detached
     // cache entry or create an overlay for a deleted/ambiguous object.
+    // A normal navigation view never inherits a widget merely because the
+    // canvas was visited earlier. The explicit editor target is scoped to the
+    // current file, document, page and widget; the existing overlay still has
+    // its original unique-widget requirement across the whole document.
+    property var bindingEditorContext: null
+    property int bindingDocumentGeneration: 0
+    // Session-only forms, never engineering data or serialized preferences.
+    property var bindingFormDrafts: ({})
+    property int bindingFormDiscardEpoch: 0
+    function forgetCurrentProjectBindingForms() {
+        const pid = String((root.currentProject || {}).projectId || "")
+        const path = String(root.currentProjectFilePath || "")
+        if (!pid || !path) return
+        // The epoch also rejects a late editor-destruction save of a form the
+        // engineer has explicitly discarded.
+        root.bindingFormDiscardEpoch += 1
+        const drafts = Object.assign({}, root.bindingFormDrafts)
+        for (const key of Object.keys(drafts)) {
+            try {
+                const parts = JSON.parse(key.endsWith("|point") ? key.slice(0, -6) : key)
+                if (parts[0] === pid && parts[1] === path) delete drafts[key]
+            } catch (e) {}
+        }
+        root.bindingFormDrafts = drafts
+    }
+    function rememberBindingForm(key, form) {
+        if (!key) return
+        const drafts = Object.assign({}, root.bindingFormDrafts)
+        drafts[key] = form
+        root.bindingFormDrafts = drafts
+    }
+    function forgetBindingForm(key) {
+        if (!key || !root.bindingFormDrafts[key]) return
+        const drafts = Object.assign({}, root.bindingFormDrafts)
+        delete drafts[key]
+        root.bindingFormDrafts = drafts
+    }
+    function clearBindingSelectionProjection() {
+        root.selectedObjectId = ""
+        root.selectedObjectBindableProperties = []
+        root.selectedObjectLabel = ""
+        root.activeInspectorWidget = null
+    }
+    function bindingIdentityForWidget(widgetId) {
+        const pid = String((root.currentProject || {}).projectId || "")
+        const path = String(root.currentProjectFilePath || "")
+        if (!pid || !path || !widgetId) return null
+        const item = root.bindingItemForEditing(widgetId)
+        if (!item || !item._pageId) return null
+        const pageId = String(item._pageId)
+        const wid = String(widgetId)
+        const draftKey = JSON.stringify([pid, path, pageId, wid])
+        return { projectId: pid, path: path, pageId: pageId, widgetId: wid,
+            assetIdentity: JSON.stringify([String(item.assetId || ""), String(item.type || item.componentType || "")]),
+            generation: root.bindingDocumentGeneration,
+            draftKey: draftKey,
+            key: JSON.stringify([root.bindingDocumentGeneration, draftKey]), item: item }
+    }
+    function checkedBindingIdentity(identity) {
+        const current = identity ? root.bindingIdentityForWidget(identity.widgetId) : null
+        return current && current.key === identity.key ? current : null
+    }
+    function resolveBindingEditorTarget() {
+        let context = null
+        if (root.canvasActive) {
+            const canvas = root.inspectorCanvas()
+            const widget = canvas ? canvas.selectedWidget : null
+            if (!widget || canvas.multiSelect) return null
+            const canonical = root.bindingIdentityForWidget(widget.id)
+            if (!canonical || canonical.pageId !== root.currentScreenId()) return null
+            return Object.assign({}, canonical, {
+                properties: canvas.bindingTargetsForWidget(widget),
+                label: String(widget.displayLabel || widget.label || widget.id || "")
+            })
+        } else if (root.activePageId === "bindings" || root.activePageId === "tags") {
+            context = root.bindingEditorContext
+        }
+        const canonical = root.checkedBindingIdentity(context)
+        return canonical && context.assetIdentity === canonical.assetIdentity
+            ? Object.assign({}, context, canonical) : null
+    }
+    readonly property var bindingEditorTarget: root.resolveBindingEditorTarget()
+    function bindingPropertiesForTarget(target) {
+        const current = root.checkedBindingIdentity(target)
+        if (!current) return []
+        const properties = root.asNativeArray(target.properties).map(function (p) { return String(p || "") })
+            .filter(function (p) { return p.length > 0 })
+        // An existing formal binding may use a legacy property absent from the
+        // current catalog. Only a real current binding row permits editing it.
+        for (const row of root.bindingRowsForInstance(current.item)) {
+            if (row.propertyName && properties.indexOf(row.propertyName) < 0)
+                properties.push(row.propertyName)
+        }
+        return properties
+    }
+    readonly property var bindingEditorProperties: root.bindingPropertiesForTarget(root.bindingEditorTarget)
+    function openCanvasBindingEditor(widgetId) {
+        return root.openCanvasBindingDestination(widgetId, "bindings")
+    }
+    function openCanvasPointBinding(widgetId) {
+        return root.openCanvasBindingDestination(widgetId, "tags")
+    }
+    function openCanvasBindingDestination(widgetId, destination) {
+        if (destination !== "bindings" && destination !== "tags") return false
+        // Ordinary navigation has no target; only an explicit command on
+        // the actually selected canvas widget can carry identity.
+        const target = root.bindingEditorTarget
+        if (!root.canvasActive || !target || target.widgetId !== String(widgetId || "")) {
+            root.showStatus("请先在画面中选择要编辑绑定的图元")
+            return false
+        }
+        if (destination === "tags" && root.bindingPropertiesForTarget(target).indexOf("value") < 0) {
+            root.showStatus("该图元没有可用于点位快捷绑定的 value 属性，请使用绑定编辑器")
+            return false
+        }
+        const context = Object.assign({}, target)
+        delete context.item
+        if (!root.activatePage(destination)) return false
+        root.bindingEditorContext = context
+        root.selectedObjectId = context.widgetId
+        root.selectedObjectBindableProperties = context.properties
+        root.selectedObjectLabel = context.label
+        return true
+    }
+    function validateBindingEditorTarget(key) {
+        const target = root.bindingEditorTarget
+        if (!target || !key || target.key !== key) {
+            root.showStatus("绑定目标已切换或不存在，请重新选择图元")
+            return false
+        }
+        return true
+    }
     function bindingItemForEditing(oid) {
         const matches = root.projectModelInstances().filter(function(item) {
             return String(item.id || "") === String(oid || "")
@@ -1285,15 +1410,31 @@ ApplicationWindow {
         })
     }
     function bindTagToSelectedObject(sourceRef, targetProperty, sourcePath, fallbackValue) {
-        if (!root.projectReady || root.selectedObjectId.length === 0 || !sourceRef)
+        const target = root.bindingEditorTarget
+        if (!target) {
+            root.showStatus("请先明确选择绑定目标")
             return false
+        }
+        const property = String(targetProperty || sourceRef || "")
+        if (root.bindingPropertiesForTarget(target).indexOf(property) < 0) {
+            root.showStatus("当前图元不存在该绑定属性，请重新选择")
+            return false
+        }
+        return root.bindTagToWidget(target, sourceRef, targetProperty, sourcePath, fallbackValue)
+    }
+    function bindTagToWidget(identity, sourceRef, targetProperty, sourcePath, fallbackValue) {
+        const target = root.checkedBindingIdentity(identity)
+        if (!target || !sourceRef) {
+            root.showStatus("绑定目标已失效，请重新选择")
+            return false
+        }
         if (root.projectTagNames().indexOf(String(sourceRef)) < 0) {
             root.showStatus("绑定失败：当前工程不存在点位 " + sourceRef)
             return false
         }
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
         const tgt = targetProperty || String(sourceRef)
-        const item = root.bindingItemForEditing(root.selectedObjectId)
+        const item = target.item
         if (!item) {
             root.showStatus("绑定失败：所选图元已不存在或身份不唯一")
             return false
@@ -1321,11 +1462,11 @@ ApplicationWindow {
         if (fallbackValue !== undefined) entry.fallbackValue = fallbackValue
         filtered.push(entry)
         const all = Object.assign({}, root.objectBindings)
-        all[root.selectedObjectId] = filtered
+        all[target.widgetId] = filtered
         root.objectBindings = all
         root.bindingEditRevision += 1
         root.projectDirty = true   // #1177 P0-B Task1：bindings 绑定编辑产生未保存修改
-        const oid = root.selectedObjectId
+        const oid = target.widgetId
         root.syncWidgetBindingsToCanvas(oid)
         // #3073 数据安全收口（任务二）：把本次赋值的 tp 纳入「已载入目标索引」(loadedBoundTps)，
         // 使同会话解绑能被正确识别为显式解绑（与载入时即属用户投影的 tp 同等处理），避免新增绑定
@@ -1372,7 +1513,11 @@ ApplicationWindow {
     }
     // 解除某 targetProperty 的绑定。
     function unbindTagFromSelectedObject(targetProperty) {
-        const item = root.bindingItemForEditing(root.selectedObjectId)
+        return root.unbindTagFromWidget(root.bindingEditorTarget, targetProperty)
+    }
+    function unbindTagFromWidget(identity, targetProperty) {
+        const target = root.checkedBindingIdentity(identity)
+        const item = target ? target.item : null
         if (!item || !targetProperty) {
             root.showStatus("解绑失败：所选图元或目标属性无效")
             return false
@@ -1384,11 +1529,11 @@ ApplicationWindow {
         }
         const filtered = prev.filter(b => !(b && b.targetProperty === targetProperty))
         const all = Object.assign({}, root.objectBindings)
-        all[root.selectedObjectId] = filtered
+        all[target.widgetId] = filtered
         root.objectBindings = all
         root.bindingEditRevision += 1
         root.projectDirty = true   // #1177 P0-B Task1：bindings 解除绑定产生未保存修改
-        root.syncWidgetBindingsToCanvas(root.selectedObjectId)
+        root.syncWidgetBindingsToCanvas(target.widgetId)
         return true
     }
     // #1177 展示闭环：右侧检查器编辑（文字/几何/颜色/属性）→ 写回画布当前选中实例，立即重绘并标记未保存。
@@ -1560,8 +1705,7 @@ ApplicationWindow {
         const ws = c.canvasWidgets
         for (let i = 0; i < ws.length; ++i) {
             if (ws[i] && ws[i].id === id) {
-                c.selectedWidgetIndex = i
-                c.applyWidgetSelection()
+                c.setWidgetSelection([id], false)
                 return true
             }
         }
@@ -2589,7 +2733,16 @@ ApplicationWindow {
             root.refreshProjectStructure()   // #1177 包 C：新建工程同步（未保存时为真实空结构）
             // #1177 基线对齐（HY-UX-DES-002）：新建工程先进入 projectOverview 项目驾驶舱。
             // 「显式选择模板后进入画布 canvas」的路径保留在各入口 onBuild*Requested 中。
+            root.openTabs = []
+            root.objectTabs = []
+            root.bindingEditorContext = null
+            root.bindingDocumentGeneration += 1
+            root.clearTypedSelection()
+            root.lastSessionByPage = ({})
+            root.lastPageByWorkspace = ({})
+            root.activeSessionKey = "page|projectOverview"
             root.activatePage("projectOverview")
+            root.lastPageByWorkspace = ({ "project": "projectOverview" })
         } else {
             root.showStatus("新建工程失败：未获得工程身份")
         }
@@ -2675,6 +2828,7 @@ ApplicationWindow {
         const f = pending.filePath
         const restoreContext = !!pending.restoreContext
         root.openConfirm = { active: false, action: "", filePath: "", label: "", needConfirm: false, restoreContext: false }
+        root.forgetCurrentProjectBindingForms()
         root._performPendingActionWithIdentity(act, f, restoreContext, String(pending.expectedRecentId || ""))
     }
     // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才执行待定动作，否则保留原工程并报错。
@@ -2838,10 +2992,15 @@ ApplicationWindow {
         root.refreshRecentProjects()
         root.refreshProjectStructure()     // projectOverview/projectStructure/pageManager 全工程事实来自刚建立的权威会话
         // I2：欢迎/新建是工程外临时入口，进入真实工程后不留在工作页签中。
-        root.openTabs = root.openTabs.filter(function (p) {
-            return p !== "welcome" && p !== "projectNew"
-        })
+        root.openTabs = []
+        root.bindingDocumentGeneration += 1
+        root.lastSessionByPage = ({})
+        root.lastPageByWorkspace = ({})
+        root.activeSessionKey = "page|projectOverview"
+        root.bindingEditorContext = null
         root.activatePage("projectOverview")           // 首次着陆工程概览；主画面由概览入口按 entryPageId 进入
+        root.lastPageByWorkspace = ({ "project": "projectOverview" })
+        root.lastSessionByPage = ({})
         // 最近工程继续编辑：有可靠上次上下文时直接回到该工作位置，否则保留概览入口。
         if (shouldRestoreContext) root.restoreWorkContext(String(doc.project.projectId))
         return true
@@ -3225,9 +3384,43 @@ ApplicationWindow {
         if (activeIndex < 0) return
         const tab = editorTabsRepeater.itemAt(activeIndex)
         if (!tab) return
-        if (tab.x < flick.contentX) flick.contentX = Math.max(0, tab.x - 8)
-        else if (tab.x + tab.width > flick.contentX + flick.width)
-            flick.contentX = Math.max(0, tab.x + tab.width - flick.width + 8)
+        root.scrollEditorTabIntoView(tab, flick)
+    }
+    function scrollEditorTabIntoView(tab, flick) {
+        if (!tab || !flick || flick.width <= 0) return
+        const left = tab.x, right = left + tab.width
+        let next = flick.contentX
+        // A long tab must show at least its right-hand close control.
+        if (tab.width > flick.width || right > next + flick.width) next = right - flick.width
+        else if (left < next) next = left
+        flick.contentX = Math.max(0, Math.min(next, Math.max(0, flick.contentWidth - flick.width)))
+    }
+    // Navigation history is not a document list. Retain one current collection
+    // view, the project home, the open drawing, and explicit object sessions.
+    function pruneNavigationTabs(current) {
+        const retained = (root.openTabs || []).filter(function (p) {
+            return p === current || p === "projectOverview" || p === root.canvasPageKey
+                || root.objectTabs.some(function (tab) { return tab.pageId === p })
+        })
+        if (current && retained.indexOf(current) < 0) retained.push(current)
+        root.openTabs = retained
+    }
+    function closeEditorSession(key) {
+        const session = root.sessionByKey(key)
+        if (!session) return false
+        if (session.type === "object") return root.closeObjectTab(key)
+        const pageId = session.pageId
+        if (pageId === "welcome" || pageId === "projectOverview") return false
+        const closingActive = root.activeSessionKey === key
+        const sessions = root.editorSessions || []
+        const index = sessions.findIndex(function (item) { return item.key === key })
+        const next = sessions[index + 1] || sessions[index - 1]
+        root.openTabs = root.openTabs.filter(function (p) { return p !== pageId })
+        if (closingActive) {
+            if (next && root.activateEditorSession(next.key)) return true
+            return root.activatePage(root.projectReady ? "projectOverview" : "welcome")
+        }
+        return true
     }
     function closeObjectTab(key) {
         const tabs = root.objectTabs.slice()
@@ -3240,28 +3433,26 @@ ApplicationWindow {
         const pageId = String(tabs[idx].pageId || "")
         tabs.splice(idx, 1)
         root.objectTabs = tabs
-        if (!closingActive) return true
+        if (!closingActive) {
+            root.pruneNavigationTabs(root.activePageId)
+            return true
+        }
         // 关闭当前会话必须留下唯一后继：同页下一对象 → 相邻对象 → 回集合页。
         let successor = null
         for (let i = idx; i < tabs.length; ++i) {
             if (String(tabs[i].pageId || "") === pageId) { successor = tabs[i]; break }
         }
-        if (!successor && idx > 0) successor = tabs[idx - 1]
-        if (successor) {
-            root.activeSessionKey = successor.key
-            root.activatePageWithSession(successor.pageId, "object")
-            root.setTypedSelection(successor.kind, successor.objectId, successor.parentId)
-            root.restoreObjectSelectionInPage(successor.kind, successor.objectId, successor.pageId,
-                                              successor.key, successor.parentId)
-        } else {
+        if (!successor) successor = tabs[idx] || tabs[idx - 1]
+        if (!(successor && root.activateEditorSession(successor.key))) {
             root.activeSessionKey = "page|" + pageId
             root.clearTypedSelection()
             root.clearPageObjectSelection(pageId)
         }
+        root.pruneNavigationTabs(root.activePageId)
         return true
     }
     function closeEditorTabAndRestoreFocus(key) {
-        if (!root.closeObjectTab(key)) return
+        if (!root.closeEditorSession(key)) return
         Qt.callLater(function () {
             const sessions = root.editorSessions || []
             for (let i = 0; i < sessions.length; ++i) {
@@ -3548,6 +3739,12 @@ ApplicationWindow {
         const asObject = String(sessionReason || "") === "object"
         const asCollection = String(sessionReason || "") === "collection"
 
+        if (activePageId === "bindings" || pageId === "bindings"
+                || activePageId === "tags" || pageId === "tags") {
+            root.bindingEditorContext = null
+            if (pageId === "bindings" || pageId === "tags") root.clearBindingSelectionProjection()
+        }
+
         if (activePageId === root.canvasPageKey)
             root.captureCanvasViewState()
 
@@ -3641,8 +3838,7 @@ ApplicationWindow {
             root.pendingDeleteType = ""
         }
 
-        if (openTabs.indexOf(pageId) === -1)
-            openTabs = openTabs.concat([pageId])
+        root.pruneNavigationTabs(pageId)
         return true
     }
 
@@ -3685,14 +3881,14 @@ ApplicationWindow {
             if (next) root.activateEditorSession(next.key)
         }
     }
-    // Ctrl+W：只关闭当前活动对象页签；页面骨架与不活动对象不得被快捷键关闭。
+    // Ctrl+W uses the same close command as the independent tab button.
     Shortcut {
         sequence: "Ctrl+W"
-        enabled: !!root.activeEditorSession && root.activeEditorSession.type === "object"
-        onActivated: {
-            const active = root.activeEditorSession
-            if (active && active.type === "object") root.closeEditorTabAndRestoreFocus(active.key)
-        }
+        enabled: !!root.activeEditorSession.key
+            && (root.activeEditorSession.type === "object"
+                || (root.activeEditorSession.pageId !== "projectOverview"
+                    && root.activeEditorSession.pageId !== "welcome"))
+        onActivated: root.closeEditorTabAndRestoreFocus(root.activeEditorSession.key)
     }
     // Ctrl+K：把焦点交给资源树搜索框（命令/资源定位入口）。不新增第二工程事实源。
     property int focusResourceSearchTick: 0
@@ -4265,6 +4461,7 @@ ApplicationWindow {
                     // 活动页签切换时滚入可视区，溢出时仍可鼠标访问全部会话。
                     Flickable {
                         id: editorTabsFlick
+                        objectName: "editorTabsViewport"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         clip: true
@@ -4287,20 +4484,19 @@ ApplicationWindow {
                                     required property int index
                                     readonly property bool isActiveTab: root.activeSessionKey === modelData.key
                                     readonly property bool isObjectTab: modelData.type === "object"
+                                    readonly property bool closable: isObjectTab
+                                        || (modelData.pageId !== "projectOverview" && modelData.pageId !== "welcome")
                                     property alias titleFocus: tabTitle
                                     Layout.preferredHeight: Math.max(32, HyTokens.fontSizeControl + 16)
                                     Layout.alignment: Qt.AlignVCenter
                                     Layout.maximumWidth: 240
-                                    Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (isObjectTab ? 48 : 24))
+                                    Layout.preferredWidth: Math.min(240, tabText.implicitWidth + (closable ? 48 : 24))
                                     radius: HyTokens.radiusSm
                                     color: isActiveTab ? HyTokens.surfaceElevated : "transparent"
                                     border.width: isActiveTab ? 1 : 0
                                     border.color: HyTokens.borderSubtle
                                     function showFocusedTab() {
-                                        const left = x, right = left + width
-                                        if (left < editorTabsFlick.contentX) editorTabsFlick.contentX = left
-                                        else if (right > editorTabsFlick.contentX + editorTabsFlick.width)
-                                            editorTabsFlick.contentX = Math.min(right - editorTabsFlick.width, Math.max(0, editorTabsFlick.contentWidth - editorTabsFlick.width))
+                                        root.scrollEditorTabIntoView(editorSessionTab, editorTabsFlick)
                                     }
                                     function activateSession() {
                                         if (isObjectTab) root.activateObjectTab(modelData.kind, modelData.objectId, modelData.pageId, modelData.title, modelData.parentId)
@@ -4315,7 +4511,7 @@ ApplicationWindow {
                                         id: tabTitle
                                         objectName: "editorTabTitle-" + editorSessionTab.modelData.key
                                         anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
-                                        anchors.right: editorSessionTab.isObjectTab ? tabClose.left : parent.right
+                                        anchors.right: editorSessionTab.closable ? tabClose.left : parent.right
                                         activeFocusOnTab: true
                                         Accessible.role: Accessible.PageTab
                                         Accessible.name: editorSessionTab.modelData.title
@@ -4341,7 +4537,12 @@ ApplicationWindow {
                                     HyToolButton {
                                         id: tabClose
                                         objectName: "editorTabClose-" + editorSessionTab.modelData.key
-                                        visible: editorSessionTab.isObjectTab
+                                        // Some Qt software Shape renderers do not clip a vector
+                                        // glyph against the Flickable. Do not render an offscreen
+                                        // close control; title focus first scrolls it into view.
+                                        visible: editorSessionTab.closable
+                                            && editorSessionTab.x + x >= editorTabsFlick.contentX - 0.5
+                                            && editorSessionTab.x + x + width <= editorTabsFlick.contentX + editorTabsFlick.width + 0.5
                                         anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                         anchors.rightMargin: 2; width: 26; height: 26
                                         glyphPath: "M4 4 L12 12 M12 4 L4 12"
@@ -4353,11 +4554,13 @@ ApplicationWindow {
                                 }
                             }
                         }
-                        // 活动会话变化时把对应页签滚入可视区。
-                        onContentWidthChanged: root.ensureActiveTabVisible(editorTabsFlick, editorTabsRow)
+                        // Wait for the Repeater/Layout geometry to settle before scrolling.
+                        function revealActive() { root.ensureActiveTabVisible(editorTabsFlick, editorTabsRow) }
+                        onContentWidthChanged: Qt.callLater(revealActive)
+                        onWidthChanged: Qt.callLater(revealActive)
                         Connections {
                             target: root
-                            function onActiveSessionKeyChanged() { root.ensureActiveTabVisible(editorTabsFlick, editorTabsRow) }
+                            function onActiveSessionKeyChanged() { Qt.callLater(editorTabsFlick.revealActive) }
                         }
                     }
 
@@ -4877,7 +5080,7 @@ ApplicationWindow {
                     // #1177 阶段 D：tags 经 hostShell 读写壳共享绑定存储（与 bindings 一致），
                     // 并在数据/Tag 页常驻呈现跨页绑定健康度（悬空诊断）。
                     hostShell: root
-                    selectedObjectId: root.selectedObjectId
+                    selectedObjectId: root.bindingEditorTarget ? root.bindingEditorTarget.widgetId : ""
                     objectBindings: root.objectBindings
                     simulationPreviewEnabled: root.simulationPreviewEnabled
                     // #1177 新建点位：点位定义是工程事实投影；页面只发意图，写入由壳执行。

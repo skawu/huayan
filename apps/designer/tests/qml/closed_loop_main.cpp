@@ -310,8 +310,11 @@ int main(int argc, char* argv[])
             return false;
         };
         const bool tagAdded = hasTag();
-        root->setProperty("selectedObjectId", QStringLiteral("obj-loop-1"));
-        QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+        QVariant identity;
+        QMetaObject::invokeMethod(root, "bindingIdentityForWidget", Q_RETURN_ARG(QVariant, identity),
+            Q_ARG(QVariant, QVariant(QStringLiteral("obj-loop-1"))));
+        QMetaObject::invokeMethod(root, "bindTagToWidget",
+            Q_ARG(QVariant, identity),
             Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("tag(pump).current"))),

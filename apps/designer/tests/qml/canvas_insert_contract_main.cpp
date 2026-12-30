@@ -10,6 +10,7 @@
 #include <QMetaObject>
 #include <QObject>
 #include <QVariant>
+#include <QSet>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QFile>
@@ -572,6 +573,9 @@ int main(int argc, char** argv) {
     // Create and bind a new kit, then save from the non-canvas workspace.
     // The newly inserted device is intentionally not in the old page cache.
     if (!kit.isEmpty()) {
+        QSet<QString> previousWidgetIds;
+        for (const QVariant& existing : widgets(canvas))
+            previousWidgetIds.insert(existing.toMap().value(QStringLiteral("id")).toString());
         check(!insert(canvas, kit, 120, 140, invoked) && invoked, "open second kit confirmation");
         QObject* dialog = canvas->findChild<QObject*>(QStringLiteral("canvasKitInsertDialog"));
         QObject* name = canvas->findChild<QObject*>(QStringLiteral("canvasKitInstanceName"));
@@ -579,11 +583,26 @@ int main(int argc, char** argv) {
             name->setProperty("text", QStringLiteral("transport-save-02"));
             check(QMetaObject::invokeMethod(dialog, "accept"), "insert second kit for binding journey");
             QTest::qWait(100);
-            const QVariantMap conveyor = widgets(canvas).value(original).toMap();
-            const QString conveyorId = conveyor.value(QStringLiteral("id")).toString();
-            QMetaObject::invokeMethod(shell, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+            QString conveyorId;
+            int conveyorMatches = 0;
+            for (const QVariant& placed : widgets(canvas)) {
+                const QVariantMap item = placed.toMap();
+                const QString id = item.value(QStringLiteral("id")).toString();
+                if (!id.isEmpty() && !previousWidgetIds.contains(id)
+                        && item.value(QStringLiteral("assetId")).toString() == QStringLiteral("component.industrial.belt-conveyor")) {
+                    conveyorId = id;
+                    ++conveyorMatches;
+                }
+            }
+            check(conveyorMatches == 1, "second kit contains one new canonical conveyor identity");
+            if (conveyorMatches != 1) return 1;
+            QVariant selectedForBinding, openedForBinding;
+            check(QMetaObject::invokeMethod(shell, "selectWidgetById", Q_RETURN_ARG(QVariant, selectedForBinding),
+                Q_ARG(QVariant, QVariant(conveyorId))) && selectedForBinding.toBool()
+                && QMetaObject::invokeMethod(shell, "openCanvasBindingEditor", Q_RETURN_ARG(QVariant, openedForBinding),
+                Q_ARG(QVariant, QVariant(conveyorId))) && openedForBinding.toBool(),
+                "actual conveyor selected and explicit binding editor opened");
             QTest::qWait(150);
-            shell->setProperty("selectedObjectId", conveyorId);
             const auto bindPoint = [&](const QString& suffix, const QString& property) {
                 QVariant accepted;
                 return QMetaObject::invokeMethod(shell, "bindTagToSelectedObject",
