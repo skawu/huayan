@@ -1,0 +1,167 @@
+name: Temporary BindingLifecycle Windows partition qualification
+on:
+  push:
+    branches: ['chore/ci-binding-partition-qualification-20261230']
+permissions:
+  contents: read
+env:
+  HUAYAN_QT_VERSION: '6.12.1'
+jobs:
+  desktop-msvc:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify exact diagnostic source and parent
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $parent = git rev-parse HEAD^
+          if ($LASTEXITCODE -ne 0 -or $parent -ne '216c8d9c780225bf754025f9b58beaeced9678b9') { throw 'Unexpected production parent' }
+          $old = git rev-parse 'HEAD^:apps/designer/tests/qml/binding_lifecycle_main.cpp'
+          $new = git rev-parse 'HEAD:apps/designer/tests/qml/binding_lifecycle_main.cpp'
+          if ($old -ne 'a9212b461ffc23f64f519c458fc51bc9a299ec84' -or $new -ne 'ba1ea68bf76bc0c8a7194cc9344bc9e1bb938346') { throw 'Wrong original/prototype blob' }
+          $paths = @(git diff --name-only HEAD^ HEAD)
+          if ($paths.Count -ne 2 -or $paths -notcontains 'apps/designer/tests/qml/binding_lifecycle_main.cpp' -or $paths -notcontains '.github/workflows/binding-partition-qualification.yml') { throw 'Unexpected diagnostic file scope' }
+          git log -1 --format='%H %T %P'
+          git submodule status --recursive
+          Write-Host "Original=$old; prototype=$new"
+      - name: Setup exact prior Qt SDK
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtserialbus qtserialport qtcharts qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+      - name: Install same build dependencies
+        shell: bash
+        run: choco install -y ccache ninja
+      - name: Prepare prior actual MSVC x64
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Build only the existing BindingLifecycle target in prior profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $compiler=(Get-Command cl.exe -CommandType Application).Source
+          Write-Host "Actual native compiler=$compiler"
+          Get-Item -LiteralPath $compiler | Select-Object -ExpandProperty VersionInfo | Format-List FileVersion,ProductVersion
+          & cmake --version
+          if ($LASTEXITCODE -ne 0) { throw 'CMake version failed' }
+          & ninja --version
+          if ($LASTEXITCODE -ne 0) { throw 'Ninja version failed' }
+          & cmake --preset win-msvc-debug-desktop-core
+          if ($LASTEXITCODE -ne 0) { throw 'Exact desktop profile configure failed' }
+          & cmake --build --preset win-msvc-debug-desktop-core --target HuayanDesignerBindingLifecycle --verbose
+          if ($LASTEXITCODE -ne 0) { throw 'BindingLifecycle target build failed' }
+      - name: Read original CTest contract and qualify four groups exactly once
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $script=Join-Path $env:RUNNER_TEMP 'binding-partition-qualification.py'
+          Set-Content -LiteralPath $script -Encoding utf8 -Value @'
+          import hashlib, json, os, pathlib, subprocess, sys, time
+
+          # Reuse the CTest-generated exact executable, original working dir,
+          # environment and 180-second timeout. No CTest registration is changed.
+          sys.stdout.reconfigure(encoding="utf-8",errors="replace")
+          sys.stderr.reconfigure(encoding="utf-8",errors="replace")
+          root = pathlib.Path.cwd()
+          build = root / "build" / "win-msvc-debug-desktop-core"
+          info = subprocess.check_output(["ctest", "--test-dir", str(build), "--show-only=json-v1",
+                                          "-R", r"^Designer\.Shell\.BindingLifecycle$"])
+          tests = json.loads(info)["tests"]
+          if len(tests) != 1 or tests[0]["name"] != "Designer.Shell.BindingLifecycle":
+              raise RuntimeError("Unexpected original binding test inventory")
+          test = tests[0]
+          props = {p["name"]: p["value"] for p in test["properties"]}
+          wrapper = (root / "cmake" / "scripts" / "HuayanScriptUtils.cmake").read_text(encoding="utf-8")
+          if "--timeout 180" not in wrapper:
+              raise RuntimeError("Original unified CTest label timeout not confirmed")
+          timeout = float(props.get("TIMEOUT", 180.0))
+          if timeout != 180.0 or len(test["command"]) != 1:
+              raise RuntimeError(f"Unexpected original command or timeout: {test}")
+          cmd = test["command"]
+          exe = pathlib.Path(cmd[0])
+          cwd = props["WORKING_DIRECTORY"]
+          expected_cwd = root / "apps" / "designer" / "tests" / "qml"
+          if pathlib.Path(cwd).resolve() != expected_cwd.resolve() or not exe.is_file():
+              raise RuntimeError("Original test layout/executable not established")
+          asset = exe.parent / ".." / ".." / ".." / "assets" / "primitives" / "industrial-assets"
+          if asset.resolve() != (root / "assets" / "primitives" / "industrial-assets").resolve() or not asset.is_dir():
+              raise RuntimeError("Exact original relative asset lookup unavailable")
+          schema = root / "schemas"
+          if not schema.is_dir():
+              raise RuntimeError("Exact schema directory unavailable")
+          env = os.environ.copy()
+          for x in props.get("ENVIRONMENT", []):
+              k, v = x.split("=", 1)
+              env[k] = v
+          for x in props.get("ENVIRONMENT_MODIFICATION", []):
+              key, action = x.split("=", 1)
+              op, value = action.split(":", 1)
+              if op != "path_list_prepend":
+                  raise RuntimeError(f"Unrecognized original environment modification: {x}")
+              env[key] = value + os.pathsep + env.get(key, "")
+          print("ORIGINAL_CTEST", json.dumps({"command": cmd, "working_directory": cwd,
+              "timeout": timeout, "ENVIRONMENT":props.get("ENVIRONMENT",[]),
+              "ENVIRONMENT_MODIFICATION":props.get("ENVIRONMENT_MODIFICATION",[]),
+              "relative_assets":str(asset.resolve()),"schema":str(schema)}, ensure_ascii=False),flush=True)
+          print("BINARY_SHA256",hashlib.sha256(exe.read_bytes()).hexdigest(),flush=True)
+          expected = {
+              6:(256,"fc2294ca83c10f04ae606cd2cd63ac8f9d90c66ca9775e94a4ba5a5b7662c27b"),
+              7:(48,"01397c18fea5f8756fa198d2082d3420dc1672b9508ccddcf158e5bb50c6ffed"),
+              3:(68,"0d275efc6fcd526ec3799622715d5106abf687d69b92411d7aeb16eb16466105"),
+              4:(98,"b89c5006c664bec4c789d53f27a9094a8698a8cc48f889c23cf82f61a2930a2b"),
+          }
+          results = []
+          setup = None
+          ordered = []
+          for group,(expected_count,expected_hash) in expected.items():
+              start = time.monotonic()
+              try:
+                  proc = subprocess.run(cmd+[f"--qualification-group={group}"],cwd=cwd,env=env,
+                                        stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=timeout)
+                  raw, rc = proc.stdout, proc.returncode
+              except subprocess.TimeoutExpired as exc:
+                  raw, rc = exc.output or b"", "TIMEOUT"
+              elapsed = round(time.monotonic()-start,3)
+              text = raw.decode("utf-8",errors="replace")
+              print(f"BEGIN_GROUP {group}",flush=True)
+              print(text,flush=True)
+              print(f"END_GROUP {group}",flush=True)
+              lines = [line.strip() for line in text.splitlines()]
+              passes = [line for line in lines if line.startswith("PASS: ")]
+              fails = [line for line in lines if line.startswith("FAIL: ")]
+              actual_hash=hashlib.sha256(("\n".join(passes)+"\n").encode("utf-8")).hexdigest()
+              if setup is None:
+                  setup = passes[:7]
+                  ordered.extend(passes)
+                  same_setup = len(setup)==7
+              else:
+                  same_setup = len(passes)>=7 and passes[:7]==setup
+                  ordered.extend(passes[7:])
+              marker = f"PARTITION_GROUP {group} PASS (0 failures)" in lines
+              qualified=(rc==0 and elapsed<180.0 and len(passes)==expected_count and not fails
+                         and marker and actual_hash==expected_hash and same_setup)
+              result={"group":group,"exit":rc,"seconds":elapsed,"pass":len(passes),"fail":len(fails),
+                      "marker":marker,"setup_match":same_setup,"actual_sha256":actual_hash,
+                      "expected_sha256":expected_hash,"qualified":qualified}
+              print("GROUP_RESULT",json.dumps(result),flush=True)
+              results.append(result)
+          union_hash=hashlib.sha256(("\n".join(ordered)+"\n").encode("utf-8")).hexdigest()
+          print("QUALIFICATION_SUMMARY",json.dumps({"results":results,"ordered_without_repeated_setup":len(ordered),
+                "ordered_sha256":union_hash},ensure_ascii=False),flush=True)
+          sys.exit(0 if all(r["qualified"] for r in results) and len(ordered)==449
+                   and union_hash=="0016d0101d6461484538ce519564d36f43862e9641437160bd6ecfe787f1f820" else 1)
+          '@
+          & python $script
+          if ($LASTEXITCODE -ne 0) { throw 'Partition qualification did not pass every original threshold and assertion-order check' }
