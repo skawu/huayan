@@ -113,6 +113,7 @@ Rectangle {
         return true
     }
     function saveChange(note) {
+        const feedbackKey = hostShell.projectFeedbackKey
         const ctrl = projectDocumentController
         if (!ctrl.saveEditingProject(hostShell.currentProjectFilePath)) {
             hostShell.projectDirty = true
@@ -127,7 +128,7 @@ Rectangle {
         hostShell._canvasLoadedProjectId = ""
         hostShell.projectDirty = false
         hostShell.refreshProjectStructure()
-        hostShell.showStatus(note)
+        hostShell.showProjectStatus(note, feedbackKey)
         feedback = note
         return true
     }

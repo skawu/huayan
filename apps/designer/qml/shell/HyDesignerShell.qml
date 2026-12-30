@@ -307,7 +307,7 @@ ApplicationWindow {
     function guideDuplicatedWidget(widgetId) {
         root.activeInspectorTab = "binding"
         root.pendingHighlightWidgetId = String(widgetId || "")
-        root.showStatus("已复制图元：新图元仍引用原设备点位。请在右侧绑定页逐项改绑或新建本设备点位；此操作不创建新的设备对象实例。")
+        root.showProjectStatus("已复制图元：新图元仍引用原设备点位。请在右侧绑定页逐项改绑或新建本设备点位；此操作不创建新的设备对象实例。", root.projectFeedbackKey)
     }
     // #1177 U1：真正打开/创建单一 canonical 工程（接入已有 projectDocumentController），
     // 不以跳到驾驶舱代替。生产 Shell 此前完全未接控制器；本属性承载当前工程会话。
@@ -962,14 +962,17 @@ ApplicationWindow {
     // 禁止把工程 A 的页面缓存写入工程 B。
     property string _loadedPagesProjectId: ""
     property string statusMessage: ""
-    // Only engineering lifecycle feedback is scoped here. The existing
+    // Project feedback belongs to the current engineering session. The existing
     // showStatus(msg) remains the unscoped application/error feedback API.
+    // Important action/refusal feedback is independent of ownership; normal
+    // later Save/Validate results must not obscure it during the feedback window.
     // A path and generation distinguish Save As, two copies with one project
     // ID, and reopening even the same file. This is transient UI state.
     readonly property string projectFeedbackKey: JSON.stringify([
         String((root.currentProject || {}).projectId || ""),
         String(root.currentProjectFilePath || ""), root.bindingDocumentGeneration])
     property string statusFeedbackOwner: ""
+    property bool statusFeedbackProtected: false
     readonly property string visibleStatusMessage:
         !root.statusFeedbackOwner || root.statusFeedbackOwner === root.projectFeedbackKey
             ? root.statusMessage : ""
@@ -980,25 +983,35 @@ ApplicationWindow {
         onTriggered: {
             root.statusMessage = ""
             root.statusFeedbackOwner = ""
+            root.statusFeedbackProtected = false
         }
     }
     function setStatusFeedback(msg, owner) {
+        root.statusFeedbackProtected = false
         root.statusFeedbackOwner = msg ? String(owner || "") : ""
         root.statusMessage = msg ? String(msg) : ""
         if (root.statusMessage.length > 0) statusFeedbackTimer.restart()
         else statusFeedbackTimer.stop()
     }
-    function showStatus(msg) { root.setStatusFeedback(msg, "") }
+    function showStatus(msg) {
+        root.setStatusFeedback(msg, "")
+        root.statusFeedbackProtected = !!msg
+    }
     function showProjectStatus(msg, capturedKey) {
         if (!capturedKey || capturedKey !== root.projectFeedbackKey) return false
         root.setStatusFeedback(msg, capturedKey)
         return true
     }
+    function showProjectAttention(msg, capturedKey) {
+        if (!root.showProjectStatus(msg, capturedKey)) return false
+        root.statusFeedbackProtected = !!msg
+        return true
+    }
     function showProjectSuccess(msg, capturedKey) {
         if (!capturedKey || capturedKey !== root.projectFeedbackKey) return false
-        // A normal lifecycle result must not erase an active unscoped error
-        // or explicit conflict-resolution feedback. It naturally expires.
-        if (root.statusMessage.length > 0 && !root.statusFeedbackOwner) return false
+        // Protect explicit current-action errors and global application errors
+        // alike. A prior project's protected message cannot block this session.
+        if (root.visibleStatusMessage.length > 0 && root.statusFeedbackProtected) return false
         return root.showProjectStatus(msg, capturedKey)
     }
     function completeProjectFeedback(msg) {
@@ -1213,6 +1226,7 @@ ApplicationWindow {
     }
 
     function linkSelectedWidgetToMemberConnection(connectionId, targetProperty) {
+        const feedbackKey = root.projectFeedbackKey
         const ctrl = projectDocumentController
         const target = root.checkedBindingIdentity(root.bindingEditorTarget)
         const widgetId = target ? target.widgetId : ""
@@ -1227,17 +1241,17 @@ ApplicationWindow {
         if (!item || root.bindingSourceOccupied(item.bindingModels, prop)
                 || root.bindingSourceOccupied(item.bindings, prop)
                 || root.bindingSourceOccupied((root.objectBindings || {})[widgetId], prop)) {
-            root.showStatus("该属性已有点位绑定，请先处理原绑定并保存工程。")
+            root.showProjectAttention("该属性已有点位绑定，请先处理原绑定并保存工程。", feedbackKey)
             return false
         }
         const authored = ctrl.attachEditingMemberToWidgetDraft(
             pageId, widgetId, prop, String(connectionId || ""), ctrl.editingRevision)
         if (!authored || !authored.id) {
-            root.showStatus("成员关联失败：" + String(ctrl.lastError || "引用无效"))
+            root.showProjectAttention("成员关联失败：" + String(ctrl.lastError || "引用无效"), feedbackKey)
             return false
         }
         root.projectDirty = true
-        root.showStatus("已建立设计期成员引用；实际采集与 Runtime 展示尚未接通")
+        root.showProjectStatus("已建立设计期成员引用；实际采集与 Runtime 展示尚未接通", feedbackKey)
         return true
     }
 
@@ -2057,40 +2071,41 @@ ApplicationWindow {
     }
     // tags 只发意图（createPointRequested），此处执行工程事实变更。
     function addProjectTag(def) {
+        const feedbackKey = root.projectFeedbackKey
         if (!root.projectReady || !root.currentProject.projectId) {
             root.showStatus("请先新建或打开工程，再定义点位")
             return false
         }
         if (!def || !def.name) {
-            root.showStatus("点位名称不能为空")
+            root.showProjectAttention("点位名称不能为空", feedbackKey)
             return false
         }
         const name = String(def.name).trim()
         if (name.length === 0) {
-            root.showStatus("点位名称不能为空")
+            root.showProjectAttention("点位名称不能为空", feedbackKey)
             return false
         }
         if (["double", "int", "bool", "string"].indexOf(String(def.dataType || "")) < 0) {
-            root.showStatus("不支持的点位数据类型")
+            root.showProjectAttention("不支持的点位数据类型", feedbackKey)
             return false
         }
         // 走工程权威：由 Controller 生成稳定 canonical id，不再由 QML 造无身份的点位。
         const ctrl = projectDocumentController
         if (!ctrl || typeof ctrl.addEditingTagDraft !== "function") {
-            root.showStatus("当前工程不支持点位定义（权威接口不可用）")
+            root.showProjectAttention("当前工程不支持点位定义（权威接口不可用）", feedbackKey)
             return false
         }
         const created = ctrl.addEditingTagDraft(
             name, String(def.dataType), String(def.unit || ""),
             String(def.description || ""), ctrl.editingRevision)
         if (!created || !created.id) {
-            root.showStatus("点位新增失败：" + (ctrl.lastError || "未知原因"))
+            root.showProjectAttention("点位新增失败：" + (ctrl.lastError || "未知原因"), feedbackKey)
             return false
         }
         root.syncProjectTagsFromAuthority()
         root.projectDirty = true
         root.refreshProjectStructure()
-        root.showStatus("已新增点位定义：" + name + "（请保存工程）")
+        root.showProjectStatus("已新增点位定义：" + name + "（请保存工程）", feedbackKey)
         return true
     }
     property var validationErrors: []
@@ -2209,7 +2224,7 @@ ApplicationWindow {
                 ? "无法校验：跨画面重复图元身份存在未定位的绑定编辑，隔离预览已拒绝。"
                 : "无法校验：当前工程或校验服务不可用。",
                 sourceFb: "", objectId: "", targetPageId: "validation" }]
-            if (!root.statusMessage || root.statusFeedbackOwner)
+            if (!root.visibleStatusMessage || !root.statusFeedbackProtected)
                 root.showProjectStatus("校验失败：当前工程或校验服务不可用", feedbackKey)
             return root.validationErrors
         }
@@ -2267,13 +2282,14 @@ ApplicationWindow {
     // 目标身份来自问题行，来源 id 从唯一编辑权威读取，事务由 Controller 一次提交；
     // 用户所见诊断必须仍对应当前工程事实，过期即要求重新校验，不自动重试该操作。
     function resolveBindingSourceConflict(issue, mode) {
+        const feedbackKey = root.projectFeedbackKey
         if (!issue || (mode !== "keepTag" && mode !== "keepMember")) return false
         const ctrl = projectDocumentController
         if (!ctrl || typeof ctrl.resolveEditingBindingSourceConflict !== "function") return false
         // 过期诊断防护：点击时校验结果必须属于当前 authoritative 事实（修订/身份/dirty）。
         if (!root.validationRan || root.validationStale
                 || root.validationFactKey !== root.currentValidationFactKey()) {
-            root.showStatus("诊断已过期，请重新校验后再选择来源")
+            root.showProjectAttention("诊断已过期，请重新校验后再选择来源", feedbackKey)
             root.runValidation()
             return false
         }
@@ -2303,7 +2319,7 @@ ApplicationWindow {
             }
         }
         if (!bindingId || !refId) {
-            root.showStatus("冲突来源已变化，请重新校验后再选择")
+            root.showProjectAttention("冲突来源已变化，请重新校验后再选择", feedbackKey)
             root.runValidation()
             return false
         }
@@ -2314,7 +2330,7 @@ ApplicationWindow {
         const hasOverlayKey = Object.prototype.hasOwnProperty.call(ob, widgetId)
         const rawOverlay = ob[widgetId]
         if (hasOverlayKey && !Array.isArray(rawOverlay)) {
-            root.showStatus("该图元绑定编辑投影形态异常，当前不支持自动裁决，原工程不变")
+            root.showProjectAttention("该图元绑定编辑投影形态异常，当前不支持自动裁决，原工程不变", feedbackKey)
             return false
         }
         const overlay = hasOverlayKey ? rawOverlay : []
@@ -2324,7 +2340,7 @@ ApplicationWindow {
             return b && String(b.targetProperty || "") === property
         })
         if (overlayRow.length > 1 || (overlayRow.length === 1 && !overlayRow[0].sourceRef)) {
-            root.showStatus("该属性存在重复或非法的未保存绑定，当前不支持自动裁决，原工程不变")
+            root.showProjectAttention("该属性存在重复或非法的未保存绑定，当前不支持自动裁决，原工程不变", feedbackKey)
             return false
         }
         // 显式空投影（has key 且 []）表示用户主动解除该图元全部绑定；
@@ -2338,13 +2354,13 @@ ApplicationWindow {
         })
         if ((hasOverlayKey && wasLoadedUserTarget)
                 || (hasOverlayKey && overlay.length === 0 && authRowForCheck.length > 0)) {
-            root.showStatus("该属性有未保存编辑历史，当前不支持自动裁决，原工程不变")
+            root.showProjectAttention("该属性有未保存编辑历史，当前不支持自动裁决，原工程不变", feedbackKey)
             return false
         }
         // 只要目标有未保存 overlay 行，就无法在 UI 层严格证明与权威逐字段同类型等值；
         // 保守拒绝自动裁决并要求用户自行确认来源，不提示"保存即可解锁"（保存不保证清空 simple）。
         if (overlayRow.length === 1) {
-            root.showStatus("该属性有未保存的绑定修改，当前不支持自动裁决，原工程不变")
+            root.showProjectAttention("该属性有未保存的绑定修改，当前不支持自动裁决，原工程不变", feedbackKey)
             return false
         }
         const result = ctrl.resolveEditingBindingSourceConflict(
@@ -2354,7 +2370,7 @@ ApplicationWindow {
             const msg = reason === "BINDING_CONFLICT_SIMPLE_PROJECTION_REQUIRES_SAVE"
                 ? "当前版本不支持自动裁决该兼容投影来源冲突，原工程已保留；请由工程师确认来源后手工处理"
                 : ("来源选择未生效：" + (reason || "工程已变化，请重新校验"))
-            root.showStatus(msg)
+            root.showProjectAttention(msg, feedbackKey)
             root.runValidation()
             return false
         }
@@ -2372,10 +2388,10 @@ ApplicationWindow {
         root.objectBindings = all
         root.bindingEditRevision += 1
         root.projectDirty = true
-        root.showStatus(mode === "keepTag"
-            ? "已保留点位绑定，成员引用已移除（尚未保存工程）"
-            : "已保留成员引用，点位绑定已移除（尚未保存工程）")
         root.runValidation()
+        root.showProjectStatus(mode === "keepTag"
+            ? "已保留点位绑定，成员引用已移除（尚未保存工程）"
+            : "已保留成员引用，点位绑定已移除（尚未保存工程）", feedbackKey)
         return true
     }
     // #3073 R3：正式 options.valueType 是类型契约，回退值落盘前必须与之兼容。
@@ -3322,16 +3338,18 @@ ApplicationWindow {
     // dataSources edits go through the same live ProjectDocument authority as pageManager/canvas.
     // The ordinary project Save command commits these changes to content.data.
     function saveProjectAlarmCondition(ruleId, tagName, condition, threshold, revision) {
+        const feedbackKey = root.projectFeedbackKey
         const ctrl = projectDocumentController
         if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return ({})
         const saved = ctrl.saveEditingAlarmCondition(ruleId, tagName, condition, threshold, revision)
         if (!saved || !saved.id) return ({})
         root.projectDirty = true
         root.refreshProjectStructure()
-        root.showStatus("告警条件已应用，保存工程后写入文件")
+        root.showProjectStatus("告警条件已应用，保存工程后写入文件", feedbackKey)
         return saved
     }
     function createProjectDataSource() {
+        const feedbackKey = root.projectFeedbackKey
         const ctrl = projectDocumentController
         if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) {
             root.showStatus("请先新建或打开工程")
@@ -3339,36 +3357,38 @@ ApplicationWindow {
         }
         const created = ctrl.addEditingDataSource(ctrl.editingRevision)
         if (!created || !created.id) {
-            root.showStatus("新增数据源失败：" + (ctrl.lastError || "工程拒绝修改"))
+            root.showProjectAttention("新增数据源失败：" + (ctrl.lastError || "工程拒绝修改"), feedbackKey)
             return ({})
         }
         root.projectDirty = true
         root.refreshProjectStructure()
-        root.showStatus("已新增数据源，保存工程后写入文件")
+        root.showProjectStatus("已新增数据源，保存工程后写入文件", feedbackKey)
         return created
     }
     function updateProjectDataSource(sourceId, field, value) {
+        const feedbackKey = root.projectFeedbackKey
         const ctrl = projectDocumentController
         if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return false
         if (!ctrl.updateEditingDataSource(sourceId, field, value, ctrl.editingRevision)) {
-            root.showStatus("数据源修改失败：" + (ctrl.lastError || "工程拒绝修改"))
+            root.showProjectAttention("数据源修改失败：" + (ctrl.lastError || "工程拒绝修改"), feedbackKey)
             return false
         }
         root.projectDirty = true
         root.refreshProjectStructure()
-        root.showStatus("数据源定义已修改，保存工程后写入文件")
+        root.showProjectStatus("数据源定义已修改，保存工程后写入文件", feedbackKey)
         return true
     }
     function deleteProjectDataSource(sourceId) {
+        const feedbackKey = root.projectFeedbackKey
         const ctrl = projectDocumentController
         if (!root.projectReady || !ctrl || !ctrl.hasEditingSession) return false
         if (!ctrl.removeEditingDataSource(sourceId, ctrl.editingRevision)) {
-            root.showStatus("删除数据源失败：" + (ctrl.lastError || "工程拒绝修改"))
+            root.showProjectAttention("删除数据源失败：" + (ctrl.lastError || "工程拒绝修改"), feedbackKey)
             return false
         }
         root.projectDirty = true
         root.refreshProjectStructure()
-        root.showStatus("数据源定义已删除，保存工程后生效")
+        root.showProjectStatus("数据源定义已删除，保存工程后生效", feedbackKey)
         return true
     }
     // #1177 包 C：从唯一权威控制器载入当前工程的真实画面与数据源，供 projectStructure/dataSources 绑定（不缓存假事实）。
@@ -5296,7 +5316,7 @@ ApplicationWindow {
                         }
                         root.selectedObjectId = widgetId
                         root.activeInspectorTab = "binding"
-                        root.showStatus("已定位到该图元的绑定；可在右侧检查器修改或解除。")
+                        root.showProjectStatus("已定位到该图元的绑定；可在右侧检查器修改或解除。", root.projectFeedbackKey)
                     }
                     // 画布 Ctrl+S：作为「保存当前页」命令的键位入口（与顶栏保存同一实现）。
                     onSaveRequested: root.saveActivePage()

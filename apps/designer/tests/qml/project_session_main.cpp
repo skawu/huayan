@@ -616,6 +616,71 @@ int main(int argc, char* argv[])
         "ZT110 actual validation status uses current result counts, not old save text, with no edit or file write");
     snap("a-validated");
 
+    // ZT110: formal CI exposed routine point-success feedback being treated
+    // as an unscoped protected error. Exercise the real project command and
+    // confirm persistence, a protected refusal, correction, and another
+    // engineering operation that saves directly from the page manager.
+    const auto addTag=[&](const QString& name,const QString& type) {
+        QVariant result;
+        return QMetaObject::invokeMethod(window,"addProjectTag",Q_RETURN_ARG(QVariant,result),
+            Q_ARG(QVariant,QVariant(QVariantMap{{"name",name},{"dataType",type}}))) && result.toBool();
+    };
+    const QString tagName=QStringLiteral("zt110.feedback.pressure");
+    const QString beforeTagKey=owner();
+    eng::check(addTag(tagName,"double") && status().contains(tagName)
+        && window->property("statusFeedbackOwner").toString()==beforeTagKey
+        && !window->property("statusFeedbackProtected").toBool()
+        && window->property("projectDirty").toBool(),
+        "ZT110 routine real point creation is current-scope feedback, not a global error");
+    snap("point-added-current-a");
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status().startsWith(QStringLiteral("已保存"))
+        && status().contains(aPath) && !status().contains(tagName),
+        "ZT110 genuine save now replaces normal point creation feedback");
+    ProjectDocumentController reopenedPoint;
+    const auto reopenedPointDoc=reopenedPoint.loadProject(aPath);
+    bool foundPoint=false;
+    for(const auto& value:reopenedPointDoc.value("project").toMap().value("tags").toList())
+        if(value.toMap().value("name")==tagName) foundPoint=true;
+    eng::check(foundPoint,"ZT110 actual persisted point independently reopens");
+
+    const int beforeRefusal=controller.editingRevision();
+    eng::check(!addTag("zt110.invalid.type","unsupported")
+        && status().contains(QStringLiteral("不支持的点位数据类型"))
+        && window->property("statusFeedbackOwner").toString()==owner()
+        && window->property("statusFeedbackProtected").toBool()
+        && controller.editingRevision()==beforeRefusal
+        && !window->property("projectDirty").toBool(),
+        "ZT110 actual project rejection is protected and scoped without mutating authority");
+    const QString refused=status();
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status()==refused
+        && controller.editingRevision()>=beforeRefusal && !window->property("projectDirty").toBool(),
+        "ZT110 unrelated successful Save does not conceal a rejected point operation");
+    snap("point-refusal-kept-after-save");
+    // Same-session explicit correction is allowed to replace its own refusal.
+    eng::check(addTag("zt110.valid.type","double")
+        && status().contains(QStringLiteral("zt110.valid.type")) && !window->property("statusFeedbackProtected").toBool()
+        && clickControl(QStringLiteral("topbar-save")) && status().startsWith(QStringLiteral("已保存")),
+        "ZT110 actual corrected action and save replace the previous refusal");
+    eng::check(!addTag("zt110.next.invalid","unsupported"),"ZT110 second genuine scoped refusal");
+    eng::check(eng::invokeBool(window,"openProjectAt",QVariant(bPath)) && status().contains(bPath)
+        && !status().contains(QStringLiteral("不支持的点位数据类型"))
+        && !window->property("statusFeedbackProtected").toBool(),
+        "ZT110 successful different-project transition clears only old protected project feedback");
+    QMetaObject::invokeMethod(window,"activatePage",Q_ARG(QVariant,QVariant(QStringLiteral("pageManager"))));
+    QTest::qWait(200);
+    auto* pageLoader=window->findChild<QObject*>(QStringLiteral("pageHost"));
+    auto* pageManager=pageLoader?pageLoader->property("item").value<QObject*>():nullptr;
+    const int pagesBefore=controller.editingDocument().value("project").toMap().value("pages").toList().size();
+    eng::check(pageManager && QMetaObject::invokeMethod(pageManager,"addPage")
+        && controller.editingDocument().value("project").toMap().value("pages").toList().size()==pagesBefore+1
+        && status().contains(QStringLiteral("已创建并保存"))
+        && window->property("statusFeedbackOwner").toString()==owner()
+        && !window->property("statusFeedbackProtected").toBool(),
+        "ZT110 real page manager direct create/save owns current-scope routine feedback");
+    snap("page-created-current-b");
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status().startsWith(QStringLiteral("已保存"))
+        && status().contains(bPath),"ZT110 later normal project save replaces page-manager result");
+
     std::printf(eng::g_failures == 0
         ? "PROJECT-SESSION PASS (switch/cancel/rollback, real-edit dirty, save-success/failure/cancel/discard, two failure paths, controller-state restored, no residual, new/exit protection, mouse-operated confirm dialog, dialog screenshots)\n"
         : "PROJECT-SESSION FAIL (%d failures)\n", eng::g_failures);
