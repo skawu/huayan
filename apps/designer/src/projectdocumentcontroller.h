@@ -259,6 +259,14 @@ public:
     Q_INVOKABLE bool updateEditingDataSource(const QString &sourceId, const QString &field,
                                             const QVariant &value, int expectedRevision);
     Q_INVOKABLE bool removeEditingDataSource(const QString &sourceId, int expectedRevision);
+    // Batch changes are either {sourceId, field, value} (same fields as the
+    // existing editor) or {sourceId, operation: "remove"}. Preview is read-only;
+    // commit revalidates against the same revision and applies once or not at all.
+    // The result exposes structured, redacted differences and reference locations.
+    Q_INVOKABLE QVariantMap previewEditingDataSourceChanges(
+        const QVariantList &changes, int expectedRevision) const;
+    Q_INVOKABLE QVariantMap commitEditingDataSourceChanges(
+        const QVariantList &changes, int expectedRevision);
     // tags：Designer-owned 工程事实，QML projectTags 只读投影，不得整表回写。
     // Basic, canonical alarm condition editing and isolated trial (no live services).
     Q_INVOKABLE QVariantMap saveEditingAlarmCondition(const QString& ruleId,

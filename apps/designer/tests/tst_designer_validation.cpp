@@ -21,6 +21,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QFile>
+#include <QTemporaryDir>
+#include <QObject>
+#include <QSet>
 #include <iostream>
 #include <string>
 
@@ -529,6 +532,72 @@ int main()
                   "legacy-map delete protection: source supplying string-value tag cannot be removed");
             check(delCtl.editingRevision() == revBefore,
                   "legacy-map delete protection: revision preserved on rejection");
+            ds.insert(QStringLiteral("type"), QStringLiteral("mqtt"));
+            ds.insert(QStringLiteral("enabled"), true);
+            ds.insert(QStringLiteral("config"), QVariantMap{{QStringLiteral("host"), QStringLiteral("tank.example.invalid")},
+                                                            {QStringLiteral("port"), 1883}});
+            proj[QStringLiteral("dataSources")] = QVariantList() << ds;
+            doc[QStringLiteral("project")] = proj;
+            check(delCtl.beginEditing(doc), "SR23 ordinary mapped tag: real Controller beginEditing");
+            const int mappedRev = delCtl.editingRevision();
+            const auto mappedOriginal = delCtl.editingDocument();
+            auto mappedChange = [](const QString &field, const QVariant &value) {
+                return QVariantMap{{QStringLiteral("sourceId"), QStringLiteral("ds-legacy")},
+                                   {QStringLiteral("field"), field}, {QStringLiteral("value"), value}};
+            };
+            const QVariantMap remove{{QStringLiteral("sourceId"), QStringLiteral("ds-legacy")},
+                                      {QStringLiteral("operation"), QStringLiteral("remove")}};
+            const auto mappedPreview = delCtl.previewEditingDataSourceChanges({remove}, mappedRev);
+            const auto mappedImpacts = mappedPreview.value(QStringLiteral("impacts")).toList();
+            const QVariantMap located = mappedImpacts.isEmpty() ? QVariantMap{} : mappedImpacts.first().toMap();
+            check(!mappedPreview.value(QStringLiteral("ok")).toBool()
+                      && located.value(QStringLiteral("pageId")) == QStringLiteral("page-1")
+                      && located.value(QStringLiteral("objectId")) == QStringLiteral("widget-a")
+                      && located.value(QStringLiteral("targetProperty")) == QStringLiteral("value")
+                      && !located.contains(QStringLiteral("pointId")),
+                  "SR23 ordinary mapped legacy tag: remove blocked with actual page/object/property, no invented point ID");
+            const auto mappedReject = [&](const QVariantMap &edit) {
+                const auto result = delCtl.commitEditingDataSourceChanges({edit}, mappedRev);
+                return !result.value(QStringLiteral("ok")).toBool()
+                    && result.value(QStringLiteral("code")) == QStringLiteral("SOURCE_REFERENCED")
+                    && delCtl.editingRevision() == mappedRev && delCtl.editingDocument() == mappedOriginal;
+            };
+            check(mappedReject(remove)
+                      && mappedReject(mappedChange(QStringLiteral("enabled"), false))
+                      && mappedReject(mappedChange(QStringLiteral("config.host"), QString()))
+                      && mappedReject(mappedChange(QStringLiteral("type"), QStringLiteral("modbusTcp"))),
+                  "SR23 ordinary mapped tag: delete/disable/lost host/unproved protocol switch all rejected");
+            // No protocol policy is inferred for an unreferenced new source.
+            const auto added = delCtl.addEditingDataSource(mappedRev);
+            const QString newId = added.value(QStringLiteral("id")).toString();
+            const QVariantList safeEdits{
+                QVariantMap{{QStringLiteral("sourceId"), newId}, {QStringLiteral("field"), QStringLiteral("type")},
+                            {QStringLiteral("value"), QStringLiteral("modbusTcp")}},
+                QVariantMap{{QStringLiteral("sourceId"), newId}, {QStringLiteral("field"), QStringLiteral("enabled")},
+                            {QStringLiteral("value"), true}}};
+            const auto safe = delCtl.previewEditingDataSourceChanges(safeEdits, delCtl.editingRevision());
+            const auto safeDiffs = safe.value(QStringLiteral("changes")).toList();
+            check(safe.value(QStringLiteral("ok")).toBool() && safeDiffs.size() == 2
+                      && safeDiffs.at(0).toMap().value(QStringLiteral("before")) == QStringLiteral("mqtt")
+                      && safeDiffs.at(0).toMap().value(QStringLiteral("after")) == QStringLiteral("modbusTcp")
+                      && safeDiffs.at(1).toMap().value(QStringLiteral("before")).metaType().id() == QMetaType::Bool
+                      && !safeDiffs.at(1).toMap().value(QStringLiteral("before")).toBool()
+                      && safeDiffs.at(1).toMap().value(QStringLiteral("after")).toBool(),
+                  "SR23 ordinary unreferenced source: safe type/enabled before-after diff retained");
+            // A supplied tag with multiple point identities cannot be located
+            // reliably; a known legacy missing point identity is not fabricated.
+            QVariantMap ambiguous = doc;
+            QVariantMap ap = ambiguous.value(QStringLiteral("project")).toMap();
+            QVariantMap t1{{QStringLiteral("name"), QStringLiteral("tank.pressure")},
+                           {QStringLiteral("id"), QStringLiteral("point-a")}};
+            QVariantMap t2{{QStringLiteral("name"), QStringLiteral("tank.pressure")},
+                           {QStringLiteral("id"), QStringLiteral("point-b")}};
+            ap.insert(QStringLiteral("tags"), QVariantList{t1, t2});
+            ambiguous.insert(QStringLiteral("project"), ap);
+            check(delCtl.beginEditing(ambiguous)
+                      && delCtl.previewEditingDataSourceChanges({remove}, delCtl.editingRevision())
+                              .value(QStringLiteral("code")) == QStringLiteral("REFERENCE_STRUCTURE_INVALID"),
+                  "SR23 ordinary mapped tag: ambiguous point identity fails closed");
         }
     }
 
@@ -879,6 +948,217 @@ int main()
         check(rejects(makeDoc(assetWidget, false), QStringLiteral("keepMember"),
                       QStringLiteral("BINDING_CONFLICT_INHERITED_DEFAULT_REQUIRES_ANALYSIS")),
               "R2: asset widget with missing inherit rejected for keepMember");
+    }
+
+    // SR23 #89: real Controller transaction and persistence, never a second
+    // editor or live connection. Start from a private copy of the official
+    // dual-pump canonical project and use its existing point/member identities.
+    {
+        QTemporaryDir dir;
+        const QString fixture = QStringLiteral(HUAYAN_SOURCE_ROOT)
+            + QStringLiteral("/examples/projects/dual-pump-monitoring-canonical.hy");
+        const QString path = dir.filePath(QStringLiteral("batch-source-test.hy"));
+        check(dir.isValid() && QFile::copy(fixture, path), "SR23: isolated canonical fixture copied");
+        ProjectDocumentController batch;
+        const auto opened = batch.loadProject(path);
+        check(!opened.isEmpty() && batch.beginEditing(opened), "SR23: actual canonical beginEditing");
+        const auto a = batch.addEditingDataSource(batch.editingRevision());
+        const auto b = batch.addEditingDataSource(batch.editingRevision());
+        const QString idA = a.value(QStringLiteral("id")).toString();
+        const QString idB = b.value(QStringLiteral("id")).toString();
+        check(!idA.isEmpty() && !idB.isEmpty() && idA != idB, "SR23: two stable source IDs");
+        const auto update = [&](const QString &id, const QString &field, const QVariant &v) {
+            return batch.updateEditingDataSource(id, field, v, batch.editingRevision());
+        };
+        check(update(idA, QStringLiteral("config.host"), QStringLiteral("pump-a.example.invalid"))
+                  && update(idB, QStringLiteral("config.host"), QStringLiteral("pump-b.example.invalid"))
+                  && update(idA, QStringLiteral("enabled"), true)
+                  && update(idB, QStringLiteral("enabled"), true),
+              "SR23: legacy single-field entry shares authority and creates only defined configuration");
+        const auto connections = batch.editingMeasurementConnections();
+        check(connections.size() == 2, "SR23: formal sample contains two existing member connections");
+        if (connections.size() == 2) {
+            const QString cA = connections.at(0).toMap().value(QStringLiteral("id")).toString();
+            const QString cB = connections.at(1).toMap().value(QStringLiteral("id")).toString();
+            check(!batch.configureEditingConnectionSource(cA, idA, QStringLiteral("batch.pump.a"),
+                         batch.editingRevision()).isEmpty()
+                      && !batch.configureEditingConnectionSource(cB, idB, QStringLiteral("batch.pump.b"),
+                         batch.editingRevision()).isEmpty(),
+                  "SR23: same Controller binds two independent source/point/member identities");
+        }
+        check(batch.saveEditingProject(path), "SR23: save prepared private baseline using existing save authority");
+        const auto readBytes = [&]() {
+            QFile f(path);
+            return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{};
+        };
+        const QByteArray originalBytes = readBytes();
+        const QVariantMap originalDoc = batch.editingDocument();
+        const auto originalConnections = batch.editingMeasurementConnections();
+        const auto originalPresentations = batch.editingMemberPresentationRefs();
+        const int rev = batch.editingRevision();
+        int revSignals = 0, docSignals = 0;
+        QObject::connect(&batch, &ProjectDocumentController::editingRevisionChanged, &batch,
+                         [&]() { ++revSignals; });
+        QObject::connect(&batch, &ProjectDocumentController::editingDocumentChanged, &batch,
+                         [&]() { ++docSignals; });
+        const auto change = [](const QString &id, const QString &field, const QVariant &value) {
+            return QVariantMap{{QStringLiteral("sourceId"), id}, {QStringLiteral("field"), field},
+                               {QStringLiteral("value"), value}};
+        };
+        const QVariantList legal{change(idA, QStringLiteral("config.port"), 1884),
+                                 change(idB, QStringLiteral("label"), QStringLiteral("Pump B new label"))};
+        const auto preview = batch.previewEditingDataSourceChanges(legal, rev);
+        check(preview.value(QStringLiteral("ok")).toBool()
+                  && preview.value(QStringLiteral("changed")).toBool()
+                  && preview.value(QStringLiteral("changes")).toList().size() == 2
+                  && batch.editingDocument() == originalDoc && batch.editingRevision() == rev
+                  && revSignals == 0 && docSignals == 0 && readBytes() == originalBytes,
+              "SR23: two-source preview is zero-write, zero-revision and zero-signal");
+        QSet<QString> impactedIds;
+        bool locatedProperty = false;
+        for (const QVariant &v : preview.value(QStringLiteral("impacts")).toList()) {
+            const auto impact = v.toMap();
+            impactedIds.insert(impact.value(QStringLiteral("sourceId")).toString());
+            locatedProperty = locatedProperty
+                || (!impact.value(QStringLiteral("pointId")).toString().isEmpty()
+                    && !impact.value(QStringLiteral("connectionId")).toString().isEmpty()
+                    && !impact.value(QStringLiteral("pageId")).toString().isEmpty()
+                    && !impact.value(QStringLiteral("objectId")).toString().isEmpty()
+                    && !impact.value(QStringLiteral("targetProperty")).toString().isEmpty());
+        }
+        check(impactedIds.contains(idA) && impactedIds.contains(idB) && locatedProperty,
+              "SR23: preview locates actual source/point/connection/page/object/property");
+        const QByteArray previewJson = QJsonDocument::fromVariant(preview).toJson(QJsonDocument::Compact);
+        check(!previewJson.contains("Pump B new label") && !previewJson.contains("pump-a.example.invalid"),
+              "SR23: preview exposes redacted difference metadata, not arbitrary address/label values");
+        const QVariantList diffs = preview.value(QStringLiteral("changes")).toList();
+        check(diffs.size() == 2 && diffs.at(0).toMap().value(QStringLiteral("before")).toInt() == 1883
+                  && diffs.at(0).toMap().value(QStringLiteral("after")).toInt() == 1884
+                  && !diffs.at(1).toMap().contains(QStringLiteral("before"))
+                  && !diffs.at(1).toMap().contains(QStringLiteral("after")),
+              "SR23: safe scalar before/after diff, text still redacted");
+        const auto unchanged = [&]() {
+            return batch.editingDocument() == originalDoc && batch.editingRevision() == rev
+                && revSignals == 0 && docSignals == 0 && readBytes() == originalBytes;
+        };
+        const auto reject = [&](const QVariantList &edits, int expected, const QString &code) {
+            const auto result = batch.commitEditingDataSourceChanges(edits, expected);
+            return !result.value(QStringLiteral("ok")).toBool()
+                && result.value(QStringLiteral("code")).toString() == code && unchanged();
+        };
+        check(reject({legal.at(0), change(idB, QStringLiteral("config.port"), 12.5)}, rev,
+                     QStringLiteral("INVALID_SOURCE_FIELD")),
+              "SR23: invalid second operation rolls back whole batch and leaves file bytes/signals unchanged");
+        check(reject(legal, rev - 1, QStringLiteral("STALE_REVISION")),
+              "SR23: stale revision rejected without mutation");
+        check(reject({legal.at(0), legal.at(0)}, rev, QStringLiteral("BATCH_CONFLICT")),
+              "SR23: duplicate source/field rejected");
+        const QVariantMap removeA{{QStringLiteral("sourceId"), idA},
+                                  {QStringLiteral("operation"), QStringLiteral("remove")}};
+        check(reject({legal.at(0), removeA}, rev, QStringLiteral("BATCH_CONFLICT")),
+              "SR23: update/remove conflict rejected");
+        const auto disabled = batch.previewEditingDataSourceChanges(
+            {legal.at(0), change(idB, QStringLiteral("enabled"), false)}, rev);
+        check(!disabled.value(QStringLiteral("ok")).toBool()
+                  && disabled.value(QStringLiteral("code")) == QStringLiteral("SOURCE_REFERENCED")
+                  && !disabled.value(QStringLiteral("impacts")).toList().isEmpty() && unchanged(),
+              "SR23: referenced source disable preview rejected with impact locations");
+        check(reject({removeA}, rev, QStringLiteral("SOURCE_REFERENCED")),
+              "SR23: referenced source removal rejected");
+        check(reject({legal.at(0), change(idB, QStringLiteral("enabled"), false)}, rev,
+                     QStringLiteral("SOURCE_REFERENCED")),
+              "SR23: referenced source disable commit rolls back entire batch");
+        const auto credential = change(idB, QStringLiteral("config.host"),
+            QStringLiteral("user:TEST_SECRET_SENTINEL@host.example.invalid"));
+        const auto credResult = batch.previewEditingDataSourceChanges({credential}, rev);
+        check(!credResult.value(QStringLiteral("ok")).toBool()
+                  && !QJsonDocument::fromVariant(credResult).toJson().contains("TEST_SECRET_SENTINEL")
+                  && reject({credential}, rev, QStringLiteral("INVALID_SOURCE_FIELD")),
+              "SR23: credential-like address rejected; no persisted value or diagnostic echo");
+
+        // A malformed or ambiguous impact closure is not equivalent to no refs.
+        ProjectDocumentController invalid;
+        QVariantMap malformed = originalDoc;
+        QVariantMap content = malformed.value(QStringLiteral("canonicalContent")).toMap();
+        content.insert(QStringLiteral("data"), QStringLiteral("{malformed"));
+        malformed.insert(QStringLiteral("canonicalContent"), content);
+        check(invalid.beginEditing(malformed)
+                  && !invalid.previewEditingDataSourceChanges(legal, invalid.editingRevision())
+                          .value(QStringLiteral("ok")).toBool(),
+              "SR23: malformed reference data fails closed");
+        QVariantMap ambiguous = originalDoc;
+        QVariantMap ambiguousProject = ambiguous.value(QStringLiteral("project")).toMap();
+        QVariantList sources = ambiguousProject.value(QStringLiteral("dataSources")).toList();
+        if (!sources.isEmpty()) sources.append(sources.first());
+        ambiguousProject.insert(QStringLiteral("dataSources"), sources);
+        ambiguous.insert(QStringLiteral("project"), ambiguousProject);
+        check(invalid.beginEditing(ambiguous)
+                  && invalid.previewEditingDataSourceChanges(legal, invalid.editingRevision())
+                          .value(QStringLiteral("code")) == QStringLiteral("SOURCE_ID_AMBIGUOUS"),
+              "SR23: duplicate stored source identity rejected");
+        QVariantMap orphan = originalDoc;
+        QVariantMap orphanContent = orphan.value(QStringLiteral("canonicalContent")).toMap();
+        auto orphanData = QJsonDocument::fromJson(orphanContent.value(QStringLiteral("data"))
+                        .toString().toUtf8()).object();
+        auto orphanConnections = orphanData.value(QStringLiteral("objectMemberConnections")).toArray();
+        if (!orphanConnections.isEmpty()) orphanConnections.removeAt(0);
+        orphanData.insert(QStringLiteral("objectMemberConnections"), orphanConnections);
+        orphanContent.insert(QStringLiteral("data"), QString::fromUtf8(
+            QJsonDocument(orphanData).toJson(QJsonDocument::Compact)));
+        orphan.insert(QStringLiteral("canonicalContent"), orphanContent);
+        check(invalid.beginEditing(orphan)
+                  && invalid.previewEditingDataSourceChanges(legal, invalid.editingRevision())
+                      .value(QStringLiteral("code")) == QStringLiteral("REFERENCE_STRUCTURE_INVALID"),
+              "SR23: presentation orphan outside current source cannot be silently ignored");
+        QVariantMap badOld = originalDoc;
+        QVariantMap badOldProject = badOld.value(QStringLiteral("project")).toMap();
+        QVariantList badOldSources = badOldProject.value(QStringLiteral("dataSources")).toList();
+        for (int i = 0; i < badOldSources.size(); ++i) {
+            QVariantMap source = badOldSources.at(i).toMap();
+            if (source.value(QStringLiteral("id")) != idA) continue;
+            QVariantMap cfg = source.value(QStringLiteral("config")).toMap();
+            cfg.insert(QStringLiteral("port"), QStringLiteral("TEST_SECRET_SENTINEL"));
+            source.insert(QStringLiteral("config"), cfg);
+            badOldSources[i] = source;
+        }
+        badOldProject.insert(QStringLiteral("dataSources"), badOldSources);
+        badOld.insert(QStringLiteral("project"), badOldProject);
+        check(invalid.beginEditing(badOld), "SR23: malformed old scalar fixture ready");
+        const auto repaired = invalid.previewEditingDataSourceChanges({legal.at(0)}, invalid.editingRevision());
+        const auto repairedDiff = repaired.value(QStringLiteral("changes")).toList();
+        check(repaired.value(QStringLiteral("ok")).toBool() && repairedDiff.size() == 1
+                  && !repairedDiff.first().toMap().contains(QStringLiteral("before"))
+                  && repairedDiff.first().toMap().value(QStringLiteral("after")).toInt() == 1884
+                  && !QJsonDocument::fromVariant(repaired).toJson().contains("TEST_SECRET_SENTINEL"),
+              "SR23: malformed old scalar never echoed in otherwise valid corrective preview");
+
+        const auto committed = batch.commitEditingDataSourceChanges(legal, rev);
+        check(committed.value(QStringLiteral("ok")).toBool()
+                  && committed.value(QStringLiteral("revision")).toInt() == rev + 1
+                  && batch.editingRevision() == rev + 1 && revSignals == 1 && docSignals == 1
+                  && readBytes() == originalBytes
+                  && batch.editingMeasurementConnections() == originalConnections
+                  && batch.editingMemberPresentationRefs() == originalPresentations,
+              "SR23: legal two-source commit exchanges once, preserves original identities, no implicit save");
+        check(batch.saveEditingProject(path), "SR23: explicit original save route succeeds");
+        ProjectDocumentController reopened;
+        const auto reopenedDoc = reopened.loadProject(path);
+        check(!reopenedDoc.isEmpty() && reopened.beginEditing(reopenedDoc), "SR23: independent canonical reopen");
+        const QVariantList reopenedSources = reopenedDoc.value(QStringLiteral("project")).toMap()
+            .value(QStringLiteral("dataSources")).toList();
+        QVariantMap foundA, foundB;
+        for (const QVariant &v : reopenedSources) {
+            const auto source = v.toMap();
+            if (source.value(QStringLiteral("id")) == idA) foundA = source;
+            if (source.value(QStringLiteral("id")) == idB) foundB = source;
+        }
+        check(reopenedSources.size() == 2 && !foundA.isEmpty() && !foundB.isEmpty()
+                  && foundA.value(QStringLiteral("config")).toMap().value(QStringLiteral("port")).toInt() == 1884
+                  && foundB.value(QStringLiteral("label")) == QStringLiteral("Pump B new label")
+                  && reopened.editingMeasurementConnections() == originalConnections
+                  && reopened.editingMemberPresentationRefs() == originalPresentations
+                  && !readBytes().contains("TEST_SECRET_SENTINEL"),
+              "SR23: reopened source IDs/configs and point/member/presentation identities all persist");
     }
 
     std::cout << (g_failures == 0 ? "RESULT: PASSED\n" : "RESULT: FAILED\n");
