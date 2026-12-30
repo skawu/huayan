@@ -174,6 +174,36 @@ Rectangle {
     property var shellRoot: null
     property var lastCanvasWidgets: []
     readonly property var selectedWidget: (selectedWidgetIndex >= 0 && selectedWidgetIndex < canvasWidgets.length) ? canvasWidgets[selectedWidgetIndex] : null
+    // Editor-only reading context. These values never enter the project
+    // document, asset metadata or Runtime rendering.
+    readonly property var readingWidget: root.multiSelect ? null : root.selectedWidget
+    readonly property var readingCard: {
+        if (!root.readingWidget || root.selectedWidgetIndex < 0 || !widgetRepeater.count) return null
+        return widgetRepeater.itemAt(root.selectedWidgetIndex)
+    }
+    function widgetTypeLabel(w) {
+        const t = String((w && (w.componentType || w.type)) || "")
+        switch (t) {
+        case "IndustrialPump": return "工业泵"
+        case "IndustrialMetricCard": return "指标卡"
+        case "IndustrialStatusLight": return "状态指示灯"
+        case "IndustrialLabeledValue": return "标签数值"
+        case "IndustrialTank": return "储罐"
+        case "IndustrialValve": return "阀门"
+        case "IndustrialPipe": return "管道"
+        default: return t || "图元"
+        }
+    }
+    function readingWidgetTitle(w) {
+        return String((w && (w.displayLabel || w.label)) || "未命名图元") + " · " + root.widgetTypeLabel(w)
+    }
+    function readingBindingText(w) {
+        const rows = w ? root.previewBindingModels(w) : []
+        if (!rows.length) return "未绑定点位"
+        const source = String((rows[0] || {}).sourceRef || "")
+        return "绑定 " + rows.length + " 项" + (source ? " · " + source : "")
+    }
+
     // 参与批量操作的图元数量：始终由统一选择集_selectedIndexes()派生，避免旧路径残留 id。
     readonly property int selectionCount: root._selectedIndexes().length
     // #1177 U2：跨页共享编辑对象身份。objectBindings（来自 Shell）以 objectId 为键存 Tag 绑定；
@@ -2562,7 +2592,7 @@ Rectangle {
             Layout.fillWidth: true
             currentPageTitle: root.currentPageTitle
             currentPageTemplateLabel: root.currentPageTemplateLabel
-            selectedItemNodeLabel: root.selectedItemNodeLabel
+            selectedItemNodeLabel: "" // selected-object identity belongs to the reading strip below
             currentTool: root.currentTool
             selectedLibraryActive: true
             dockAvailable: root.toolboxCanDock
@@ -2627,6 +2657,117 @@ Rectangle {
         }
 
 
+
+        // Fixed, unscaled editing context outside the engineering page.
+        // It replaces the old 40-document-pixel white label and version
+        // controls that covered real industrial graphics (especially thin
+        // status lights). Selection does not reflow or zoom the viewport.
+        Rectangle {
+            id: readingStrip
+            objectName: "canvasReadingStrip"
+            Layout.fillWidth: true
+            Layout.preferredHeight: readingLayout.implicitHeight + 2 * HyTokens.spaceXs
+            visible: root.hasProject
+            radius: HyTokens.radiusXs
+            color: HyTokens.surfacePanel
+            border.color: HyTokens.borderStrong
+            border.width: HyTokens.borderWidthDefault
+            readonly property bool compact: width < 560
+            readonly property bool asset: !!root.readingCard && root.readingCard.effectiveAsset
+            readonly property bool failed: asset && root.readingCard.assetPreviewFailed
+            readonly property string titleText: root.readingWidget ? root.readingWidgetTitle(root.readingWidget)
+                : root.multiSelect && root.selectionCount > 0
+                    ? "已选择 " + root.selectionCount + " 个图元" : "请选择图元"
+            readonly property string detailText: {
+                if (!root.readingWidget) return "选择后查看绑定、几何和版本"
+                const c = root.readingCard
+                const positions = c ? " · X " + Math.round(c.x) + " Y " + Math.round(c.y)
+                    + " W " + Math.round(c.width) + " H " + Math.round(c.height) : ""
+                const version = root.readingWidget.inherit === false ? " · 已冻结"
+                    : root.isWidgetDrifted(root.readingWidget) ? " · 待升级" : ""
+                return (failed ? "预览未加载 · " : "设计态 · 非现场 · ")
+                    + root.readingBindingText(root.readingWidget) + version + positions
+            }
+
+            GridLayout {
+                id: readingLayout
+                anchors.fill: parent
+                anchors.margins: HyTokens.spaceXs
+                anchors.leftMargin: HyTokens.spaceSm
+                anchors.rightMargin: HyTokens.spaceSm
+                columns: readingStrip.compact ? 1 : 2
+                columnSpacing: HyTokens.spaceSm
+                rowSpacing: HyTokens.spaceXs
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    spacing: 0
+                    Text {
+                        objectName: "canvasReadingTitle"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: readingStrip.titleText
+                        color: HyTokens.textPrimary
+                        font.family: HyTokens.fontFamily
+                        font.pixelSize: HyTokens.fontSizeBody
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Text {
+                        id: readingDetail
+                        objectName: "canvasReadingDetail"
+                        activeFocusOnTab: !!root.readingWidget
+                        Accessible.role: Accessible.StaticText
+                        Accessible.focusable: activeFocusOnTab
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: readingStrip.detailText
+                        color: readingStrip.failed ? HyTokens.stateWarning : HyTokens.textSecondary
+                        font.family: HyTokens.fontFamily
+                        font.pixelSize: HyTokens.fontSizeControl
+                        font.underline: activeFocus
+                        elide: Text.ElideRight
+                        Accessible.name: text
+                    }
+                    HoverHandler { id: readingHover }
+                    ToolTip.visible: readingHover.hovered || readingDetail.activeFocus
+                    ToolTip.delay: readingDetail.activeFocus ? 0 : 550
+                    ToolTip.text: readingStrip.titleText + "\n" + readingStrip.detailText
+                }
+
+                RowLayout {
+                    Layout.fillWidth: readingStrip.compact
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                    spacing: HyTokens.spaceXs
+                    HyToolButton {
+                        objectName: "canvasReadingBinding"
+                        text: "查看绑定"
+                        tooltipText: "查看当前明确选中图元的绑定"
+                        enabled: !!root.readingWidget
+                        outlined: true
+                        onClicked: if (root.readingWidget) root.bindingBadgeClicked(String(root.readingWidget.id))
+                    }
+                    HyToolButton {
+                        objectName: "canvasReadingPin"
+                        text: root.readingWidget && root.readingWidget.inherit === false ? "解冻" : "冻结"
+                        tooltipText: "钉定／解除当前图元的类型版本"
+                        enabled: readingStrip.asset
+                        outlined: true
+                        onClicked: if (root.readingWidget)
+                            root.setWidgetPinned(root.readingWidget.id, root.readingWidget.inherit !== false)
+                    }
+                    HyToolButton {
+                        objectName: "canvasReadingUpgrade"
+                        text: "升级"
+                        tooltipText: "执行现有类型升级检查与操作"
+                        visible: !!root.readingWidget && root.isWidgetDrifted(root.readingWidget)
+                        outlined: true
+                        onClicked: if (root.readingWidget) root.upgradeWidgetToCurrentType(root.readingWidget.id)
+                    }
+                }
+            }
+        }
 
         RowLayout {
             Layout.fillWidth: true
@@ -2988,20 +3129,18 @@ Rectangle {
                             readonly property string resolvedRuntime: modelData.fromAssetCatalog
                                 ? String(assetEntry.runtime || "") : String(modelData.runtimeEntryUri || "")
                             readonly property bool effectiveAsset: modelData.fromAssetCatalog || resolvedDesigner.length > 0
-                            // #1177 C6：正式工业图元类型中文名，供编辑器统一绘制的信息层使用。
-                            readonly property string typeLabel: {
-                                const t = String(modelData.componentType || modelData.type || "")
-                                switch (t) {
-                                case "IndustrialPump": return "工业泵"
-                                case "IndustrialMetricCard": return "指标卡"
-                                case "IndustrialStatusLight": return "状态指示灯"
-                                case "IndustrialLabeledValue": return "标签数值"
-                                case "IndustrialTank": return "储罐"
-                                case "IndustrialValve": return "阀门"
-                                case "IndustrialPipe": return "管道"
-                                default: return t.length > 0 ? t : "工业组件"
-                                }
-                            }
+                            readonly property string typeLabel: root.widgetTypeLabel(modelData)
+                            readonly property bool assetPreviewFailed: effectiveAsset && designerHost.previewFailed
+                            // Keyboard reaches the same selected-object reading
+                            // context as pointer selection, without editing the page.
+                            Keys.onReturnPressed: if (root.currentTool === "select" && !root.armedAsset)
+                                root.setWidgetSelection([modelData.id], false)
+                            Keys.onSpacePressed: if (root.currentTool === "select" && !root.armedAsset)
+                                root.setWidgetSelection([modelData.id], false)
+                            HoverHandler { id: objectReadingHover }
+                            ToolTip.visible: objectReadingHover.hovered && root.currentTool === "select" && !root.armedAsset
+                            ToolTip.delay: 650
+                            ToolTip.text: root.readingWidgetTitle(modelData) + "\n" + root.readingBindingText(modelData)
                             x: modelData.x
                             y: modelData.y
                             transform: Translate {
@@ -3094,50 +3233,11 @@ Rectangle {
                                 }
                             }
 
-                            // 实时几何 HUD：选中或拖拽中显示 x/y/w/h（绑定 widgetCard 视觉坐标，拖拽时实时更新）。
-                            // 专业编辑器标配（Figma/SCADA 通用），让「配属性/对齐」可见且可核对。
-                            // 注意：背景必须是 Row 的父级 Rectangle，不能放进 Row（positioner 会把背景当子项排布，
-                            // 与 anchors.fill 冲突导致背景塌缩——真机截图已证实此坑）。
-                            Rectangle {
-                                id: geomHud
-                                anchors.left: parent.left
-                                anchors.bottom: parent.top
-                                anchors.bottomMargin: 2
-                                width: hudRow.implicitWidth + 12
-                                height: 20
-                                radius: 10
-                                color: tokens.pageAccentPrimary
-                                opacity: 0.95
-                                visible: (root.selectedWidgetIndex === index) || (root.draggingWidgetIndex === index)
-                                z: 20
-                                Row {
-                                    id: hudRow
-                                    anchors.centerIn: parent
-                                    spacing: 8
-                                    Text {
-                                        text: "X " + Math.round(widgetCard.x)
-                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                    }
-                                    Text {
-                                        text: "Y " + Math.round(widgetCard.y)
-                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                    }
-                                    Text {
-                                        text: "W " + Math.round(widgetCard.width)
-                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                    }
-                                    Text {
-                                        text: "H " + Math.round(widgetCard.height)
-                                        color: HyTokens.textOnAccent; font.pixelSize: 10; font.bold: true; font.family: root.bodyFont
-                                    }
-                                }
-                            }
-
                             // #1177 C6：资产入口缺失时的诚实状态层——由编辑器统一绘制，
                             // 明确显示「预览未加载」与工业类型，杜绝纯白块冒充组件。
                             Rectangle {
                                 anchors.fill: parent
-                                anchors.bottomMargin: 42
+                                anchors.bottomMargin: effectiveAsset ? 0 : 42
                                 visible: !effectiveAsset || resolvedDesigner.length === 0
                                 radius: 8
                                 color: HyTokens.fillReadOnly
@@ -3160,146 +3260,6 @@ Rectangle {
                                         color: HyTokens.stateWarning
                                         font.pixelSize: 10
                                         font.family: root.bodyFont
-                                    }
-                                }
-                            }
-
-                            // #1177 C6：工业图元信息条——由编辑器统一绘制（不依赖资产预览内部
-                            // 布局）。双行展示正式工业类型 + 名称 + 设计态示例值，使每个图元
-                            // 在任何渲染状态下都可辨识，且明确标注设计态示例而非实时数据。
-                            Rectangle {
-                                id: widgetNameTag
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 1
-                                height: 40
-                                radius: 6
-                                color: HyTokens.authoredColor("surfacePanel")
-                                border.width: 1
-                                border.color: HyTokens.authoredColor("borderSubtle")
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
-                                    anchors.topMargin: 3
-                                    anchors.bottomMargin: 3
-                                    spacing: 1
-
-                                    Text {
-                                        id: typeLine
-                                        text: "工业组件 · 设计态示例"
-                                        // 命令式兜底：部分 delegate 在绑定求值时尚未拿到
-                                        // modelData，静态初值 + onCompleted 赋值保证一定有文字。
-                                        Component.onCompleted: typeLine.text = widgetCard.typeLabel + " · 设计态示例"
-                                        color: HyTokens.authoredColor("brandPrimary")
-                                        font.pixelSize: 10
-                                        font.family: HyTokens.fontFamily
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        id: nameLine
-                                        // 数值只在图元组件内部渲染一次；信息条不再追加 componentProperties.value，
-                                        // 否则会出现 1.3（工程静态值）与 1.28（组件内真实值）并存（审计报告 P0-7）。
-                                        text: String(modelData.displayLabel && String(modelData.displayLabel).length > 0
-                                                     ? modelData.displayLabel : "未命名图元")
-                                        color: HyTokens.authoredColor("textPrimary")
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        font.family: HyTokens.fontFamily
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        id: bindingLine
-                                        // 固定槽显示绑定目标标识符，不显示内部类型名或绑定条数。
-                                        property var bindings: (root.previewBindingModels && modelData)
-                                                               ? (root.previewBindingModels(modelData) || []) : []
-                                        text: bindings.length > 0
-                                              ? "← " + String((bindings[0] || {}).sourceRef || (bindings[0] || {}).source || "")
-                                              : "未绑定点位"
-                                        color: bindings.length > 0 ? HyTokens.authoredColor("textSecondary") : HyTokens.authoredColor("textDisabled")
-                                        font.pixelSize: 9
-                                        font.family: HyTokens.fontCodeFamily
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                }
-                            }
-
-
-                            // #1177 版本化模板：实例来源类型升级后，钉定快照的实例标记「待升级」并可在此升级。
-                            Text {
-                                anchors { right: parent.right; top: parent.top; rightMargin: 4; topMargin: 2 }
-                                visible: root.isWidgetDrifted(modelData)
-                                text: "类型已升级 · 待升级"
-                                color: tokens.pageWarningAmber
-                                font.pixelSize: 9
-                                font.family: root.bodyFont
-                            }
-                            // #1177 GUI 打磨：冻结态在画布与 modelInstances 一致——资产实例被「冻结」（inherit===false）时显示「冻结」徽标。
-                            Rectangle {
-                                anchors { left: parent.left; top: parent.top; leftMargin: 4; topMargin: 2 }
-                                visible: (modelData.inherit === false)
-                                width: 34; height: 16; radius: 8
-                                color: "transparent"; border.width: 1; border.color: tokens.pageAccentPrimary
-                                Text { anchors.centerIn: parent; text: "冻结"; color: tokens.pageAccentPrimary; font.pixelSize: 9; font.family: root.bodyFont }
-                            }
-                            RowLayout {
-                                // 冻结/升级是「版本化继承」动作，不是图元状态标签；上移到信息条
-                                // 上方，避免遮挡名称与数值（C6 白卡整改）。
-                                anchors { right: parent.right; bottom: parent.bottom; rightMargin: 4; bottomMargin: 46 }
-                                spacing: 4
-                                // #1177 版本化模板：资产实例可冻结/解冻——冻结后重载保留快照、免类型变更覆盖。
-                                Button {
-                                    id: pinButton
-                                    text: (modelData.inherit !== false) ? "冻结" : "解冻"
-                                    visible: !!effectiveAsset
-                                    Layout.preferredHeight: 22
-                                    Layout.preferredWidth: 48
-                                    padding: 0
-                                    ToolTip.text: "钉定/解除当前类型版本：冻结后不随类型定义升级而重算继承"
-                                    ToolTip.visible: hovered
-                                    ToolTip.delay: 500
-                                    onClicked: root.setWidgetPinned(modelData.id, modelData.inherit === false ? false : true)
-                                    background: Rectangle {
-                                        radius: 4
-                                        color: pinButton.hovered ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
-                                        border.width: 1
-                                        border.color: HyTokens.borderSubtle
-                                    }
-                                    contentItem: Text {
-                                        text: pinButton.text
-                                        color: HyTokens.selectedForeground(pinButton.hovered, HyTokens.textPrimary)
-                                        font.pixelSize: 9
-                                        font.family: root.bodyFont
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                    }
-                                }
-                                Button {
-                                    id: upgradeButton
-                                    text: "升级"
-                                    visible: root.isWidgetDrifted(modelData)
-                                    Layout.preferredHeight: 22
-                                    Layout.preferredWidth: 48
-                                    padding: 0
-                                    onClicked: root.upgradeWidgetToCurrentType(modelData.id)
-                                    background: Rectangle {
-                                        radius: 4
-                                        color: upgradeButton.hovered ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
-                                        border.width: 1
-                                        border.color: HyTokens.borderSubtle
-                                    }
-                                    contentItem: Text {
-                                        text: upgradeButton.text
-                                        color: HyTokens.selectedForeground(upgradeButton.hovered, HyTokens.textPrimary)
-                                        font.pixelSize: 9
-                                        font.family: root.bodyFont
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
                                     }
                                 }
                             }

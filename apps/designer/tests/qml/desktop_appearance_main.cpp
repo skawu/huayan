@@ -4,6 +4,8 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QQuickItem>
+#include <QQuickItemGrabResult>
+#include <QSignalSpy>
 #include <QQuickStyle>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -298,5 +300,194 @@ Item {
         }
     }
     check(QMetaObject::invokeMethod(hcProbe.get(),"restore"),"restore actual appearance provider after synthetic check");
+
+    // ZT98: a real editing task, not a skin sample. Read information and
+    // operate an existing thin status light and two independent pumps with
+    // the actual window, then place a real installed tank on a separate copy.
+    const auto readBytes=[](const QString &path){ QFile f(path); return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray(); };
+    const auto canvasNow=[&]() -> QObject* {
+        auto *host=root->findChild<QObject*>("pageHost");
+        return host ? host->property("item").value<QObject*>() : nullptr;
+    };
+    const auto openCanvasCopy=[&](const QString &name,const QString &path) {
+        const QString source=QStringLiteral(HUAYAN_SOURCE_ROOT)+"/examples/projects/"+name;
+        if (!QFile::copy(source,path)) return false;
+        if (!invoke(root,"openProjectAt",QVariant(path)) || !invoke(root,"activatePage",QVariant(QStringLiteral("canvas")))) return false;
+        QTest::qWait(450);
+        return root->property("currentProjectFilePath").toString()==path && root->property("projectReady").toBool();
+    };
+    const auto actualClick=[&](QQuickItem *item) {
+        if (!item || !item->isVisible() || !item->isEnabled()) return false;
+        const QPoint c=item->mapToScene(QPointF(item->width()/2,item->height()/2)).toPoint();
+        if (!QRect(QPoint(0,0),window->size()).contains(c)) return false;
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,c);
+        QTest::qWait(130);
+        return true;
+    };
+    const auto selectActual=[&](const QString &id) {
+        auto *card=findItem(findItem,window->contentItem(),"canvasWidget_"+id);
+        return actualClick(card) && root->property("selectedObjectId").toString()==id;
+    };
+    const auto rectInWindow=[](QQuickItem *item) {return item ? item->mapRectToScene(QRectF(0,0,item->width(),item->height())):QRectF();};
+    const auto stripContract=[&](const QString &expectedId,const QString &expectedType) {
+        QObject *c=canvasNow();
+        auto *strip=findItem(findItem,window->contentItem(),"canvasReadingStrip");
+        auto *title=findItem(findItem,window->contentItem(),"canvasReadingTitle");
+        auto *detail=findItem(findItem,window->contentItem(),"canvasReadingDetail");
+        auto *binding=findItem(findItem,window->contentItem(),"canvasReadingBinding");
+        auto *pin=findItem(findItem,window->contentItem(),"canvasReadingPin");
+        auto *view=c ? c->property("canvasViewportItem").value<QQuickItem*>() : nullptr;
+        auto *card=findItem(findItem,window->contentItem(),"canvasWidget_"+expectedId);
+        if (!strip || !title || !detail || !binding || !pin || !view || !card) return false;
+        const auto stripRect=rectInWindow(strip);
+        const auto scale=title->mapToScene(QPointF(1,0))-title->mapToScene(QPointF(0,0));
+        const bool text=title->property("text").toString().contains(expectedType)
+            && detail->property("text").toString().contains(QStringLiteral("非现场"));
+        const bool geometry=!stripRect.intersects(rectInWindow(view))
+            && stripRect.adjusted(-1,-1,1,1).contains(rectInWindow(binding))
+            && stripRect.adjusted(-1,-1,1,1).contains(rectInWindow(pin))
+            && std::abs(scale.x()-1.0)<0.001;
+        const auto font=detail->property("font").value<QFont>();
+        return text && geometry && font.pixelSize()>=12 && binding->isEnabled() && pin->isEnabled();
+    };
+    const auto bodyFor=[&](const QString &id) -> QQuickItem* {
+        auto *card=findItem(findItem,window->contentItem(),"canvasWidget_"+id);
+        auto *host=card ? findItem(findItem,card,"industrialComponentHost") : nullptr;
+        if (!host || !host->property("ready").toBool()) return nullptr;
+        for(auto *child:host->childItems())
+            if(auto *body=child->property("item").value<QQuickItem*>()) return body;
+        return nullptr;
+    };
+    const auto bodyImage=[&](const QString &id) {
+        auto *body=bodyFor(id);
+        if (!body) return QImage();
+        const auto grab=body->grabToImage(QSize(180,90));
+        if (!grab) return QImage();
+        if (grab->image().isNull()) {
+            QSignalSpy ready(grab.data(),&QQuickItemGrabResult::ready);
+            if (!ready.wait(2000) && grab->image().isNull()) return QImage();
+        }
+        return grab->image();
+    };
+    const QString zt98Evidence=qEnvironmentVariable("HUAYAN_CANVAS_READING_EVIDENCE_DIR");
+    const auto snap=[&](const QString &name) {
+        if (!zt98Evidence.isEmpty()) check(window->grabWindow().save(QDir(zt98Evidence).filePath(name+".png")),"ZT98 actual window capture");
+    };
+    window->resize(1920,1080);
+    const QString dual=dir.filePath("zt98-dual.hy");
+    if (!verify(openCanvasCopy("dual-pump-monitoring-canonical.hy",dual),"ZT98 open actual dual-pump engineering copy")) return 1;
+    auto *readingCanvas=canvasNow();
+    if (!verify(readingCanvas!=nullptr,"ZT98 real editing canvas loaded")) return 1;
+    const auto cleanBytes=readBytes(dual);
+    const auto cleanDocument=controller.editingDocument();
+    appearance.setDesired(QStringLiteral("Light"));
+    QTest::qWait(120);
+    check(!findItem(findItem,window->contentItem(),"canvasReadingBinding")->isEnabled(),"ZT98 empty selection has no stale action");
+    if (!verify(selectActual("status-motor"),"ZT98 actual pointer selects the thin status light")) return 1;
+    check(stripContract("status-motor",QStringLiteral("状态指示灯")),"ZT98 fixed readable context outside viewport for 58px authored status light");
+    auto *statusBody=bodyFor("status-motor");
+    auto *stateText=statusBody ? findItem(findItem,statusBody,"statusLightStateText") : nullptr;
+    check(stateText && stateText->isVisible() && !stateText->property("text").toString().isEmpty()
+        && rectInWindow(statusBody).contains(rectInWindow(stateText)),"ZT98 real industrial status text is present inside unobstructed body");
+    const int fit=readingCanvas->property("canvasZoom").toInt();
+    const QImage statusLight=bodyImage("status-motor");
+    check(!statusLight.isNull(),"ZT98 actual status asset body rendered");
+    snap("dual-light-fit");
+    appearance.setDesired(QStringLiteral("Dark")); QTest::qWait(150);
+    const QImage statusDark=bodyImage("status-motor");
+    check(stripContract("status-motor",QStringLiteral("状态指示灯")) && !statusDark.isNull() && statusDark==statusLight
+        && readingCanvas->property("canvasZoom").toInt()==fit,"ZT98 dark editor context changes but authored status body and zoom are identical");
+    snap("dual-dark-fit");
+    const auto screenContrast=[&]() {
+        auto *strip=findItem(findItem,window->contentItem(),"canvasReadingStrip");
+        auto *title=findItem(findItem,window->contentItem(),"canvasReadingTitle");
+        auto *detail=findItem(findItem,window->contentItem(),"canvasReadingDetail");
+        actualPair(title,"color",strip,"color","ZT98 actual selected reading title / surface");
+        actualPair(detail,"color",strip,"color","ZT98 actual reading detail / surface");
+    };
+    screenContrast();
+    check(invoke(hcProbe.get(),"apply",QVariant(palettes.first())),"ZT98 synthetic HC applies to actual selected strip");
+    QTest::qWait(60); screenContrast();
+    check(stripContract("status-motor",QStringLiteral("状态指示灯")) && bodyImage("status-motor")==statusLight,
+          "ZT98 synthetic HC preserves authored asset, geometry and readable context");
+    snap("dual-synthetic-hc");
+    check(QMetaObject::invokeMethod(hcProbe.get(),"restore"),"ZT98 restore actual theme; not Windows HC qualification");
+    QTest::qWait(80);
+    check(QMetaObject::invokeMethod(readingCanvas,"resetCanvas"),"ZT98 actual 100 percent view command");
+    QTest::qWait(100);
+    check(readingCanvas->property("canvasZoom").toInt()==100 && stripContract("status-motor",QStringLiteral("状态指示灯")),
+          "ZT98 100 percent view keeps independent reading controls");
+    snap("dual-dark-100");
+    check(QMetaObject::invokeMethod(readingCanvas,"fitCanvas"),"ZT98 return to fit for actual second object");
+    QTest::qWait(100);
+    if (!verify(selectActual("pump-01"),"ZT98 actual first pump pointer selection")) return 1;
+    const QImage pumpDark=bodyImage("pump-01");
+    check(stripContract("pump-01",QStringLiteral("工业泵")) && !pumpDark.isNull(),"ZT98 first pump real asset and non-scaled context");
+    appearance.setDesired(QStringLiteral("Light")); QTest::qWait(140);
+    check(bodyImage("pump-01")==pumpDark,"ZT98 old pump authored body unchanged by app theme");
+    if (!verify(selectActual("pump-02"),"ZT98 actual second independent pump pointer selection")) return 1;
+    check(stripContract("pump-02",QStringLiteral("工业泵")),"ZT98 second pump shows own context without stale first identity");
+    auto *pump1=findItem(findItem,window->contentItem(),"canvasWidget_pump-01");
+    if (!verify(pump1!=nullptr,"ZT98 real focusable first pump")) return 1;
+    pump1->forceActiveFocus(); QTest::keyClick(window,Qt::Key_Return); QTest::qWait(100);
+    check(root->property("selectedObjectId").toString()=="pump-01","ZT98 keyboard Enter selects same engineering object context");
+    check(controller.editingDocument()==cleanDocument && readBytes(dual)==cleanBytes && !root->property("projectDirty").toBool(),
+          "ZT98 theme, zoom, focus and selection are read-only engineering operations");
+    auto *bind=findItem(findItem,window->contentItem(),"canvasReadingBinding");
+    check(actualClick(bind) && root->property("selectedObjectId").toString()=="pump-01"
+        && (root->property("activeInspectorTab").toString()=="binding" || root->property("activePageId").toString()=="bindings"),
+        "ZT98 actual readable binding command preserves explicit selected identity");
+    check(invoke(root,"activatePage",QVariant(QStringLiteral("canvas"))),"ZT98 return to real canvas");
+    QTest::qWait(140);
+    if (!verify(selectActual("status-motor"),"ZT98 reselect status light for existing version operation")) return 1;
+    auto *pin=findItem(findItem,window->contentItem(),"canvasReadingPin");
+    check(actualClick(pin) && pin->property("text").toString()==QStringLiteral("解冻")
+        && !canvasNow()->property("selectedWidget").toMap().value("inherit").toBool(),"ZT98 actual freeze applies only to the selected real instance");
+    pin->forceActiveFocus(); QTest::keyClick(window,Qt::Key_Space); QTest::qWait(130);
+    check(pin->property("text").toString()==QStringLiteral("冻结")
+        && canvasNow()->property("selectedWidget").toMap().value("inherit").toBool(),"ZT98 keyboard Space unfreezes the same real instance");
+    QVariant zt98Saved;
+    if (!verify(QMetaObject::invokeMethod(root,"saveActivePage",Q_RETURN_ARG(QVariant,zt98Saved)) && zt98Saved.toBool(),"ZT98 save isolated copy after deliberate version actions")) return 1;
+
+    const QString tank=dir.filePath("zt98-tank.hy");
+    if (!verify(openCanvasCopy("tank-level-monitoring-canonical.hy",tank),"ZT98 actual separate non-pump engineering copy")) return 1;
+    const QByteArray tankBytes=readBytes(tank);
+    readingCanvas=canvasNow();
+    QVariantMap installedTank;
+    for(const QVariant &v:controller.assetCatalog().value("components").toList()){
+        const auto m=v.toMap(); if(m.value("id").toString()=="component.industrial.tank"){installedTank=m;break;}
+    }
+    if (!verify(!installedTank.isEmpty(),"ZT98 real installed tank catalog identity")) return 1;
+    installedTank.insert("fromAssetCatalog",true); installedTank.insert("catalogSource","installed");
+    installedTank.insert("displayName",QStringLiteral("储罐98"));
+    QVariant inserted;
+    if (!verify(QMetaObject::invokeMethod(readingCanvas,"insertCanvasComponent",Q_RETURN_ARG(QVariant,inserted),
+        Q_ARG(QVariant,QVariant(installedTank)),Q_ARG(QVariant,QVariant(1150)),Q_ARG(QVariant,QVariant(425))) && inserted.toBool(),
+        "ZT98 place genuine installed industrial tank in isolated copy")) return 1;
+    QTest::qWait(150);
+    const QString tankId=readingCanvas->property("selectedWidget").toMap().value("id").toString();
+    if (!verify(!tankId.isEmpty() && selectActual(tankId),"ZT98 actual pointer selects the new real tank")) return 1;
+    const auto authoredTank=controller.editingDocument(); const QImage tankLight=bodyImage(tankId);
+    check(stripContract(tankId,QStringLiteral("储罐")) && !tankLight.isNull(),"ZT98 genuine tank status and context visible");
+    appearance.setDesired(QStringLiteral("Dark")); QTest::qWait(140);
+    check(bodyImage(tankId)==tankLight && controller.editingDocument()==authoredTank && readBytes(tank)==tankBytes
+        && root->property("projectDirty").toBool(),"ZT98 tank body, authored geometry and unsaved engineering change survive theme");
+    snap("tank-dark-fit");
+    window->resize(1280,720); QTest::qWait(140);
+    check(stripContract(tankId,QStringLiteral("储罐")),"ZT98 1280 context actions remain wholly inside its non-overlay strip");
+    snap("tank-dark-1280");
+    window->resize(640,720); QTest::qWait(180);
+    check(stripContract(tankId,QStringLiteral("储罐")),"ZT98 compact 640 context actions remain wholly inside its non-overlay strip");
+    snap("tank-dark-640");
+    auto *compactDetail=findItem(findItem,window->contentItem(),"canvasReadingDetail");
+    if (!verify(compactDetail && compactDetail->property("activeFocusOnTab").toBool(),
+            "ZT98 compact elided detail is keyboard-focusable, not a mouse-only tooltip")) return 1;
+    compactDetail->forceActiveFocus(); QTest::qWait(100);
+    check(window->activeFocusItem()==compactDetail && compactDetail->property("font").value<QFont>().underline(),
+          "ZT98 actual keyboard focus visible on full-detail tooltip trigger");
+    snap("tank-dark-640-detail");
+    QTest::keyClick(window,Qt::Key_Tab); QTest::qWait(60);
+    check(window->activeFocusItem()==findItem(findItem,window->contentItem(),"canvasReadingBinding"),
+          "ZT98 Tab exits detail to real next binding command");
     return failures==0?0:1;
 }
