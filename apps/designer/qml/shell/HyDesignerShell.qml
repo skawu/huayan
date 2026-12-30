@@ -3,6 +3,8 @@
 import QtQuick
 import "../app/DesignerWorkbench.js" as Workbench
 import "../app/DesignerCatalogs.js" as Catalogs
+import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
+import "qrc:/apps/common/qml/components/status/HyStatusSemantics.js" as ModernStatusSemantics
 import "../app/DesignerRecentProjects.js" as Recent
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -1189,6 +1191,10 @@ ApplicationWindow {
         }
         const pageId = target.pageId
         const item = target.item
+        if (item && ModernPresentation.identity(item.type, item.assetId)) {
+            root.showStatus("新工业表现图元仅支持直接点位绑定，成员引用尚未启用")
+            return false
+        }
         if (!item || root.bindingSourceOccupied(item.bindingModels, prop)
                 || root.bindingSourceOccupied(item.bindings, prop)
                 || root.bindingSourceOccupied((root.objectBindings || {})[widgetId], prop)) {
@@ -1458,6 +1464,16 @@ ApplicationWindow {
             root.showStatus("绑定失败：所选图元已不存在或身份不唯一")
             return false
         }
+        const modern = ModernPresentation.identity(item.type, item.assetId)
+        if (modern) {
+            const validTarget = modern.type === "IndustrialMetricReadout" ? ["value", "status"].indexOf(tgt) >= 0 : tgt === "state"
+            if (!validTarget || (sourcePath && sourcePath !== "value")
+                    || (fallbackValue !== undefined && fallbackValue !== "" && fallbackValue !== null)) {
+                root.showStatus("新工业表现图元仅支持无回退值的直接点位绑定")
+                return false
+            }
+            fallbackValue = undefined
+        }
         if (root.bindingSourceOccupied(item.memberPresentationRefs, tgt)) {
             root.showStatus("该属性已关联模型成员，不能直接添加点位绑定。")
             return false
@@ -1577,6 +1593,13 @@ ApplicationWindow {
         const w = c.selectedWidget
         const ctrl = projectDocumentController
         if (!w || !ctrl) return
+        const modern = ModernPresentation.identity(w.type || w.componentType, w.assetId)
+        const modernError = root.modernDesignValueError(modern, field, value)
+        if (modernError) { root.showStatus(modernError); return }
+        if (field === "__appearance" && (modern || (value && ModernPresentation.identity(value.type, value.assetId)))) {
+            root.showStatus("新工业表现图元须从资产库独立添加，尚不支持旧图元迁移")
+            return
+        }
         const oid = String(w.id || "")
         if (oid.length === 0) return
         // 先把画布本地增删/拖拽结果同步进权威，避免属性编辑覆盖尚未提交的几何变更。
@@ -1645,7 +1668,8 @@ ApplicationWindow {
         for (let i = 0; i < comps.length; ++i) {
             const c = comps[i] || {}
             const t = String(c.type || "")
-            if (t.length === 0) continue
+            // New read-only forms are independent assets, not an existing object appearance migration.
+            if (t.length === 0 || ModernPresentation.identity(t, c.id)) continue
             out.push({
                 type: t,
                 label: String(c.name || c.id || t),
@@ -1820,6 +1844,14 @@ ApplicationWindow {
     // This is the design-property writer, distinct from the widget's title,
     // geometry and appearance commands. In particular properties.label must
     // not rename the widget or update any binding/fallback.
+    function modernDesignValueError(modern, field, value) {
+        if (!modern) return ""
+        if (field === "appearancePalette" && !ModernPresentation.palette(value)) return "工程表现配色无效，工程未修改"
+        if ((modern.type === "IndustrialStateBadge" && field === "state" || modern.type === "IndustrialMetricReadout" && field === "status")
+                && !ModernPresentation.stateChoices().some(choice => choice.value === value)) return "请选择有效的设计状态，工程未修改"
+        if (modern.type === "IndustrialStateBadge" && field === "showLabel" && typeof value !== "boolean") return "显示标签需要明确的是/否，工程未修改"
+        return ""
+    }
     function applyComponentDesignValue(identityKey, propertyId, value) {
         const current = root.bindingEditorTarget
         const canvas = root.inspectorCanvas()
@@ -1830,6 +1862,9 @@ ApplicationWindow {
         }
         const desc = root.inspectorPropertyRows(canvas.selectedWidget).find(function(d) { return d.id === propertyId })
         if (!desc || desc.conflict || (!desc.editable && !desc.bindable)) return false
+        const modern = ModernPresentation.identity(canvas.selectedWidget.type || canvas.selectedWidget.componentType, canvas.selectedWidget.assetId)
+        const modernError = root.modernDesignValueError(modern, propertyId, value)
+        if (modernError) { root.showStatus(modernError); return false }
         const ctrl = projectDocumentController
         if (!ctrl || !ctrl.hasEditingSession) return false
         if (typeof canvas.syncCanvasToController === "function") canvas.syncCanvasToController()
@@ -3533,6 +3568,8 @@ ApplicationWindow {
         case "component.industrial.valve": return equipment + "device-valve-industrial-neutral-candidate.svg"
         case "component.industrial.pipe": return thumbnails + "pipe.svg"
         case "component.industrial.metric-card": return thumbnails + "metric-card.svg"
+        case "component.industrial.metric-readout": return thumbnails + "metric-readout.svg"
+        case "component.industrial.state-badge": return thumbnails + "state-badge.svg"
         case "component.industrial.labeled-value": return thumbnails + "labeled-value.svg"
         case "component.industrial.status-light": return thumbnails + "status-light.svg"
         default: return ""
@@ -3548,7 +3585,10 @@ ApplicationWindow {
         for (let i = 0; i < components.length; ++i) {
             const c = components[i] || {}
             const id = String(c.id || "")
+            const modern = ModernPresentation.identity(c.type, id)
+            if (modern && !ModernPresentation.definitionMatches(modern, c)) continue
             if (id.length > 0) result.push({ id: id, label: String(c.name || c.label || id),
+                                            secondaryLabel: modern ? modern.englishName : "",
                                             previewUri: root.palettePreviewUri(id) })
         }
         return result
@@ -5973,6 +6013,14 @@ ApplicationWindow {
                                         readonly property bool boolType: ["bool","boolean"].indexOf(String(desc.valueType || "").toLowerCase()) >= 0
                                         readonly property bool mayEdit: targetKey.length > 0 && !desc.conflict && (desc.editable || desc.bindable)
                                         readonly property var currentSource: root.inspectorPropertySource(inspectorContainer.w, propId)
+                                        readonly property var modernIdentity: ModernPresentation.identity((inspectorContainer.w || {}).type, (inspectorContainer.w || {}).assetId)
+                                        readonly property bool paletteField: propId === "appearancePalette" && !!modernIdentity
+                                        readonly property bool stateField: !!modernIdentity && (modernIdentity.type === "IndustrialStateBadge" && propId === "state"
+                                            || modernIdentity.type === "IndustrialMetricReadout" && propId === "status")
+                                        readonly property var stateChoices: ModernPresentation.stateChoices()
+                                        readonly property var paletteChoices: root.asNativeArray(desc.options || []).filter(value => !!ModernPresentation.palette(value)).map(value => ({
+                                            value: value, label: value === "graphite" ? "石墨深色" : value === "light" ? "清晰浅色" : "高对比"
+                                        }))
                                         property string fieldError: ""
                                         // A delayed editingFinished must never target the
                                         // next selected widget with the previous edit.
@@ -5999,13 +6047,79 @@ ApplicationWindow {
                                             Loader {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 48
-                                                sourceComponent: fieldGroup.boolType ? boolDesignEditor : textDesignEditor
+                                                sourceComponent: (fieldGroup.paletteField || fieldGroup.stateField) ? modernDesignEditor : fieldGroup.boolType ? boolDesignEditor : textDesignEditor
                                             }
                                             Text {
                                                 visible: !!fieldGroup.desc.unit
                                                 text: fieldGroup.desc.unit || ""
                                                 color: HyTokens.textSecondary
                                                 font.pixelSize: HyTokens.fontSizeCaption
+                                            }
+                                        }
+                                        Component {
+                                            id: modernDesignEditor
+                                            ComboBox {
+                                                id: modernChoice
+                                                objectName: fieldGroup.paletteField ? "inspAppearancePalette" : "inspModernState-" + fieldGroup.propId
+                                                property string editKey: fieldGroup.targetKey
+                                                enabled: fieldGroup.mayEdit
+                                                implicitHeight: HyTokens.controlHeightMd
+                                                model: fieldGroup.paletteField ? fieldGroup.paletteChoices : fieldGroup.stateChoices
+                                                textRole: "label"
+                                                valueRole: "value"
+                                                currentIndex: {
+                                                    const v = fieldGroup.currentValue
+                                                    if (fieldGroup.paletteField) return fieldGroup.paletteChoices.findIndex(row => row.value === v)
+                                                    if (v === undefined || v === null || String(v) === "") return 0
+                                                    const state = ModernStatusSemantics.normalized(v)
+                                                    if (state === "unknown" && v !== "unknown") return -1
+                                                    return fieldGroup.stateChoices.findIndex(row => row.value === state)
+                                                }
+                                                displayText: currentIndex >= 0 ? currentText : (fieldGroup.paletteField ? "请选择有效配色" : "未识别状态 · 请选择")
+                                                Accessible.name: fieldGroup.paletteField ? "工程表现配色，与工作台主题独立" : "设计状态（非现场值，可用点位绑定）"
+                                                Accessible.description: fieldGroup.fieldError
+                                                palette.buttonText: HyTokens.textPrimary
+                                                palette.text: HyTokens.textPrimary
+                                                // Native ComboBox semantics; glyph and focus border follow the established desktop theme roles.
+                                                indicator: Text {
+                                                    objectName: "modernChoiceIndicator"
+                                                    x: modernChoice.width - width - HyTokens.spaceSm
+                                                    y: (modernChoice.height - height) / 2
+                                                    text: modernChoice.popup.visible ? "▴" : "▾"
+                                                    font.pixelSize: HyTokens.fontSizeBody
+                                                    color: HyTokens.textPrimary
+                                                    Accessible.ignored: true
+                                                }
+                                                delegate: ItemDelegate {
+                                                    id: modernOption
+                                                    required property int index
+                                                    required property var modelData
+                                                    width: modernChoice.width
+                                                    text: String(modernOption.modelData.label || "")
+                                                    highlighted: modernChoice.highlightedIndex === modernOption.index
+                                                    contentItem: Text {
+                                                        text: modernOption.text
+                                                        color: modernOption.highlighted ? HyTokens.selectionText : HyTokens.textPrimary
+                                                        font.pixelSize: HyTokens.fontSizeBody
+                                                        verticalAlignment: Text.AlignVCenter
+                                                    }
+                                                    background: Rectangle {
+                                                        color: modernOption.highlighted ? HyTokens.selectionBackground : HyTokens.surfacePanel
+                                                    }
+                                                }
+                                                background: Rectangle {
+                                                    radius: HyTokens.radiusSm
+                                                    color: HyTokens.surfacePanel
+                                                    border.width: modernChoice.activeFocus || modernChoice.popup.visible || fieldGroup.fieldError.length ? HyTokens.focusRingWidth : 1
+                                                    border.color: fieldGroup.fieldError.length ? HyTokens.stateCritical
+                                                        : (modernChoice.activeFocus || modernChoice.popup.visible ? HyTokens.borderFocus : HyTokens.borderStrong)
+                                                }
+                                                onActiveFocusChanged: if (activeFocus) editKey = fieldGroup.targetKey
+                                                onPressedChanged: if (pressed && !popup.visible) editKey = fieldGroup.targetKey
+                                                onActivated: function(index) {
+                                                    const choice = modernChoice.model[index]
+                                                    if (choice) fieldGroup.submitValue(editKey, choice.value)
+                                                }
                                             }
                                         }
                                         Component {

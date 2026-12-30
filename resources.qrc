@@ -17,6 +17,12 @@
         <file alias="apps/designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
         <!-- ② 模型驱动看板：builtin 资产构件（指标卡 / 水泵）的设计时预览与运行态，
              经 tagManager 做标签实时绑定（HyComponentHost 透传 bindingModels）。 -->
+        <file alias="huayan/designer/components/HyIndustrialMetricReadoutPreview.qml">apps/designer/qml/components/industrial/HyIndustrialMetricReadoutPreview.qml</file>
+        <file alias="huayan/designer/components/HyIndustrialStateBadgePreview.qml">apps/designer/qml/components/industrial/HyIndustrialStateBadgePreview.qml</file>
+        <file>apps/common/qml/components/presentation/HyModernPresentation.js</file>
+        <file>apps/common/qml/components/presentation/HyModernStateMark.qml</file>
+        <file>apps/common/qml/components/display/HyIndustrialMetricReadout.qml</file>
+        <file>apps/common/qml/components/status/HyIndustrialStateBadge.qml</file>
         <file alias="huayan/designer/components/HyIndustrialMetricCardPreview.qml">apps/designer/qml/components/industrial/HyIndustrialMetricCardPreview.qml</file>
         <file alias="huayan/runtime/components/HyIndustrialMetricCardRuntime.qml">apps/designer/qml/components/industrial/HyIndustrialMetricCardRuntime.qml</file>
         <file alias="huayan/designer/components/HyIndustrialPumpPreview.qml">apps/designer/qml/components/industrial/HyIndustrialPumpPreview.qml</file>
@@ -376,6 +382,8 @@
         <file>assets/primitives/industrial-assets/catalog.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-pump.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-metric-card.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-metric-readout.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-state-badge.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-tank.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-valve.json</file>
         <file>assets/primitives/industrial-assets/components/component.industrial-pipe.json</file>
@@ -427,6 +435,8 @@
         <file>assets/primitives/devices/fluid/device-valve-industrial-neutral-candidate.svg</file>
         <file alias="assets/primitives/industrial-assets/thumbnails/pipe.svg">assets/primitives/industrial-thumbnails/pipe.svg</file>
         <file alias="assets/primitives/industrial-assets/thumbnails/metric-card.svg">assets/primitives/industrial-thumbnails/metric-card.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/metric-readout.svg">assets/primitives/industrial-thumbnails/metric-readout.svg</file>
+        <file alias="assets/primitives/industrial-assets/thumbnails/state-badge.svg">assets/primitives/industrial-thumbnails/state-badge.svg</file>
         <file alias="assets/primitives/industrial-assets/thumbnails/labeled-value.svg">assets/primitives/industrial-thumbnails/labeled-value.svg</file>
         <file alias="assets/primitives/industrial-assets/thumbnails/status-light.svg">assets/primitives/industrial-thumbnails/status-light.svg</file>
         <file>assets/primitives/devices/fluid/device-reducer.svg</file>

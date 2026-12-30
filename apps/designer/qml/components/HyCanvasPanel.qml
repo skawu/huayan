@@ -8,6 +8,7 @@ import "../components" as DesignerComponents
 import "../../../common/qml/theme" as SharedTokens
 import "../app/CanvasGeometry.js" as Geometry
 import "../app/DesignerCatalogs.js" as Catalogs
+import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 
 Rectangle {
     property var tokens: SharedTokens.HySharedDesignTokens
@@ -187,6 +188,8 @@ Rectangle {
         case "IndustrialPump": return "工业泵"
         case "IndustrialMetricCard": return "指标卡"
         case "IndustrialStatusLight": return "状态指示灯"
+        case "IndustrialMetricReadout": return "工业指标读数"
+        case "IndustrialStateBadge": return "工业状态徽标"
         case "IndustrialLabeledValue": return "标签数值"
         case "IndustrialTank": return "储罐"
         case "IndustrialValve": return "阀门"
@@ -1141,6 +1144,16 @@ Rectangle {
     function addCanvasWidget(label, x, y, objectId, widgetInfo) {
         const info = widgetInfo || {}
         const isAsset = !!info.fromAssetCatalog
+        const modern = ModernPresentation.identity(info.type, info.id || info.assetId)
+        if (modern) {
+            const catalog = projectDocumentController ? projectDocumentController.assetCatalog() : ({})
+            const exact = (catalog.components || []).filter(c => ModernPresentation.definitionMatches(modern, c))
+            if (!isAsset || info.catalogSource !== "installed" || !ModernPresentation.definitionMatches(modern, info)
+                    || exact.length !== 1) {
+                root.showStatus("新工业表现图元身份或安装目录不可验证，工程未修改")
+                return false
+            }
+        }
         const size = info.defaultSize || {}
         const srcProps = info.defaultProperties || {}
         const mergedProps = Object.assign({}, srcProps)
@@ -1154,9 +1167,14 @@ Rectangle {
             if (eff.bindingModels && eff.bindingModels.length) effectiveBindings = eff.bindingModels
         }
         const _uri = info.designerEntryUri || ""
-        if (mergedProps.title === undefined) mergedProps.title = (info.displayName || info.type || "资产组件")
-        // 按 catalog 预览类型补齐设计态默认量（快照不携带 defaultProperties）。
-        if (_uri.indexOf("HyIndustrialPumpPreview") >= 0) {
+        if (!modern && mergedProps.title === undefined) mergedProps.title = (info.displayName || info.type || "资产组件")
+        // 新表现类型直接消费可信定义的显式默认属性，不注入模拟读数或通用 body。
+        if (modern) {
+            const catalog = projectDocumentController.assetCatalog()
+            const def = (catalog.components || []).find(c => ModernPresentation.definitionMatches(modern, c))
+            for (const key of Object.keys(def.defaultProperties || {}))
+                if (mergedProps[key] === undefined) mergedProps[key] = def.defaultProperties[key]
+        } else if (_uri.indexOf("HyIndustrialPumpPreview") >= 0) {
             if (mergedProps.running === undefined) mergedProps.running = true
             if (mergedProps.fault === undefined) mergedProps.fault = false
             if (mergedProps.pressure === undefined) mergedProps.pressure = 0.42
@@ -1358,6 +1376,20 @@ Rectangle {
     // selectedWidgetIndex 定位——否则“选中A→编辑A→切到B/重排/删除→A 的迟到提交”会把
     // A 的编辑误写到 B。对象已删除/不存在时拒绝写入（过期代理 fail-closed）。
     function bindingTargetsForWidget(w) {
+        const modern = ModernPresentation.identity(w.type || w.componentType, w.assetId)
+        if (modern) {
+            // The new asset's read-only target contract is derived from its exact
+            // installed definition, not the old default-binding/instance cache.
+            if (!ModernPresentation.designItemMatches(modern, w)
+                    || typeof projectDocumentController === "undefined" || !projectDocumentController) return []
+            const catalog = projectDocumentController.assetCatalog() || {}
+            const matches = (catalog.components || []).filter(c => ModernPresentation.definitionMatches(modern, c))
+            if (matches.length !== 1) return []
+            const ids = root.readList(matches[0].bindablePropertyIds, "bindablePropertyIds")
+            return ids.valid && ids.present && ids.value.every(function(id,i,all) {
+                return typeof id === "string" && id.length > 0 && all.indexOf(id) === i
+            }) ? ids.value : []
+        }
         const old = root.readList(w.bindableProperties, "bindableProperties")
         const legacy = old.valid ? old.value : []
         // 历史内置资产只读编辑投影，不修改锁定版本或工程自定义类型。
@@ -1907,6 +1939,22 @@ Rectangle {
                         componentType: w.componentType || "",
                         component: null, version: String(w.sourceVersion || ""), error: "" }
         const sourceVersion = String(w.sourceVersion || "")
+        const modern = ModernPresentation.identity(w.type || w.componentType, w.assetId)
+        if (modern) {
+            const catalog = typeof projectDocumentController !== "undefined" && projectDocumentController
+                ? projectDocumentController.assetCatalog() : ({})
+            const candidates = (catalog.components || []).filter(c => String(c.id || "") === modern.id && String(c.version || "") === modern.version)
+            if (ModernPresentation.designItemMatches(modern, w) && candidates.length === 1
+                    && ModernPresentation.definitionMatches(modern, candidates[0])) {
+                root.clearAssetDiagnostic(w)
+                return { designer: modern.designer, runtime: modern.runtime, isAsset: true,
+                    assetId: modern.id, componentType: modern.type, resolvedVersion: modern.version,
+                    component: candidates[0], version: modern.version, error: "" }
+            }
+            const reason = "新工业表现图元身份/版本不一致或缺少已验证资产，禁止回退"
+            root.recordAssetDiagnostic(w, reason)
+            return Object.assign({}, empty, { designer: "", runtime: "", isAsset: true, component: null, error: reason })
+        }
         if (w.fromAssetCatalog === true && sourceVersion.length > 0
                 && !root.isProjectComponent(w)) {
             // 安装/外部锁定资产按 assetId + sourceVersion 精确解析；工程内用户类型

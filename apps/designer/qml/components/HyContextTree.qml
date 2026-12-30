@@ -922,6 +922,7 @@ Rectangle {
                     const query = root.assetSearchQuery.trim().toLocaleLowerCase()
                     return (root.insertableAssets || []).filter(function (a) {
                         return !query || String(a.label || "").toLocaleLowerCase().indexOf(query) >= 0
+                               || String(a.secondaryLabel || "").toLocaleLowerCase().indexOf(query) >= 0
                                || String(a.id || "").toLocaleLowerCase().indexOf(query) >= 0
                     })
                 }
@@ -929,6 +930,7 @@ Rectangle {
                     required property var modelData
                     objectName: "assetTreeRow-" + String(modelData.id || "")
                     label: modelData.label || modelData.id
+                    meta: modelData.secondaryLabel || ""
                     previewSource: modelData.previewUri || ""
                     implicitHeight: 42
                     onRowClicked: root.assetActivated(String(modelData.id || ""))
