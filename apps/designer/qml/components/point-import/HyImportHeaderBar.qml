@@ -4,234 +4,36 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Huayan.DesignSystem 1.0
 
-import "../../../../common/qml/theme" as SharedTokens
-Rectangle {
-    property var tokens: SharedTokens.HySharedDesignTokens
-    // #1177 新建点位：本组件只发用户意图，工程事实写入由宿主壳执行。
-    signal newPointRequested()
-    // 真实点位定义数量（由宿主注入），不再显示硬编码示例计数。
-    property int pointCount: 0
+// The canonical point workbench owns the real filter and create intent.
+// Unsupported bulk import/delete are not deceptively clickable.
+ColumnLayout {
     id: root
-    Layout.fillWidth: true
-    implicitHeight: 80
-    color: HyTokens.surfacePanel
-    border.width: 1
-    border.color: HyTokens.borderSubtleLight
-
-    ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 12
-        spacing: 8
-
-        // ── Row 1: Title + action buttons ──
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            Label {
-                text: "点位定义（" + root.pointCount + "）"
-                color: HyTokens.textPrimary
-                font.pixelSize: 18
-                font.bold: true
-                font.family: HyTokens.fontFamily
-            }
-
-            Item { Layout.fillWidth: true }
-
-            // "新建点位" button
-            Rectangle {
-                implicitWidth: 88
-                implicitHeight: 32
-                radius: 4
-                color: hoverArea1.containsMouse ? tokens.pageAccentPrimary : HyTokens.brandPrimary
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "新建点位"
-                    color: HyTokens.textOnAccent
-                    font.pixelSize: 13
-                    font.family: HyTokens.fontFamily
-                }
-
-                MouseArea {
-                    id: hoverArea1
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.newPointRequested()
-                }
-            }
-
-            // "从文件导入" button
-            Rectangle {
-                implicitWidth: 88
-                implicitHeight: 32
-                radius: 4
-                color: hoverArea2.containsMouse ? tokens.pageAccentPrimary : HyTokens.brandPrimary
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "从文件导入"
-                    color: HyTokens.textOnAccent
-                    font.pixelSize: 13
-                    font.family: HyTokens.fontFamily
-                }
-
-                MouseArea {
-                    id: hoverArea2
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                }
-            }
-
-            // "删除所选" button (danger)
-            Rectangle {
-                implicitWidth: 88
-                implicitHeight: 32
-                radius: 4
-                color: hoverArea3.containsMouse ? tokens.colorDanger : HyTokens.stateCritical
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "删除所选"
-                    color: HyTokens.textOnAccent
-                    font.pixelSize: 13
-                    font.family: HyTokens.fontFamily
-                }
-
-                MouseArea {
-                    id: hoverArea3
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                }
-            }
+    property int pointCount: 0
+    property string searchText: ""
+    property string typeFilter: ""
+    property var availableTypes: []
+    property bool canCreate: false
+    property bool canReturn: false
+    signal newPointRequested()
+    signal returnRequested()
+    spacing: HyTokens.spaceSm
+    RowLayout {
+        Layout.fillWidth:true
+        Label { Layout.fillWidth:true; text:"工程点位（"+root.pointCount+"）"; color:HyTokens.textPrimary; font.pixelSize:18; font.bold:true }
+        Label { text:"设计期 · 无现场值"; color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeCaption }
+    }
+    Flow {
+        Layout.fillWidth:true; Layout.preferredHeight:implicitHeight; spacing:6
+        HyButton { objectName:"newEngineeringPointButton"; text:"新建点位"; enabled:root.canCreate; onClicked:root.newPointRequested() }
+        TextField { objectName:"pointSearchField"; width:Math.min(220,parent.width); placeholderText:"搜索点位 / 描述 / 单位"; text:root.searchText; onTextEdited:root.searchText=text }
+        ComboBox {
+            objectName:"pointTypeFilter"
+            width:Math.min(135,parent.width)
+            model:[{key:"",name:"全部类型"}].concat(root.availableTypes.map(function(t){return {key:t,name:t}}))
+            textRole:"name"; valueRole:"key"
+            currentIndex:Math.max(0,model.findIndex(function(d){return d.key===root.typeFilter}))
+            onActivated:function(i){root.typeFilter=model[i].key}
         }
-
-        // ── Row 2: Filter bar ──
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
-
-            // Type dropdown
-            Rectangle {
-                implicitWidth: 140
-                implicitHeight: 30
-                radius: 4
-                color: HyTokens.textOnAccent
-                border.width: 1
-                border.color: HyTokens.borderSubtleLight
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 6
-
-                    Text {
-                        text: "点位类型"
-                        color: HyTokens.textSecondary
-                        font.pixelSize: 12
-                        font.family: HyTokens.fontFamily
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        text: "\u25BC"
-                        color: HyTokens.textSecondary
-                        font.pixelSize: 10
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                }
-            }
-
-            // Category dropdown
-            Rectangle {
-                implicitWidth: 140
-                implicitHeight: 30
-                radius: 4
-                color: HyTokens.textOnAccent
-                border.width: 1
-                border.color: HyTokens.borderSubtleLight
-
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
-                    spacing: 6
-
-                    Text {
-                        text: "所属分类"
-                        color: HyTokens.textSecondary
-                        font.pixelSize: 12
-                        font.family: HyTokens.fontFamily
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        text: "\u25BC"
-                        color: HyTokens.textSecondary
-                        font.pixelSize: 10
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                }
-            }
-
-            // Search input
-            Rectangle {
-                implicitWidth: 220
-                implicitHeight: 30
-                radius: 4
-                color: HyTokens.textOnAccent
-                border.width: 1
-                border.color: HyTokens.borderSubtleLight
-
-                Text {
-                    anchors {
-                        verticalCenter: parent.verticalCenter
-                        left: parent.left
-                        leftMargin: 10
-                    }
-                    text: "搜索名称/编号..."
-                    color: tokens.colorTextPrimary
-                    font.pixelSize: 12
-                    font.family: HyTokens.fontFamily
-                }
-            }
-
-            // "查询" button
-            Rectangle {
-                implicitWidth: 64
-                implicitHeight: 30
-                radius: 4
-                color: queryHover.containsMouse ? tokens.pageAccentPrimary : HyTokens.brandPrimary
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "查询"
-                    color: HyTokens.textOnAccent
-                    font.pixelSize: 13
-                    font.family: HyTokens.fontFamily
-                }
-
-                MouseArea {
-                    id: queryHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                }
-            }
-        }
+        HyButton { objectName:"pointReturnDataWorkbenchButton"; text:"返回数据工位"; visible:root.canReturn; variant:"secondary"; onClicked:root.returnRequested() }
     }
 }

@@ -47,7 +47,7 @@ ApplicationWindow {
     palette.toolTipText: HyTokens.textPrimary
     // #1177 P0-B：进程退出前保护——存在未保存修改且未获准关闭时，拦截关闭并弹出 保存/放弃/取消 确认。
     onClosing: function(close) {
-        if (!root._allowClose && root.currentProject && root.currentProject.projectId && root.projectDirty) {
+        if (!root._allowClose && root.confirmProjectTransitionNeeded()) {
             close.accepted = false
             root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
         }
@@ -388,11 +388,64 @@ ApplicationWindow {
     }
     // 成员连接配置弹窗的未提交输入同样只属于当前编辑会话，不写工程权威。
     property var connectionEditDrafts: ({})
+    // Only temporary data-workbench inputs; the controller remains the sole document authority.
+    property var dataSourceWorkbenchDraft: ({})
+    function dataWorkbenchIdentity() {
+        return JSON.stringify([String((root.currentProject || {}).projectId || ""),
+                               String(root.currentProjectFilePath || ""), root.bindingDocumentGeneration])
+    }
+    function dataWorkbenchContextMatches(context) {
+        return root.projectReady && context && context.identity === root.dataWorkbenchIdentity()
+    }
+    property var dataPointReturnTarget: ({})
+    function openDataWorkbenchPoint(pointId, title, returnKind, connectionId, objectId) {
+        if (!root.projectReady || !pointId) return false
+        root.dataPointReturnTarget = {identity:root.dataWorkbenchIdentity(), kind:returnKind, pointId:String(pointId),
+                                      connectionId:connectionId || "", objectId:objectId || ""}
+        return root.activateObjectTabWithFocus("point",pointId,"tags",title,"",true)
+    }
+    function returnFromDataPoint() {
+        const st = root.dataPointReturnTarget || {}
+        if (!root.dataWorkbenchContextMatches(st) || root.typedSelection.resourceKind !== "point"
+                || root.typedSelection.resourceId !== st.pointId) return false
+        if (st.kind === "connection" && st.connectionId && st.objectId)
+            return root.activateObjectTabWithFocus("connection",st.connectionId,"dataSources","",st.objectId,true)
+        const source = root.sourceWorkbenchState()
+        if (source.selectedId)
+            return root.activateObjectTabWithFocus("dataSource",source.selectedId,"dataSources",
+                                                  root.objectDisplayName("dataSource",source.selectedId),"",true)
+        return root.activatePage("dataSources")
+    }
+    function sourceWorkbenchState() {
+        const s = root.dataSourceWorkbenchDraft || {}
+        return root.dataWorkbenchContextMatches(s) ? s : ({})
+    }
+    readonly property bool unappliedSourceBatch: (root.sourceWorkbenchState().changes || []).length > 0
+    function confirmProjectTransitionNeeded() {
+        return !!(root.currentProject && root.currentProject.projectId
+                 && (root.projectDirty || root.unappliedSourceBatch))
+    }
+    function storeSourceWorkbenchState(state) {
+        if (root.dataWorkbenchContextMatches(state)) root.dataSourceWorkbenchDraft = state
+    }
+    function commitDataSourceWorkbench(changes, context) {
+        const ctrl = projectDocumentController
+        if (!root.dataWorkbenchContextMatches(context) || !ctrl || !ctrl.hasEditingSession)
+            return ({ok: false, message: "工程编辑会话已变化，请重新预览"})
+        const result = ctrl.commitEditingDataSourceChanges(changes, context.revision)
+        if (result.ok && result.changed) {
+            root.projectDirty = true
+            root.refreshProjectStructure()
+            root.showStatus("数据源批量定义已修改，保存工程后写入文件")
+        }
+        return result
+    }
     function saveConnectionEditDraft(connectionId, context, sourceId, tagPath) {
         const id = String(connectionId || "")
         if (!id || !root.projectReady) return
         const drafts = Object.assign({}, root.connectionEditDrafts)
-        const key = root.parameterDraftKey(id)
+        const key = JSON.stringify([root.dataWorkbenchIdentity(), id])
+        if (context && context.connectionId && !root.dataWorkbenchContextMatches(context)) return
         if (!context || !context.connectionId) delete drafts[key]
         else drafts[key] = {
             context: Object.assign({}, context),
@@ -403,7 +456,7 @@ ApplicationWindow {
     }
     function connectionEditDraft(connectionId) {
         const drafts = root.connectionEditDrafts || {}
-        const d = drafts[root.parameterDraftKey(connectionId)]
+        const d = drafts[JSON.stringify([root.dataWorkbenchIdentity(), String(connectionId || "")])]
         return d ? Object.assign({}, d) : ({})
     }
     function clearConnectionEditDraft(connectionId) {
@@ -779,7 +832,7 @@ ApplicationWindow {
             root.activatePage("welcome")
             return true
         }
-        if (root.projectDirty) {
+        if (root.confirmProjectTransitionNeeded()) {
             root.openConfirm = { active: true, action: "close", filePath: "", label: "", needConfirm: true }
             return false
         }
@@ -1215,6 +1268,11 @@ ApplicationWindow {
     // its original unique-widget requirement across the whole document.
     property var bindingEditorContext: null
     property int bindingDocumentGeneration: 0
+    onBindingDocumentGenerationChanged: {
+        root.dataSourceWorkbenchDraft = ({})
+        root.connectionEditDrafts = ({})
+        root.dataPointReturnTarget = ({})
+    }
     // Session-only forms, never engineering data or serialized preferences.
     property var bindingFormDrafts: ({})
     property int bindingFormDiscardEpoch: 0
@@ -1958,7 +2016,7 @@ ApplicationWindow {
     // 当前会话的工业模型 baseline/dirty。必须先获得本次保存/放弃/取消确认，
     // 取消不得创建半成品工程或破坏旧会话。
     function createFromTemplate(key, name) {
-        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+        if (root.confirmProjectTransitionNeeded()) {
             root._pendingTemplateKey = String(key || "")
             root._pendingTemplateName = (name && String(name).trim()) ? String(name).trim() : ""
             root.openConfirm = {
@@ -2725,6 +2783,10 @@ ApplicationWindow {
         return true
     }
     function saveActivePage() {
+        if (root.unappliedSourceBatch) {
+            root.showStatus("有未应用的数据源批次：请先预览并应用，或明确撤销草稿，再保存工程")
+            return false
+        }
         if (root.ambiguousBindingOverlayId()) {
             root.showStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改")
             return false
@@ -2935,7 +2997,7 @@ ApplicationWindow {
         // 恢复策略绑定到本次打开请求；所有取消/失败路径统一清理，避免污染后续普通打开。
         root.openConfirm = {
             active: true, action: "open", filePath: filePath, label: filePath,
-            needConfirm: !!(root.currentProject && root.currentProject.projectId && root.projectDirty),
+            needConfirm: root.confirmProjectTransitionNeeded(),
             restoreContext: true
         }
         return root._doPendingOpen()
@@ -2951,7 +3013,7 @@ ApplicationWindow {
         }
         root.openConfirm = {
             active: true, action: "open", filePath: rec.path, label: rec.path,
-            needConfirm: !!(root.currentProject && root.currentProject.projectId && root.projectDirty),
+            needConfirm: root.confirmProjectTransitionNeeded(),
             restoreContext: true, expectedRecentId: String(rec.projectId)
         }
         return root._doPendingOpen()
@@ -2961,7 +3023,7 @@ ApplicationWindow {
         if (!projectDocumentController || !filePath) return false
         root.openConfirm = {
             active: true, action: "open", filePath: filePath, label: filePath,
-            needConfirm: !!(root.currentProject && root.currentProject.projectId && root.projectDirty),
+            needConfirm: root.confirmProjectTransitionNeeded(),
             restoreContext: false
         }
         return root._doPendingOpen()
@@ -2979,7 +3041,7 @@ ApplicationWindow {
     // #1177 P0-B：新建工程入口（受未保存修改保护）。dirty 时先进入 保存/放弃/取消 确认，
     // 不调用 createAndOpenNewProject 绕过保护；仅在确认后才真正新建。
     function requestNewProject(name) {
-        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+        if (root.confirmProjectTransitionNeeded()) {
             root._pendingNewName = name || "未命名工程"
             root.openConfirm = { active: true, action: "new", filePath: "", label: root._pendingNewName }
             return false
@@ -2989,7 +3051,7 @@ ApplicationWindow {
     }
     // #1177 P0-B：进程退出前保护。dirty 时先进入 保存/放弃/取消 确认；onClosing 亦会触发本确认。
     function requestExit() {
-        if (root.currentProject && root.currentProject.projectId && root.projectDirty) {
+        if (root.confirmProjectTransitionNeeded()) {
             root.openConfirm = { active: true, action: "exit", filePath: "", label: "" }
             return false
         }
@@ -3013,6 +3075,7 @@ ApplicationWindow {
     }
     // #1177 P0-B Task1：用户选择「保存」→ 先保存当前工程；只有保存确实成功才执行待定动作，否则保留原工程并报错。
     function confirmOpenSave() {
+        if (root.unappliedSourceBatch) return false
         const pending = root.openConfirm
         const act = pending.action
         const f = pending.filePath
@@ -3675,7 +3738,10 @@ ApplicationWindow {
                 else if ("selectedId" in item) item.selectedId = id
                 root.activeScreenId = id
             } else if (kind === "dataSource" || kind === "point" || kind === "connection") {
-                if (kind === "dataSource" && "selectedId" in item) item.selectedId = id
+                if (kind === "dataSource") {
+                    if (typeof item.focusDataSource === "function") item.focusDataSource(id)
+                    else if ("selectedId" in item) item.selectedId = id
+                }
                 if (kind === "point" && typeof item.focusPoint === "function") item.focusPoint(id)
                 if (kind === "connection" && typeof item.focusConnection === "function") {
                     const session = root.objectTabs.find(function(t) { return t.key === expectedKey })
@@ -4557,7 +4623,10 @@ ApplicationWindow {
                 validationWarnings: root.validationWarnings
                 projectPages: root.realProjectPages
                 projectTags: root.projectTags
-                dataSources: root.realDataSources
+                // Tree names are a presentation of the real source label, not a UUID.
+                dataSources: root.realDataSources.map(function(d) {
+                    return Object.assign({},d,{name:String(d.label || "未命名数据源")})
+                })
                 modelObjects: root.modelObjects
                 activeEditorSession: root.activeEditorSession
                 typedSelection: root.typedSelection
@@ -6200,7 +6269,9 @@ ApplicationWindow {
             Text {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                text: root.openConfirm.action === "open"
+                text: root.unappliedSourceBatch
+                    ? "当前工程有未应用的数据源批次。取消后可预览并应用或撤销；放弃会丢弃当前未保存的工程修改和批次草稿。"
+                    : root.openConfirm.action === "open"
                     ? ("工程「" + (root.openConfirm.label || "其他工程") + "」有未保存的修改。是否在打开前保存？")
                     : (root.openConfirm.action === "new"
                         ? "当前工程有未保存的修改。是否在新建工程前保存？"
@@ -6219,10 +6290,11 @@ ApplicationWindow {
                 spacing: 12
                 Button {
                     objectName: "openConfirmSave"
+                    enabled: !root.unappliedSourceBatch
                     text: "保存"
                     font.family: HyTokens.fontFamily
-                    background: Rectangle { color: HyTokens.brandPrimary; radius: HyTokens.radiusSm }
-                    contentItem: Text { text: "保存"; color: HyTokens.textOnAccent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
+                    background: Rectangle { color: root.unappliedSourceBatch ? HyTokens.surfacePanelAlt : HyTokens.brandPrimary; radius: HyTokens.radiusSm }
+                    contentItem: Text { text: "保存"; color: root.unappliedSourceBatch ? HyTokens.textSecondary : HyTokens.textOnAccent; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; font.family: HyTokens.fontFamily }
                     onClicked: root.confirmOpenSave()
                 }
                 Button {

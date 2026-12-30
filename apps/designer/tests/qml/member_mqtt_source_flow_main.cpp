@@ -102,7 +102,7 @@ int main(int argc, char* argv[])
     eng::invokeBool(window, "activatePage", QVariant(QStringLiteral("dataSources")));
     QTest::qWait(400);
     QObject* editorObj = window->findChild<QObject*>(QStringLiteral("memberConnectionEditor"));
-    QObject* dataPage = editorObj ? editorObj->parent() : nullptr;
+    QObject* dataPage = window->findChild<QObject*>(QStringLiteral("dataEngineeringWorkbench"));
     if (dataPage) dataPage->setProperty("dataSection", QStringLiteral("connections"));
     QTest::qWait(150);
     QVariant rowsVar;

@@ -223,6 +223,8 @@ int main(int argc, char* argv[])
         const bool invoked = p13 && QMetaObject::invokeMethod(
             p13, "addSource", Qt::DirectConnection, Q_RETURN_ARG(QVariant, createdId));
         const QString id = createdId.toString();
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTest::qWait(80);
         const bool renamed = !id.isEmpty() && eng::invokeBoolArgs(
             p13, "updateField", QVariantList{id, QStringLiteral("label"),
                 QStringLiteral("主泵 MQTT")});
@@ -230,12 +232,19 @@ int main(int argc, char* argv[])
             p13, "updateField", QVariantList{id, QStringLiteral("config.host"),
                 QStringLiteral("broker.example")});
         const int revisionBeforeInvalid = controller.editingRevision();
-        const bool invalidRejected = !id.isEmpty() && !eng::invokeBoolArgs(
+        const bool invalidStaged = !id.isEmpty() && eng::invokeBoolArgs(
             p13, "updateField", QVariantList{id, QStringLiteral("config.port"),
                 QStringLiteral("70000")});
+        const bool invalidRejected = invalidStaged && !eng::invokeBoolArgs(p13, "previewChanges", {})
+            && !eng::invokeBoolArgs(p13, "confirmBatch", {});
         const bool invalidKeptRevision = controller.editingRevision() == revisionBeforeInvalid;
         const bool enabled = !id.isEmpty() && eng::invokeBoolArgs(
-            p13, "updateField", QVariantList{id, QStringLiteral("enabled"), true});
+            p13, "updateField", QVariantList{id, QStringLiteral("config.port"), QStringLiteral("1883")})
+            && eng::invokeBoolArgs(p13, "updateField", QVariantList{id, QStringLiteral("enabled"), true})
+            && eng::invokeBoolArgs(p13, "previewChanges", {})
+            && controller.editingRevision() == revisionBeforeInvalid
+            && eng::invokeBoolArgs(p13, "confirmBatch", {})
+            && controller.editingRevision() == revisionBeforeInvalid + 1;
         const QVariantList sessionSources = controller.editingDocument()
             .value(QStringLiteral("project")).toMap()
             .value(QStringLiteral("dataSources")).toList();
@@ -266,7 +275,9 @@ int main(int argc, char* argv[])
                 .toLocal8Bit().constData());
 
         const bool removed = !id.isEmpty() && eng::invokeBoolArgs(
-            p13, "removeSource", QVariantList{id});
+            p13, "removeSource", QVariantList{id})
+            && eng::invokeBoolArgs(p13, "previewChanges", {})
+            && eng::invokeBoolArgs(p13, "confirmBatch", {});
         const bool deleteSaved = eng::invokeBoolArgs(window, "saveActivePage", {});
         const QVariantList afterDelete = controller.loadProject(newPath)
             .value(QStringLiteral("project")).toMap()
