@@ -5,8 +5,8 @@ import "HyModernPresentation.js" as Modern
 Item {
     id: root
     property var presentation: ({ state: "unknown", tone: "neutral" })
-    property color foreground: "#C0D0DA"
-    property color surface: "#192B39"
+    property color foreground: Modern.palette("graphite").neutral
+    property color surface: Modern.palette("graphite").surface
     readonly property string glyph: Modern.glyph(presentation)
     implicitWidth: 22
     implicitHeight: 22
