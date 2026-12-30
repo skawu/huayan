@@ -50,12 +50,29 @@ Rectangle {
     readonly property bool bindingTagValid: root.hasSelectedObject && root.bindingTag.length > 0
         && (root.projectTags || []).some(function (tag) { return root.tagNameOf(tag) === root.bindingTag })
     readonly property bool bindingCommitReady: root.bindingPropertyValid && root.bindingTagValid
+    function propertyReadingName(id) {
+        return root.hostShell ? root.hostShell.bindingPropertyReadingName(id) : String(id || "")
+    }
+    readonly property var committedSource: root.hostShell && root.bindingTarget && root.bindingProperty.length
+        ? root.hostShell.inspectorPropertySource(root.bindingTarget.item, root.bindingProperty) : ({})
+    readonly property string fallbackReading: {
+        if (root.bindingFallbackEditState === 1) return "本次清空（待应用）"
+        if (root.bindingFallbackEditState === 2) {
+            const parsed = root.parseFallbackValue(root.bindingFallback)
+            return parsed.ok && root.hostShell
+                ? "本次：" + root.hostShell.fallbackReading(parsed.value) + "（待应用）"
+                : "本次新值（待应用）"
+        }
+        return "未修改 · 当前：" + (root.committedSource.fallback || "未配置")
+    }
+
     property bool editorReady: false
     property bool bindingDraftTouched: false
     property string activeFormDraftKey: ""
     property int activeFormDiscardEpoch: -1
     property bool switchingForm: false
     property string bindingProperty: ""
+    property string pendingPropertyChange: ""
     property string bindingTag: ""
     property string bindingSourcePath: ""
     property string bindingFallback: ""
@@ -185,6 +202,7 @@ Rectangle {
     readonly property string objectTypeName: {
         const w = root.bindingTarget ? root.bindingTarget.item : null
         if (!w) return ""
+        if (root.hostShell) return root.hostShell.bindingTargetTypeReadingName()
         if (w.componentType && String(w.componentType).length > 0) return String(w.componentType)
         return w.type ? String(w.type) : ""
     }
@@ -246,6 +264,7 @@ Rectangle {
             newTagDialog.open()
             return
         }
+        root.bindingDraftTouched = true
         root.bindingTag = String(root.newTagName).trim()
         root.tagSearch = ""
         root.bindingStatusMessage = "已新增点位 " + root.bindingTag + "，可直接选择并更新绑定（保存工程后生效）。"
@@ -298,6 +317,7 @@ Rectangle {
 
     Flickable {
         id: bindingFlick
+        objectName: "bindingEditorScroll"
         anchors.fill: parent
         anchors.margins: tokens.spaceMd
         clip: true
@@ -305,14 +325,37 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         contentWidth: width
         contentHeight: bindingContent.implicitHeight
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        function revealFocusedControl() {
+            const win = root.Window.window
+            const focused = win ? win.activeFocusItem : null
+            if (!focused || !root.visible) return
+            let ancestor = focused
+            while (ancestor && ancestor !== bindingContent) ancestor = ancestor.parent
+            if (!ancestor) return
+            const p = focused.mapToItem(bindingContent, 0, 0)
+            const margin = tokens.spaceSm
+            let target = contentY
+            if (p.y < contentY + margin) target = p.y - margin
+            else if (p.y + focused.height > contentY + height - margin)
+                target = p.y + focused.height + margin - height
+            contentY = Math.max(0, Math.min(Math.max(0, contentHeight - height), target))
+        }
+        Connections {
+            target: root.Window.window
+            function onActiveFocusItemChanged() { Qt.callLater(bindingFlick.revealFocusedControl) }
+        }
 
     ColumnLayout {
         id: bindingContent
-        width: bindingFlick.width
+        // A desktop form has a readable measure; the same content contracts
+        // to the Inspector and reserves a scrollbar/focus-ring gutter.
+        width: Math.max(0, Math.min(bindingFlick.width - tokens.spaceMd, 760))
         spacing: tokens.spaceSm
 
         Label {
-            text: root.selectedComponentMetadata.title ? ("绑定与动作 | " + root.selectedComponentMetadata.title) : "绑定与动作"
+            text: root.actionEditingAvailable ? "绑定与动作" : "点位与成员绑定"
             color: inkColor
             font.pixelSize: tokens.fontMd
             font.bold: true
@@ -372,6 +415,13 @@ Rectangle {
             text: "返回画面选择图元"
             onClicked: root.hostShell.navigateTo("screen.canvas")
         }
+        Button {
+            objectName: "returnToSelectedBindingCanvas"
+            Layout.alignment: Qt.AlignLeft
+            visible: !!root.hostShell && !root.hostShell.canvasActive && root.hasSelectedObject
+            text: "返回原图元"
+            onClicked: root.hostShell.returnToBindingCanvas()
+        }
         RowLayout {
             Layout.fillWidth: true
             visible: !!root.hostShell && root.hostShell.canvasActive && root.hasSelectedObject
@@ -395,10 +445,12 @@ Rectangle {
             color: root.panelColor
             border.width: tokens.borderThin
             border.color: root.borderColor
-            implicitHeight: bindingSectionHeight
+            objectName: "bindingConfigurationCard"
+            implicitHeight: bindingConfiguration.implicitHeight + 2 * tokens.spaceMd
             visible: root.hasSelectedObject
 
             ColumnLayout {
+                id: bindingConfiguration
                 anchors.fill: parent
                 anchors.margins: tokens.spaceMd
                 spacing: tokens.spaceXs
@@ -436,7 +488,9 @@ Rectangle {
                     }
 
                     Button {
-                        text: "清空"
+                        objectName: "discardBindingForm"
+                        text: "放弃表单"
+                        Accessible.description: "仅放弃未应用编辑，不解除工程绑定"
                         enabled: root.hasSelectedObject && root.bindingProperty.length > 0
                         onClicked: root.resetBindingEditor()
                     }
@@ -467,17 +521,31 @@ Rectangle {
 
                     ComboBox {
                         id: bindingPropertyCombo
+                        objectName: "bindingPropertyCombo"
+                        Accessible.name: "绑定目标属性"
                         Layout.fillWidth: true
                         enabled: root.hasSelectedObject && root.bindingPropertyOptions.length > 0
                         model: root.bindingPropertyOptions
                         currentIndex: root.hasSelectedObject ? root.bindingPropertyOptions.indexOf(root.bindingProperty) : -1
                         displayText: currentIndex < 0
                             ? (root.bindingProperty.length > 0 ? "旧草稿属性不可用，请重新选择" : "请选择属性")
-                            : currentText
+                            : root.propertyReadingName(currentText)
+                        delegate: ItemDelegate {
+                            required property int index
+                            required property var modelData
+                            width: bindingPropertyCombo.width
+                            text: root.propertyReadingName(String(modelData))
+                            highlighted: bindingPropertyCombo.highlightedIndex === index
+                        }
                         onActivated: {
-                            root.bindingDraftTouched = true
-                            root.bindingProperty = currentText
-                            root.bindingPropertyChangedByUser(currentText)
+                            root.requestBindingProperty(currentText)
+                            // Restore the authoritative projection after any user activation,
+                            // including a deferred choice. A plain assignment would break
+                            // the binding and future keyboard steps would use a stale index.
+                            currentIndex = Qt.binding(function() {
+                                return root.hasSelectedObject
+                                    ? root.bindingPropertyOptions.indexOf(root.bindingProperty) : -1
+                            })
                         }
                         background: Rectangle {
                             radius: tokens.radiusSm
@@ -487,6 +555,43 @@ Rectangle {
                         }
                     }
 
+                    ColumnLayout {
+                        Layout.columnSpan: 2
+                        Layout.fillWidth: true
+                        visible: root.pendingPropertyChange.length > 0
+                        spacing: HyTokens.spaceXs
+                        Label {
+                            Layout.fillWidth: true
+                            text: "当前属性有未应用编辑，尚未切换至 " + root.propertyReadingName(root.pendingPropertyChange)
+                            color: HyTokens.stateWarning
+                            font.pixelSize: HyTokens.fontSizeCaption
+                            wrapMode: Text.Wrap
+                        }
+                        Flow {
+                            Layout.fillWidth: true
+                            spacing: tokens.spaceSm
+                            HyButton {
+                                objectName: "applyAndSwitchBindingProperty"
+                                variant: "primary"
+                                text: "应用并切换"
+                                enabled: root.bindingCommitReady
+                                onClicked: root.resolvePendingPropertyChange(true)
+                            }
+                            HyButton {
+                                objectName: "discardAndSwitchBindingProperty"
+                                variant: "secondary"
+                                text: "放弃并切换"
+                                Accessible.description: "放弃本次编辑，不解除原绑定"
+                                onClicked: root.resolvePendingPropertyChange(false)
+                            }
+                            HyButton {
+                                objectName: "cancelBindingPropertyChange"
+                                variant: "ghost"
+                                text: "取消"
+                                onClicked: root.pendingPropertyChange = ""
+                            }
+                        }
+                    }
                     Label {
                         text: "点位搜索"
                         color: root.mutedInkColor
@@ -520,17 +625,22 @@ Rectangle {
 
                     ComboBox {
                         id: bindingTagCombo
+                        objectName: "bindingTagCombo"
+                        Accessible.name: "绑定来源点位"
                         Layout.fillWidth: true
                         enabled: root.hasSelectedObject && root.filteredTags.length > 0
                         model: root.filteredTags
                         currentIndex: root.hasSelectedObject ? root.tagIndexInFiltered(root.bindingTag) : -1
                         displayText: currentIndex < 0
-                            ? (root.bindingTag.length > 0 && !root.bindingTagValid ? "旧草稿点位不可用，请重新选择" : "请选择点位")
+                            ? (root.bindingTag.length > 0
+                                ? (root.bindingTagValid ? "当前：" + root.bindingTag + "（已过滤）" : "旧草稿点位不可用，请重新选择")
+                                : "请选择点位")
                             : currentText
                         onActivated: {
-                            root.bindingDraftTouched = true
                             const picked = root.filteredTags[currentIndex]
-                            root.bindingTag = root.tagNameOf(picked) || currentText
+                            const tag = root.tagNameOf(picked) || currentText
+                            if (tag !== root.bindingTag) root.bindingDraftTouched = true
+                            root.bindingTag = tag
                             root.bindingTagChangedByUser(root.bindingTag)
                         }
                         background: Rectangle {
@@ -553,9 +663,10 @@ Rectangle {
                         font.family: root.headingFontFamily
                     }
 
-                    Button {
+                    HyButton {
                         Layout.columnSpan: 2
-                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignLeft
+                        variant: "secondary"
                         text: "新建点位（留在当前对象）"
                         enabled: root.hasSelectedObject
                         onClicked: {
@@ -581,7 +692,7 @@ Rectangle {
                     }
 
                     Label {
-                        text: "数据路径"
+                        text: "点位取值路径"
                         color: root.mutedInkColor
                         font.pixelSize: tokens.fontXs
                         font.family: root.bodyFontFamily
@@ -592,7 +703,7 @@ Rectangle {
                         objectName: "bindingSourcePathField"
                         Layout.fillWidth: true
                         enabled: root.hasSelectedObject
-                        placeholderText: "data.value"
+                        placeholderText: "value（默认）"
                         // 与 fallback 一致：不声明绑定，统一由显式回填驱动，避免绑定被解除后不对称。
                         text: ""
                         color: root.inkColor
@@ -623,7 +734,7 @@ Rectangle {
                         objectName: "bindingFallbackField"
                         Layout.fillWidth: true
                         enabled: root.hasSelectedObject
-                        placeholderText: "默认值（可选）"
+                        placeholderText: "回退值（可选）"
                         // #3073 R2：不声明 text: root.bindingFallback 绑定。真实用户键入会解除
                         // 声明式绑定，之后程序化回填就会失效；改为一律由 loadBindingIntoEditor /
                         // resetBindingEditor / clearFallbackByUser 显式写 text，避免绑定被破坏。
@@ -667,6 +778,25 @@ Rectangle {
                 }
 
                 Label {
+                    objectName: "bindingCommittedSource"
+                    Layout.fillWidth: true
+                    visible: root.hasSelectedObject && root.bindingProperty.length > 0
+                    text: "当前工程配置：" + (root.committedSource.source || "—")
+                        + " · 现场观测：" + (root.committedSource.observation || "—（未接入现场）")
+                    color: HyTokens.textSecondary
+                    font.pixelSize: HyTokens.fontSizeCaption
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    objectName: "bindingFallbackReading"
+                    Layout.fillWidth: true
+                    visible: root.hasSelectedObject && root.bindingProperty.length > 0
+                    text: "回退：" + root.fallbackReading
+                    color: HyTokens.textSecondary
+                    font.pixelSize: HyTokens.fontSizeCaption
+                    wrapMode: Text.Wrap
+                }
+                Label {
                     Layout.fillWidth: true
                     Layout.topMargin: tokens.spaceSm
                     text: "校验与提交"
@@ -680,9 +810,10 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: tokens.spaceSm
 
-                    Button {
+                    HyButton {
                         objectName: "clearFallbackButton"
-                        text: "清空默认值"
+                        variant: "secondary"
+                        text: "清空回退"
                         enabled: root.hasSelectedObject
                         // #3073 R2：显式「主动清空」动作，区别于「从未编辑」。
                         onClicked: root.clearFallbackByUser()
@@ -701,11 +832,13 @@ Rectangle {
                     }
                 }
 
-                Button {
+                HyButton {
                     objectName: "applyBindingButton"
-                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignLeft
+                    variant: "primary"
                     enabled: root.bindingCommitReady
-                    text: root.bindingProperty.length > 0 && root.bindingTag.length > 0 ? "更新绑定" : "添加绑定"
+                    text: root.bindingList.some(function(b) { return b.propertyName === root.bindingProperty })
+                        ? "更新绑定" : "添加绑定"
                     onClicked: root.commitBinding()
                 }
 
@@ -728,19 +861,25 @@ Rectangle {
                     font.bold: true
                 }
                 ComboBox {
+                    objectName: "bindingMemberChoice"
+                    Accessible.name: "关联对象测量成员"
                     Layout.fillWidth: true
                     enabled: root.hasSelectedObject && root.industrialMemberChoices.length > 0
                     model: root.industrialMemberChoices.map(function(x) { return x.name })
                     currentIndex: root.selectedMemberChoiceIndex
-                    displayText: currentIndex < 0 ? "请选择应用、对象及测量成员" : currentText
+                    displayText: root.selectedMemberConnectionId.length === 0 || currentIndex < 0
+                        ? "请选择应用、对象及测量成员" : currentText
                     onActivated: function(index) {
                         const c = root.industrialMemberChoices[index]
                         root.selectedMemberConnectionId = c ? c.id : ""
                         root.selectedMemberChoiceIndex = index
+                        currentIndex = Qt.binding(function() { return root.selectedMemberChoiceIndex })
                     }
                 }
-                Button {
-                    Layout.fillWidth: true
+                HyButton {
+                    objectName: "applyMemberBindingButton"
+                    Layout.alignment: Qt.AlignLeft
+                    variant: "secondary"
                     text: "将所选测量成员关联到当前属性"
                     enabled: root.bindingPropertyValid && root.selectedMemberConnectionId.length > 0
                     onClicked: root.linkSelectedIndustrialMember()
@@ -779,8 +918,9 @@ Rectangle {
                     color: root.mutedInkColor
                     font.pixelSize: tokens.fontXs
                 }
-                Button {
-                    Layout.fillWidth: true
+                HyButton {
+                    Layout.alignment: Qt.AlignLeft
+                    variant: "secondary"
                     text: "在当前对象重新校验"
                     enabled: root.hasSelectedObject
                     onClicked: root.validateHere()
@@ -822,10 +962,7 @@ Rectangle {
                             MouseArea {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                onClicked: root.loadBindingIntoEditor(
-                                    bindingRow.modelData.propertyName, bindingRow.modelData.tag,
-                                    bindingRow.modelData.sourcePath || "", bindingRow.modelData.fallbackRaw,
-                                    bindingRow.modelData.valueType || "")
+                                onClicked: root.requestBindingProperty(bindingRow.modelData.propertyName)
                             }
 
                             ColumnLayout {
@@ -833,7 +970,8 @@ Rectangle {
                                 spacing: 1
 
                                 Text {
-                                    text: bindingRow.modelData.propertyName + (bindingRow.modelData.legacyBindingModel ? " · 工程既有" : "")
+                                    text: root.propertyReadingName(bindingRow.modelData.propertyName)
+                                        + (bindingRow.modelData.legacyBindingModel ? " · 工程既有" : "")
                                     color: root.inkColor
                                     font.pixelSize: tokens.fontXs
                                     font.family: root.bodyFontFamily
@@ -1140,7 +1278,6 @@ Rectangle {
     }
 
     // 表单区按真实内容尺度设定，不再用过大固定高度制造空白灰块（可滚动容器仍承载完整内容）。
-    property int bindingSectionHeight: 520
     property int actionSectionHeight: 300
 
     function actionTypeIndex(value) {
@@ -1191,6 +1328,7 @@ Rectangle {
 
     // 顶部「清空」= 重置整个编辑器（不是把 fallback 清空），三态回到「未修改」。
     function resetBindingEditor() {
+        root.pendingPropertyChange = ""
         root.switchingForm = true
         if (root.hostShell) root.hostShell.forgetBindingForm(root.activeFormDraftKey)
         root.bindingDraftTouched = false
@@ -1342,6 +1480,50 @@ Rectangle {
         root.actionList = root.actionEntries()
     }
 
+    // Never initialize an existing property's form from the first Tag in the
+    // project. This is its actual committed source, not a suggested rewrite.
+    function hydrateBindingProperty(prop) {
+        const entry = root.bindingEntries().find(function(b) { return b.propertyName === prop })
+        const before = root.switchingForm
+        root.switchingForm = true
+        if (entry)
+            root.loadBindingIntoEditor(prop, entry.tag, entry.sourcePath || "",
+                entry.fallbackRaw, entry.valueType || "")
+        else {
+            root.loadBindingIntoEditor(prop, "", "", undefined, "")
+            root.ensureInitialTag()
+        }
+        root.bindingDraftTouched = false
+        root.switchingForm = before
+    }
+    function requestBindingProperty(prop) {
+        if (!prop || !root.hasSelectedObject || root.bindingPropertyOptions.indexOf(prop) < 0) return false
+        if (prop === root.bindingProperty) { root.pendingPropertyChange = ""; return true }
+        if (root.bindingDraftTouched || root.bindingFallbackEditState !== 0 || root.bindingSourcePathEditState !== 0) {
+            root.pendingPropertyChange = prop
+            return false
+        }
+        root.pendingPropertyChange = ""
+        root.bindingStatusMessage = ""
+        root.hydrateBindingProperty(prop)
+        return true
+    }
+    function resolvePendingPropertyChange(apply) {
+        const prop = root.pendingPropertyChange
+        if (!prop || !root.hasSelectedObject || root.bindingPropertyOptions.indexOf(prop) < 0) return false
+        if (apply) {
+            if (!root.commitBinding()) return false
+        } else {
+            root.switchingForm = true
+            if (root.hostShell) root.hostShell.forgetBindingForm(root.activeFormDraftKey)
+            root.bindingDraftTouched = false
+            root.bindingFallbackEditState = 0
+            root.bindingSourcePathEditState = 0
+            root.switchingForm = false
+        }
+        root.pendingPropertyChange = ""
+        return root.requestBindingProperty(prop)
+    }
     function ensureInitialProperty() {
         if (!root.hasSelectedObject) return
         if (!root.bindingProperty && root.bindingPropertyOptions.length > 0)
@@ -1352,6 +1534,7 @@ Rectangle {
     function ensureInitialTag() {
         if (root.bindingTag.length > 0) return
         if (!root.hasSelectedObject) return
+        if (root.bindingEntries().some(function(b) { return b.propertyName === root.bindingProperty })) return
         const tags = root.filteredTags
         if (tags.length > 0) root.bindingTag = root.tagNameOf(tags[0])
     }
@@ -1373,6 +1556,7 @@ Rectangle {
         if (!root.editorReady) return
         root.rememberTargetForm()
         root.switchingForm = true
+        root.pendingPropertyChange = ""
         root.activeFormDraftKey = root.bindingTarget ? root.bindingTarget.draftKey : ""
         root.activeFormDiscardEpoch = root.hostShell ? root.hostShell.bindingFormDiscardEpoch : -1
         root.clearBindingForm()
@@ -1402,7 +1586,7 @@ Rectangle {
                 : "旧草稿属性或点位已不存在，请重新选择后再应用；未写入工程。"
         } else {
             root.ensureInitialProperty()
-            root.ensureInitialTag()
+            if (root.bindingProperty) root.hydrateBindingProperty(root.bindingProperty)
         }
         root.refreshLists()
         root.switchingForm = false
@@ -1437,15 +1621,15 @@ Rectangle {
     function commitBinding() {
         const prop = root.bindingProperty
         const tag = root.bindingTag
-        if (!prop || !tag) return
+        if (!prop || !tag) return false
         if (hostShell && !root.bindingCommitReady) {
             root.bindingFallbackError = "当前属性或点位不可用，请重新选择"
-            return
+            return false
         }
         if (hostShell && (!root.hasSelectedObject
                 || !hostShell.validateBindingEditorTarget(root.bindingTargetKey))) {
             root.bindingFallbackError = "绑定目标已切换或不存在，请重新选择图元"
-            return
+            return false
         }
         root.bindingFallbackError = ""
         const sp = (root.bindingSourcePathEditState === 0) ? undefined : root.bindingSourcePath
@@ -1455,14 +1639,14 @@ Rectangle {
             const parsed = root.parseFallbackValue(raw)
             if (!parsed.ok) {
                 root.bindingFallbackError = parsed.error
-                return          // 非法输入：拒绝提交，保留既有值，不落盘
+                return false    // 非法输入：拒绝提交，保留既有值，不落盘
             }
             fb = parsed.value
         }
         if (hostShell) {
             if (!hostShell.bindTagToSelectedObject(tag, prop, sp, fb)) {
                 root.bindingFallbackError = hostShell.statusMessage || "绑定失败：点位不属于当前工程"
-                return
+                return false
             }
         } else if (root.selectedItem && root.selectedItem.nodeData) {
             if (!root.selectedItem.nodeData.bindings) root.selectedItem.nodeData.bindings = {}
@@ -1479,6 +1663,7 @@ Rectangle {
         root.switchingForm = false
         root.refreshLists()
         root.applyBindingRequested()
+        return true
     }
     function removeBinding(propertyName) {
         if (hostShell) {
