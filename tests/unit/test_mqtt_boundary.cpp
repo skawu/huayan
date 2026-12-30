@@ -420,6 +420,100 @@ private slots:
         QVERIFY(bridge.isConnected());
     }
 
+    void unit_security_mode_rejection_preserves_configuration()
+    {
+        auto port = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge bridge(port);
+        bridge.enforcePackageBrokerAuthorization(QStringLiteral("mqtts://site-a:8883"));
+        bridge.connectToBroker();
+        QVERIFY(bridge.packageBrokerGuardEnabled());
+        QVERIFY(!bridge.approvedBrokerConfigured());
+        QCOMPARE(bridge.brokerUrl(), QString());
+        QCOMPARE(port->connectCalls.size(), std::size_t(0));
+
+        bridge.enforcePackageBrokerAuthorization(QStringLiteral("tcp://site-a:1883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QVERIFY(bridge.isConnected());
+
+        // Prohibited edits cannot tear down or replace the admitted session,
+        // and a bad candidate cannot initiate a new transport.
+        bridge.setBrokerUrl(QStringLiteral("mqtts://site-a:8883"));
+        bridge.setBrokerUrl(QStringLiteral("tcp://user:TEST_SECRET_SENTINEL@site-a:1883"));
+        bridge.enforcePackageBrokerAuthorization(QStringLiteral("ssl://site-a:8883"));
+        QCOMPARE(bridge.brokerUrl(), QStringLiteral("tcp://site-a:1883"));
+        QVERIFY(bridge.approvedBrokerConfigured());
+        QVERIFY(bridge.isConnected());
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+
+        bridge.disconnectFromBroker();
+        bridge.enforcePackageBrokerAuthorization(QString());
+        bridge.setBrokerUrl(QStringLiteral("mqtts://site-a:8883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        QCOMPARE(bridge.brokerUrl(), QString());
+        QVERIFY(!bridge.isConnected());
+    }
+
+    void unit_rejected_edit_never_connects_old_plain_endpoint()
+    {
+        auto defaultPort = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge dev(defaultPort);
+        QCOMPARE(dev.brokerUrl(), QStringLiteral("tcp://localhost:1883"));
+        dev.setBrokerUrl(QStringLiteral("mqtts://localhost:8883"));
+        dev.connectToBroker();
+        QCOMPARE(defaultPort->connectCalls.size(), std::size_t(0));
+        QCOMPARE(dev.brokerUrl(), QStringLiteral("tcp://localhost:1883"));
+        dev.setBrokerUrl(QStringLiteral("tcp://localhost:1883"));
+        dev.connectToBroker();
+        QCOMPARE(defaultPort->connectCalls.size(), std::size_t(1));
+
+        auto formalPort = std::make_shared<FakeMessagingPort>();
+        huayan::dashboard::MqttDataBridge formal(formalPort);
+        formal.enforcePackageBrokerAuthorization(QStringLiteral("tcp://site-a:1883"));
+        formal.setBrokerUrl(QStringLiteral("mqtts://site-a:8883"));
+        formal.connectToBroker();
+        QCOMPARE(formalPort->connectCalls.size(), std::size_t(0));
+        QCOMPARE(formal.brokerUrl(), QStringLiteral("tcp://site-a:1883"));
+        formal.setBrokerUrl(QStringLiteral("tcp://site-a:1883"));
+        formal.connectToBroker();
+        QCOMPARE(formalPort->connectCalls.size(), std::size_t(1));
+        QVERIFY(formal.isConnected());
+        formal.setBrokerUrl(QStringLiteral("tcp://other:1883"));
+        QVERIFY(formal.isConnected());
+        formalPort->loseSession();
+        QTest::qWait(650); // exceeds the normal first recovery delay; no old fallback
+        QVERIFY(!formal.isConnected());
+        QCOMPARE(formalPort->connectCalls.size(), std::size_t(1));
+        formal.connectToBroker();
+        QCOMPARE(formalPort->connectCalls.size(), std::size_t(1));
+        formal.enforcePackageBrokerAuthorization(QStringLiteral("tcp://site-a:1883"));
+        formal.connectToBroker();
+        QCOMPARE(formalPort->connectCalls.size(), std::size_t(2));
+    }
+
+    void unit_adapter_rejects_unsupported_security_before_transport()
+    {
+        huayan::adapters::mqtt_bridge::HyMqttRuntimeAdapter adapter;
+        const auto generation = adapter.sessionGenerationCount();
+        const std::vector<std::string> rejected{
+            "mqtts://localhost:8883",
+            "ssl://localhost:8883",
+            "tcp://user:TEST_SECRET_SENTINEL@localhost:1883",
+            "tcp://user%40localhost:1883",
+            "tcp://localhost:65536",
+            "tcp://localhost:1883?password=TEST_SECRET_SENTINEL",
+        };
+        for (const auto& endpoint : rejected) {
+            QVERIFY(!adapter.connect(endpoint));
+            QCOMPARE(adapter.sessionGenerationCount(), generation);
+            QVERIFY(!adapter.isConnected());
+            QVERIFY(!adapter.isSubscribed());
+            QCOMPARE(adapter.connectSuccessCallbackCount(), 0);
+            QCOMPARE(adapter.connectFailureCallbackCount(), 0);
+        }
+    }
+
     void unit_formal_package_without_binding_cannot_connect_via_gui()
     {
         auto port = std::make_shared<FakeMessagingPort>();
@@ -465,6 +559,9 @@ private slots:
 
         bridge.disconnectFromBroker();
         bridge.setBrokerUrl(QStringLiteral("tcp://site-b:1883"));
+        bridge.connectToBroker();
+        QCOMPARE(port->connectCalls.size(), std::size_t(1));
+        bridge.setBrokerUrl(QStringLiteral("tcp://site-a:1883"));
         bridge.connectToBroker();
         QCOMPARE(port->connectCalls.size(), std::size_t(2));
         QCOMPARE(port->connectCalls.back(), std::string("tcp://site-a:1883"));

@@ -1,6 +1,7 @@
 /// Huayan — Runtime dashboard MQTT projection bridge implementation.
 
 #include "MqttDataBridge.h"
+#include "huayan/runtime/messaging/MqttEndpointQualification.h"
 #include "core/services/runtimedatabridge.h"
 
 #include <QDateTime>
@@ -52,7 +53,7 @@ void MqttDataBridge::initialize()
     recoveryTimer_ = new QTimer(this);
     recoveryTimer_->setSingleShot(true);
     connect(recoveryTimer_, &QTimer::timeout, this, [this] {
-        if (!m_sessionRequested || !endpointAuthorized() || m_mockMode
+        if (!m_sessionRequested || m_connectRequestRejected || !endpointAuthorized() || m_mockMode
             || m_connected || m_attemptInFlight)
             return;
         ++m_recoveryAttempts;
@@ -365,7 +366,8 @@ void MqttDataBridge::publishConnectionState(msg::ConnectionState state)
 
 bool MqttDataBridge::endpointAuthorized() const
 {
-    return !m_authorizationChanging && !m_stopping && !m_brokerUri.empty()
+    return !m_authorizationChanging && !m_stopping
+        && msg::qualifyMqttEndpoint(m_brokerUri) == msg::MqttEndpointQualification::PlainSupported
         && (!m_packageBrokerGuard || m_brokerUri == m_authorizedBrokerUri);
 }
 
@@ -376,7 +378,7 @@ void MqttDataBridge::scheduleRecovery()
     if (!m_sessionRequested || !endpointAuthorized() || m_mockMode
         || m_connected || m_attemptInFlight || recoveryTimer_->isActive())
         return;
-    if (!m_hadConnection || m_recoveryAttempts >= kMaxRecoveryAttempts) {
+    if (m_connectRequestRejected || !m_hadConnection || m_recoveryAttempts >= kMaxRecoveryAttempts) {
         m_sessionRequested = false;
         // Retire a terminal failed transport outside any synchronous port
         // callback. A new explicit request cancels this deferred cleanup by
@@ -417,7 +419,7 @@ void MqttDataBridge::retireTransport()
 
 void MqttDataBridge::startConnectionAttempt()
 {
-    if (!m_sessionRequested || !endpointAuthorized() || m_mockMode
+    if (!m_sessionRequested || m_connectRequestRejected || !endpointAuthorized() || m_mockMode
         || !m_port || m_attemptInFlight || m_connected || m_callingPortConnect)
         return;
     // The previous lost/failed attempt can still own a Paho handle. Dispose of
@@ -430,7 +432,8 @@ void MqttDataBridge::startConnectionAttempt()
     const auto epoch = sinkEpoch_.load(std::memory_order_acquire);
     updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
                            SourceStatus::Connecting);
-    if (!m_sessionRequested || epoch != sinkEpoch_.load(std::memory_order_acquire))
+    if (!m_sessionRequested || m_connectRequestRejected
+        || epoch != sinkEpoch_.load(std::memory_order_acquire))
         return;
     // Own a stable copy even if an observer changes the GUI URL reentrantly.
     const std::string endpoint = m_brokerUri;
@@ -446,13 +449,37 @@ void MqttDataBridge::startConnectionAttempt()
         onPortStateChange(msg::ConnectionState::Error);
 }
 
+void MqttDataBridge::rejectConnectionRequest()
+{
+    m_connectRequestRejected = true;
+    recoveryTimer_->stop();
+    // A live admitted session is unaffected; however, a not-yet-established
+    // attempt or deferred recovery cannot complete the rejected edit by using
+    // the old plaintext configuration. Cancel pending activity, not config.
+    if (!m_connected && (m_attemptInFlight || m_sessionRequested))
+        disconnectFromBroker();
+}
+
 void MqttDataBridge::enforcePackageBrokerAuthorization(const QString &authorizedBrokerUri)
 {
+    const auto eligibility = msg::qualifyMqttEndpoint(authorizedBrokerUri.toStdString());
+    if (eligibility != msg::MqttEndpointQualification::Empty
+        && eligibility != msg::MqttEndpointQualification::PlainSupported) {
+        qWarning() << "MQTT authorization rejected:" << msg::mqttEndpointQualificationCode(eligibility);
+        // On first entering the formal authority boundary an invalid candidate
+        // must not leave the developer-default localhost route available.
+        // An already-admitted formal configuration is left intact on rejection.
+        if (!m_packageBrokerGuard)
+            enforcePackageBrokerAuthorization(QString());
+        rejectConnectionRequest();
+        return;
+    }
     // Install (or revoke) authority before any signal can synchronously call
     // connectToBroker. The replacement never inherits the previous request.
     m_authorizationChanging = true;
     m_packageBrokerGuard = true;
     m_authorizedBrokerUri = authorizedBrokerUri.toStdString();
+    m_connectRequestRejected = authorizedBrokerUri.isEmpty();
     const bool uriChanged = m_brokerUri != m_authorizedBrokerUri;
     m_brokerUri = m_authorizedBrokerUri;
     disconnectFromBroker();
@@ -467,15 +494,15 @@ void MqttDataBridge::connectToBroker()
     if (m_mockMode || m_authorizationChanging || m_stopping
         || m_publishingConnectionState)
         return;
-    if (!endpointAuthorized() || !m_port) {
+    if (m_connected || m_attemptInFlight || m_callingPortConnect || recoveryTimer_->isActive())
+        return;
+    if (m_connectRequestRejected || !endpointAuthorized() || !m_port) {
         // Explicit failure, no fabricated samples and no hidden fallback.
         updateSourceDiagnostic(QStringLiteral("MQTT Broker"), QStringLiteral("mqtt"),
                                SourceStatus::Error);
         publishConnectionState(msg::ConnectionState::Error);
         return;
     }
-    if (m_connected || m_attemptInFlight || m_callingPortConnect || recoveryTimer_->isActive())
-        return;
     m_sessionRequested = true;
     m_hadConnection = false;
     m_recoveryAttempts = 0;
@@ -760,10 +787,24 @@ void MqttDataBridge::setMockMode(bool enabled)
 
 void MqttDataBridge::setBrokerUrl(const QString &url)
 {
-    if (m_packageBrokerGuard && url.toStdString() != m_authorizedBrokerUri) {
-        qWarning() << "MqttDataBridge: GUI attempted to override authorized package broker";
+    // Reentrant property callbacks from the authoritative transition/teardown
+    // cannot alter the new authority or poison its established request.
+    if (m_authorizationChanging || m_stopping) return;
+    const auto eligibility = msg::qualifyMqttEndpoint(url.toStdString());
+    if (eligibility != msg::MqttEndpointQualification::Empty
+        && eligibility != msg::MqttEndpointQualification::PlainSupported) {
+        qWarning() << "MQTT configuration rejected:" << msg::mqttEndpointQualificationCode(eligibility);
+        rejectConnectionRequest();
         return;
     }
+    if (m_packageBrokerGuard && url.toStdString() != m_authorizedBrokerUri) {
+        qWarning() << "MQTT_ENDPOINT_UNAUTHORIZED: GUI attempted to override authorized package broker";
+        rejectConnectionRequest();
+        return;
+    }
+    // A fresh explicit legal choice (even the same old URI) clears a rejected
+    // request. Merely pressing Connect after rejection does not.
+    m_connectRequestRejected = url.isEmpty();
     if (m_brokerUri == url.toStdString()) return;
     // The diagnostic projection also records an in-flight connection attempt.
     // Snapshot it before disconnecting; do not auto-connect an idle bridge.

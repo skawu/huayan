@@ -76,6 +76,7 @@
 // #2966 / B2: resolve an authorized EnvironmentBindingSet before activating a broker
 // connection (replaces the built-in TEST-only selection with real, signed authorization).
 #include "runtime_native/EnvironmentBindingResolver.h"
+#include "huayan/runtime/messaging/MqttEndpointQualification.h"
 // B1 (P0-G): which release-authority PUBLIC trust root this binary embedded.
 #include "runtime_native/ReleaseAuthorityCrypto.h"
 // #4 国际化：I18nManager 接线为 QML 上下文属性 `i18n`。
@@ -386,6 +387,19 @@ int main(int argc, char *argv[])
         return 2;
     }
     
+    // Reject an invalid or unsupported requested security mode before reading/
+    // mutating activation state or accepting any broker configuration.
+    const auto requestedBroker = parser.value(QStringLiteral("broker"));
+    if (!requestedBroker.isEmpty()) {
+        using namespace huayan::runtime::messaging;
+        const auto eligibility = qualifyMqttEndpoint(requestedBroker.toStdString());
+        if (eligibility != MqttEndpointQualification::PlainSupported) {
+            std::fprintf(stderr, "MQTT connection rejected: %s\n",
+                         mqttEndpointQualificationCode(eligibility));
+            return 2;
+        }
+    }
+
     // Explicit activation-changing commands must not silently degrade to an
     // inactive candidate preview. Reject before touching the durable store.
     if ((parser.isSet(QStringLiteral("rollback"))
@@ -932,7 +946,7 @@ int main(int argc, char *argv[])
                 // formal packages declare mqtt / huayan.mqtt/1 + endpoint.
                 if (!huayan::infrastructure::runtime::EnvironmentBindingResolver::
                         authorizesSingleMqttBroker(*resolution.bindingSet, broker.toStdString())) {
-                    qCritical() << "Runtime activation: broker is not the single authorized MQTT endpoint";
+                    qCritical() << "MQTT_ENDPOINT_UNAUTHORIZED: Runtime broker is not the single authorized MQTT endpoint";
                     appendStartupLog(QStringLiteral("runtime activation: BrokerBindingMismatch"));
                     return 1;
                 }
@@ -1230,7 +1244,7 @@ int main(int argc, char *argv[])
         QTimer::singleShot(0, mqttDataBridge, [mqttDataBridge]() {
             mqttDataBridge->connectToBroker();
         });
-        qInfo() << "Runtime will auto-connect to broker" << brokerUri << "on startup";
+        qInfo() << "Runtime will auto-connect to the qualified broker on startup";
     }
 
     // P0-E3 (#2966 environment isolation): a package is NOT an authorization to
