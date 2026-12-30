@@ -4,6 +4,7 @@
 /// port and accepts publish commands.  No Qt, no paho.mqtt.cpp.
 
 #include "hy_mqtt_runtime_adapter.h"
+#include "huayan/runtime/messaging/MqttEndpointQualification.h"
 
 #ifndef HUAYAN_MQTT_ADAPTER
 #  define HUAYAN_MQTT_ADAPTER 0
@@ -1315,9 +1316,14 @@ HyMqttRuntimeAdapter::~HyMqttRuntimeAdapter()
 
 bool HyMqttRuntimeAdapter::connect(const std::string &brokerUrl)
 {
+    const auto eligibility = msg::qualifyMqttEndpoint(brokerUrl);
+    if (eligibility != msg::MqttEndpointQualification::PlainSupported) {
+        std::fprintf(stderr, "[mqtt-adapter] CONNECT_REJECTED reason=%s\n",
+                     msg::mqttEndpointQualificationCode(eligibility));
+        return false; // do not alter a live session, allocate a client, or retry
+    }
     if (traceSubscriptions()) {
-        std::fprintf(stderr, "[mqtt-adapter] phase=CONNECT_INVOKED url=%s generation=%lld\n",
-                     brokerUrl.c_str(),
+        std::fprintf(stderr, "[mqtt-adapter] phase=CONNECT_INVOKED generation=%lld\n",
                      static_cast<long long>(m_impl ? m_impl->generation.load() : -1));
     }
     std::lock_guard<std::mutex> lock(m_mutex);

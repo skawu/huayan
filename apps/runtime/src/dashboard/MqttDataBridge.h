@@ -143,6 +143,7 @@ private:
     void startConnectionAttempt();
     void retireTransport();
     void scheduleRecovery();
+    void rejectConnectionRequest();
     void publishConnectionState(huayan::runtime::messaging::ConnectionState state);
     void deliverTagUpdate(const huayan::runtime::messaging::TagUpdate &update);
     void deliverSourceUpdate(const huayan::runtime::messaging::SourceUpdate &update);
@@ -162,6 +163,10 @@ private:
     std::string m_brokerUri;
     // Mandatory for formal package sessions; never writable from QML.
     bool m_packageBrokerGuard = false;
+    // Rejected edit must not activate a previously stored plaintext endpoint.
+    // Existing admitted sessions remain valid, but new attempts require a fresh
+    // explicitly accepted configuration/authority.
+    bool m_connectRequestRejected = false;
     std::string m_authorizedBrokerUri;
     bool m_mockMode = false;
     bool m_connected = false;

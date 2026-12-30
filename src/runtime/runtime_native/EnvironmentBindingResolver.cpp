@@ -1,11 +1,11 @@
 #include "EnvironmentBindingResolver.h"
 
 #include "RuntimePackageAdmission.h"
+#include "huayan/runtime/messaging/MqttEndpointQualification.h"
 
 #include <rapidjson/document.h>
 
 #include <algorithm>
-#include <charconv>
 #include <fstream>
 #include <map>
 #include <set>
@@ -16,37 +16,7 @@
 namespace huayan::infrastructure::runtime {
 namespace {
 
-// Formal MQTT environment contract: an explicit, unambiguous endpoint.
-// The native runtime currently implements tcp:// and mqtt:// host:port.
-// Localhost is allowed ONLY when explicitly selected in an authorized
-// site-local binding set; it must never be silently substituted.
-bool isExplicitMqttBroker(std::string_view endpoint)
-{
-    constexpr std::string_view tcp = "tcp://";
-    constexpr std::string_view mqtt = "mqtt://";
-    std::string_view hostPort;
-    if (endpoint.substr(0, tcp.size()) == tcp) hostPort = endpoint.substr(tcp.size());
-    else if (endpoint.substr(0, mqtt.size()) == mqtt) hostPort = endpoint.substr(mqtt.size());
-    else return false;
-    if (hostPort.empty() || hostPort.find_first_of("/?#@") != std::string_view::npos) {
-        return false;
-    }
-    const auto colon = hostPort.rfind(':');
-    if (colon == std::string_view::npos || colon == 0 || colon + 1 == hostPort.size()) {
-        return false;
-    }
-    // The current bridge does not implement IPv6 host authority parsing.
-    const auto host = hostPort.substr(0, colon);
-    if (host.find(':') != std::string_view::npos || host.find_first_of(" \t") != std::string_view::npos) {
-        return false;
-    }
-    const auto portText = hostPort.substr(colon + 1);
-    unsigned int port = 0;
-    const auto parsed = std::from_chars(
-        portText.data(), portText.data() + portText.size(), port);
-    return parsed.ec == std::errc{} && parsed.ptr == portText.data() + portText.size()
-        && port >= 1 && port <= 65535;
-}
+namespace msg = huayan::runtime::messaging;
 
 std::optional<std::string> stringMember(const rapidjson::Value& value, const char* name)
 {
@@ -79,16 +49,34 @@ std::optional<EnvironmentBinding> parseBinding(const rapidjson::Value& value)
     binding.requirementKey = *key;
     binding.kind = kind.value_or(std::string{});
     binding.enabled = boolMember(value, "enabled", false);
+    if (binding.kind == "mqtt") {
+        std::set<std::string_view> fieldNames;
+        for (const auto& field : value.GetObject()) {
+            const std::string_view name(field.name.GetString(), field.name.GetStringLength());
+            if (!fieldNames.insert(name).second
+                || (name != "requirementKey" && name != "kind" && name != "enabled"
+                    && name != "nonSecretValues" && name != "secretRef"))
+                return std::nullopt;
+        }
+    }
     if (const auto it = value.FindMember("nonSecretValues"); it != value.MemberEnd() && it->value.IsObject()) {
         for (const auto& m : it->value.GetObject()) {
             if (m.value.IsString()) {
-                binding.nonSecretValues.emplace(std::string(m.name.GetString(), m.name.GetStringLength()),
-                                                std::string(m.value.GetString(), m.value.GetStringLength()));
+                const bool inserted = binding.nonSecretValues.emplace(
+                    std::string(m.name.GetString(), m.name.GetStringLength()),
+                    std::string(m.value.GetString(), m.value.GetStringLength())).second;
+                if (!inserted && binding.kind == "mqtt") return std::nullopt;
+            } else if (binding.kind == "mqtt") {
+                return std::nullopt;
             }
         }
     }
-    if (const auto it = value.FindMember("secretRef"); it != value.MemberEnd() && it->value.IsString()) {
-        binding.secretRef = std::string(it->value.GetString(), it->value.GetStringLength());
+    if (const auto it = value.FindMember("secretRef"); it != value.MemberEnd()) {
+        if (it->value.IsString()) {
+            binding.secretRef = std::string(it->value.GetString(), it->value.GetStringLength());
+        } else if (binding.kind == "mqtt") {
+            return std::nullopt;
+        }
     }
     return binding;
 }
@@ -100,6 +88,16 @@ bool parseBindingSet(const std::string& bytes, EnvironmentBindingSet& out, std::
     if (doc.HasParseError() || !doc.IsObject()) {
         diag = "binding set file is not valid JSON";
         return false;
+    }
+    std::set<std::string_view> fields;
+    for (const auto& field : doc.GetObject()) {
+        const std::string_view name(field.name.GetString(), field.name.GetStringLength());
+        if (!fields.insert(name).second
+            || (name != "contract" && name != "bindingSetId" && name != "revision"
+                && name != "runtimeProfileId" && name != "updatedAt" && name != "bindings")) {
+            diag = "unsupported or duplicate EnvironmentBindingSet field";
+            return false;
+        }
     }
     const auto contract = stringMember(doc, "contract");
     if (!contract || *contract != "huayan.environment-binding-set/1") {
@@ -170,32 +168,31 @@ std::string EnvironmentBindingResolver::nonSecretDigest(const EnvironmentBinding
 
 bool EnvironmentBindingResolver::acceptsMqttEndpoint(std::string_view endpoint)
 {
-    // #1404: only explicit external mqtt(s):// endpoints are accepted; localhost /
-    // mock / default placeholders are never substituted for an absent binding.
-    const std::string e(endpoint);
-    const bool secure = e.rfind("mqtts://", 0) == 0;
-    const bool plain = e.rfind("mqtt://", 0) == 0;
-    if (!secure && !plain) return false;
-    const std::string body = e.substr(secure ? 8 : 7);
-    const auto at = body.find('@');
-    const std::string hostPort = at == std::string::npos ? body : body.substr(at + 1);
-    const std::string host = hostPort.substr(0, hostPort.find(':'));
-    if (host.empty()) return false;
-    if (host == "localhost" || host == "127.0.0.1" || host == "0.0.0.0") return false;
-    return true;
+    // Legacy external-only helper now shares the actual production qualifier.
+    // The formal binding path still permits explicitly approved site-local
+    // endpoints; this helper does not grant authority.
+    if (!endpoint.starts_with("mqtt://")
+        || msg::qualifyMqttEndpoint(endpoint) != msg::MqttEndpointQualification::PlainSupported)
+        return false;
+    const auto schemeEnd = endpoint.find("://");
+    const auto hostPort = endpoint.substr(schemeEnd + 3);
+    const auto host = hostPort.substr(0, hostPort.find(':'));
+    return host != "localhost" && host != "127.0.0.1" && host != "0.0.0.0";
 }
 
 bool EnvironmentBindingResolver::authorizesSingleMqttBroker(
     const ResolvedEnvironmentBindingSet& resolved, std::string_view broker) noexcept
 {
-    if (broker.empty()) return false;
+    if (msg::qualifyMqttEndpoint(broker) != msg::MqttEndpointQualification::PlainSupported) return false;
     bool matched = false;
     for (const auto& item : resolved.bindings) {
         // Match the formal RuntimePackage requirement contract, NOT a
         // test-only mqttEndpoint/host/port representation.
         if (item.requirement.kind != "mqtt") continue;
         if (item.requirement.contract != "huayan.mqtt/1"
-            || item.binding.kind != "mqtt" || !item.binding.enabled) {
+            || item.binding.kind != "mqtt" || !item.binding.enabled
+            || item.binding.secretRef.has_value()
+            || item.binding.nonSecretValues.size() != 1) {
             return false;
         }
         const auto endpoint = item.binding.nonSecretValues.find("endpoint");
@@ -214,7 +211,7 @@ EnvironmentBindingResolutionResult EnvironmentBindingResolver::resolveFile(
     const std::string& expectedRuntimeProfileId) const
 {
     EnvironmentBindingResolutionResult result;
-    result.bindingSet = ResolvedEnvironmentBindingSet{};
+    ResolvedEnvironmentBindingSet candidate;
     EnvironmentBindingSet set;
 
     std::ifstream in(bindingSetPath, std::ios::binary);
@@ -261,12 +258,26 @@ EnvironmentBindingResolutionResult EnvironmentBindingResolver::resolveFile(
         // installed in this native boundary, so secretRef must fail closed.
         if (requirement.kind == "mqtt" && requirement.contract == "huayan.mqtt/1") {
             const auto endpoint = it->nonSecretValues.find("endpoint");
-            const bool explicitBroker = endpoint != it->nonSecretValues.end()
-                && isExplicitMqttBroker(endpoint->second);
-            if (!explicitBroker || it->secretRef.has_value()) {
+            const auto eligibility = msg::qualifyMqttEndpoint(
+                endpoint == it->nonSecretValues.end() ? std::string_view{} : std::string_view(endpoint->second));
+            if (eligibility != msg::MqttEndpointQualification::PlainSupported) {
                 result.diagnostics.push_back({
-                    "ENVIRONMENT_MQTT_BINDING_INVALID",
-                    "mqtt/huayan.mqtt/1 requires an explicit endpoint and no unresolved secretRef",
+                    msg::mqttEndpointQualificationCode(eligibility),
+                    "mqtt/huayan.mqtt/1 endpoint rejected; no connection authorized",
+                    requirement.requirementKey});
+                continue;
+            }
+            if (it->secretRef.has_value()) {
+                result.diagnostics.push_back({
+                    "MQTT_SECRET_UNRESOLVED",
+                    "mqtt/huayan.mqtt/1 has no installed secret provider; no connection authorized",
+                    requirement.requirementKey});
+                continue;
+            }
+            if (it->nonSecretValues.size() != 1) {
+                result.diagnostics.push_back({
+                    "MQTT_SECURITY_MODE_UNSUPPORTED",
+                    "mqtt/huayan.mqtt/1 supports only the endpoint field; options must not be ignored",
                     requirement.requirementKey});
                 continue;
             }
@@ -281,18 +292,19 @@ EnvironmentBindingResolutionResult EnvironmentBindingResolver::resolveFile(
         ResolvedEnvironmentBinding resolved;
         resolved.requirement = requirement;
         resolved.binding = *it;
-        result.bindingSet->bindings.push_back(std::move(resolved));
+        candidate.bindings.push_back(std::move(resolved));
     }
 
     if (!result.diagnostics.empty()) {
         return result;
     }
 
+    candidate.bindingSetId = set.bindingSetId;
+    candidate.revision = set.revision;
+    candidate.runtimeProfileId = set.runtimeProfileId;
+    candidate.nonSecretDigest = computeNonSecretDigest(set);
+    result.bindingSet = std::move(candidate);
     result.resolved = true;
-    result.bindingSet->bindingSetId = set.bindingSetId;
-    result.bindingSet->revision = set.revision;
-    result.bindingSet->runtimeProfileId = set.runtimeProfileId;
-    result.bindingSet->nonSecretDigest = computeNonSecretDigest(set);
     return result;
 }
 

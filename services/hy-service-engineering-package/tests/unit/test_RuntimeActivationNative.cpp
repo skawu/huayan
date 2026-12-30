@@ -170,8 +170,8 @@ int main()
     // --- acceptsMqttEndpoint only allows explicit external endpoints ---
     {
         EnvironmentBindingResolver resolver;
-        check(resolver.acceptsMqttEndpoint("mqtts://user@broker.huayan.local:8883"),
-              "B2: secure external mqtt accepted");
+        check(!resolver.acceptsMqttEndpoint("mqtts://user@broker.huayan.local:8883"),
+              "SR45: secure endpoint with inline credential rejected");
         check(resolver.acceptsMqttEndpoint("mqtt://broker.huayan.local:1883"),
               "B2: plain external mqtt accepted");
         check(!resolver.acceptsMqttEndpoint("mqtt://localhost:1883"),
@@ -314,8 +314,77 @@ int main()
                        "secretRef":"vault://mqtt/prod"}]
         })json";
         const auto secretPath = writeTemp("formal-unresolved-secret.json", unresolvedSecret);
-        check(!resolver.resolveFile(reqs, secretPath, "water-plant").resolved,
-              "B2 formal: secretRef without provider rejected");
+        const auto rejectedSecret = resolver.resolveFile(reqs, secretPath, "water-plant");
+        check(!rejectedSecret.resolved && !rejectedSecret.diagnostics.empty()
+                  && rejectedSecret.diagnostics.front().code == "MQTT_SECRET_UNRESOLVED",
+              "SR45: missing secret provider has distinct failure reason");
+
+        // Exact production resolver: secure mode and credentials must never
+        // produce a binding or echo supplied input in diagnostics.
+        const auto checkRejected = [&](const std::string& name, const std::string& values,
+                                       const std::string& reason) {
+            const auto json = std::string(R"json({"contract":"huayan.environment-binding-set/1",
+                "bindingSetId":"rejected","revision":1,"runtimeProfileId":"water-plant",
+                "updatedAt":"2026-11-13T00:00:00Z","bindings":[{"requirementKey":"huayan.mqtt",
+                "kind":"mqtt","enabled":true,"nonSecretValues":)json") + values + "}]}";
+            const auto path = writeTemp(name, json);
+            const auto rejected = resolver.resolveFile(reqs, path, "water-plant");
+            check(!rejected.resolved && !rejected.bindingSet && !rejected.diagnostics.empty()
+                      && rejected.diagnostics.front().code == reason,
+                  "SR45: production resolver rejects " + name);
+            for (const auto& d : rejected.diagnostics) {
+                check(d.message.find("TEST_SECRET_SENTINEL") == std::string::npos,
+                      "SR45: diagnostic never echoes inline credential");
+            }
+        };
+        checkRejected("secure.json", R"({"endpoint":"mqtts://broker.example:8883"})",
+                      "MQTT_SECURITY_MODE_UNSUPPORTED");
+        checkRejected("credential.json",
+                      R"({"endpoint":"tcp://user:TEST_SECRET_SENTINEL@broker.example:1883"})",
+                      "MQTT_INLINE_CREDENTIAL_REJECTED");
+        checkRejected("security-option.json",
+                      R"({"endpoint":"tcp://broker.example:1883","securityMode":"tls"})",
+                      "MQTT_SECURITY_MODE_UNSUPPORTED");
+        checkRejected("encoded-option.json",
+                      R"({"endpoint":"tcp://user%40broker.example:1883"})",
+                      "MQTT_ENDPOINT_INVALID");
+
+        // Duplicate/unsupported top-level options cannot silently select a
+        // first plaintext binding while ignoring a second policy.
+        const char* badTopLevel[] = {
+            R"json({"contract":"huayan.environment-binding-set/1","bindingSetId":"top-duplicate",
+                "revision":1,"runtimeProfileId":"water-plant","bindings":[{"requirementKey":"huayan.mqtt",
+                "kind":"mqtt","enabled":true,"nonSecretValues":{"endpoint":"tcp://broker.example:1883"}}],
+                "bindings":[]})json",
+            R"json({"contract":"huayan.environment-binding-set/1","bindingSetId":"top-security",
+                "revision":1,"runtimeProfileId":"water-plant","securityMode":"tls",
+                "bindings":[{"requirementKey":"huayan.mqtt","kind":"mqtt","enabled":true,
+                "nonSecretValues":{"endpoint":"tcp://broker.example:1883"}}]})json"
+        };
+        for (const auto* json : badTopLevel) {
+            const auto path = writeTemp("bad-top-level.json", json);
+            const auto rejected = resolver.resolveFile(reqs, path, "water-plant");
+            check(!rejected.resolved && !rejected.bindingSet && !rejected.diagnostics.empty()
+                      && rejected.diagnostics.front().code == "BINDING_SET_INVALID",
+                  "SR45: duplicate or unsupported top-level policy rejected");
+        }
+
+        // A hand-constructed resolved object must not bypass the second
+        // production authorization gate (no network involved).
+        huayan::infrastructure::runtime::ResolvedEnvironmentBindingSet malformed;
+        huayan::infrastructure::runtime::EnvironmentBinding invalidBinding;
+        invalidBinding.kind = "mqtt";
+        invalidBinding.enabled = true;
+        invalidBinding.nonSecretValues.emplace("endpoint", "mqtts://broker.example:8883");
+        malformed.bindings.push_back({reqs.front(), invalidBinding});
+        check(!EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                  malformed, "mqtts://broker.example:8883"),
+              "SR45: authorization cannot accept unsupported secure scheme");
+        malformed.bindings.front().binding.nonSecretValues["endpoint"] = "tcp://broker.example:1883";
+        malformed.bindings.front().binding.secretRef = "vault://unresolved";
+        check(!EnvironmentBindingResolver::authorizesSingleMqttBroker(
+                  malformed, "tcp://broker.example:1883"),
+              "SR45: authorization cannot bypass unresolved secret");
     }
 
     // Binding-set contract and identity cannot be silently interpreted.

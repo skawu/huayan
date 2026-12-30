@@ -31,6 +31,8 @@ add_library(hy_runtime_package_native STATIC
     # ODR hazard; it is intentionally not built.
 )
 target_include_directories(hy_runtime_package_native
+    PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/messaging/include
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_SOURCE_DIR}/src/infrastructure/include
