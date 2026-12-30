@@ -598,7 +598,9 @@ int main(int argc, char* argv[])
         && eng::invokeBool(window, "openProjectAt", QVariant(uniqueEditCopy)),
         "unique-ID project opens for ordinary binding edit");
     QTest::qWait(170);
-    window->setProperty("selectedObjectId", QStringLiteral("metric-flow"));
+    eng::check(eng::invokeBool(window, "activatePage", QVariant("canvas")), "unique binding canvas opened");
+    QTest::qWait(170);
+    eng::check(eng::invokeBool(window, "selectWidgetById", QVariant("metric-flow")), "unique real widget selected");
     QVariant uniqueResult;
     eng::check(QMetaObject::invokeMethod(window, "bindTagToSelectedObject",
             Q_RETURN_ARG(QVariant, uniqueResult), Q_ARG(QVariant, QVariant("pressure")),
@@ -659,7 +661,7 @@ int main(int argc, char* argv[])
 
         // An attempt to edit an ambiguous binding remains rejected, rather
         // than choosing either page by visit order. Exercise actual command.
-        window->setProperty("selectedObjectId", "metric-flow");
+        eng::check(eng::invokeBool(window, "selectWidgetById", QVariant("metric-flow")), "duplicate real widget selected");
         const int beforeDuplicateEdit = controller.editingRevision();
         bool editSucceeded = true;
         QVariant editResult;

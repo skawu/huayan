@@ -201,6 +201,20 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    // Visiting ordinary workspace views repeatedly must not create permanent tabs.
+    // Home and drawing can remain open; only the current collection is transient.
+    for (int pass = 0; pass < 2; ++pass) {
+        for (const auto& workspace : QStringList{"project", "model", "screen", "data", "logic", "run", "publish"}) {
+            const bool moved = invokeBool(root, "activateWorkspace", workspace);
+            if (!require(moved, "workspace navigation must remain reachable")) return 1;
+        }
+        if (!require(root->property("openTabs").toList().size() <= 3,
+                     "ordinary navigation must not accumulate document tabs")) return 1;
+    }
+    // Collection page closure uses the same command as title/close and Ctrl+W.
+    if (!require(invokeBool(root, "closeEditorSession", root->property("activeSessionKey").toString()),
+                 "ordinary page must have a close command")) return 1;
+
     // ---- unassigned fallback 契约：仅无有效页面时的 UI 占位，不是正式路由。----
     // 运行时验证，不得用源码字符串搜索代替。
     const QStringList officialPages = invokeStringList(root, "pageIds");

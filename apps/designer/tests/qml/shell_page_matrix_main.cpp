@@ -942,7 +942,8 @@ int main(int argc, char* argv[])
             invokeVoid0(canvas, "applyWidgetSelection");
         }
     }
-    invokeBool(window, "activatePage", QVariant(QStringLiteral("bindings")));
+    check(invokeBool(window, "openCanvasBindingEditor", QVariant(QStringLiteral("metric-pressure"))),
+          "explicit canvas binding target opened");
     QTest::qWait(60);
     {
         QObject* bindingsPage = currentPageItem(window);
@@ -1110,7 +1111,12 @@ int main(int argc, char* argv[])
         }
         // 绑定形状为 {sourceRef, targetProperty}（与 live 组件消费一致）；targetProperty 取泵的
         // 运行态属性之一，sourcePath/fallback 留空。
-        QMetaObject::invokeMethod(shell, "bindTagToSelectedObject", Qt::DirectConnection,
+        QVariant identity;
+        const bool resolved = QMetaObject::invokeMethod(shell, "bindingIdentityForWidget",
+            Q_RETURN_ARG(QVariant, identity), Q_ARG(QVariant, QVariant(oid)));
+        check(resolved && identity.isValid(), "U2 explicit canonical widget identity available");
+        QMetaObject::invokeMethod(shell, "bindTagToWidget", Qt::DirectConnection,
+                                  Q_ARG(QVariant, identity),
                                   Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
                                   Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
                                   Q_ARG(QVariant, QVariant(QStringLiteral("value"))),

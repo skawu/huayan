@@ -385,7 +385,22 @@ int main(int argc, char* argv[])
     check(bindTagAdded && bindAddResult.isValid() && bindAddResult.toBool(),
           QStringLiteral("PROBE(bindings) 建立真实工程点位：%1").arg(bindTagName));
 
-    check(gotoPage(window, "bindings"), QStringLiteral("bindings 可进入"));
+    check(gotoPage(window, "bindings"), QStringLiteral("bindings 普通导航可进入"));
+    spin(200);
+    QObject* emptyBinding = pageItem(window);
+    check(emptyBinding && !emptyBinding->property("hasSelectedObject").toBool()
+        && emptyBinding->property("bindingList").toList().isEmpty()
+        && window->property("selectedObjectId").toString().isEmpty(),
+        QStringLiteral("PROBE(bindings) 普通导航无历史对象投影"));
+    check(gotoPage(window, "canvas"), QStringLiteral("回到画布选择真实绑定目标"));
+    spin(250);
+    QVariant selectedForBinding, openedBinding;
+    const bool explicitTargetReady = QMetaObject::invokeMethod(window, "selectWidgetById", Q_RETURN_ARG(QVariant, selectedForBinding),
+                                      Q_ARG(QVariant, QVariant(widgetId))) && selectedForBinding.toBool()
+        && QMetaObject::invokeMethod(window, "openCanvasBindingEditor", Q_RETURN_ARG(QVariant, openedBinding),
+                                      Q_ARG(QVariant, QVariant(widgetId))) && openedBinding.toBool();
+    check(explicitTargetReady, QStringLiteral("bindings 显式画布目标可进入"));
+    if (!explicitTargetReady) return 1; // The prerequisite project/canvas failed; do not dereference a different page.
     spin(250);
     check(window->property("selectedObjectId").toString() == widgetId,
           QStringLiteral("PROBE(bindings) 跨工作区保留画布选中身份：expected=%1 actual=%2")
@@ -755,7 +770,10 @@ int main(int argc, char* argv[])
                                       Q_ARG(QVariant, QVariant(bindTargetId)));
         spin(120);
 
-        check(gotoPage(window, "bindings"), QStringLiteral("bindings 可进入"));
+        QVariant openedTarget;
+        check(QMetaObject::invokeMethod(window, "openCanvasBindingEditor", Q_RETURN_ARG(QVariant, openedTarget),
+            Q_ARG(QVariant, QVariant(bindTargetId))) && openedTarget.toBool(),
+            QStringLiteral("bindings 显式选择画布目标后可进入"));
         spin(200);
         QObject* bindingsPanel = pageItem(window);
         bool tagInDropdown = false;

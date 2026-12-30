@@ -9,6 +9,9 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QQuickWindow>
+#include <QQuickItem>
+#include <QImage>
+#include <QClipboard>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QObject>
@@ -69,6 +72,20 @@ void ensureCanvasLoaded(QObject* root)
         if (c && !c->property("canvasWidgets").value<QVariantList>().isEmpty()) return;
     }
 }
+// Explicit binding-editor navigation follows the same stable target command
+// as the actual canvas inspector. A bare collection navigation is not a selection.
+bool openBindingForWidget(QObject* root, const QString& id)
+{
+    ensureCanvasLoaded(root);
+    QVariant selected, opened;
+    const bool selectOk = QMetaObject::invokeMethod(root, "selectWidgetById",
+        Q_RETURN_ARG(QVariant, selected), Q_ARG(QVariant, QVariant(id))) && selected.toBool();
+    if (!selectOk) return false;
+    const bool openOk = QMetaObject::invokeMethod(root, "openCanvasBindingEditor",
+        Q_RETURN_ARG(QVariant, opened), Q_ARG(QVariant, QVariant(id))) && opened.toBool();
+    QTest::qWait(120);
+    return openOk;
+}
 QVariantMap findWidget(QObject* canvas, const QString& id)
 {
     if (!canvas) return QVariantMap();
@@ -101,12 +118,20 @@ bool hasBindingId(const QVariantList& bms, const QString& tp, const QString& id)
     }
     return false;
 }
+QVariant bindingIdentity(QObject* root, const QString& id)
+{
+    QVariant result;
+    QMetaObject::invokeMethod(root, "bindingIdentityForWidget",
+        Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QVariant(id)));
+    return result;
+}
 void bind(QObject* root, const QString& oid, const QString& srcRef, const QString& tp)
 {
     root->setProperty("selectedObjectId", oid);
     // #1177 P0-2：传入 4 个参数，第 4 个为 undefined（未修改 fallback），使 bindTagToSelectedObject
     // 保留既有数值 fallback，不写入空字符串覆盖。
-    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+    QMetaObject::invokeMethod(root, "bindTagToWidget",
+        Q_ARG(QVariant, bindingIdentity(root, oid)),
         Q_ARG(QVariant, QVariant(srcRef)),
         Q_ARG(QVariant, QVariant(tp)),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
@@ -115,7 +140,8 @@ void bind(QObject* root, const QString& oid, const QString& srcRef, const QStrin
 void unbind(QObject* root, const QString& oid, const QString& tp)
 {
     root->setProperty("selectedObjectId", oid);
-    QMetaObject::invokeMethod(root, "unbindTagFromSelectedObject",
+    QMetaObject::invokeMethod(root, "unbindTagFromWidget",
+        Q_ARG(QVariant, bindingIdentity(root, oid)),
         Q_ARG(QVariant, QVariant(tp)));
 }
 
@@ -151,7 +177,8 @@ void testP02FallbackFidelity(QObject* root)
     // 情况 A：仅改 sourceRef（fallback 传 undefined）→ 保留数值 12
     root->setProperty("objectBindings", makeOb());
     root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
-    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+    QMetaObject::invokeMethod(root, "bindTagToWidget",
+        Q_ARG(QVariant, bindingIdentity(root, "metric-pressure")),
         Q_ARG(QVariant, QVariant(QStringLiteral("tank.level"))),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
@@ -168,7 +195,8 @@ void testP02FallbackFidelity(QObject* root)
     // 情况 B：用户明确清空（fallback 传 ""）→ 写入空串
     root->setProperty("objectBindings", makeOb());
     root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
-    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+    QMetaObject::invokeMethod(root, "bindTagToWidget",
+        Q_ARG(QVariant, bindingIdentity(root, "metric-pressure")),
         Q_ARG(QVariant, QVariant(QStringLiteral("tank.level"))),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
@@ -182,7 +210,8 @@ void testP02FallbackFidelity(QObject* root)
     // 情况 C：用户设置新值（fallback 传 "5"）→ 写入新值
     root->setProperty("objectBindings", makeOb());
     root->setProperty("selectedObjectId", QStringLiteral("metric-pressure"));
-    QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+    QMetaObject::invokeMethod(root, "bindTagToWidget",
+        Q_ARG(QVariant, bindingIdentity(root, "metric-pressure")),
         Q_ARG(QVariant, QVariant(QStringLiteral("tank.level"))),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
         Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
@@ -453,7 +482,7 @@ void testP04InheritancePriority(QObject* root)
 // ============================================================================
 void testP15FallbackUserPaths(QObject* root, const QString& tmpPath)
 {
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    check(openBindingForWidget(root, QStringLiteral("metric-pressure")), "explicit canvas binding target opened");
     QTest::qWait(120);
     QObject* panel = findP15Panel(root);
     check(panel != nullptr, "R2-bindings: real bindings panel instantiated (not a stub)");
@@ -1073,7 +1102,8 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
     QVariant previewJson;
     {
         root->setProperty("selectedObjectId", instId);
-        QMetaObject::invokeMethod(root, "bindTagToSelectedObject",
+        QMetaObject::invokeMethod(root, "bindTagToWidget",
+            Q_ARG(QVariant, bindingIdentity(root, instId)),
             Q_ARG(QVariant, QVariant(QStringLiteral("preview.tag"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
@@ -1095,7 +1125,7 @@ void testAssetInheritanceEndToEnd(QObject* root, ProjectDocumentController* cont
     }
 
     // 3) 真正激活 bindings，经真实控件提交用户覆盖（不是直调 Shell 函数）→ 保存 → 重开。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    check(openBindingForWidget(root, instId), "explicit canvas binding target opened");
     QTest::qWait(120);
     QObject* assetPanel = findP15Panel(root);
     check(assetPanel != nullptr, "R2-ASSET(bindings): real bindings panel instantiated for asset edit");
@@ -1191,7 +1221,7 @@ void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
     QTest::qWait(80);
     ensureCanvasLoaded(root);
     check(saveAndReopen(root, typePath), "R3-TYPE: typed-value project roundtrip established lastCanvasWidgets");
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    check(openBindingForWidget(root, QStringLiteral("metric-pressure")), "R3-TYPE: explicit initial target");
     QTest::qWait(120);
     QObject* panel = findP15Panel(root);
     check(panel != nullptr, "R3-TYPE: real bindings panel instantiated");
@@ -1222,8 +1252,13 @@ void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
             || QMetaObject::invokeMethod(combo, "activated", Q_ARG(QVariant, QVariant(idx)));
     };
     auto loadReal = [&](const TypeCase& c) {
-        root->setProperty("selectedObjectId", c.oid);
-        QMetaObject::invokeMethod(panel, "loadBindingIntoEditor",
+        if (!openBindingForWidget(root, c.oid)) return false;
+        panel = findP15Panel(root);
+        field = panel ? panel->findChild<QObject*>(QStringLiteral("bindingFallbackField")) : nullptr;
+        apply = panel ? panel->findChild<QObject*>(QStringLiteral("applyBindingButton")) : nullptr;
+        combo = panel ? panel->findChild<QObject*>(QStringLiteral("bindingFallbackTypeCombo")) : nullptr;
+        if (!field || !apply || !combo) return false;
+        return QMetaObject::invokeMethod(panel, "loadBindingIntoEditor",
             Q_ARG(QVariant, QVariant(c.tp)),
             Q_ARG(QVariant, QVariant(QStringLiteral("pump.current"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("value"))),
@@ -1248,7 +1283,7 @@ void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
 
     // 阶段 1：正式类型事实源 + 不兼容下拉输入被拒绝。
     for (const TypeCase& c : cases) {
-        loadReal(c);
+        if (!loadReal(c)) { check(false, "R3-TYPE: explicit target unavailable"); return; }
         const QString resolved = panel->property("bindingFallbackValueType").toString();
         check(resolved == c.formal,
               QStringLiteral("R3-TYPE(%1/%2): resolveFallbackContract read formal valueType=%3 (got %4)")
@@ -1283,7 +1318,7 @@ void testFormalValueTypeConsistency(QObject* root, const QString& typePath)
 
     // 阶段 3：兼容下拉输入被接受，且磁盘类型仍与正式 valueType 一致。
     for (const TypeCase& c : cases) {
-        loadReal(c);
+        if (!loadReal(c)) { check(false, "R3-TYPE: explicit target unavailable"); return; }
         check(activateCombo(c.okMode),
               QStringLiteral("R3-TYPE(%1): compatible ComboBox onActivated(%2) fired").arg(c.oid).arg(c.okMode));
         field->setProperty("text", c.okText);
@@ -1487,7 +1522,7 @@ void testAssetUnbindOverrideConsistency(QObject* root, const QString& path)
     }
 
     // 2) 用户覆盖 → 真实 bindings 控件提交 → 保存。
-    QMetaObject::invokeMethod(root, "activatePage", Q_ARG(QVariant, QVariant(QStringLiteral("bindings"))));
+    check(openBindingForWidget(root, instId), "explicit canvas binding target opened");
     QTest::qWait(120);
     QObject* panel = findP15Panel(root);
     check(panel != nullptr, "R3-ASSET-UNBIND(bindings): real bindings panel instantiated");
@@ -2375,6 +2410,417 @@ static void testExplicitUpgradeBaseline(QObject* root, const QString& path)
               .arg(diskProps.join(QLatin1Char(',')), reopenProps.join(QLatin1Char(','))));
 }
 
+
+// #92: real formal shell with an isolated file. The ordinary navigation entry
+// must expose no object, but an explicitly selected canvas target must work.
+bool checkWorkspaceBindingIdentity(QObject* root, const QString& path, const QString& copyPath)
+{
+    auto* window = qobject_cast<QQuickWindow*>(root);
+    if (!window || !QFile::copy(path, copyPath)) return false;
+    QVariant opened;
+    if (!QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, opened),
+            Q_ARG(QVariant, QVariant(copyPath))) || !opened.toBool()) return false;
+    window->resize(1280, 720);
+    ensureCanvasLoaded(root);
+    auto findItem = [](auto&& self, QQuickItem* item, const QString& name) -> QQuickItem* {
+        if (!item) return nullptr;
+        if (item->objectName() == name && item->isVisible()) return item;
+        for (auto* child : item->childItems())
+            if (auto* found = self(self, child, name)) return found;
+        return nullptr;
+    };
+    auto capture = [&](const QString& name) {
+        const QString dir = qEnvironmentVariable("HUAYAN_WORKSPACE_EVIDENCE_DIR");
+        if (!dir.isEmpty()) check(window->grabWindow().save(QDir(dir).filePath(name)),
+                                  "formal shell rendered screenshot: " + name);
+    };
+    auto navigate = [&](const QString& route) {
+        QVariant answer;
+        return QMetaObject::invokeMethod(root, "activatePage", Q_RETURN_ARG(QVariant, answer),
+               Q_ARG(QVariant, QVariant(route))) && answer.toBool();
+    };
+    auto select = [&](const QString& id) {
+        ensureCanvasLoaded(root);
+        auto* widget = findItem(findItem, window->contentItem(), "canvasWidget_" + id);
+        if (!widget) return false;
+        const QPoint mapped = widget->mapToScene(QPointF(widget->width()/2, widget->height()/2)).toPoint();
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, mapped);
+        QTest::qWait(100);
+        return root->property("selectedObjectId").toString() == id;
+    };
+    const QString a = "metric-pressure", b = "metric-flow";
+    if (!select(a)) return false;
+    const QVariantMap beforeOverlay = root->property("objectBindings").toMap();
+    check(navigate("bindings"), "ZT92 ordinary bindings entry reached after actual canvas mouse selection");
+    QTest::qWait(150);
+    QObject* empty = findP15Panel(root);
+    if (!empty) return false;
+    auto* apply = empty->findChild<QObject*>("applyBindingButton");
+    check(!empty->property("hasSelectedObject").toBool()
+         && empty->property("bindingProperty").toString().isEmpty()
+         && empty->property("bindingTag").toString().isEmpty()
+         && empty->property("bindingList").toList().isEmpty()
+         && apply && !apply->property("enabled").toBool()
+         && root->property("selectedObjectId").toString().isEmpty(),
+         "ZT92 no stale pressure/label/list or enabled write in ordinary binding collection");
+    capture("binding-empty.png");
+    // Ordinary data navigation must be just as inert as ordinary Binding navigation.
+    check(navigate("tags"), "ZT92 ordinary point navigation");
+    QTest::qWait(120);
+    auto* noPointBind = root->findChild<QObject*>("pointManagerBindButton");
+    check(noPointBind && !noPointBind->property("enabled").toBool(),
+        "ZT92 ordinary point view cannot quick-bind a prior canvas target");
+    if (!select(a)) return false;
+    root->setProperty("activeInspectorTab", "binding");
+    QTest::qWait(100);
+    auto* quick = findItem(findItem, window->contentItem(), "openSelectedPointBinding");
+    if (!quick) return false;
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+        quick->mapToScene(QPointF(quick->width()/2, quick->height()/2)).toPoint());
+    QTest::qWait(150);
+    auto* quickInput = root->findChild<QObject*>("pointManagerBindingInput");
+    auto* quickBind = root->findChild<QObject*>("pointManagerBindButton");
+    check(root->property("activePageId").toString() == "tags"
+        && quickInput && quickInput->property("enabled").toBool()
+        && quickBind && root->property("selectedObjectId").toString() == a,
+        "ZT92 actual Inspector command opens explicit point shortcut for A");
+    if (!quickInput || !quickBind) return false;
+    auto* quickText = qobject_cast<QQuickItem*>(quickInput);
+    if (!quickText) return false;
+    quickText->forceActiveFocus();
+    QGuiApplication::clipboard()->setText("pressure");
+    QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+    QTest::qWait(60);
+    check(quickInput->property("text").toString() == "pressure" && quickBind->property("enabled").toBool(),
+        "ZT92 actual quick bind entry enabled only with target and point");
+    capture("point-binding-target.png");
+    // Return via Ctrl+W rather than mutating the engineering project. No unapplied
+    // form can be converted into a binding by closing its editor.
+    auto* pointTitle = findItem(findItem, window->contentItem(), "editorTabTitle-page|tags");
+    if (!pointTitle) return false;
+    pointTitle->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier);
+    QTest::qWait(120);
+    check(root->property("activePageId").toString() != "tags"
+         && !findItem(findItem, window->contentItem(), "editorTabTitle-page|tags")
+         && !root->property("projectDirty").toBool(),
+         "ZT92 Ctrl+W closes point page without writing engineering");
+    check(navigate("bindings"), "ZT92 return to ordinary Binding collection");
+    QTest::qWait(100);
+    root->setProperty("selectedObjectId", a);
+    QVariant rejectedWrite;
+    check(QMetaObject::invokeMethod(root, "bindTagToSelectedObject", Q_RETURN_ARG(QVariant, rejectedWrite),
+        Q_ARG(QVariant, QVariant("pump.current")), Q_ARG(QVariant, QVariant("value")),
+        Q_ARG(QVariant, QVariant("value")), Q_ARG(QVariant, QVariant())) && !rejectedWrite.toBool(),
+        "ZT92 root mutation rejects bare stale selection ID");
+    // Opening the editor via the actual Inspector command retains the selected target.
+    if (!select(a)) return false;
+    root->setProperty("activeInspectorTab", "binding");
+    QTest::qWait(100);
+    auto* open = findItem(findItem, window->contentItem(), "openSelectedBindingEditor");
+    if (!open) return false;
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+        open->mapToScene(QPointF(open->width()/2, open->height()/2)).toPoint());
+    QTest::qWait(150);
+    QObject* first = findP15Panel(root);
+    if (!first || root->property("activePageId").toString() != "bindings") return false;
+    const QString keyA = first->property("bindingTargetKey").toString();
+    check(!keyA.isEmpty() && first->property("bindingWidgetId").toString() == a
+        && first->property("hasSelectedObject").toBool(), "ZT92 actual Inspector command opens exact target A");
+    capture("binding-target-a.png");
+    // An unapplied form must never write through a new object selection.
+    auto* fallback = first->findChild<QObject*>("bindingFallbackField");
+    if (!fallback) return false;
+    fallback->setProperty("text", "999");
+    check(first->property("bindingFallbackEditState").toInt() == 2,
+          "ZT92 unapplied form is actually modified");
+    if (!select(b)) return false;
+    QVariant openB;
+    if (!QMetaObject::invokeMethod(root, "openCanvasBindingEditor", Q_RETURN_ARG(QVariant, openB),
+        Q_ARG(QVariant, QVariant(b))) || !openB.toBool()) return false;
+    QTest::qWait(150);
+    QObject* second = findP15Panel(root);
+    if (!second) return false;
+    QVariant staleAccepted;
+    const bool staleInvoked = QMetaObject::invokeMethod(root, "validateBindingEditorTarget",
+        Q_RETURN_ARG(QVariant, staleAccepted), Q_ARG(QVariant, QVariant(keyA)));
+    check(second->property("bindingWidgetId").toString() == b
+        && second->property("bindingTargetKey").toString() != keyA
+        && second->property("bindingFallback").toString() != "999"
+        && staleInvoked && !staleAccepted.toBool()
+        && root->property("objectBindings").toMap() == beforeOverlay,
+        "ZT92 switching to independent B rejects stale A without committing its form");
+    const QString keyB = second->property("bindingTargetKey").toString();
+    capture("binding-target-b.png");
+    check(openBindingForWidget(root, a), "ZT92 return to A explicit target");
+    QObject* restoredA = findP15Panel(root);
+    if (!restoredA) return false;
+    check(restoredA->property("bindingFallback").toString() == "999"
+        && restoredA->property("bindingFallbackEditState").toInt() == 2,
+        "ZT92 A unapplied draft restored, never written to B");
+    capture("binding-draft-restored.png");
+    QMetaObject::invokeMethod(restoredA, "resetBindingEditor");
+    check(openBindingForWidget(root, b), "ZT92 return to independent B");
+    second = findP15Panel(root);
+    if (!second) return false;
+    // Commit real B then close page: the project remains dirty, proof at disk after save.
+    second->setProperty("bindingProperty", "value");
+    second->setProperty("bindingTag", "pump.current");
+    auto* applyB = second->findChild<QObject*>("applyBindingButton");
+    if (!clickQmlButton(applyB)) return false;
+    check(root->property("projectDirty").toBool(), "ZT92 actual applied binding marks engineering dirty");
+    auto* title = findItem(findItem, window->contentItem(), "editorTabTitle-page|bindings");
+    auto* close = findItem(findItem, window->contentItem(), "editorTabClose-page|bindings");
+    if (!title || !close) return false;
+    title->forceActiveFocus(); QTest::qWait(40);
+    QTest::keyClick(window, Qt::Key_Tab); QTest::qWait(40);
+    check(window->activeFocusItem() == close, "ZT92 page title and close have independent keyboard focus");
+    QTest::keyClick(window, Qt::Key_Space); QTest::qWait(120);
+    check(root->property("activePageId").toString() != "bindings"
+        && !findItem(findItem, window->contentItem(), "editorTabTitle-page|bindings")
+        && root->property("projectDirty").toBool(),
+        "ZT92 page close activates real successor and preserves engineering dirty");
+    capture("page-closed.png");
+    check(saveActivePage(root), "ZT92 save after page close succeeded");
+    bool readOk = false;
+    const QJsonObject saved = readCanonicalFromDisk(copyPath, &readOk);
+    check(readOk && canonicalBindingModel(findCanonicalItem(saved,b),"value")
+        .value("sourceRef").toString() == "pump.current"
+        && canonicalBindingModel(findCanonicalItem(saved,a),"value")
+        .value("sourceRef").toString() == "pressure",
+        "ZT92 saved B change and A unchanged after page close");
+    // Restore the separate PointManager draft, then exercise the actual shortcut command.
+    if (!select(a)) return false;
+    QVariant openedPoint;
+    if (!QMetaObject::invokeMethod(root, "openCanvasPointBinding", Q_RETURN_ARG(QVariant, openedPoint),
+        Q_ARG(QVariant, QVariant(a))) || !openedPoint.toBool()) return false;
+    QTest::qWait(150);
+    auto* pointText = findItem(findItem, window->contentItem(), "pointManagerBindingInput");
+    auto* pointApply = findItem(findItem, window->contentItem(), "pointManagerBindButton");
+    if (!pointText || !pointApply) return false;
+    check(pointText->property("text").toString() == "pressure",
+        "ZT92 unapplied quick point draft restored for A after close");
+    pointText->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+    QGuiApplication::clipboard()->setText("tank.level");
+    QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+    QTest::qWait(60);
+    if (pointText->property("text").toString() != "tank.level") return false;
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+        pointApply->mapToScene(QPointF(pointApply->width()/2, pointApply->height()/2)).toPoint());
+    QTest::qWait(120);
+    check(root->property("projectDirty").toBool(), "ZT92 actual point shortcut commits to selected A");
+    check(saveActivePage(root), "ZT92 save after explicit point shortcut");
+    QVariant sameFile;
+    check(QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, sameFile),
+        Q_ARG(QVariant, QVariant(copyPath))) && sameFile.toBool(), "ZT92 actual edited project reopened");
+    QTest::qWait(150);
+    check(openBindingForWidget(root, a), "ZT92 reopen explicit A");
+    QObject* reopenedA = findP15Panel(root);
+    bool aStored = false;
+    for (const QVariant& row : reopenedA ? reopenedA->property("bindingList").toList() : QVariantList{}) {
+        const QVariantMap fields = row.toMap();
+        if (fields.value("propertyName").toString() == "value"
+            && fields.value("tag").toString() == "tank.level") aStored = true;
+    }
+    bool actualReadOk = false;
+    const QJsonObject finalDisk = readCanonicalFromDisk(copyPath, &actualReadOk);
+    check(aStored && actualReadOk && canonicalBindingModel(findCanonicalItem(finalDisk,b),"value")
+        .value("sourceRef").toString() == "pump.current",
+        "ZT92 reopening preserves explicit quick binding A and independent B");
+    // The same formal shell must retain actual object sessions, scroll
+    // to the active overflowed tab and close it via Ctrl+W at a narrow window.
+    window->resize(640, 480);
+    const auto tags = root->property("projectTags").toList();
+    if (tags.size() < 8) return false;
+    for (int i=0; i<8; ++i) {
+        const QVariantMap tag = tags[i].toMap();
+        const QVariant name = tag.value("name");
+        const QVariant id = tag.value("id", name);
+        QMetaObject::invokeMethod(root, "activateObjectTab",
+            Q_ARG(QVariant, QVariant("point")), Q_ARG(QVariant, id),
+            Q_ARG(QVariant, QVariant("tags")), Q_ARG(QVariant, name),
+            Q_ARG(QVariant, QVariant("")));
+    }
+    QTest::qWait(150);
+    const QString overflowKey = root->property("activeSessionKey").toString();
+    auto* overflowTitle = findItem(findItem, window->contentItem(), "editorTabTitle-" + overflowKey);
+    const int count = root->property("objectTabs").toList().size();
+    if (!overflowTitle) { check(false, "ZT92 actual overflow title missing"); return false; }
+    overflowTitle->forceActiveFocus(); QTest::qWait(100);
+    auto* overflowClose = findItem(findItem, window->contentItem(), "editorTabClose-" + overflowKey);
+    if (!overflowClose) {
+        check(false, "ZT92 focus on actual title did not reveal close");
+        capture("overflow-focus-fail.png");
+        return false;
+    }
+    auto* viewport = findItem(findItem, window->contentItem(), "editorTabsViewport");
+    if (!viewport) return false;
+    const auto closePoint = overflowClose->mapToItem(viewport, QPointF(overflowClose->width()/2, overflowClose->height()/2));
+    int visibleCloseCount = 0;
+    bool allClosesContained = true;
+    const auto checkCloses = [&](auto&& self, QQuickItem* item) -> void {
+        if (!item) return;
+        if (item->isVisible() && item->objectName().startsWith("editorTabClose-")) {
+            ++visibleCloseCount;
+            const auto left = item->mapToItem(viewport, QPointF(0, 0)).x();
+            const auto right = item->mapToItem(viewport, QPointF(item->width(), 0)).x();
+            allClosesContained = allClosesContained && left >= -0.5 && right <= viewport->width() + 0.5;
+        }
+        for (auto* child : item->childItems()) self(self, child);
+    };
+    checkCloses(checkCloses, viewport);
+    check(count == 8 && closePoint.x() >= 0 && closePoint.x() < viewport->width()
+        && allClosesContained && visibleCloseCount > 0 && visibleCloseCount < count,
+          "ZT92 overflowed active close reachable, offscreen vector close controls hidden at 640");
+    capture("overflow-active.png");
+    QTest::keyClick(window, Qt::Key_Tab); QTest::qWait(60);
+    check(window->activeFocusItem() == overflowClose,
+        "ZT92 narrow focused tab title reaches visible independent close by Tab");
+    QTest::keyClick(window, Qt::Key_Space); QTest::qWait(120);
+    auto* successor = findItem(findItem, window->contentItem(),
+        "editorTabTitle-" + root->property("activeSessionKey").toString());
+    check(root->property("objectTabs").toList().size() == count-1
+        && root->property("activeSessionKey").toString() != overflowKey
+        && successor && window->activeFocusItem() == successor,
+        "ZT92 narrow Space closes only active object, restores successor focus");
+    capture("overflow-closed.png");
+    QTest::keyClick(window, Qt::Key_W, Qt::ControlModifier); QTest::qWait(120);
+    check(root->property("objectTabs").toList().size() == count-2,
+        "ZT92 narrow Ctrl+W uses same object close command");
+    window->resize(1280, 720);
+    // Same project ID, different canonical path: old target must not reappear.
+    QVariant reopened;
+    if (!QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, reopened),
+        Q_ARG(QVariant, QVariant(path))) || !reopened.toBool()) return false;
+    QTest::qWait(150);
+    QVariant oldTarget;
+    const bool rejected = QMetaObject::invokeMethod(root, "validateBindingEditorTarget",
+        Q_RETURN_ARG(QVariant, oldTarget), Q_ARG(QVariant, QVariant(keyB))) && !oldTarget.toBool();
+    check(root->property("objectTabs").toList().isEmpty()
+        && root->property("openTabs").toList().size() == 1 && rejected,
+        "ZT92 project switch resets old sessions and binding identity");
+    ensureCanvasLoaded(root);
+    return true;
+}
+
+
+// An uncommitted form may outlive a successful close/reopen in this application
+// session. Real engineering facts can change between generations: such a form
+// is visible for recovery but must not silently target a vanished attribute/Tag.
+bool checkStaleBindingDraft(QObject* root, const QString& source, const QString& copy)
+{
+    auto* window = qobject_cast<QQuickWindow*>(root);
+    if (!window || !QFile::copy(source, copy)) return false;
+    auto open = [&](const QString& path) {
+        QVariant result;
+        const bool ok = QMetaObject::invokeMethod(root, "openProjectAt", Q_RETURN_ARG(QVariant, result),
+            Q_ARG(QVariant, QVariant(path))) && result.toBool();
+        QTest::qWait(150);
+        return ok;
+    };
+    if (!open(copy)) return false;
+    QVariant added;
+    const QVariantMap tagDef{{"name", "draft.removed"}, {"dataType", "double"}};
+    if (!QMetaObject::invokeMethod(root, "addProjectTag", Q_RETURN_ARG(QVariant, added),
+            Q_ARG(QVariant, QVariant(tagDef))) || !added.toBool() || !saveActivePage(root)) return false;
+    if (!openBindingForWidget(root, "metric-pressure")) return false;
+    QObject* panel = findP15Panel(root);
+    if (!panel) return false;
+    panel->setProperty("tagSearch", "");
+    panel->setProperty("bindingProperty", "status");
+    panel->setProperty("bindingTag", "draft.removed");
+    auto* fallback = panel->findChild<QObject*>("bindingFallbackField");
+    if (!fallback) return false;
+    fallback->setProperty("text", "obsolete user draft");
+    const QString draftKey = panel->property("activeFormDraftKey").toString();
+    check(panel->property("bindingCommitReady").toBool() && !draftKey.isEmpty(),
+        "ZT92 stale-draft fixture started with a real valid property and Tag");
+    if (!open(source)) return false;
+    // Emulate a legitimate external edit of this isolated engineering file:
+    // the same widget ID now represents another asset and the old Tag is gone.
+    bool parsed = false;
+    QJsonObject document = readCanonicalFromDisk(copy, &parsed);
+    if (!parsed) return false;
+    QJsonObject content = document.value("content").toObject();
+    QJsonObject presentation = content.value("presentation").toObject();
+    QJsonArray pages = presentation.value("pages").toArray();
+    bool changed = false;
+    for (int pi=0; pi<pages.size(); ++pi) {
+        QJsonObject page = pages.at(pi).toObject();
+        QJsonArray items = page.value("items").toArray();
+        for (int i=0; i<items.size(); ++i) {
+            QJsonObject item = items.at(i).toObject();
+            if (item.value("id").toString() != "metric-pressure") continue;
+            item["assetId"] = "component.industrial.tank";
+            item["type"] = "IndustrialTank";
+            item["componentType"] = "IndustrialTank";
+            item["sourceVersion"] = "0.1.0";
+            item["assetSource"] = "installed";
+            item["designerEntryUri"] = "qrc:/huayan/designer/components/HyIndustrialTankPreview.qml";
+            item["bindableProperties"] = QJsonArray{"level","temperature","capacity","hasAlarm"};
+            QJsonArray retained;
+            for (const auto& binding : item.value("bindingModels").toArray())
+                if (binding.toObject().value("targetProperty").toString() != "status") retained.append(binding);
+            item["bindingModels"] = retained;
+            items[i] = item;
+            changed = true;
+        }
+        page["items"] = items; pages[pi] = page;
+    }
+    presentation["pages"] = pages; content["presentation"] = presentation;
+    QJsonObject data = content.value("data").toObject();
+    QJsonArray tags;
+    for (const auto& tag : data.value("tags").toArray())
+        if (tag.toObject().value("name").toString() != "draft.removed") tags.append(tag);
+    data["tags"] = tags; content["data"] = data; document["content"] = content;
+    QFile file(copy);
+    if (!changed || !file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            || file.write(QJsonDocument(document).toJson()) <= 0) return false;
+    file.close();
+    if (!open(copy) || !openBindingForWidget(root, "metric-pressure")) return false;
+    panel = findP15Panel(root);
+    if (!panel) return false;
+    auto* apply = panel->findChild<QObject*>("applyBindingButton");
+    const auto before = root->property("objectBindings").toMap();
+    check(panel->property("activeFormDraftKey").toString() == draftKey
+        && panel->property("bindingProperty").toString() == "status"
+        && panel->property("bindingTag").toString() == "draft.removed"
+        && !panel->property("bindingPropertyValid").toBool()
+        && !panel->property("bindingTagValid").toBool()
+        && apply && !apply->property("enabled").toBool()
+        && panel->property("bindingStatusMessage").toString().contains("旧草稿"),
+        "ZT92 reopened invalid old property/Tag shown as unapplied, never defaulted or enabled");
+    QVariant rejected;
+    check(QMetaObject::invokeMethod(root, "bindTagToSelectedObject", Q_RETURN_ARG(QVariant, rejected),
+        Q_ARG(QVariant, QVariant("tank.level")), Q_ARG(QVariant, QVariant("status")),
+        Q_ARG(QVariant, QVariant("value")), Q_ARG(QVariant, QVariant())) && !rejected.toBool()
+        && QMetaObject::invokeMethod(panel, "commitBinding")
+        && root->property("objectBindings").toMap() == before,
+        "ZT92 both root and panel reject vanished property without any engineering write");
+    const QString dir = qEnvironmentVariable("HUAYAN_WORKSPACE_EVIDENCE_DIR");
+    if (!dir.isEmpty()) check(window->grabWindow().save(QDir(dir).filePath("invalid-draft.png")),
+                              "formal shell invalid draft screenshot");
+    // The explicit discard action clears forms for the originating project only.
+    QVariant dirtyTag;
+    const QVariantMap dirtyDef{{"name", "discard.only"}, {"dataType", "double"}};
+    if (!QMetaObject::invokeMethod(root, "addProjectTag", Q_RETURN_ARG(QVariant, dirtyTag),
+            Q_ARG(QVariant, QVariant(dirtyDef))) || !dirtyTag.toBool()) return false;
+    check(root->property("projectDirty").toBool(), "ZT92 discard fixture has actual unapplied engineering change");
+    check(!open(source), "ZT92 dirty project requires explicit discard confirmation");
+    auto* discard = root->findChild<QObject*>("openConfirmDiscard");
+    if (!clickQmlButton(discard)) return false;
+    QTest::qWait(150);
+    if (!open(copy) || !openBindingForWidget(root, "metric-pressure")) return false;
+    panel = findP15Panel(root);
+    check(panel && panel->property("bindingProperty").toString() != "status"
+         && panel->property("bindingTag").toString() != "draft.removed"
+         && !root->property("bindingFormDrafts").toMap().contains(draftKey)
+         && !root->property("projectDirty").toBool(),
+         "ZT92 explicit discard does not resurrect old form on reopening the same project");
+    return open(source) && (ensureCanvasLoaded(root), true);
+}
+
 int main(int argc, char** argv)
 {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -2465,6 +2911,18 @@ int main(int argc, char** argv)
     QMetaObject::invokeMethod(root, "openProjectAt", Q_ARG(QVariant, QVariant(tmpPath)));
     QTest::qWait(60);
     ensureCanvasLoaded(root);
+    const bool workspaceIdentityOk = checkWorkspaceBindingIdentity(root, tmpPath, testDir.filePath("workspace-identity.hy"));
+    check(workspaceIdentityOk, "ZT92 formal shell workspace/binding identity journey");
+    // On a failed journey the active document/page is not guaranteed to be
+    // tmpPath; subsequent legacy fixture assertions would be misleading.
+    if (!workspaceIdentityOk) return 1;
+    const bool staleDraftOk = checkStaleBindingDraft(root, tmpPath, testDir.filePath("stale-draft.hy"));
+    check(staleDraftOk, "ZT92 stale draft revalidation and explicit discard journey");
+    if (!staleDraftOk) return 1;
+    if (app.arguments().contains("--workspace-identity-only")) {
+        std::printf("ZT92 WORKSPACE IDENTITY %s (%d failures)\n", g_failures ? "FAIL" : "PASS", g_failures);
+        return g_failures ? 1 : 0;
+    }
 
     {
         QObject* canvas = findCanvas(root);
