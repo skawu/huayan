@@ -19,6 +19,7 @@ namespace huayan::runtime {
 /// 取值来源：
 ///   * 稳定标量 ← canonical `metadata`（id/name/description）；
 ///   * entryPageId / designResolution / pages / theme ← `content.presentation`；
+///   * processTopology（仅存在工艺边时）← 派生逐页、只读、非法页整批拒绝；
 ///   * tags / dataSources                              ← `content.data`；
 ///   * alarmRules / trendConfig                        ← `content.monitoring`。
 ///

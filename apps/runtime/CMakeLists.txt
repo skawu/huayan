@@ -444,6 +444,36 @@ if(HUAYAN_BUILD_TESTS)
     )
     add_test(NAME test_runtime_canonical_startup COMMAND HuayanRuntimeCanonicalStartup)
     set_tests_properties(test_runtime_canonical_startup PROPERTIES TIMEOUT 300)
+
+    # #120: canonical topology -> actual Runtime canvas and real asset widgets.
+    qt_add_executable(HuayanRuntimeProcessTopology
+        tests/tst_runtime_process_topology.cpp
+        ../../resources.qrc
+        src/project/runtimecanonicalload.cpp
+        src/project/runtimeprojectview.cpp
+        ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+    )
+    target_include_directories(HuayanRuntimeProcessTopology PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/foundation/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../depends/rapidjson/include
+    )
+    target_link_libraries(HuayanRuntimeProcessTopology PRIVATE
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
+        HuayanShared hy_application hy_domain hy_infrastructure
+        hy_foundation hy_infrastructure_storage
+    )
+    target_compile_features(HuayanRuntimeProcessTopology PRIVATE cxx_std_20)
+    target_compile_definitions(HuayanRuntimeProcessTopology PRIVATE
+        HUAYAN_TOPOLOGY_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}/../../examples/projects")
+    set_target_properties(HuayanRuntimeProcessTopology PROPERTIES WIN32_EXECUTABLE FALSE)
+    add_test(NAME runtime-process-topology COMMAND HuayanRuntimeProcessTopology)
+    set_tests_properties(runtime-process-topology PROPERTIES
+        TIMEOUT 180 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Official Qt 6 deploy: copies the Qt runtime, plugins and QML imports into the

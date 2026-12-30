@@ -77,18 +77,28 @@ Item {
     property real designHeight: 720
 
     readonly property real fitScale: Math.min(
-        sceneRoot.width / Math.max(sceneRoot.designWidth, 1),
-        sceneRoot.height / Math.max(sceneRoot.designHeight, 1)
+        Math.max(sceneViewport.width, 0) / Math.max(sceneRoot.designWidth, 1),
+        Math.max(sceneViewport.height, 0) / Math.max(sceneRoot.designHeight, 1)
     )
     readonly property real stageScale: fitScale * userZoom
     readonly property real viewportWidth: Math.max(sceneRoot.designWidth * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 320 : 0)
     readonly property real viewportHeight: Math.max(sceneRoot.designHeight * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 200 : 0)
-    readonly property real viewportX: (sceneRoot.width - sceneRoot.viewportWidth) / 2 + panX
-    readonly property real viewportY: (sceneRoot.height - sceneRoot.viewportHeight) / 2 + panY
+    readonly property real viewportX: (sceneViewport.width - sceneRoot.viewportWidth) / 2 + panX
+    readonly property real viewportY: (sceneViewport.height - sceneRoot.viewportHeight) / 2 + panY
     readonly property string currentValidationTemplateKey: sceneRoot.validationTemplateKey(sceneRoot.currentPage)
     readonly property Component currentValidationTemplate: sceneRoot.validationTemplateComponentByKey(sceneRoot.currentValidationTemplateKey)
 
     property var runtimeWidgets: []
+    // The canonical C++ view supplies topology only for declared process
+    // edges. This presentation is derived again from ACTUAL instantiated
+    // widget bounds; it never turns into a live data or execution path.
+    property var processTopologyLayer: null
+    readonly property var processTopologyPresentation: resolveProcessTopology()
+    readonly property int processTopologyRenderedCount: processTopologyLayer
+        ? processTopologyLayer.paintedEdgeCount : 0
+    readonly property int processTopologyDeclaredCount: processTopologyPresentation.declaredCount
+    readonly property int processTopologyErrorCount: processTopologyPresentation.diagnostics.length
+
     property var bindingTargetsByTag: ({})
     // Derived (non-persistent) sourceRef -> widget quality/freshness links.
     property var boundQualityTagsByWidget: ({})
@@ -114,6 +124,8 @@ Item {
         if (!currentPage) {
             currentPage = activeProjectModel.pages[0]
         }
+        // Sidebar and scene use the same current document's actual page.
+        selectedPageId = currentPage && currentPage.id ? String(currentPage.id) : ""
 
         if (currentPage && currentPage.width > 0) {
             designWidth = currentPage.width
@@ -163,6 +175,10 @@ Item {
     }
 
     function clearScene() {
+        if (processTopologyLayer) {
+            processTopologyLayer.destroy()
+            processTopologyLayer = null
+        }
         for (let i = 0; i < runtimeWidgets.length; ++i) {
             const widget = runtimeWidgets[i]
             if (widget) {
@@ -1048,6 +1064,171 @@ Item {
         }
     }
 
+    // Runtime card-edge anchors are explicitly topology markers, NOT
+    // the physical symbol's pipe/nozzle coordinates. All share stageHost's
+    // design-space zoom/pan and use the actual visual widget dimensions.
+    function topologyPortPoint(widget, port, host) {
+        if (!widget || !widget.visible || !(widget.width > 0) || !(widget.height > 0)
+                || !Number.isFinite(widget.x) || !Number.isFinite(widget.y)
+                || !Number.isFinite(widget.rotation) || !Number.isFinite(widget.scale))
+            return null
+        let x, y, dx, dy
+        if (port === "in" || port === "left") {
+            x = 0; y = widget.height / 2; dx = -1; dy = 0
+        } else if (port === "out" || port === "right") {
+            x = widget.width; y = widget.height / 2; dx = 1; dy = 0
+        } else if (port === "top") {
+            x = widget.width / 2; y = 0; dx = 0; dy = -1
+        } else if (port === "bottom") {
+            x = widget.width / 2; y = widget.height; dx = 0; dy = 1
+        } else return null
+        const point = widget.mapToItem(host, x, y)
+        const direction = widget.mapToItem(host, x + dx, y + dy)
+        const vx = direction.x - point.x, vy = direction.y - point.y
+        const length = Math.sqrt(vx * vx + vy * vy)
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)
+                || !Number.isFinite(length) || !(length > 0))
+            return null
+        return {x: point.x, y: point.y, dx: vx / length, dy: vy / length}
+    }
+
+    function resolveProcessTopology() {
+        const empty = {declaredCount: 0, rows: [], diagnostics: []}
+        if (!currentPage) return empty
+        const definitions = activeProjectModel && activeProjectModel.processTopology
+            ? activeProjectModel.processTopology : []
+        const pageMatches = []
+        const pageId = currentPage.id ? String(currentPage.id) : ""
+        for (let i = 0; i < definitions.length; ++i) {
+            if (definitions[i].pageId === pageId) pageMatches.push(definitions[i])
+        }
+        if (pageMatches.length !== 1) {
+            // Never infer edges directly from an unvalidated source page.
+            // Preview/legacy views without canonical projection cannot
+            // silently claim an empty topology if they declare connections.
+            const items = currentPage.items || []
+            let declared = 0
+            for (let i = 0; i < items.length; ++i) {
+                if (items[i].connections === undefined) continue
+                const cs = items[i].connections
+                declared += cs && typeof cs.length === "number" ? cs.length : 1
+            }
+            if (declared || pageMatches.length)
+                return {declaredCount: declared, rows: [],
+                    diagnostics: [{code: "CONNECTION_PROJECTION_UNAVAILABLE"}]}
+            return empty
+        }
+
+        const page = pageMatches[0]
+        const diagnostics = []
+        for (let i = 0; i < (page.diagnostics || []).length; ++i)
+            diagnostics.push(page.diagnostics[i])
+        if (diagnostics.length)
+            return {declaredCount: page.declaredCount, rows: [], diagnostics: diagnostics}
+        const host = sceneViewport.runtimeStageHost
+        const edgeRows = page.edges || []
+        const rows = []
+        if (!host || edgeRows.length !== page.declaredCount)
+            return {declaredCount: page.declaredCount, rows: [],
+                diagnostics: [{code: "CONNECTION_PROJECTION_UNAVAILABLE"}]}
+
+        // Use the stable actual scene identity, not an unrendered model item
+        // or a placeholder. The objectName is assigned only on actual creation.
+        function renderedWidget(id) {
+            let found = null
+            for (let i = 0; i < runtimeWidgets.length; ++i) {
+                const widget = runtimeWidgets[i]
+                if (!widget || widget.objectName !== id) continue
+                if (found) return null
+                found = widget
+            }
+            return found && widgetById[id] === found ? found : null
+        }
+        for (let i = 0; i < edgeRows.length; ++i) {
+            const edge = edgeRows[i]
+            const from = renderedWidget(edge.fromId)
+            const to = renderedWidget(edge.toId)
+            const p1 = topologyPortPoint(from, edge.fromPort, host)
+            const p2 = topologyPortPoint(to, edge.toPort, host)
+            if (!p1 || !p2) {
+                diagnostics.push({code: "CONNECTION_VISUAL_ENDPOINT_UNAVAILABLE",
+                    connectionId: edge.id, ownerId: edge.fromId})
+                continue
+            }
+            rows.push({id: edge.id, fromId: edge.fromId, toId: edge.toId,
+                fromPort: edge.fromPort, toPort: edge.toPort, medium: edge.medium,
+                p1: p1, p2: p2})
+        }
+        return {declaredCount: page.declaredCount,
+            rows: diagnostics.length ? [] : rows, diagnostics: diagnostics}
+    }
+
+    function topologyDiagnosticText(code) {
+        switch (code) {
+        case "CONNECTIONS_NOT_ARRAY": return "连接列表格式错误"
+        case "CONNECTION_ID_INVALID": return "连接标识无效"
+        case "CONNECTION_ID_DUPLICATE": return "连接标识重复"
+        case "CONNECTION_ENDPOINT_INVALID": return "连接端点不存在、不唯一或不在本画面"
+        case "CONNECTION_KIND_UNSUPPORTED": return "连接类型不支持"
+        case "CONNECTION_PORT_UNSUPPORTED": return "连接端口不支持"
+        case "CONNECTION_MEDIUM_UNSUPPORTED": return "连接介质不支持"
+        case "CONNECTION_PAGE_ID_INVALID": return "画面标识无效或重复"
+        case "CONNECTION_VISUAL_ENDPOINT_UNAVAILABLE": return "连接端点图元未呈现或不可见"
+        default: return "缺少有效的工程拓扑投影"
+        }
+    }
+
+    Component {
+        id: processTopologyComponent
+        Canvas {
+            id: topologyCanvas
+            objectName: "runtimeProcessTopologyCanvas"
+            anchors.fill: parent
+            // Behind the actual cards, not an overlay over industrial values.
+            z: -2147483648
+            antialiasing: true
+            readonly property var presentation: sceneRoot.processTopologyPresentation
+            property int paintedEdgeCount: 0
+            visible: presentation.rows.length > 0
+            onPresentationChanged: {
+                paintedEdgeCount = 0
+                requestPaint()
+            }
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            onVisibleChanged: if (visible) requestPaint()
+            onPaint: {
+                const ctx = getContext("2d")
+                ctx.reset()
+                const rows = presentation.rows
+                let count = 0
+                for (let i = 0; i < rows.length; ++i) {
+                    const row = rows[i], a = row.p1, b = row.p2
+                    const bend = Math.max(24, Math.min(160,
+                        Math.hypot(b.x - a.x, b.y - a.y) * 0.45))
+                    const color = row.medium === "air" ? sceneRoot.tokens.chartSeries2
+                        : row.medium === "oil" ? sceneRoot.tokens.pageWarningAmber
+                        : sceneRoot.tokens.chartSeries1
+                    ctx.lineWidth = 3
+                    ctx.strokeStyle = color
+                    // Dashed line means configured topology, never flow/quality.
+                    ctx.setLineDash([8, 5])
+                    ctx.beginPath()
+                    ctx.moveTo(a.x, a.y)
+                    ctx.bezierCurveTo(a.x + a.dx * bend, a.y + a.dy * bend,
+                        b.x + b.dx * bend, b.y + b.dy * bend, b.x, b.y)
+                    ctx.stroke()
+                    ctx.setLineDash([])
+                    ctx.fillStyle = color
+                    ctx.beginPath(); ctx.arc(a.x, a.y, 5, 0, Math.PI * 2); ctx.fill()
+                    ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill()
+                    ++count
+                }
+                paintedEdgeCount = count
+            }
+        }
+    }
+
     function rebuildScene() {
         clearScene()
 
@@ -1058,9 +1239,23 @@ Item {
         for (let i = 0; i < currentPage.items.length; ++i) {
             createRuntimeWidget(currentPage.items[i])
         }
+        // Array mutations do not notify QML bindings. Publish the completed
+        // actual-scene list once, after every endpoint has been instantiated.
+        runtimeWidgets = runtimeWidgets.slice()
+        if (sceneViewport.runtimeStageHost && processTopologyDeclaredCount > 0)
+            processTopologyLayer = processTopologyComponent.createObject(sceneViewport.runtimeStageHost)
+        const errors = processTopologyPresentation.diagnostics
+        if (errors.length)
+            console.warn("RUNTIME_PROCESS_TOPOLOGY_REJECTED", currentPageId, JSON.stringify(errors))
     }
 
-    onProjectDocumentChanged: updateCurrentPage()
+    // projectDocument's change signal can precede reevaluation of its derived
+    // activeProjectModel. Rebuild from the NEW authority only; carrying a
+    // selected page ID across projects can keep the old visual page alive.
+    onActiveProjectModelChanged: {
+        selectedPageId = ""
+        updateCurrentPage()
+    }
     Component.onCompleted: updateCurrentPage()
 
     Connections {
@@ -1136,6 +1331,41 @@ Item {
     Component {
         id: videoTemplateComponent
         Templates.HyIndustrialVideoTemplate {}
+    }
+
+    // Persistent human-readable evidence of topology scope. Geometry markers
+    // are intentionally not physical nozzle positions or live flow status.
+    Rectangle {
+        id: topologyNotice
+        objectName: "runtimeProcessTopologyNotice"
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 12
+        z: 60
+        width: Math.max(1, Math.min(490, sceneRoot.width - sidebar.width - 24))
+        height: topologyNoticeText.implicitHeight + 16
+        radius: 5
+        color: sceneRoot.themeSurfaceDeep
+        border.width: 1
+        border.color: sceneRoot.processTopologyErrorCount ? sceneRoot.themeDanger : sceneRoot.themeLine
+        visible: sceneRoot.processTopologyDeclaredCount > 0 || sceneRoot.processTopologyErrorCount > 0
+        Text {
+            id: topologyNoticeText
+            objectName: "runtimeProcessTopologyNoticeText"
+            anchors.fill: parent
+            anchors.margins: 8
+            wrapMode: Text.Wrap
+            font.pixelSize: 13
+            color: sceneRoot.processTopologyErrorCount ? sceneRoot.themeWarning : sceneRoot.themeText
+            text: sceneRoot.processTopologyErrorCount
+                ? "工艺拓扑未呈现（" + sceneRoot.processTopologyErrorCount + " 项） · "
+                  + sceneRoot.topologyDiagnosticText(sceneRoot.processTopologyPresentation.diagnostics[0].code)
+                : !sceneRoot.processTopologyLayer ? "工艺拓扑未呈现 · 绘制层不可用"
+                : sceneRoot.processTopologyRenderedCount !== sceneRoot.processTopologyDeclaredCount
+                  ? "配置拓扑待绘制 · 非现场实时状态"
+                  : "配置拓扑 · " + sceneRoot.processTopologyDeclaredCount
+                    + " 条（边界端口，非现场实时状态）\n介质：蓝=水，青=气，琥珀=油"
+        }
     }
 
     // ── Sidebar + Scene layout ──
