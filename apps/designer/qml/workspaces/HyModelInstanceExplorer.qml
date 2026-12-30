@@ -237,8 +237,10 @@ Rectangle {
             return { id: s.id || "", label: s.label || s.id || "MQTT 数据源" }
         })
     }
+    // 保留原无参工程事实查询接口（含 QMetaObject 调用者），不用于未选中实例的界面。
+    function connectionRows() { return root.scopedConnectionRows("", "") }
     // 成员数据来源行：全部事实按稳定 id 从当前工程权威解析，不另建副本。
-    function connectionRows(objectId, applicationId) {
+    function scopedConnectionRows(objectId, applicationId) {
         const rows = []
         const controls = projectDocumentController
             ? projectDocumentController.editingDocument || {} : {}
@@ -278,11 +280,11 @@ Rectangle {
     }
     function selectedObjectConnectionRows() {
         const obj = root.selectedObject()
-        return obj ? root.connectionRows(obj.id, "") : []
+        return obj ? root.scopedConnectionRows(obj.id, "") : []
     }
     function selectedApplicationConnectionRows() {
         const app = root.selectedApplication()
-        return app ? root.connectionRows("", app.id) : []
+        return app ? root.scopedConnectionRows("", app.id) : []
     }
     function connectionSummary(rows) {
         const unresolved = rows.filter(function (r) { return r.resolution === "Unresolved" }).length
