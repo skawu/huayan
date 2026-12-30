@@ -5,6 +5,7 @@ import "../components" as RuntimeComponents
 import "../../templates" as Templates
 import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 import "BindingSpecBuilder.js" as BindingSpecBuilder
+import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 
 import "../theme" as Theme
 Item {
@@ -619,7 +620,10 @@ Item {
         if (!entry || !entry.target) return false
         entry.appliedLiveSequence = 0
         const value = resolveRuntimeBindingValue(entry.bindingSpec)
-        const applied = applyBindingValue(entry.target, entry.propertyName, entry.bindingSpec, value)
+        // New direct numeric readout never coerces false, strings or a missing value to a measured zero.
+        const strictReadout = entry.target.modernPresentationKind === "metric-readout" && entry.propertyName === "value"
+        const applied = (!strictReadout || (typeof value === "number" && Number.isFinite(value)))
+            && applyBindingValue(entry.target, entry.propertyName, entry.bindingSpec, value)
         entry.evaluationFailed = !applied
         if (!applied || !tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
             return applied
@@ -711,10 +715,48 @@ Item {
         refreshBoundTagState(target)
     }
 
+    Component {
+        id: rejectedModernPresentation
+        Rectangle {
+            property string detail: "工业表现图元不可用"
+            color: ModernPresentation.palette("graphite").surface
+            border.color: ModernPresentation.palette("graphite").critical
+            border.width: 2
+            Text {
+                anchors.fill: parent; anchors.margins: 6
+                text: parent.detail
+                color: ModernPresentation.palette("graphite").critical
+                font.pixelSize: 15
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+    }
+    function showModernRejection(itemData) {
+        const stage = sceneViewport.runtimeStageHost ? sceneViewport.runtimeStageHost : sceneRoot
+        const errorVisual = rejectedModernPresentation.createObject(stage, {
+            objectName: "modernAssetRejected-" + String(itemData.id || ""),
+            x: itemData.x || 0, y: itemData.y || 0, z: itemData.zIndex || 0,
+            width: itemData.width || 184, height: itemData.height || 52,
+            visible: itemData.visible !== false,
+            detail: "工业表现图元不可用 · 身份或版本未验证"
+        })
+        // Do not expose a rejected identity to actions or register bindings.
+        if (errorVisual) runtimeWidgets.push(errorVisual)
+    }
     function createRuntimeWidget(itemData) {
         const catalog = widgetCatalogRef || null
         const componentMeta = catalog && catalog.componentMetadata ? catalog.componentMetadata(itemData.type) : ({})
         const meta = catalog && catalog.widgetMeta ? catalog.widgetMeta(itemData.type) : null
+        const modern = ModernPresentation.identity(itemData.type, itemData.assetId)
+        if (modern && (!ModernPresentation.runtimeItemMatches(modern, itemData, componentMeta)
+                || !ModernPresentation.safeProperties(modern, itemData.properties)
+                || !ModernPresentation.directReadOnlyBindings(modern, itemData))) {
+            console.warn("Modern presentation identity or renderer unavailable", itemData.id)
+            showModernRejection(itemData)
+            return
+        }
         const resolvedProperties = mergePropertyMaps(componentMeta && componentMeta.defaultProperties ? componentMeta.defaultProperties : null,
                                                     itemData && itemData.properties ? itemData.properties : null)
         let widget = null
@@ -731,6 +773,11 @@ Item {
         }
 
         if (!widget) {
+            if (modern) {
+                console.warn("Modern presentation renderer failed; no fallback", itemData.id)
+                showModernRejection(itemData)
+                return
+            }
             if (!meta || !meta.moduleUri || !meta.qmlTypeName) {
                 console.warn("No widget meta for type", itemData.type)
                 return
@@ -763,7 +810,7 @@ Item {
         if (itemData.id) {
             widgetById[itemData.id] = widget
         }
-        registerActions(widget, itemData, componentMeta)
+        if (!modern) registerActions(widget, itemData, componentMeta)
         registerBindings(widget, itemData, componentMeta)
         syncTagValue(widget)
         runtimeWidgets.push(widget)

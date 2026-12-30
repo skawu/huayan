@@ -367,8 +367,18 @@ int main(int argc, char** argv)
         const QVariantMap catalog = controller.assetCatalog();
         const QVariantList templates = catalog.value(QStringLiteral("templates")).toList();
         const QVariantList components = catalog.value(QStringLiteral("components")).toList();
-        check(templates.size() == 4 && components.size() == 9,
-              QStringLiteral("[C++-AUTHORITY] all installed templates/components are projected to Designer"));
+        QStringList componentIds;
+        for (const auto& c : components) componentIds.append(c.toMap().value(QStringLiteral("id")).toString());
+        componentIds.sort();
+        QStringList expectedIds{QStringLiteral("component.industrial.pump"), QStringLiteral("component.industrial.metric-card"),
+            QStringLiteral("component.industrial.status-light"), QStringLiteral("component.industrial.labeled-value"),
+            QStringLiteral("component.industrial.tank"), QStringLiteral("component.industrial.valve"),
+            QStringLiteral("component.industrial.pipe"), QStringLiteral("component.industrial.motor"),
+            QStringLiteral("component.industrial.belt-conveyor"), QStringLiteral("component.industrial.metric-readout"),
+            QStringLiteral("component.industrial.state-badge")};
+        expectedIds.sort();
+        check(templates.size() == 4 && componentIds == expectedIds,
+              QStringLiteral("[C++-AUTHORITY] all original and new installed template/component identities projected to Designer"));
         bool overviewFound = false;
         bool processFound = false;
         for (const auto& value : templates) {

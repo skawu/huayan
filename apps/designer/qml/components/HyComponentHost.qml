@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 
@@ -144,7 +145,24 @@ Item {
                 if (!(key in props) && key in item) item[key] = resets[key]
             }
         }
-        applyPropertyMap(item, host.componentProperties)
+        const modern = ModernPresentation.identity(type, (host.componentMetadata || {}).assetId)
+        if (modern) {
+            if (ModernPresentation.safeProperties(modern, host.componentProperties)) {
+                const configured = host.componentProperties || {}
+                // A reused Loader must not retain a former configured value.
+                const resets = modern.type === "IndustrialMetricReadout"
+                    ? { value: undefined, status: undefined, title: "指标读数", unit: "", appearancePalette: "graphite" }
+                    : { state: undefined, label: "设备状态", showLabel: true, appearancePalette: "graphite" }
+                for (const key of Object.keys(resets)) if (!(key in configured) && key in item) item[key] = resets[key]
+                applyPropertyMap(item, configured)
+                item.designPreview = true
+            } else {
+                // Keep a visibly invalid design state instead of allowing
+                // project properties to inject sample quality or preview mode.
+                item.appearancePalette = "invalid"
+                item.designPreview = true
+            }
+        } else applyPropertyMap(item, host.componentProperties)
         if ("offlinePreview" in item)
             applyPropertyMap(item, {offlinePreview: host.offlinePreview})
         // Only pass a binding model when the concrete component declares
