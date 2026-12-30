@@ -394,6 +394,84 @@ int main(int argc, char* argv[])
         QStringLiteral("PROBE(bindings) 普通导航无历史对象投影"));
     check(gotoPage(window, "canvas"), QStringLiteral("回到画布选择真实绑定目标"));
     spin(250);
+
+    // The first ordinary Button intentionally has no declared value target.
+    // Verify the real editor rejects the old invalid probe without any write.
+    const QString buttonId = widgetId;
+    const QVariantMap beforeInvalid = window->property("objectBindings").toMap();
+    QVariant selectedButton, openedButton;
+    const bool buttonReady = QMetaObject::invokeMethod(window, "selectWidgetById",
+        Q_RETURN_ARG(QVariant, selectedButton), Q_ARG(QVariant, QVariant(buttonId)))
+        && selectedButton.toBool()
+        && QMetaObject::invokeMethod(window, "openCanvasBindingEditor",
+            Q_RETURN_ARG(QVariant, openedButton), Q_ARG(QVariant, QVariant(buttonId)))
+        && openedButton.toBool();
+    check(buttonReady, QStringLiteral("PROBE(bindings) 普通按钮显式选择可进入绑定编辑器"));
+    if (!buttonReady) return 1;
+    spin(200);
+    QObject* buttonEditor = pageItem(window);
+    check(buttonEditor && buttonEditor->property("hasSelectedObject").toBool()
+        && !buttonEditor->property("bindingPropertyOptions").toStringList().contains(QStringLiteral("value")),
+        QStringLiteral("PROBE(bindings) 普通按钮不声明 value 属性"));
+    if (!buttonEditor) return 1;
+    buttonEditor->setProperty("bindingProperty", QStringLiteral("value"));
+    buttonEditor->setProperty("bindingTag", bindTagName);
+    spin(80);
+    QObject* invalidApply = buttonEditor->findChild<QObject*>(QStringLiteral("applyBindingButton"));
+    const bool invalidInvoked = QMetaObject::invokeMethod(buttonEditor, "commitBinding");
+    spin(100);
+    check(invalidInvoked && invalidApply && !invalidApply->property("enabled").toBool()
+        && !buttonEditor->property("bindingFallbackError").toString().isEmpty()
+        && window->property("objectBindings").toMap() == beforeInvalid,
+        QStringLiteral("PROBE(bindings) 普通按钮非法 value 绑定被拒绝且零写入"));
+
+    // Positive probe: use the exact installed, versioned metric-card contract.
+    // Do not attach invented properties or inherit an unrelated default tag.
+    check(gotoPage(window, "canvas"), QStringLiteral("回到画布放置真实指标卡片"));
+    spin(250);
+    QVariantMap metric;
+    int metricMatches = 0;
+    for (const QVariant& value : controller.assetCatalog().value(QStringLiteral("components")).toList()) {
+        const QVariantMap entry = value.toMap();
+        if (entry.value(QStringLiteral("id")).toString() == QStringLiteral("component.industrial.metric-card")) {
+            metric = entry;
+            ++metricMatches;
+        }
+    }
+    const bool metricContract = metricMatches == 1
+        && metric.value(QStringLiteral("bindablePropertyIds")).toStringList().contains(QStringLiteral("value"))
+        && !metric.value(QStringLiteral("version")).toString().isEmpty()
+        && !metric.value(QStringLiteral("designerEntryUri")).toString().isEmpty()
+        && !metric.value(QStringLiteral("runtimeEntryUri")).toString().isEmpty();
+    check(metricContract, QStringLiteral("PROBE(bindings) 安装目录唯一真实指标卡片声明 value"));
+    if (!metricContract) return 1;
+    metric.insert(QStringLiteral("label"), QStringLiteral("绑定探针指标卡片"));
+    metric.insert(QStringLiteral("displayName"), QStringLiteral("绑定探针指标卡片"));
+    metric.insert(QStringLiteral("fromAssetCatalog"), true);
+    metric.insert(QStringLiteral("catalogSource"), QStringLiteral("installed"));
+    metric.insert(QStringLiteral("bindingModels"), QVariantList{});
+    QObject* metricCanvas = pageItem(window);
+    QVariant metricPlaced;
+    const bool metricOk = metricCanvas && QMetaObject::invokeMethod(metricCanvas, "insertCanvasComponent",
+        Q_RETURN_ARG(QVariant, metricPlaced), Q_ARG(QVariant, QVariant(metric)),
+        Q_ARG(QVariant, QVariant(420)), Q_ARG(QVariant, QVariant(260))) && metricPlaced.toBool();
+    spin(200);
+    QString metricId;
+    int placedMatches = 0;
+    if (metricCanvas) {
+        for (const QVariant& value : metricCanvas->property("canvasWidgets").toList()) {
+            const QVariantMap entry = value.toMap();
+            if (entry.value(QStringLiteral("assetId")).toString() == QStringLiteral("component.industrial.metric-card")
+                && entry.value(QStringLiteral("label")).toString() == QStringLiteral("绑定探针指标卡片")) {
+                metricId = entry.value(QStringLiteral("id")).toString();
+                ++placedMatches;
+            }
+        }
+    }
+    const bool uniqueMetric = metricOk && placedMatches == 1 && !metricId.isEmpty() && metricId != buttonId;
+    check(uniqueMetric, QStringLiteral("PROBE(bindings) 真实画布落位获得独立稳定指标卡片身份"));
+    if (!uniqueMetric) return 1;
+    widgetId = metricId;
     QVariant selectedForBinding, openedBinding;
     const bool explicitTargetReady = QMetaObject::invokeMethod(window, "selectWidgetById", Q_RETURN_ARG(QVariant, selectedForBinding),
                                       Q_ARG(QVariant, QVariant(widgetId))) && selectedForBinding.toBool()
@@ -406,6 +484,8 @@ int main(int argc, char* argv[])
           QStringLiteral("PROBE(bindings) 跨工作区保留画布选中身份：expected=%1 actual=%2")
               .arg(widgetId, window->property("selectedObjectId").toString()));
     QObject* bindingsPage = pageItem(window);
+    check(bindingsPage && bindingsPage->property("bindingPropertyOptions").toStringList().contains(QStringLiteral("value")),
+          QStringLiteral("PROBE(bindings) 实际指标卡片编辑器提供正式 value 属性"));
     // 回归反例：选中对象且工程有点位时，用户未点任何下拉，「添加绑定」也不得静默禁用。
     // 修复前 bindingTag 为空但下拉显示首项，按钮 enabled 条件恒 false；
     // 修复后 filteredTags 变化链经 ensureInitialTag() 自动补齐首个点位。
@@ -760,14 +840,22 @@ int main(int argc, char* argv[])
         // 重新选中一个画布对象，供 commitBinding 写入共享 objectBindings。
         check(gotoPage(window, "canvas"), QStringLiteral("回到画布选取绑定对象"));
         spin(250);
-        QString bindTargetId;
+        const QString bindTargetId = widgetId;
         const QVariantList cw = pageItem(window)
             ? pageItem(window)->property("canvasWidgets").toList() : QVariantList();
-        if (!cw.isEmpty())
-            bindTargetId = cw.first().toMap().value(QStringLiteral("id")).toString();
-        if (!bindTargetId.isEmpty())
-            QMetaObject::invokeMethod(window, "selectWidgetById",
-                                      Q_ARG(QVariant, QVariant(bindTargetId)));
+        int targetMatches = 0;
+        for (const QVariant& v : cw) {
+            const QVariantMap item = v.toMap();
+            if (item.value(QStringLiteral("id")).toString() == bindTargetId
+                && item.value(QStringLiteral("assetId")).toString() == QStringLiteral("component.industrial.metric-card"))
+                ++targetMatches;
+        }
+        QVariant selectedAgain;
+        const bool targetReady = targetMatches == 1 && QMetaObject::invokeMethod(window, "selectWidgetById",
+            Q_RETURN_ARG(QVariant, selectedAgain), Q_ARG(QVariant, QVariant(bindTargetId)))
+            && selectedAgain.toBool();
+        check(targetReady, QStringLiteral("PROBE(bindings) 保存重开后同一指标卡片身份可选择"));
+        if (!targetReady) return 1;
         spin(120);
 
         QVariant openedTarget;
@@ -795,11 +883,11 @@ int main(int argc, char* argv[])
         }
         bool bindingWritten = false;
         const QVariantMap ob = window->property("objectBindings").toMap();
-        for (auto it = ob.constBegin(); it != ob.constEnd(); ++it) {
-            for (const QVariant& b : it.value().toList()) {
-                if (b.toMap().value(QStringLiteral("sourceRef")).toString() == boundTag)
-                    bindingWritten = true;
-            }
+        for (const QVariant& b : ob.value(bindTargetId).toList()) {
+            const QVariantMap row = b.toMap();
+            if (row.value(QStringLiteral("sourceRef")).toString() == boundTag
+                && row.value(QStringLiteral("targetProperty")).toString() == QStringLiteral("value"))
+                bindingWritten = true;
         }
         check(bindingWritten,
               QStringLiteral("PROBE(bindings) 绑定到新建点位写入共享绑定表"));
