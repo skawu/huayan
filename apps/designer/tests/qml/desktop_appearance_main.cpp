@@ -215,12 +215,12 @@ Item {
         signal appearanceChanged()
     }
     function apply(colors) {
-        if (!originalProvider) originalProvider = HyTheme.appearanceProvider
         synthetic.systemColors = colors
-        HyTheme.appearanceProvider = synthetic
+        const previous = HyTheme.attachAppearance(synthetic)
+        if (!originalProvider) originalProvider = previous
         synthetic.appearanceChanged()
     }
-    function restore() { HyTheme.appearanceProvider = originalProvider }
+    function restore() { HyTheme.attachAppearance(originalProvider) }
     property color brandFg: HyTokens.brandPrimary
     property color brandBg: HyTokens.brandSoft
     property color accentFg: HyTokens.textOnAccent

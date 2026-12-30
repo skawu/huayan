@@ -20,6 +20,13 @@ QtObject {
     readonly property bool isDark: effective === "Dark"
     readonly property bool isHighContrast: effective === "HighContrast"
     readonly property bool reducedMotion: appearanceProvider ? appearanceProvider.reducedMotion : false
+    // The platform provider is application state, not a color token. Attach
+    // through the public callable contract; keep mutable storage internal.
+    function attachAppearance(provider) {
+        const previous = appearanceProvider
+        appearanceProvider = provider
+        return previous
+    }
     function syncAppearance() {
         if (appearanceProvider)
             HyTokens.applyDesignerPalette(appearanceProvider.effective, appearanceProvider.systemColors, appearanceProvider.textScale, appearanceProvider.reducedMotion)

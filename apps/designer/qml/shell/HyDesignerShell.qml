@@ -784,7 +784,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        if (root.desktopAppearance) HyTheme.appearanceProvider = root.desktopAppearance
+        if (root.desktopAppearance) HyTheme.attachAppearance(root.desktopAppearance)
         // V06/P0：不在这里强制 1920x1080。真实初始几何由 main.cpp 按屏幕可用工作区
         // （正常启动）或 --geometry（取证参数）在 show 后设置，避免大屏外溢/小屏裁切。
         root.ensureCurrentProject()
