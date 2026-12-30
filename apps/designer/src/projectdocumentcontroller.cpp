@@ -4489,7 +4489,7 @@ bool ProjectDocumentController::clearEditingConnectionSource(
 
 namespace {
 bool normalizeBindingsForValidation(const QVariant &bindings, QVariantList &out);
-QStringList dataSourceSuppliedTags(const QVariantMap &source);
+QStringList dataSourceSuppliedTags(const QVariantMap &source, bool *valid = nullptr);
 } // namespace
 
 bool ProjectDocumentController::removeEditingMeasurementConnectionDraft(
@@ -5636,99 +5636,6 @@ QVariantMap ProjectDocumentController::addEditingDataSource(int expectedRevision
     return created;
 }
 
-bool ProjectDocumentController::updateEditingDataSource(
-    const QString &sourceId, const QString &field,
-    const QVariant &value, int expectedRevision)
-{
-    if (!hasEditingSession() || sourceId.isEmpty() || expectedRevision != m_editingRevision) {
-        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
-        return false;
-    }
-    QVariantMap doc = m_editingDocument;
-    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
-    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
-    for (int i = 0; i < sources.size(); ++i) {
-        QVariantMap source = sources.at(i).toMap();
-        if (source.value(QStringLiteral("id")).toString() != sourceId) continue;
-        if (field == QStringLiteral("label")) {
-            if (value.metaType().id() != QMetaType::QString || value.toString().trimmed().isEmpty()) {
-                setLastError(QStringLiteral("数据源名称不能为空"));
-                return false;
-            }
-            source.insert(QStringLiteral("label"), value.toString().trimmed());
-        } else if (field == QStringLiteral("config.host")) {
-            if (value.metaType().id() != QMetaType::QString) {
-                setLastError(QStringLiteral("数据源地址必须是文本"));
-                return false;
-            }
-            QVariantMap config = source.value(QStringLiteral("config")).toMap();
-            config.insert(QStringLiteral("host"), value.toString().trimmed());
-            source.insert(QStringLiteral("config"), config);
-        } else if (field == QStringLiteral("config.port")) {
-            bool ok = false;
-            const int port = value.toInt(&ok);
-            if (!ok || port < 1 || port > 65535) {
-                setLastError(QStringLiteral("端口必须为 1–65535 的整数"));
-                return false;
-            }
-            QVariantMap config = source.value(QStringLiteral("config")).toMap();
-            config.insert(QStringLiteral("port"), port);
-            source.insert(QStringLiteral("config"), config);
-        } else if (field == QStringLiteral("type")) {
-            const QStringList types{
-                QStringLiteral("mqtt"), QStringLiteral("modbusTcp"),
-                QStringLiteral("modbusRtu"), QStringLiteral("opcua"),
-                QStringLiteral("mock"), QStringLiteral("static")};
-            if (value.metaType().id() != QMetaType::QString || !types.contains(value.toString())) {
-                setLastError(QStringLiteral("未知的数据源协议类型"));
-                return false;
-            }
-            source.insert(QStringLiteral("type"), value);
-        } else if (field == QStringLiteral("enabled")) {
-            if (value.metaType().id() != QMetaType::Bool) {
-                setLastError(QStringLiteral("数据源启用状态必须是布尔值"));
-                return false;
-            }
-            source.insert(QStringLiteral("enabled"), value);
-        } else {
-            setLastError(QStringLiteral("不允许编辑该数据源字段"));
-            return false;
-        }
-        if (source == sources.at(i).toMap()) {
-            setLastError(QString());
-            return true;
-        }
-        // 引用保护：把被成员端点引用的源改为非 MQTT / 禁用 / 清空主机，
-        // 会让连接立即失效。直接拒绝这类修改，而不是留下未被识别的无效连接。
-        const bool stillReady = source.value(QStringLiteral("type")).toString() == QLatin1String("mqtt")
-            && source.value(QStringLiteral("enabled")).toBool()
-            && !source.value(QStringLiteral("config")).toMap()
-                    .value(QStringLiteral("host")).toString().trimmed().isEmpty();
-        if (!stillReady) {
-            QJsonObject data;
-            if (huayan::designer::objectdraft::sessionSlot(
-                    doc, QStringLiteral("data"), &data)) {
-                for (const QJsonValue &cv : data.value(QStringLiteral("objectMemberConnections")).toArray())
-                    if (cv.toObject().value(QStringLiteral("source")).toObject()
-                            .value(QStringLiteral("dataSourceId")).toString() == sourceId) {
-                        setLastError(QStringLiteral("数据源仍被成员采集端点引用，不能禁用或改为不可用"));
-                        return false;
-                    }
-            }
-        }
-        sources[i] = source;
-        project.insert(QStringLiteral("dataSources"), sources);
-        doc.insert(QStringLiteral("project"), project);
-        m_editingDocument = doc;
-        ++m_editingRevision;
-        setLastError(QString());
-        emit editingRevisionChanged();
-        emit editingDocumentChanged();
-        return true;
-    }
-    setLastError(QStringLiteral("数据源标识不存在，拒绝修改"));
-    return false;
-}
 
 namespace {
 
@@ -5767,103 +5674,480 @@ bool normalizeBindingsForValidation(const QVariant &bindings, QVariantList &out)
     return false;
 }
 
-// 收集已持久化 binding 的 sourceRef；同时识别 bindingModels（对象数组）与
-// bindings（对象数组或 {property: {tag:..}} 映射）两种契约形状。
-QStringList bindingSourceRefs(const QVariantMap &project, const QVariantList &pages)
+// 数据源 tagMappings 中实际供值的 tag 名（每项为 JSON 对象文本或 QVariantMap）。
+QStringList dataSourceSuppliedTags(const QVariantMap &source, bool *valid)
 {
-    Q_UNUSED(project)
+    if (valid) *valid = true;
     QStringList out;
-    auto append = [&out](const QVariant &bv) {
-        const QVariantMap bm = bv.toMap();
-        const QString ref = bm.value(QStringLiteral("sourceRef")).toString();
-        const QString tag = bm.value(QStringLiteral("tag")).toString();
-        const QString value = !ref.isEmpty() ? ref : tag;
-        if (!value.isEmpty() && !out.contains(value)) out.append(value);
-    };
-    for (const QVariant &pv : pages) {
-        const QVariantList items = pv.toMap().value(QStringLiteral("items")).toList();
-        for (const QVariant &iv : items) {
-            const QVariantMap item = iv.toMap();
-            const QVariantList models = item.value(QStringLiteral("bindingModels")).toList();
-            for (const QVariant &bv : models) append(bv);
-            QVariantList normalized;
-            // 字符串形状的 legacy map value 也必须进入引用集，否则删除保护会漏检。
-            if (normalizeBindingsForValidation(item.value(QStringLiteral("bindings")), normalized))
-                for (const QVariant &bv : normalized) append(bv);
+    const QVariant raw = source.value(QStringLiteral("tagMappings"));
+    if (raw.isValid() && !raw.isNull() && raw.metaType().id() != QMetaType::QVariantList) {
+        if (valid) *valid = false;
+        return out;
+    }
+    for (const QVariant &mv : raw.toList()) {
+        QString tagName;
+        if (mv.metaType().id() == QMetaType::QVariantMap) {
+            const auto name = mv.toMap().value(QStringLiteral("tagName"));
+            if (name.metaType().id() == QMetaType::QString) tagName = name.toString();
+        } else if (mv.metaType().id() == QMetaType::QString
+                   || mv.metaType().id() == QMetaType::QByteArray) {
+            QJsonParseError error;
+            const auto mapped = QJsonDocument::fromJson(mv.toByteArray(), &error);
+            if (error.error == QJsonParseError::NoError && mapped.isObject())
+                tagName = mapped.object().value(QStringLiteral("tagName")).toString();
+        }
+        if (tagName.isEmpty()) {
+            if (valid) *valid = false;
+        } else if (!out.contains(tagName)) {
+            out.append(tagName);
         }
     }
     return out;
 }
 
-// 数据源 tagMappings 中实际供值的 tag 名（每项为 JSON 对象文本或 QVariantMap）。
-QStringList dataSourceSuppliedTags(const QVariantMap &source)
+// The batch plan is a derived, disposable document copy, never a second
+// authority. Both preview and commit invoke precisely this validator.
+struct DataSourceBatchPlan {
+    QVariantMap document;
+    QVariantMap result;
+};
+
+QVariantMap batchFailure(const QString &code, const QString &message, int index = -1,
+                         const QString &sourceId = {}, const QVariantList &impacts = {})
 {
-    QStringList out;
-    const QVariantList mappings = source.value(QStringLiteral("tagMappings")).toList();
-    for (const QVariant &mv : mappings) {
-        QString tagName;
-        if (mv.metaType().id() == QMetaType::QVariantMap) {
-            tagName = mv.toMap().value(QStringLiteral("tagName")).toString();
-        } else {
-            const QJsonObject obj = QJsonDocument::fromJson(mv.toByteArray()).object();
-            tagName = obj.value(QStringLiteral("tagName")).toString();
+    return {{QStringLiteral("ok"), false}, {QStringLiteral("code"), code},
+            {QStringLiteral("message"), message}, {QStringLiteral("index"), index},
+            {QStringLiteral("sourceId"), sourceId}, {QStringLiteral("impacts"), impacts},
+            {QStringLiteral("changed"), false}};
+}
+
+bool optionalList(const QVariant &value)
+{
+    return !value.isValid() || value.isNull() || value.metaType().id() == QMetaType::QVariantList;
+}
+
+QString sourceIdentity(const QVariantMap &entry, const QString &field)
+{
+    const QVariant id = entry.value(field);
+    return id.metaType().id() == QMetaType::QString ? id.toString() : QString();
+}
+
+// A formal member endpoint must retain its point and model member identity.
+// A presentation reference is located through the existing connection ID,
+// never by names or by inventing a missing target property.
+bool sourceReferenceImpacts(const QVariantMap &document, const QVariantMap &source,
+                            QVariantList &out)
+{
+    const QString sourceId = sourceIdentity(source, QStringLiteral("id"));
+    bool mappingsValid = false;
+    QStringList supplied = dataSourceSuppliedTags(source, &mappingsValid);
+    if (!mappingsValid) return false;
+    const QVariantMap project = document.value(QStringLiteral("project")).toMap();
+    if (!optionalList(project.value(QStringLiteral("pages")))
+        || !optionalList(project.value(QStringLiteral("tags")))) return false;
+    const QVariantList pages = project.value(QStringLiteral("pages")).toList();
+    const QVariantList tags = project.value(QStringLiteral("tags")).toList();
+
+    const QVariant content = document.value(QStringLiteral("canonicalContent"));
+    if (content.isValid() && !content.isNull() && content.metaType().id() != QMetaType::QVariantMap)
+        return false;
+    QJsonObject data;
+    if (!huayan::designer::objectdraft::sessionSlot(document, QStringLiteral("data"), &data))
+        return false;
+    const QJsonValue connections = data.value(QStringLiteral("objectMemberConnections"));
+    if (!connections.isUndefined() && !connections.isArray()) return false;
+    QMap<QString, QVariantMap> members;
+    QSet<QString> connectionIds;
+    for (const QJsonValue &v : connections.toArray()) {
+        if (!v.isObject()) return false;
+        const auto c = v.toObject();
+        const QString id = c.value(QStringLiteral("id")).toString();
+        if (id.isEmpty() || connectionIds.contains(id)
+            || !c.value(QStringLiteral("source")).isObject()
+            || !c.value(QStringLiteral("target")).isObject()) return false;
+        connectionIds.insert(id);
+        const auto src = c.value(QStringLiteral("source")).toObject();
+        const auto target = c.value(QStringLiteral("target")).toObject();
+        const auto sourceRef = src.value(QStringLiteral("dataSourceId"));
+        if (!sourceRef.isUndefined() && !sourceRef.isString()) return false;
+        if (sourceRef.toString() != sourceId) continue;
+        const QString pointId = src.value(QStringLiteral("pointId")).toString();
+        const QString objectInstanceId = target.value(QStringLiteral("objectInstanceId")).toString();
+        const QString memberId = target.value(QStringLiteral("memberId")).toString();
+        if (pointId.isEmpty() || objectInstanceId.isEmpty() || memberId.isEmpty()) return false;
+        int matches = 0;
+        QString pointName;
+        for (const QVariant &tag : tags) {
+            const auto point = tag.toMap();
+            if (sourceIdentity(point, QStringLiteral("id")) != pointId) continue;
+            ++matches;
+            pointName = sourceIdentity(point, QStringLiteral("name"));
         }
-        if (!tagName.isEmpty() && !out.contains(tagName)) out.append(tagName);
+        if (matches != 1 || pointName.isEmpty()) return false;
+        if (!supplied.contains(pointName)) supplied.append(pointName);
+        members.insert(id, {{QStringLiteral("kind"), QStringLiteral("member")},
+            {QStringLiteral("sourceId"), sourceId}, {QStringLiteral("pointId"), pointId},
+            {QStringLiteral("connectionId"), id}, {QStringLiteral("objectInstanceId"), objectInstanceId},
+            {QStringLiteral("memberId"), memberId}});
     }
-    return out;
+
+    QSet<QString> presented;
+    QSet<QString> presentationIds;
+    QSet<QString> pageIds;
+    for (const QVariant &pv : pages) {
+        if (pv.metaType().id() != QMetaType::QVariantMap) return false;
+        const QVariantMap page = pv.toMap();
+        const QString pageId = sourceIdentity(page, QStringLiteral("id"));
+        if (pageId.isEmpty() || pageIds.contains(pageId)
+            || !optionalList(page.value(QStringLiteral("items")))) return false;
+        pageIds.insert(pageId);
+        QSet<QString> objectIds;
+        for (const QVariant &iv : page.value(QStringLiteral("items")).toList()) {
+            if (iv.metaType().id() != QMetaType::QVariantMap) return false;
+            const QVariantMap item = iv.toMap();
+            const QString objectId = sourceIdentity(item, QStringLiteral("id"));
+            // IDs are scoped to a page in the presentation contract.
+            if (objectId.isEmpty() || objectIds.contains(objectId)) return false;
+            objectIds.insert(objectId);
+            const QVariant refs = item.value(QStringLiteral("memberPresentationRefs"));
+            if (!optionalList(refs)) return false;
+            for (const QVariant &rv : refs.toList()) {
+                if (rv.metaType().id() != QMetaType::QVariantMap) return false;
+                const QVariantMap ref = rv.toMap();
+                const QString connectionId = sourceIdentity(ref, QStringLiteral("connectionId"));
+                const QString refId = sourceIdentity(ref, QStringLiteral("id"));
+                if (connectionId.isEmpty() || !connectionIds.contains(connectionId)
+                    || refId.isEmpty() || presentationIds.contains(refId)) return false;
+                presentationIds.insert(refId);
+                if (!members.contains(connectionId)) continue;
+                QVariantMap impact = members.value(connectionId);
+                const QString property = sourceIdentity(ref, QStringLiteral("targetProperty"));
+                if (property.isEmpty()
+                    || sourceIdentity(ref, QStringLiteral("objectInstanceId"))
+                           != impact.value(QStringLiteral("objectInstanceId")).toString()
+                    || sourceIdentity(ref, QStringLiteral("memberId"))
+                           != impact.value(QStringLiteral("memberId")).toString()) return false;
+                impact.insert(QStringLiteral("pageId"), pageId);
+                impact.insert(QStringLiteral("objectId"), objectId);
+                impact.insert(QStringLiteral("targetProperty"), property);
+                if (!out.contains(impact)) out.append(impact);
+                presented.insert(connectionId);
+            }
+            QVariantList bindings;
+            if (!normalizeBindingsForValidation(item.value(QStringLiteral("bindingModels")), bindings)
+                || !normalizeBindingsForValidation(item.value(QStringLiteral("bindings")), bindings))
+                return false;
+            for (const QVariant &bv : bindings) {
+                const QVariantMap binding = bv.toMap();
+                const QString ref = sourceIdentity(binding, QStringLiteral("sourceRef"));
+                const QString tag = sourceIdentity(binding, QStringLiteral("tag"));
+                for (const QString &key : {QStringLiteral("sourceRef"), QStringLiteral("tag")}) {
+                    const QVariant raw = binding.value(key);
+                    if (raw.isValid() && !raw.isNull() && raw.metaType().id() != QMetaType::QString)
+                        return false;
+                }
+                // Both persisted representations may reference a supplied tag.
+                const QStringList refsToCheck{ref, tag};
+                for (const QString &name : refsToCheck) {
+                    if (!supplied.contains(name)) continue;
+                    const QString property = sourceIdentity(binding, QStringLiteral("targetProperty"));
+                    if (property.isEmpty()) return false;
+                    QString pointId;
+                    int pointMatches = 0;
+                    for (const QVariant &tv : tags) {
+                        const auto point = tv.toMap();
+                        if (sourceIdentity(point, QStringLiteral("name")) != name) continue;
+                        pointId = sourceIdentity(point, QStringLiteral("id"));
+                        ++pointMatches;
+                    }
+                    if (pointMatches > 1) return false;
+                    QVariantMap impact{{QStringLiteral("kind"), QStringLiteral("binding")},
+                        {QStringLiteral("sourceId"), sourceId}, {QStringLiteral("pageId"), pageId},
+                        {QStringLiteral("objectId"), objectId}, {QStringLiteral("targetProperty"), property}};
+                    if (!pointId.isEmpty()) impact.insert(QStringLiteral("pointId"), pointId);
+                    if (!out.contains(impact)) out.append(impact);
+                }
+            }
+        }
+    }
+    for (auto it = members.cbegin(); it != members.cend(); ++it)
+        if (!presented.contains(it.key())) out.append(it.value());
+    return true;
+}
+
+bool acceptedSourceType(const QVariant &value)
+{
+    const QStringList types{QStringLiteral("mqtt"), QStringLiteral("modbusTcp"),
+        QStringLiteral("modbusRtu"), QStringLiteral("opcua"), QStringLiteral("mock"),
+        QStringLiteral("static")};
+    return value.metaType().id() == QMetaType::QString && types.contains(value.toString());
+}
+
+bool sourcePortNumber(const QVariant &value, int *out)
+{
+    const int kind = value.metaType().id();
+    if (kind != QMetaType::Int && kind != QMetaType::UInt && kind != QMetaType::LongLong
+        && kind != QMetaType::ULongLong && kind != QMetaType::Double && kind != QMetaType::Float
+        && kind != QMetaType::QString) return false;
+    if (kind == QMetaType::QString) {
+        const QString text = value.toString().trimmed();
+        if (text.isEmpty() || std::any_of(text.cbegin(), text.cend(), [](QChar c) {
+            return c < QLatin1Char('0') || c > QLatin1Char('9'); })) return false;
+    }
+    bool ok = false;
+    const double port = value.toDouble(&ok);
+    if (!ok || !std::isfinite(port) || std::floor(port) != port || port < 1 || port > 65535)
+        return false;
+    if (out) *out = static_cast<int>(port);
+    return true;
+}
+
+QVariant safeSourceDiffValue(const QString &field, const QVariant &value)
+{
+    if (field == QStringLiteral("type") && acceptedSourceType(value)) return value;
+    if (field == QStringLiteral("enabled") && value.metaType().id() == QMetaType::Bool) return value;
+    int port = 0;
+    if (field == QStringLiteral("config.port") && sourcePortNumber(value, &port)) return port;
+    return {}; // includes all free text and malformed old scalar fields
+}
+
+// The existing single-field editor uses exactly the same accepted value set.
+// No field can accept passwords, token samples or a URI with embedded credentials.
+QString applySourceField(QVariantMap &source, const QString &field, const QVariant &value,
+                         QVariant *before, QVariant *after)
+{
+    QVariantMap config = source.value(QStringLiteral("config")).toMap();
+    const bool configField = field == QStringLiteral("config.host") || field == QStringLiteral("config.port");
+    const QString key = configField ? field.mid(7) : field;
+    *before = configField ? config.value(key) : source.value(key);
+    if (field == QStringLiteral("label")) {
+        if (value.metaType().id() != QMetaType::QString || value.toString().trimmed().isEmpty())
+            return QStringLiteral("数据源名称不能为空");
+        *after = value.toString().trimmed();
+    } else if (field == QStringLiteral("config.host")) {
+        if (value.metaType().id() != QMetaType::QString) return QStringLiteral("数据源地址必须是文本");
+        const QString host = value.toString().trimmed();
+        for (const QChar c : host)
+            if (c.isSpace() || c.category() == QChar::Other_Control
+                || QStringLiteral("@?#%=/\\").contains(c))
+                return QStringLiteral("数据源地址不能包含路径、凭据或控制字符");
+        *after = host;
+    } else if (field == QStringLiteral("config.port")) {
+        // The existing QML text editor supplies a decimal string; the parser
+        // rejects booleans/fractions instead of silently rounding them.
+        int port = 0;
+        if (!sourcePortNumber(value, &port)) return QStringLiteral("端口必须为 1–65535 的整数");
+        *after = port;
+    } else if (field == QStringLiteral("type")) {
+        if (!acceptedSourceType(value)) return QStringLiteral("未知的数据源协议类型");
+        *after = value;
+    } else if (field == QStringLiteral("enabled")) {
+        if (value.metaType().id() != QMetaType::Bool)
+            return QStringLiteral("数据源启用状态必须是布尔值");
+        *after = value;
+    } else {
+        return QStringLiteral("不允许编辑该数据源字段");
+    }
+    if (configField) {
+        const QVariant raw = source.value(QStringLiteral("config"));
+        if (raw.isValid() && !raw.isNull() && raw.metaType().id() != QMetaType::QVariantMap)
+            return QStringLiteral("数据源配置结构非法");
+        config.insert(key, *after);
+        source.insert(QStringLiteral("config"), config);
+    } else {
+        source.insert(key, *after);
+    }
+    return {};
+}
+
+DataSourceBatchPlan planDataSourceBatch(const QVariantMap &document,
+                                        const QVariantList &changes)
+{
+    DataSourceBatchPlan plan;
+    auto failure = [&](const QString &code, const QString &message, int index = -1,
+                       const QString &sourceId = {}, const QVariantList &impacts = QVariantList{}) {
+        plan.result = batchFailure(code, message, index, sourceId, impacts);
+        return plan;
+    };
+    if (changes.isEmpty()) return failure(QStringLiteral("EMPTY_BATCH"), QStringLiteral("没有待确认的数据源修改"));
+    QVariantMap project = document.value(QStringLiteral("project")).toMap();
+    const QVariant rawSources = project.value(QStringLiteral("dataSources"));
+    if (!optionalList(rawSources))
+        return failure(QStringLiteral("SOURCE_STRUCTURE_INVALID"), QStringLiteral("数据源集合结构非法"));
+    const QVariantList original = rawSources.toList();
+    QVariantList working = original;
+    QMap<QString, int> indexes;
+    for (int i = 0; i < original.size(); ++i) {
+        const QVariant v = original.at(i);
+        const QString id = sourceIdentity(v.toMap(), QStringLiteral("id"));
+        if (v.metaType().id() != QMetaType::QVariantMap || id.isEmpty() || indexes.contains(id))
+            return failure(QStringLiteral("SOURCE_ID_AMBIGUOUS"), QStringLiteral("数据源身份缺失或重复"));
+        indexes.insert(id, i);
+    }
+    QMap<QString, QMap<QString, int>> fields;
+    QMap<QString, int> lastIndex;
+    QSet<QString> removed;
+    QVariantList summaries;
+    QVariantList impacts;
+    for (int i = 0; i < changes.size(); ++i) {
+        const QVariant value = changes.at(i);
+        const QVariantMap change = value.toMap();
+        const QString id = sourceIdentity(change, QStringLiteral("sourceId"));
+        if (value.metaType().id() != QMetaType::QVariantMap || !indexes.contains(id))
+            return failure(QStringLiteral("SOURCE_NOT_FOUND"), QStringLiteral("数据源标识不存在，拒绝修改"), i);
+        const bool remove = change.size() == 2
+            && sourceIdentity(change, QStringLiteral("operation")) == QStringLiteral("remove");
+        const QString field = sourceIdentity(change, QStringLiteral("field"));
+        if (!remove && (change.size() != 3 || !change.contains(QStringLiteral("value"))
+                        || !change.contains(QStringLiteral("field"))))
+            return failure(QStringLiteral("CHANGE_STRUCTURE_INVALID"), QStringLiteral("数据源修改结构非法"), i, id);
+        if (removed.contains(id) || (remove && fields.contains(id))
+            || (!remove && fields.value(id).contains(field)))
+            return failure(QStringLiteral("BATCH_CONFLICT"), QStringLiteral("同一数据源操作重复或冲突"), i, id);
+        lastIndex[id] = i;
+        QVariantMap detail{{QStringLiteral("sourceId"), id}};
+        if (remove) {
+            removed.insert(id);
+            detail.insert(QStringLiteral("operation"), QStringLiteral("remove"));
+            detail.insert(QStringLiteral("changed"), true);
+        } else {
+            const int position = indexes.value(id);
+            QVariantMap source = working.at(position).toMap();
+            QVariant before, after;
+            const QString error = applySourceField(source, field, change.value(QStringLiteral("value")), &before, &after);
+            if (!error.isEmpty())
+                return failure(QStringLiteral("INVALID_SOURCE_FIELD"), error, i, id);
+            fields[id].insert(field, i);
+            working[position] = source;
+            detail.insert(QStringLiteral("field"), field);
+            detail.insert(QStringLiteral("operation"), QStringLiteral("update"));
+            detail.insert(QStringLiteral("changed"), before != after);
+            // Free-text labels and addresses are never echoed by the audit/preview.
+            const bool redact = field == QStringLiteral("label") || field == QStringLiteral("config.host");
+            detail.insert(QStringLiteral("redacted"), redact);
+            const QVariant safeBefore = safeSourceDiffValue(field, before);
+            const QVariant safeAfter = safeSourceDiffValue(field, after);
+            if (safeBefore.isValid()) detail.insert(QStringLiteral("before"), safeBefore);
+            if (safeAfter.isValid()) detail.insert(QStringLiteral("after"), safeAfter);
+        }
+        summaries.append(detail);
+    }
+    int blockedIndex = -1;
+    QString blockedId;
+    for (auto it = lastIndex.cbegin(); it != lastIndex.cend(); ++it) {
+        const QString id = it.key();
+        const QVariantMap before = original.at(indexes.value(id)).toMap();
+        const QVariantMap after = working.at(indexes.value(id)).toMap();
+        QVariantList related;
+        if (!sourceReferenceImpacts(document, before, related))
+            return failure(QStringLiteral("REFERENCE_STRUCTURE_INVALID"), QStringLiteral("关联数据结构非法，无法确认影响"), it.value(), id);
+        for (const QVariant &v : related) impacts.append(v);
+        if (related.isEmpty() || (before == after && !removed.contains(id))) continue;
+        bool hasMember = false;
+        for (const QVariant &v : related)
+            if (v.toMap().value(QStringLiteral("kind")) == QStringLiteral("member")) hasMember = true;
+        const auto sourceFields = fields.value(id);
+        const QString priorType = before.value(QStringLiteral("type")).toString();
+        const QString nextType = after.value(QStringLiteral("type")).toString();
+        const QString priorHost = before.value(QStringLiteral("config")).toMap()
+            .value(QStringLiteral("host")).toString().trimmed();
+        const QString nextHost = after.value(QStringLiteral("config")).toMap()
+            .value(QStringLiteral("host")).toString().trimmed();
+        const bool memberReady = nextType == QStringLiteral("mqtt")
+            && after.value(QStringLiteral("enabled")).toBool() && !nextHost.isEmpty();
+        const bool disable = sourceFields.contains(QStringLiteral("enabled"))
+            && !after.value(QStringLiteral("enabled")).toBool();
+        // An existing mapping is not proof that its addresses/paths can be
+        // converted to another protocol; do not silently change its provider.
+        const bool protocolChanged = sourceFields.contains(QStringLiteral("type")) && priorType != nextType;
+        const bool networkType = nextType == QStringLiteral("mqtt")
+            || nextType == QStringLiteral("modbusTcp") || nextType == QStringLiteral("opcua");
+        const bool lostNetworkHost = sourceFields.contains(QStringLiteral("config.host"))
+            && networkType && !priorHost.isEmpty() && nextHost.isEmpty();
+        if (removed.contains(id) || disable || protocolChanged || lostNetworkHost
+            || (hasMember && !memberReady)) {
+            int index = it.value();
+            if (disable) index = sourceFields.value(QStringLiteral("enabled"));
+            else if (protocolChanged) index = sourceFields.value(QStringLiteral("type"));
+            else if (lostNetworkHost) index = sourceFields.value(QStringLiteral("config.host"));
+            if (blockedIndex < 0 || index < blockedIndex) {
+                blockedIndex = index;
+                blockedId = id;
+            }
+        }
+    }
+    if (blockedIndex >= 0)
+        return failure(QStringLiteral("SOURCE_REFERENCED"),
+                       QStringLiteral("数据源仍被点位或成员引用，不能停用、删除或改为不可用"),
+                       blockedIndex, blockedId, impacts);
+    for (int i = working.size() - 1; i >= 0; --i)
+        if (removed.contains(sourceIdentity(working.at(i).toMap(), QStringLiteral("id"))))
+            working.removeAt(i);
+    const bool changed = working != original;
+    plan.result = {{QStringLiteral("ok"), true}, {QStringLiteral("changed"), changed},
+                   {QStringLiteral("changes"), summaries}, {QStringLiteral("impacts"), impacts}};
+    if (changed) {
+        project.insert(QStringLiteral("dataSources"), working);
+        plan.document = document;
+        plan.document.insert(QStringLiteral("project"), project);
+    }
+    return plan;
 }
 
 }  // namespace
 
-bool ProjectDocumentController::removeEditingDataSource(
-    const QString &sourceId, int expectedRevision)
+QVariantMap ProjectDocumentController::previewEditingDataSourceChanges(
+    const QVariantList &changes, int expectedRevision) const
 {
-    if (!hasEditingSession() || sourceId.isEmpty() || expectedRevision != m_editingRevision) {
-        setLastError(QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
-        return false;
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        QVariantMap result = batchFailure(QStringLiteral("STALE_REVISION"), QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        result.insert(QStringLiteral("revision"), m_editingRevision);
+        return result;
     }
-    QVariantMap doc = m_editingDocument;
-    QVariantMap project = doc.value(QStringLiteral("project")).toMap();
-    QVariantList sources = project.value(QStringLiteral("dataSources")).toList();
-    for (int i = 0; i < sources.size(); ++i) {
-        const QVariantMap source = sources.at(i).toMap();
-        if (source.value(QStringLiteral("id")).toString() != sourceId) continue;
-        // 引用保护：成员连接的采集端点正引用该数据源时拒绝删除，避免留下无效连接。
-        QJsonObject data;
-        if (huayan::designer::objectdraft::sessionSlot(
-                doc, QStringLiteral("data"), &data)) {
-            for (const QJsonValue &cv : data.value(QStringLiteral("objectMemberConnections")).toArray())
-                if (cv.toObject().value(QStringLiteral("source")).toObject()
-                        .value(QStringLiteral("dataSourceId")).toString() == sourceId) {
-                    setLastError(QStringLiteral("数据源仍被成员采集端点引用，不能删除"));
-                    return false;
-                }
-        }
-        // fail-closed：若该数据源供给的 tag 仍被图元绑定引用，删除会使绑定永远取不到值。
-        const QStringList supplied = dataSourceSuppliedTags(source);
-        const QStringList referenced = bindingSourceRefs(
-            project, project.value(QStringLiteral("pages")).toList());
-        QStringList dangling;
-        for (const QString &tag : supplied) {
-            if (referenced.contains(tag)) dangling.append(tag);
-        }
-        if (!dangling.isEmpty()) {
-            setLastError(QStringLiteral("数据源仍被绑定引用，请先解除相关绑定：")
-                         + dangling.join(QStringLiteral("、")));
-            return false;
-        }
-        sources.removeAt(i);
-        project.insert(QStringLiteral("dataSources"), sources);
-        doc.insert(QStringLiteral("project"), project);
-        m_editingDocument = doc;
+    QVariantMap result = planDataSourceBatch(m_editingDocument, changes).result;
+    result.insert(QStringLiteral("revision"), m_editingRevision);
+    return result;
+}
+
+QVariantMap ProjectDocumentController::commitEditingDataSourceChanges(
+    const QVariantList &changes, int expectedRevision)
+{
+    if (!hasEditingSession() || expectedRevision != m_editingRevision) {
+        QVariantMap result = batchFailure(QStringLiteral("STALE_REVISION"), QStringLiteral("数据源编辑会话已变化，请刷新后重试"));
+        result.insert(QStringLiteral("revision"), m_editingRevision);
+        return result;
+    }
+    DataSourceBatchPlan plan = planDataSourceBatch(m_editingDocument, changes);
+    if (plan.result.value(QStringLiteral("ok")).toBool()
+        && plan.result.value(QStringLiteral("changed")).toBool()) {
+        m_editingDocument = std::move(plan.document);
         ++m_editingRevision;
-        setLastError(QString());
+        plan.result.insert(QStringLiteral("revision"), m_editingRevision);
         emit editingRevisionChanged();
         emit editingDocumentChanged();
-        return true;
+        return plan.result;
     }
-    setLastError(QStringLiteral("待删除的数据源不存在"));
-    return false;
+    plan.result.insert(QStringLiteral("revision"), m_editingRevision);
+    return plan.result;
+}
+
+bool ProjectDocumentController::updateEditingDataSource(
+    const QString &sourceId, const QString &field, const QVariant &value, int expectedRevision)
+{
+    const QVariantMap result = commitEditingDataSourceChanges(
+        {QVariantMap{{QStringLiteral("sourceId"), sourceId}, {QStringLiteral("field"), field},
+                     {QStringLiteral("value"), value}}}, expectedRevision);
+    setLastError(result.value(QStringLiteral("message")).toString());
+    return result.value(QStringLiteral("ok")).toBool();
+}
+
+bool ProjectDocumentController::removeEditingDataSource(const QString &sourceId, int expectedRevision)
+{
+    const QVariantMap result = commitEditingDataSourceChanges(
+        {QVariantMap{{QStringLiteral("sourceId"), sourceId},
+                     {QStringLiteral("operation"), QStringLiteral("remove")}}}, expectedRevision);
+    setLastError(result.value(QStringLiteral("message")).toString());
+    return result.value(QStringLiteral("ok")).toBool();
 }
 
 namespace {
