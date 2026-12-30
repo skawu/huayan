@@ -29,6 +29,7 @@ Rectangle {
     // 专业工作面：对象实例与应用角色分开呈现，创建草稿与已选对象编辑互斥。
     property string modelSection: "objects"
     property bool creationExpanded: false
+    property bool showAdvancedObjectIdentity: false
     // S3 复用配置：显式命名与确认，取消不改变权威；目标候选来自真实角色分配。
     property bool reuseExpanded: false
     property string reuseName: ""
@@ -55,13 +56,60 @@ Rectangle {
     property string selectedIndustrialTypeId: ""
     property string selectedIndustrialTypeVersion: ""
     property string selectedRoleId: ""
-    // 只按稳定身份定位；找不到即无选择，绝不回退列表下标（防止刷新/重排后误选另一台泵）。
+    // 只按唯一稳定身份定位；重排、缺失或重复 ID 均不回退到另一行。
+    function objectIndexForId(id) {
+        if (!id) return -1
+        let found = -1
+        for (let i = 0; i < root.industrialObjects.length; ++i) {
+            if (root.industrialObjects[i].id !== id) continue
+            if (found >= 0) return -1
+            found = i
+        }
+        return found
+    }
     function selectedObject() {
-        if (!root.selectedObjectId) return null
-        for (let i = 0; i < root.industrialObjects.length; ++i)
-            if (root.industrialObjects[i].id === root.selectedObjectId)
-                return root.industrialObjects[i]
-        return null
+        const index = root.objectIndexForId(root.selectedObjectId)
+        return index >= 0 ? root.industrialObjects[index] : null
+    }
+    function objectOptionLabel(object) {
+        if (!object) return ""
+        const type = object.typeRef || {}
+        return String(object.name || object.id || "未命名对象") + " · v" + String(type.version || "?")
+    }
+    function objectPickerText() {
+        const object = root.selectedObject()
+        if (object) return root.objectOptionLabel(object)
+        return root.industrialObjects.length > 0
+            ? "选择对象实例（" + root.industrialObjects.length + " 个）" : "尚无对象实例"
+    }
+    property bool keepSectionOnObjectSelection: false
+    // Controls may internally select index 0 while their model is replaced.
+    // Preserve the Controller-facing stable identity; synchronize the visual
+    // index after population, never treating that automatic index as user intent.
+    component ObjectInstancePicker: ComboBox {
+        id: picker
+        property bool keepCurrentSection: false
+        model: root.industrialObjects.map(function (o) { return root.objectOptionLabel(o) })
+        enabled: root.industrialObjects.length > 0
+        currentIndex: -1
+        displayText: root.objectPickerText()
+        Accessible.name: "选择要编辑的对象实例"
+        onActivated: function(index) {
+            if (!root.selectObjectAtIndex(index, keepCurrentSection)) currentIndex = root.selectedObjectIndex
+        }
+        onCountChanged: indexSync.restart()
+        Component.onCompleted: indexSync.restart()
+        Timer {
+            id: indexSync
+            interval: 0
+            onTriggered: picker.currentIndex = root.selectedObjectIndex
+        }
+        Connections {
+            target: root
+            function onSelectedObjectIndexChanged() {
+                picker.currentIndex = root.selectedObjectIndex
+            }
+        }
     }
     function selectedApplication() {
         if (!root.selectedApplicationId) return null
@@ -80,19 +128,67 @@ Rectangle {
         }
         return null
     }
-    // 仅在用户显式点击列表时写入稳定身份（同步 index 仅供 ComboBox 显示）。
-    function selectObjectAtIndex(index) {
+    // 用户显式选择主编辑目标时，与 Shell 对象会话使用同一个稳定身份；
+    // 不从 reload/selection changed 反向导航，避免恢复会话时形成循环。
+    function activateInstanceSession(kind, item) {
+        const shell = root.shellRoot
+        const pid = shell ? String((shell.currentProject || {}).projectId || "") : ""
+        if (!item || !item.id || !pid || pid !== root.parameterProjectId
+                || !shell.projectReady || typeof shell.activateObjectTab !== "function") return false
+        const ok = shell.activateObjectTab(kind, String(item.id), "modelInstances",
+                                           String(item.name || item.id), "")
+        if (!ok && typeof shell.showStatus === "function") shell.showStatus("无法打开当前实例，请重新选择")
+        return ok
+    }
+    function selectObjectAtIndex(index, keepSection) {
         const o = root.industrialObjects[index]
-        root.selectedObjectId = o ? o.id : ""
+        if (!o || root.objectIndexForId(o.id) !== index) return false
+        root.persistParameterDraft()
+        // 应用角色中的对象只是子选择；主编辑会话仍属于该应用。
+        if (keepSection !== true && !root.activateInstanceSession("industrialObject", o)) return false
+        root.keepSectionOnObjectSelection = keepSection === true
+        root.selectedObjectId = o.id
         root.selectedObjectIndex = index
-        root.parameterInputs = ({})
+        if (keepSection !== true) {
+            root.modelSection = "objects"
+            root.creationExpanded = false
+        }
+        root.keepSectionOnObjectSelection = false
         root.selectedRoleId = ""
+        return true
     }
     function selectApplicationAtIndex(index) {
         const a = root.applications[index]
-        root.selectedApplicationId = a ? a.id : ""
+        if (!a || !a.id || root.applications.filter(function(row) { return row.id === a.id }).length !== 1
+                || !root.activateInstanceSession("industrialApp", a)) return false
+        root.selectedApplicationId = a.id
         root.selectedApplicationIndex = index
+        root.modelSection = "applications"
+        root.creationExpanded = false
         root.selectedRoleId = ""
+        return true
+    }
+    // 分区切换是集合导航，不是假装仍编辑此前对象的页签。
+    function openInstanceCollection(section) {
+        const shell = root.shellRoot
+        if (!shell || typeof shell.activatePageWithSession !== "function"
+                || !shell.activatePageWithSession("modelInstances", "collection")) return false
+        root.persistParameterDraft()
+        root.requestedSection = ""
+        root.selectedObjectId = ""
+        root.selectedObjectIndex = -1
+        root.selectedApplicationId = ""
+        root.selectedApplicationIndex = -1
+        root.selectedRoleId = ""
+        root.modelSection = section
+        root.creationExpanded = false
+        root.syncInspector()
+        return true
+    }
+    function switchModelSection(section) {
+        if (section === root.modelSection) return true
+        if (!root.canBeginModelCreation()) return false
+        return root.openInstanceCollection(section)
     }
     function selectTypeAtIndex(index) {
         const t = root.industrialObjectTypes[index]
@@ -103,12 +199,10 @@ Rectangle {
     }
     // 刷新后按 id 回选 index；未匹配则清除失效身份与 index，明确"无选择"而非误选。
     function resyncIndicesFromIds() {
-        let objFound = false, appFound = false, typeFound = false
-        for (let i = 0; i < root.industrialObjects.length; ++i)
-            if (root.industrialObjects[i].id === root.selectedObjectId) {
-                root.selectedObjectIndex = i; objFound = true; break
-            }
-        if (!objFound) { root.selectedObjectId = ""; root.selectedObjectIndex = -1 }
+        let appFound = false, typeFound = false
+        const objectIndex = root.objectIndexForId(root.selectedObjectId)
+        root.selectedObjectIndex = objectIndex
+        if (objectIndex < 0) root.selectedObjectId = ""
         for (let i = 0; i < root.applications.length; ++i)
             if (root.applications[i].id === root.selectedApplicationId) {
                 root.selectedApplicationIndex = i; appFound = true; break
@@ -144,8 +238,10 @@ Rectangle {
             return { id: s.id || "", label: s.label || s.id || "MQTT 数据源" }
         })
     }
+    // 保留原无参工程事实查询接口（含 QMetaObject 调用者），不用于未选中实例的界面。
+    function connectionRows() { return root.scopedConnectionRows("", "") }
     // 成员数据来源行：全部事实按稳定 id 从当前工程权威解析，不另建副本。
-    function connectionRows() {
+    function scopedConnectionRows(objectId, applicationId) {
         const rows = []
         const controls = projectDocumentController
             ? projectDocumentController.editingDocument || {} : {}
@@ -155,10 +251,12 @@ Rectangle {
         for (const s of (project.dataSources || [])) sources[s.id || ""] = s.label || s.id || ""
         for (const c of (root.measurementConnections || [])) {
             const oid = ((c.target || {}).objectInstanceId) || ""
+            if (objectId && oid !== objectId) continue
+            if (applicationId && String(c.applicationInstanceId || "") !== applicationId) continue
             const mid = ((c.target || {}).memberId) || ""
             const src = c.source || {}
             const pid = src.pointId || ""
-            let objectName = oid, memberName = mid, pointName = pid
+            let objectName = oid, memberName = mid, pointName = pid, pointUnit = "", pointResolved = false
             for (const o of root.industrialObjects)
                 if (o.id === oid) { objectName = o.name || oid; break }
             const tr = (root.industrialObjects.find(function (o) { return o.id === oid }) || {}).typeRef || {}
@@ -167,13 +265,14 @@ Rectangle {
                     for (const m of (t.members || []))
                         if (m.id === mid) { memberName = m.name || mid; break }
             for (const t of tags)
-                if (t.id === pid) { pointName = t.name || pid; break }
+                if (t.id === pid) { pointName = t.name || pid; pointUnit = String(t.unit || ""); pointResolved = true; break }
             rows.push({
                 id: c.id || "", objectName: objectName, memberName: memberName,
-                pointName: pointName, pointId: pid,
+                pointName: pointName, pointId: pid, pointUnit: pointUnit, pointResolved: pointResolved,
                 objectId: oid, applicationId: c.applicationInstanceId || "", memberId: mid,
                 dataSourceId: src.dataSourceId || "",
                 dataSourceLabel: src.dataSourceId ? (sources[src.dataSourceId] || src.dataSourceId) : "",
+                sourceResolved: !!src.dataSourceId && Object.prototype.hasOwnProperty.call(sources, src.dataSourceId),
                 tagPath: src.tagPath || "",
                 protocol: src.protocol || "",
                 resolution: c.resolution || "Unresolved"
@@ -181,7 +280,85 @@ Rectangle {
         }
         return rows
     }
-    property int selectedObjectIndex: 0
+    // Display only the canonical type/member and actual design connection. No
+    // observed value is inferred from a point declaration or endpoint.
+    function memberTypeLabel(member, pointUnit) {
+        if (!member) return "类型未解析"
+        const names = { boolean: "布尔", bool: "布尔", number: "数值", double: "数值",
+                        integer: "整数", int64: "整数", string: "文本", enum: "枚举" }
+        return (names[member.valueType] || String(member.valueType || "未定义"))
+            + (member.unit ? " · " + String(member.unit) : "")
+            + (pointUnit && pointUnit !== String(member.unit || "") ? " · 点位 " + pointUnit : "")
+    }
+    function connectionStateLabel(row) {
+        if (!row.id) return "未建立连接"
+        if (row.resolution === "Unresolved") return "未解析（设计期）"
+        return "状态待核（设计期）"
+    }
+    function selectedMeasurementRows() {
+        const obj = root.selectedObject()
+        if (!obj) return []
+        const type = root.objectTypeFor(obj)
+        const connections = root.selectedObjectConnectionRows()
+        const rows = []
+        const members = type ? (type.members || []) : []
+        for (const member of members) {
+            if (member.category !== "measurement") continue
+            const related = connections.filter(function (row) { return row.memberId === member.id })
+            if (!related.length) {
+                rows.push({ id: "", memberId: member.id, memberName: member.name || "未命名成员",
+                            typeLabel: root.memberTypeLabel(member), pointName: "",
+                            dataSourceLabel: "", applicationName: "", resolution: "" })
+            }
+            for (const row of related) {
+                const app = root.applications.find(function (a) { return a.id === row.applicationId })
+                rows.push(Object.assign({}, row, { typeLabel: root.memberTypeLabel(member, row.pointUnit),
+                    applicationName: app ? String(app.name || "未命名应用") : "应用未解析" }))
+            }
+        }
+        // Preserve unresolved or orphaned existing connections; never hide
+        // an authority row just because its type/version no longer resolves.
+        for (const row of connections) {
+            if (rows.some(function (r) { return r.id === row.id })) continue
+            const member = members.find(function (m) { return m.id === row.memberId })
+            const app = root.applications.find(function (a) { return a.id === row.applicationId })
+            rows.push(Object.assign({}, row, { typeLabel: root.memberTypeLabel(member, row.pointUnit),
+                memberName: member ? String(member.name || "未命名成员") : "成员未解析",
+                applicationName: app ? String(app.name || "未命名应用") : "应用未解析" }))
+        }
+        return rows
+    }
+    component WorkbenchLabel: Text {
+        font.family: HyTokens.fontFamily
+        font.pixelSize: HyTokens.fontSizeBody
+        color: root.inkColor
+        elide: Text.ElideRight
+    }
+    component TableLabel: WorkbenchLabel {
+        color: root.mutedColor
+        font.pixelSize: HyTokens.fontSizeControl
+    }
+    function selectedObjectConnectionRows() {
+        const obj = root.selectedObject()
+        return obj ? root.scopedConnectionRows(obj.id, "") : []
+    }
+    function selectedApplicationConnectionRows() {
+        const app = root.selectedApplication()
+        return app ? root.scopedConnectionRows("", app.id) : []
+    }
+    function connectionSummary(rows) {
+        const unresolved = rows.filter(function (r) { return r.resolution === "Unresolved" }).length
+        return rows.length + " 条设计期采集连接 · " + unresolved + " 条未解析（非现场值）"
+    }
+    function applicationsForObject(objectId) {
+        if (!objectId) return []
+        return root.applications.filter(function (app) {
+            return (app.roleAssignments || []).some(function (role) {
+                return String(role.objectInstanceId || "") === objectId
+            })
+        })
+    }
+    property int selectedObjectIndex: -1
     property int selectedApplicationIndex: 0
     property string newApplicationName: ""
     property int applicationCapacity: 2
@@ -265,9 +442,9 @@ Rectangle {
             return
         }
         root.shellRoot.projectDirty = true
-        root.selectedApplicationId = created.id
-        root.selectedRoleId = ""
         root.reloadApplications()
+        const createdIndex = root.applications.findIndex(function(row) { return row.id === created.id })
+        root.selectApplicationAtIndex(createdIndex)
         root.applicationStatus = "已创建 " + created.name + "，请选择对象及角色完成分配。"
         d.close()
     }
@@ -348,8 +525,9 @@ Rectangle {
             return
         }
         root.shellRoot.projectDirty = true
-        root.selectedApplicationId = app.id
         root.reloadApplications()
+        const appIndex = root.applications.findIndex(function(row) { return row.id === app.id })
+        root.selectApplicationAtIndex(appIndex)
         root.applicationStatus = "已建立监控应用并分配首台设备。点位与现场数据尚未映射。"
     }
     // 当前应用定义暴露的角色（按 definitionRef 的 id+version 精确解析，不回退旧版本）。
@@ -409,11 +587,33 @@ Rectangle {
             const pid = String((root.shellRoot.currentProject || {}).projectId || "")
             if (pid === root.parameterProjectId) return
             root.parameterProjectId = pid
+            root.selectedObjectId = ""
+            root.selectedObjectIndex = -1
+            root.selectedApplicationId = ""
+            root.selectedApplicationIndex = -1
+            root.selectedIndustrialTypeId = ""
+            root.selectedIndustrialTypeVersion = ""
+            root.selectedIndustrialTypeIndex = -1
+            root.selectedRoleId = ""
             root.parameterInputs = ({})
             root.newParameterInputs = ({})
             root.newObjectName = ""
             root.newApplicationName = ""
-            root.selectedRoleId = ""
+            root.creationExpanded = false
+            root.resetReuseState("")
+            root.applicationStatus = ""
+            root.requestedSection = ""
+            root.industrialObjects = []
+            root.industrialObjectTypes = []
+            root.applications = []
+            root.applicationDefinitions = []
+            root.measurementConnections = []
+            root.memberPresentationRefs = []
+            root.syncInspector()
+            // Read the current authority now; editingDocumentChanged also
+            // refreshes if an entry path establishes its document later.
+            // Never schedule reload against a page that project navigation destroys.
+            root.reload()
         }
     }
     function typedOverrides(members, inputs) {
@@ -447,6 +647,10 @@ Rectangle {
             + (creating ? "（留空继承）" : "（留空不改）")
     }
     function setParameterInput(memberId, value, creating) {
+        if (!creating && (!root.selectedObject()
+                || !root.configurableMembersFor(root.selectedObject()).some(function (m) {
+                    return m.id === memberId
+                }))) return
         const next = Object.assign({}, creating ? root.newParameterInputs : root.parameterInputs)
         if (value === undefined || value === "") delete next[memberId]
         else next[memberId] = value
@@ -458,7 +662,9 @@ Rectangle {
     }
     // 未点「更新独立参数」前只保留页面临时草稿；由 Shell ViewModel 暂存，不写工程权威。
     function persistParameterDraft() {
-        if (root.shellRoot && typeof root.shellRoot.saveParameterInputDraft === "function")
+        const pid = root.shellRoot ? String((root.shellRoot.currentProject || {}).projectId || "") : ""
+        if (pid && pid === root.parameterProjectId && root.selectedObject()
+                && typeof root.shellRoot.saveParameterInputDraft === "function")
             root.shellRoot.saveParameterInputDraft(root.selectedObjectId, root.parameterInputs)
     }
     function reuseSourceObject() {
@@ -499,6 +705,7 @@ Rectangle {
         root.industrialObjects = projectDocumentController
             ? projectDocumentController.editingObjectInstances() : []
         root.resyncIndicesFromIds()
+        root.syncInspector()
         // 不自动替用户选择：首次进入无选择，用户显式选中才赋稳定身份。
         // resyncIndicesFromIds 已对失效身份清空，不再把 index 回退成"另一台泵"。
     }
@@ -520,12 +727,11 @@ Rectangle {
             return
         }
         root.shellRoot.projectDirty = true
-        root.industrialObjectStatus = "已创建对象实例草稿（保存工程后持久化）；现场点位与画面尚未关联。"
         root.newObjectName = ""
         root.newParameterInputs = ({})
         root.reloadIndustrialObjects()
-        root.selectedObjectId = instance.id
-        root.resyncIndicesFromIds()
+        root.selectObjectAtIndex(root.objectIndexForId(instance.id), false)
+        root.industrialObjectStatus = "已创建对象实例草稿（保存工程后持久化）；现场点位与画面尚未关联。"
     }
     // S3 同型复用：从已选对象生成独立新实例/角色/点连接/画面引用，一次权威提交。
     function uniqueReuseName(base) {
@@ -778,18 +984,15 @@ Rectangle {
         root.reuseSourceRevision = -1
         const connCount = (result.connectionIds || []).length
         const widgetCount = (result.widgetIds || []).length
-        root.industrialObjectStatus = "已生成 1 个对象、1 个角色分配、"
-            + connCount + " 条成员连接、" + widgetCount + " 个画面图元及表现引用；来源待配置。"
-            + "请保存工程后持久化。"
         root.reloadIndustrialObjects()
         // 提交后立刻刷新 Shell 的资源/点位投影，资源树/P14/普通绑定选择器无需
         // 保存或重开即可看到新点位；权威仍是 Controller 当前 editingDocument。
         if (typeof shell.refreshProjectStructure === "function")
             shell.refreshProjectStructure()
-        root.selectedObjectId = result.objectId
-        root.resyncIndicesFromIds()
-        if (typeof shell.activateObjectTab === "function")
-            shell.activateObjectTab("industrialObject", result.objectId, "modelInstances", name, "")
+        root.selectObjectAtIndex(root.objectIndexForId(result.objectId), false)
+        root.industrialObjectStatus = "已生成 1 个对象、1 个角色分配、"
+            + connCount + " 条成员连接、" + widgetCount + " 个画面图元及表现引用；来源待配置。"
+            + "请保存工程后持久化。"
         return true
     }
     // 编辑选中实例的可配置参数：绑定对象 id / 类型版本 / 预期修订，逐项校验。
@@ -820,17 +1023,28 @@ Rectangle {
         root.selectedObjectId = object.id
         root.resyncIndicesFromIds()
     }
-    // 按具体实例的类型 (id, version) 解析可配置成员，避免跨版本误用成员定义。
-    function configurableMembersFor(object) {
-        if (!object || !object.typeRef) return []
-        for (let i = 0; i < root.industrialObjectTypes.length; ++i) {
-            const t = root.industrialObjectTypes[i]
-            if (t.id === object.typeRef.id && t.version === object.typeRef.version)
-                return (t.members || []).filter(function (m) {
-                    return m.configurable === true && m.category !== "measurement"
-                })
+    // 按具体实例的类型 (id, version) 唯一解析；不跨版本或选择歧义类型。
+    function objectTypeFor(object) {
+        if (!object || !object.typeRef) return null
+        let found = null
+        for (const t of root.industrialObjectTypes) {
+            if (t.id !== object.typeRef.id || t.version !== object.typeRef.version) continue
+            if (found) return null
+            found = t
         }
-        return []
+        return found
+    }
+    function objectTypeLabel(object) {
+        const type = root.objectTypeFor(object)
+        const ref = (object || {}).typeRef || {}
+        return type ? String(type.name || type.id) + " · v" + String(type.version)
+                    : "类型未解析 · v" + String(ref.version || "?")
+    }
+    function configurableMembersFor(object) {
+        const type = root.objectTypeFor(object)
+        return type ? (type.members || []).filter(function (m) {
+            return m.configurable === true && m.category !== "measurement"
+        }) : []
     }
     property var instances: []
     property var installedVersionEntries: []
@@ -927,7 +1141,10 @@ Rectangle {
     function goToConnectionInData(row) {
         if (!root.shellRoot || typeof root.shellRoot.locateConnectionInData !== "function") return
         const oid = String((row && row.objectId) || root.selectedObjectId || "")
-        const aid = String((row && row.applicationId) || root.selectedApplicationId || "")
+        const related = root.applicationsForObject(oid)
+        const explicitApp = related.find(function (a) { return a.id === root.selectedApplicationId })
+        const aid = String(row ? (row.applicationId || "")
+            : (explicitApp ? explicitApp.id : (related.length === 1 ? related[0].id : "")))
         if (!oid) {
             root.applicationStatus = "请先选择工业对象，再到数据区新增连接"
             return
@@ -941,63 +1158,106 @@ Rectangle {
     function syncInspector() {
         if (!root.shellRoot || typeof root.shellRoot.setContextSelection !== "function") return
         if (root.screenMode) {
-            // 画面工作区的图元选择属于画布检查器；本摘要页无对象选择时不制造上下文。
             root.shellRoot.clearContextSelection()
             return
         }
-        const obj = root.industrialObjects.find(function (o) { return o.id === root.selectedObjectId })
-        const app = root.applications.find(function (a) { return a.id === root.selectedApplicationId })
-        const type = root.selectedIndustrialType()
         const fields = []
-        if (obj) {
-            fields.push({ label: "工业对象", value: obj.name || obj.id })
-            fields.push({ label: "对象身份", value: obj.id })
-            if (obj.typeRef) fields.push({ label: "类型版本", value: String(obj.typeRef.id || "") + " @ " + String(obj.typeRef.version || "") })
-            if (obj.parameterValues) fields.push({ label: "参数覆盖", value: String(Object.keys(obj.parameterValues).length) + " 项" })
+        if (root.modelSection === "applications") {
+            const app = root.selectedApplication()
+            if (app) {
+                fields.push({ label: "工业应用", value: app.name || app.id })
+                fields.push({ label: "应用身份", value: app.id })
+                fields.push({ label: "采集连接", value: root.connectionSummary(root.selectedApplicationConnectionRows()) })
+            } else {
+                fields.push({ label: "提示", value: "选择应用实例以查看其角色与连接。" })
+            }
+        } else if (root.creationExpanded) {
+            const type = root.selectedIndustrialType()
+            if (type) fields.push({ label: "新建实例类型", value: (type.name || type.id || "") + " · v" + type.version })
+            else fields.push({ label: "提示", value: "选择对象类型以新建实例。" })
+        } else {
+            const obj = root.selectedObject()
+            if (obj) {
+                fields.push({ label: "工业对象", value: obj.name || obj.id })
+                fields.push({ label: "类型版本", value: root.objectTypeLabel(obj) })
+                fields.push({ label: "参数覆盖", value: String(Object.keys(obj.parameterValues || {}).length) + " 项" })
+                fields.push({ label: "采集连接", value: root.connectionSummary(root.selectedObjectConnectionRows()) })
+            } else {
+                fields.push({ label: "提示", value: root.industrialObjects.length > 0
+                    ? "选择对象实例以查看身份、独立参数和设计连接。" : "尚无对象实例，可先新建实例。" })
+            }
         }
-        if (app) {
-            fields.push({ label: "工业应用", value: app.name || app.id })
-            fields.push({ label: "应用身份", value: app.id })
-        }
-        if (type) fields.push({ label: "所选类型", value: (type.name || type.id || "") + " · " + ((type.members || []).length) + " 成员" })
-        fields.push({ label: "采集连接", value: root.measurementConnections.length + " 条（设计期 Unresolved）" })
-        if (fields.length === 0) fields.push({ label: "提示", value: "选择工业对象或应用以查看其工程事实。" })
         root.shellRoot.setContextSelection("模型实例上下文", fields)
     }
     onSelectedObjectIdChanged: {
-        root.parameterInputs = (root.shellRoot && typeof root.shellRoot.parameterInputDraft === "function")
+        root.showAdvancedObjectIdentity = false
+        root.selectedObjectIndex = root.objectIndexForId(root.selectedObjectId)
+        if (root.selectedObjectId && root.selectedObjectIndex < 0) {
+            root.selectedObjectId = ""
+            return
+        }
+        root.parameterInputs = (root.selectedObject() && root.shellRoot
+            && root.parameterProjectId === String((root.shellRoot.currentProject || {}).projectId || "")
+            && typeof root.shellRoot.parameterInputDraft === "function")
             ? root.shellRoot.parameterInputDraft(root.selectedObjectId) : ({})
-        root.syncInspector()
-        if (!!root.selectedObjectId) {
+        if (root.reuseExpanded) root.resetReuseState("对象选择已变化，请重新打开复用配置")
+        else root.industrialObjectStatus = ""
+        if (!!root.selectedObjectId && !root.keepSectionOnObjectSelection) {
             root.modelSection = "objects"
             root.creationExpanded = false
+            if (root.pendingIdentityMatches("industrialObject", root.selectedObjectId))
+                root.requestedSection = "objectInstance"
         }
+        root.syncInspector()
     }
     onSelectedApplicationIdChanged: {
-        root.syncInspector()
+        root.applicationStatus = ""
         if (!!root.selectedApplicationId) {
             root.modelSection = "applications"
             root.creationExpanded = false
+            if (root.pendingIdentityMatches("industrialApp", root.selectedApplicationId))
+                root.requestedSection = "applicationInstance"
         }
+        root.syncInspector()
     }
+    onModelSectionChanged: root.syncInspector()
+    onCreationExpandedChanged: root.syncInspector()
     onMeasurementConnectionsChanged: root.syncInspector()
     // #1177 F-11：跨页导航请求的目标分区（objectInstance|applicationInstance）与待选中资源。
     // 仅消费用户显式导航写入的身份；无请求时不做任何默认选择（不选列表第一项）。
     property string requestedSection: ""
+    function pendingIdentityMatches(kind, id) {
+        if (!root.shellRoot || !id) return false
+        const selection = root.shellRoot.typedSelection || {}
+        const pid = String((root.shellRoot.currentProject || {}).projectId || "")
+        return !!pid && String(selection.projectId || "") === pid
+            && String(selection.resourceKind || "") === kind
+            && String(selection.resourceId || "") === id
+    }
     function applyRequestedSection() {
         if (root.requestedSection === "objectInstance") {
-            // 对象导航必须落在可见的对象编辑面，且收起创建草稿。
+            const id = root.shellRoot ? String(root.shellRoot.pendingModelObjectId || "") : ""
+            // A pending Shell request may survive closing a previous project.
+            // Only the current project's typed navigation is authority to select.
+            if (id && !root.pendingIdentityMatches("industrialObject", id)) {
+                root.requestedSection = ""
+                return
+            }
             root.modelSection = "objects"
             root.creationExpanded = false
-            if (root.shellRoot && String(root.shellRoot.pendingModelObjectId || "") !== "") {
-                root.selectedObjectId = String(root.shellRoot.pendingModelObjectId)
+            if (id) {
+                root.selectedObjectId = id
                 root.resyncIndicesFromIds()
             }
         } else if (root.requestedSection === "applicationInstance") {
-            // 应用实例导航必须切到角色工作面，否则目标对象在不可见分区。
+            const id = root.shellRoot ? String(root.shellRoot.pendingModelApplicationId || "") : ""
+            if (id && !root.pendingIdentityMatches("industrialApp", id)) {
+                root.requestedSection = ""
+                return
+            }
             root.modelSection = "applications"
-            if (root.shellRoot && String(root.shellRoot.pendingModelApplicationId || "") !== "") {
-                root.selectedApplicationId = String(root.shellRoot.pendingModelApplicationId)
+            if (id) {
+                root.selectedApplicationId = id
                 root.resyncIndicesFromIds()
             }
         }
@@ -1012,7 +1272,10 @@ Rectangle {
         }
     }
     Component.onCompleted: {
-        if (root.shellRoot) root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+        if (root.shellRoot) {
+            root.parameterProjectId = String((root.shellRoot.currentProject || {}).projectId || "")
+            root.requestedSection = String(root.shellRoot.pendingModelSection || "")
+        }
         root.reload(); root.syncInspector(); root.applyRequestedSection()
     }
     Component.onDestruction: root.persistParameterDraft()
@@ -1022,7 +1285,7 @@ Rectangle {
         spacing: 0
 
         Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 52
+            Layout.fillWidth: true; Layout.preferredHeight: root.screenMode ? 52 : 44
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
@@ -1030,23 +1293,23 @@ Rectangle {
                     text: root.screenMode ? "画面图元实例与版本影响" : "工业对象 / 应用实例"
                     color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15
                 }
-                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : "") + (root.unresolvedVersionCount > 0 ? " · " + root.unresolvedVersionCount + " 待核对" : (root.driftedCount === 0 ? " · 无待升级" : "")); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
+                Text { visible: root.screenMode; text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : "") + (root.unresolvedVersionCount > 0 ? " · " + root.unresolvedVersionCount + " 待核对" : (root.driftedCount === 0 ? " · 无待升级" : "")); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
                 // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
-                Button {
+                HyToolButton {
                     visible: !root.screenMode
+                    outlined: true
                     text: "放到画面"
-                    font.family: HyTokens.fontFamily
-                    enabled: !!root.selectedObjectId
-                    ToolTip.visible: hovered
-                    ToolTip.text: "把选中的工业对象实例作为图元放到当前画面，携带对象成员引用"
+                    enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
+                    tooltipText: "把选中的工业对象实例作为图元放到当前画面，携带对象成员引用"
                     onClicked: { if (root.shellRoot) root.shellRoot.placeObjectOnCanvas(root.selectedObjectId) }
                 }
-                Button { text: "打开画面画布"; font.family: HyTokens.fontFamily; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
+                HyToolButton { text: "打开画面画布"; outlined: true; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
             }
         }
 
         Rectangle {
+            visible: root.screenMode
             Layout.fillWidth: true; Layout.preferredHeight: 40
             color: root.panelAltColor
             Text {
@@ -1069,14 +1332,12 @@ Rectangle {
                     { key: "objects", label: "对象实例与参数" },
                     { key: "applications", label: "应用与角色" }
                 ]
-                delegate: Button {
+                delegate: HyButton {
                     required property var modelData
-                    Layout.preferredHeight: 26
-                    checkable: true
-                    checked: root.modelSection === modelData.key
+                    variant: root.modelSection === modelData.key ? "primary" : "ghost"
                     text: modelData.label
                     objectName: "modelSection-" + modelData.key
-                    onClicked: root.modelSection = modelData.key
+                    onClicked: root.switchModelSection(modelData.key)
                 }
             }
             Item { Layout.fillWidth: true }
@@ -1086,31 +1347,49 @@ Rectangle {
             id: industrialCard
             visible: !root.screenMode && root.modelSection === "objects"
             Layout.fillWidth: true
-            Layout.preferredHeight: industrialCol.implicitHeight + 18
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
             color: root.panelColor
-            border.width: root.requestedSection === "objectInstance" ? 2 : 1
-            border.color: root.requestedSection === "objectInstance" ? root.accentColor : root.borderColor
+            ScrollView {
+                id: objectWorkbenchScroll
+                objectName: "objectWorkbenchScroll"
+                anchors.fill: parent
+                anchors.margins: HyTokens.spaceMd
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: industrialCol.implicitHeight
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: industrialCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                spacing: 6
+                width: objectWorkbenchScroll.availableWidth
+                spacing: HyTokens.spaceSm
                 RowLayout {
                     Layout.fillWidth: true
-                    Text {
+                    WorkbenchLabel {
+                        objectName: "instanceObjectHeading"
                         Layout.fillWidth: true
-                        text: "工程工业对象 · " + root.industrialObjects.length + " 个实例（草稿）"
-                        color: root.inkColor; font.bold: true; font.pixelSize: 14
+                        text: root.creationExpanded ? "新建工业对象" : root.reuseExpanded ? "复用工业对象"
+                            : root.selectedObject() ? String(root.selectedObject().name || "未命名对象")
+                                : "工程对象  ·  " + root.industrialObjects.length
+                        font.bold: true; font.pixelSize: HyTokens.fontSizeWorkspaceTitle
                     }
-                    Button {
+                    HyButton {
+                        variant: "secondary"
                         objectName: "reuseSameTypeObjectButton"
                         text: "复用同型对象"
-                        enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
+                        enabled: !root.creationExpanded && !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
                         onClicked: root.openReuseConfig()
                     }
-                    Button {
+                    HyButton {
+                        variant: root.creationExpanded ? "secondary" : "primary"
                         objectName: "createInstanceDraftButton"
                         text: root.creationExpanded ? "返回实例列表" : "新建实例"
-                        onClicked: root.creationExpanded = !root.creationExpanded
+                        enabled: !!root.shellRoot && root.shellRoot.projectReady
+                        onClicked: {
+                            if (root.creationExpanded) root.creationExpanded = false
+                            else if (root.canBeginModelCreation() && root.openInstanceCollection("objects"))
+                                root.beginModelCreation("objectInstance")
+                        }
                     }
                 }
                 Text {
@@ -1328,74 +1607,301 @@ Rectangle {
                     text: root.industrialObjectStatus
                     color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
-                Text {
+                // Collection is a real list, not an empty editor with a
+                // preselected placeholder. Selected detail has one stable target.
+                ColumnLayout {
+                    visible: !root.creationExpanded && !root.reuseExpanded && !root.selectedObject()
                     Layout.fillWidth: true
-                    visible: !root.creationExpanded && root.industrialObjects.length > 0
-                    text: root.industrialObjects.map(function (o) {
-                        return o.name + " · 类型版本 " + (o.typeRef ? o.typeRef.version : "?")
-                            + " · 草稿"
-                    }).join("    |    ")
-                    color: root.inkColor; font.pixelSize: 11; wrapMode: Text.WordWrap
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && root.industrialObjects.length > 0
-                    Text { text: "编辑实例参数"; color: root.inkColor; font.pixelSize: 11 }
-                    ComboBox {
-                        Layout.preferredWidth: 170
-                        model: root.industrialObjects.map(function (o) {
-                            return o.name + " · v" + (o.typeRef ? o.typeRef.version : "?")
-                        })
-                        currentIndex: root.selectedObjectIndex
-                        onActivated: function (index) { root.selectObjectAtIndex(index) }
-                    }
-                    Button {
-                        text: "更新独立参数"
-                        onClicked: root.updateSelectedObjectParams()
-                    }
-                }
-                Button {
-                    objectName: "addMemberConnectionFromObjectButton"
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                    text: "为所选对象在数据区新增成员连接"
-                    enabled: root.applications.length > 0
-                    onClicked: root.goToConnectionInData(null)
-                }
-                Repeater {
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                    model: root.configurableMembersFor(root.selectedObject())
-                    delegate: RowLayout {
-                        required property var modelData
+                    spacing: HyTokens.spaceXs
+                    WorkbenchLabel {
+                        objectName: "instanceSelectionState"
                         Layout.fillWidth: true
-                        Text {
-                            Layout.preferredWidth: 155
-                            text: {
-                                const obj = root.selectedObject()
-                                const pv = obj && obj.parameterValues ? obj.parameterValues[modelData.id] : undefined
-                                return modelData.name + " · 当前 "
-                                    + (pv === undefined ? "继承默认" : String(pv))
-                            }
-                            color: root.mutedColor; font.pixelSize: 11
+                        text: root.industrialObjects.length > 0
+                            ? "尚未选择对象。打开设备查看独立参数与成员连接。"
+                            : "工程尚无对象实例。点击「新建实例」开始。"
+                        color: root.mutedColor; wrapMode: Text.WordWrap
+                    }
+                    Rectangle {
+                        visible: root.industrialObjects.length > 0
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: HyTokens.controlHeightMd
+                        color: root.panelAltColor
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: HyTokens.spaceSm
+                            TableLabel { text: "对象名称"; Layout.fillWidth: true; Layout.preferredWidth: 180 }
+                            TableLabel { text: "类型 / 版本"; Layout.fillWidth: true; Layout.preferredWidth: 150 }
+                            TableLabel { text: "参数覆盖"; Layout.preferredWidth: 72; visible: industrialCol.width >= 560 }
+                            TableLabel { text: "设计连接"; Layout.preferredWidth: 120 }
+                            Item { Layout.preferredWidth: 70 }
                         }
-                        ComboBox {
+                    }
+                    Repeater {
+                        model: root.industrialObjects
+                        delegate: Rectangle {
+                            required property var modelData
+                            required property int index
                             Layout.fillWidth: true
-                            visible: modelData.valueType === "boolean"
-                            model: ["保持现值", "是", "否"]
-                            currentIndex: root.parameterInputs[modelData.id] === true ? 1 : root.parameterInputs[modelData.id] === false ? 2 : 0
-                            onActivated: function(i) {
-                                root.setParameterInput(modelData.id, i === 0 ? undefined : i === 1, false)
+                            Layout.preferredHeight: HyTokens.controlHeightLg + HyTokens.spaceXs
+                            color: root.panelColor
+                            RowLayout {
+                                anchors.fill: parent; anchors.margins: HyTokens.spaceSm
+                                WorkbenchLabel {
+                                    text: String(modelData.name || "未命名对象")
+                                    font.bold: true; Layout.fillWidth: true; Layout.preferredWidth: 180
+                                }
+                                WorkbenchLabel {
+                                    text: root.objectTypeLabel(modelData)
+                                    Layout.fillWidth: true; Layout.preferredWidth: 150
+                                }
+                                WorkbenchLabel {
+                                    text: String(Object.keys(modelData.parameterValues || {}).length) + " 项"
+                                    Layout.preferredWidth: 72; visible: industrialCol.width >= 560
+                                }
+                                TableLabel {
+                                    Layout.preferredWidth: 120
+                                    text: {
+                                        const rows = root.scopedConnectionRows(modelData.id, "")
+                                        const unresolved = rows.filter(function(r) { return r.resolution === "Unresolved" }).length
+                                        return rows.length + " 条 · " + unresolved + " 未解析"
+                                    }
+                                }
+                                HyButton {
+                                    objectName: "openObjectWorkspace-" + String(modelData.id)
+                                    text: "打开"; variant: "secondary"
+                                    Layout.preferredWidth: 70
+                                    onClicked: root.selectObjectAtIndex(index, false)
+                                }
                             }
-                        }
-                        TextField {
-                            Layout.fillWidth: true
-                            visible: modelData.valueType !== "boolean"
-                            placeholderText: root.parameterHint(modelData, false)
-                            text: root.parameterInputs[modelData.id] === undefined ? "" : String(root.parameterInputs[modelData.id])
-                            onTextEdited: root.setParameterInput(modelData.id, text, false)
+                            Rectangle {
+                                anchors.bottom: parent.bottom; width: parent.width; height: 1
+                                color: root.borderColor
+                            }
                         }
                     }
                 }
+
+                ColumnLayout {
+                    visible: !root.creationExpanded && !root.reuseExpanded && !!root.selectedObject()
+                    Layout.fillWidth: true
+                    spacing: HyTokens.spaceSm
+                    RowLayout {
+                        Layout.fillWidth: true
+                        HyButton {
+                            text: "全部对象"; variant: "ghost"
+                            objectName: "backToObjectCollection"
+                            onClicked: root.openInstanceCollection("objects")
+                        }
+                        TableLabel {
+                            Layout.fillWidth: true
+                            text: root.selectedObject() ? root.objectTypeLabel(root.selectedObject()) : ""
+                        }
+                        HyButton {
+                            objectName: "advancedObjectIdentityButton"
+                            text: root.showAdvancedObjectIdentity ? "隐藏高级信息" : "高级信息"
+                            variant: "ghost"
+                            onClicked: root.showAdvancedObjectIdentity = !root.showAdvancedObjectIdentity
+                        }
+                        ObjectInstancePicker {
+                            objectName: "objectParameterPicker"
+                            Layout.preferredWidth: 180
+                            Layout.maximumWidth: 240
+                            Layout.fillWidth: true
+                            font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeBody
+                            Accessible.name: "切换对象实例"
+                        }
+                    }
+                    RowLayout {
+                        visible: root.showAdvancedObjectIdentity
+                        Layout.fillWidth: true
+                        TableLabel { text: "对象 ID" }
+                        TextField {
+                            id: advancedIdentity
+                            objectName: "selectedInstanceIdentity"
+                            Layout.fillWidth: true; Layout.maximumWidth: 420
+                            readOnly: true; selectByMouse: true
+                            text: root.selectedObject() ? String(root.selectedObject().id) : ""
+                            font.family: HyTokens.fontCodeFamily; font.pixelSize: HyTokens.fontSizeCode
+                        }
+                        HyButton {
+                            objectName: "copyObjectIdentityButton"
+                            text: "复制 ID"; variant: "secondary"
+                            onClicked: { advancedIdentity.selectAll(); advancedIdentity.copy(); advancedIdentity.deselect() }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.borderColor }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.configurableMembersFor(root.selectedObject()).length > 0
+                        WorkbenchLabel { text: "独立参数"; font.bold: true; Layout.fillWidth: true }
+                        HyButton {
+                            objectName: "updateInstanceParametersButton"
+                            text: "应用参数"
+                            enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
+                                && root.configurableMembersFor(root.selectedObject()).length > 0
+                                && Object.keys(root.parameterInputs || {}).length > 0
+                            onClicked: root.updateSelectedObjectParams()
+                        }
+                    }
+                    TableLabel {
+                        Layout.fillWidth: true
+                        visible: root.configurableMembersFor(root.selectedObject()).length === 0
+                        text: "独立参数 · 该类型未定义可配置参数。"
+                    }
+                    Repeater {
+                        model: root.configurableMembersFor(root.selectedObject())
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            WorkbenchLabel {
+                                Layout.preferredWidth: 160; Layout.fillWidth: true
+                                Layout.maximumWidth: 240
+                                text: modelData.name + (modelData.unit ? " (" + modelData.unit + ")" : "")
+                            }
+                            TableLabel {
+                                Layout.preferredWidth: 130; Layout.fillWidth: true
+                                Layout.maximumWidth: 180
+                                text: {
+                                    const obj = root.selectedObject()
+                                    const pv = obj && obj.parameterValues ? obj.parameterValues[modelData.id] : undefined
+                                    if (pv !== undefined) return "独立覆盖 " + String(pv)
+                                    if (modelData.defaultValue !== undefined)
+                                        return "继承默认 " + String(modelData.defaultValue)
+                                    return "未配置 · 无默认值"
+                                }
+                            }
+                            ComboBox {
+                                objectName: "instanceParameter-" + String(modelData.id || "")
+                                Layout.preferredWidth: 180; Layout.maximumWidth: 260
+                                font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeBody
+                                visible: modelData.valueType === "boolean"
+                                model: ["保持现值", "是", "否"]
+                                currentIndex: root.parameterInputs[modelData.id] === true ? 1
+                                    : root.parameterInputs[modelData.id] === false ? 2 : 0
+                                onActivated: function(i) { root.setParameterInput(modelData.id, i === 0 ? undefined : i === 1, false) }
+                            }
+                            TextField {
+                                objectName: "instanceParameter-" + String(modelData.id || "")
+                                Layout.preferredWidth: 180; Layout.maximumWidth: 260
+                                font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeBody
+                                visible: modelData.valueType !== "boolean"
+                                implicitHeight: HyTokens.controlHeightMd
+                                color: HyTheme.inputText
+                                placeholderTextColor: HyTokens.textSecondary
+                                selectionColor: HyTokens.selectionBackground
+                                selectedTextColor: HyTokens.selectionText
+                                background: Rectangle {
+                                    color: HyTheme.inputFill
+                                    radius: HyTokens.radiusSm
+                                    border.color: parent.activeFocus ? HyTheme.inputBorderFocus : HyTheme.inputBorder
+                                    border.width: HyTokens.borderWidthDefault
+                                }
+                                placeholderText: root.parameterHint(modelData, false)
+                                text: root.parameterInputs[modelData.id] === undefined ? "" : String(root.parameterInputs[modelData.id])
+                                onTextEdited: root.setParameterInput(modelData.id, text, false)
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                    }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.borderColor }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        WorkbenchLabel { text: "成员与采集连接"; font.bold: true; Layout.fillWidth: true }
+                        HyButton {
+                            objectName: "addMemberConnectionFromObjectButton"
+                            text: "新增连接"; variant: "secondary"
+                            enabled: root.applicationsForObject(root.selectedObjectId).length > 0
+                            onClicked: root.goToConnectionInData(null)
+                        }
+                    }
+                    TableLabel {
+                        objectName: "selectedInstanceConnectionSummary"
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        text: root.selectedObject() ? root.connectionSummary(root.selectedObjectConnectionRows()) : ""
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: HyTokens.controlHeightMd
+                        color: root.panelAltColor
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: HyTokens.spaceSm
+                            TableLabel { text: "测量成员"; Layout.fillWidth: true; Layout.preferredWidth: 120 }
+                            TableLabel { text: "类型 / 单位"; Layout.fillWidth: true; Layout.preferredWidth: 110 }
+                            TableLabel { text: "设计点位 / 来源"; Layout.fillWidth: true; Layout.preferredWidth: 178 }
+                            TableLabel { text: "连接状态"; Layout.fillWidth: true; Layout.preferredWidth: 105 }
+                            Item { Layout.preferredWidth: 70 }
+                        }
+                    }
+                    Repeater {
+                        model: root.selectedMeasurementRows()
+                        delegate: Rectangle {
+                            required property var modelData
+                            objectName: "selectedInstanceConnection-" + String(modelData.id || modelData.memberId)
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.max(HyTokens.controlHeightLg + HyTokens.spaceSm,
+                                memberRow.implicitHeight + 2 * HyTokens.spaceXs)
+                            color: root.panelColor
+                            RowLayout {
+                                id: memberRow
+                                anchors.fill: parent
+                                anchors.leftMargin: HyTokens.spaceSm; anchors.rightMargin: HyTokens.spaceSm
+                                anchors.topMargin: HyTokens.spaceXs; anchors.bottomMargin: HyTokens.spaceXs
+                                ColumnLayout {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 120
+                                    spacing: HyTokens.spaceXs
+                                    WorkbenchLabel { Layout.fillWidth: true; text: String(modelData.memberName || "未命名成员"); font.bold: true }
+                                    TableLabel {
+                                        Layout.fillWidth: true; visible: !!modelData.applicationName
+                                        text: String(modelData.applicationName || "")
+                                    }
+                                }
+                                WorkbenchLabel {
+                                    objectName: "memberTypeUnit-" + String(modelData.id || modelData.memberId)
+                                    Layout.fillWidth: true; Layout.preferredWidth: 110
+                                    text: modelData.typeLabel; wrapMode: Text.WordWrap
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 178
+                                    spacing: HyTokens.spaceXs
+                                    WorkbenchLabel {
+                                        Layout.fillWidth: true
+                                        text: modelData.pointResolved ? String(modelData.pointName) : (modelData.id ? "点位未解析" : "—")
+                                        font.family: HyTokens.fontCodeFamily
+                                        wrapMode: Text.WrapAnywhere; elide: Text.ElideNone
+                                    }
+                                    TableLabel {
+                                        Layout.fillWidth: true
+                                        text: !modelData.id ? "未配置连接" : (!modelData.dataSourceId ? "未配置来源"
+                                            : !modelData.sourceResolved ? "来源未解析" : modelData.dataSourceLabel)
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                                WorkbenchLabel {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 105
+                                    text: root.connectionStateLabel(modelData)
+                                    color: modelData.id ? HyTokens.stateWarning : root.mutedColor
+                                    wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                }
+                                HyButton {
+                                    objectName: "configureObjectConnection-" + String(modelData.id || modelData.memberId)
+                                    text: "配置"; variant: "secondary"
+                                    Layout.preferredWidth: 70; enabled: !!modelData.id
+                                    onClicked: root.goToConnectionInData(modelData)
+                                }
+                            }
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.borderColor }
+                        }
+                    }
+                    TableLabel {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        text: "设计连接仅描述工程配置；当前页面不读取现场值。"
+                    }
+                    TableLabel {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        visible: root.applicationsForObject(root.selectedObjectId).length === 0
+                        text: "尚未分配应用角色，先在「应用与角色」中分配。"
+                    }
+                }
+            }
             }
         }
 
@@ -1448,13 +1954,10 @@ Rectangle {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    ComboBox {
+                    ObjectInstancePicker {
                         objectName: "applicationObjectPicker"
-                        Layout.preferredWidth: 150
-                        model: root.industrialObjects.map(function(o) { return o.name })
-                        enabled: root.industrialObjects.length > 0
-                        currentIndex: root.selectedObjectIndex
-                        onActivated: function(index) { root.selectObjectAtIndex(index) }
+                        Layout.preferredWidth: 170
+                        keepCurrentSection: true
                     }
                     TextField {
                         Layout.fillWidth: true
@@ -1471,7 +1974,7 @@ Rectangle {
                     }
                     Button {
                         text: "建立监控应用"
-                        enabled: root.industrialObjects.length > 0
+                        enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
                         onClicked: root.createMonitoringApplication()
                     }
                 }
@@ -1485,7 +1988,11 @@ Rectangle {
                         })
                         enabled: root.applications.length > 0
                         currentIndex: root.selectedApplicationIndex
-                        onActivated: function(index) { root.selectApplicationAtIndex(index) }
+                        displayText: root.selectedApplication() ? currentText
+                            : (root.applications.length > 0 ? "选择应用实例" : "尚无应用实例")
+                        onActivated: function(index) {
+                            if (!root.selectApplicationAtIndex(index)) currentIndex = root.selectedApplicationIndex
+                        }
                     }
                     ComboBox {
                         objectName: "applicationRolePicker"
@@ -1507,29 +2014,37 @@ Rectangle {
                     Button {
                         objectName: "assignObjectToApplicationButton"
                         text: "将所选对象加入应用"
-                        enabled: root.applications.length > 0 &&
-                                 root.industrialObjects.length > 0
+                        enabled: !!root.selectedApplication() && !!root.selectedObject()
+                                 && !!root.selectedRoleId
                         onClicked: root.assignSelectedObject()
                     }
                     Button {
                         objectName: "addMemberConnectionButton"
                         text: "在数据区新增连接"
-                        enabled: root.applications.length > 0 && root.industrialObjects.length > 0
+                        enabled: !!root.selectedApplication() && !!root.selectedObject()
+                            && root.applicationsForObject(root.selectedObjectId).some(function (a) {
+                                return a.id === root.selectedApplicationId
+                            })
                         onClicked: root.goToConnectionInData(null)
                     }
                 }
                 Text {
                     Layout.fillWidth: true
                     text: {
-                        const total = root.memberPresentationRefs.length
-                        return root.measurementConnections.length + " 条成员—点位设计连接 · 采集未解析 · "
-                            + (total > 0 ? (total + " 条画面设计期成员引用（非实时值）") : "画面尚无设计期成员引用")
+                        if (!root.selectedApplication()) return "选择应用实例，查看其设计连接。"
+                        const rows = root.selectedApplicationConnectionRows()
+                        const ids = rows.map(function (r) { return r.id })
+                        const total = root.memberPresentationRefs.filter(function (ref) {
+                            return ids.indexOf(ref.connectionId) >= 0
+                        }).length
+                        return root.connectionSummary(rows) + " · "
+                            + (total > 0 ? (total + " 条画面设计期成员引用") : "暂无画面设计期成员引用")
                     }
                     color: root.mutedColor; font.pixelSize: 11
                 }
                 // 模型工作区只保留摘要与稳定身份定位；创建/配置/删除统一在数据工作区完成。
                 Repeater {
-                    model: root.connectionRows()
+                    model: root.selectedApplicationConnectionRows()
                     delegate: Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
@@ -1684,6 +2199,14 @@ Rectangle {
                     }
                 }
             }
+        }
+        // Object/application workbench grows from the top; unused desktop
+        // height belongs below the compact work card, not between commands.
+        Item {
+            visible: !root.screenMode && root.modelSection === "applications"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
         }
         // #1177 GUI 打磨：无实例时的空态引导（与 canvas 画布空态呼应）。
         Item {

@@ -65,6 +65,7 @@ include("${HUAYAN_ROOT}/cmake/scripts/HuayanVerify.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanSmoke.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanReport.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanPreset.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanCiMsvcCache.cmake")
 
 # ── 0.5 外部工具定位（Script Mode 兼容）─────────────────────────────────────
 # CMake Script Mode（`cmake -P`）不调用 project()，因此 CMAKE_CTEST_COMMAND /
@@ -303,8 +304,19 @@ function(huayan_stage_configure)
     if(DEFINED HUAYAN_QT_PREFIX AND NOT HUAYAN_QT_PREFIX STREQUAL "")
         list(APPEND _args "-DCMAKE_PREFIX_PATH=${HUAYAN_QT_PREFIX}")
     endif()
+    huayan_ci_msvc_cache_args(_ci_cache_args)
+    list(APPEND _args ${_ci_cache_args})
+    # Consume the opt-in only in this verify invocation. CTest contains
+    # independent build-entry probes; they must not inherit an opt-in meant
+    # for the parent preset. The explicit cache variables remain in this build.
+    if(_ci_cache_args)
+        unset(ENV{HUAYAN_CI_MSVC_CCACHE})
+    endif()
     huayan_exec(WORKING_DIRECTORY "${HUAYAN_ROOT}"
                 COMMAND "${CMAKE_COMMAND}" ${_args})
+    if(_ci_cache_args)
+        huayan_ci_msvc_cache_check()
+    endif()
     huayan_stage_end("configure")
 endfunction()
 

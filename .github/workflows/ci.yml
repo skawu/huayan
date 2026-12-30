@@ -330,14 +330,6 @@ jobs:
         shell: bash
         run: choco install -y ccache ninja
 
-      - name: Restore ccache
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-
-
       - name: Prepare MSVC 2022 x64 toolchain (持久化到全 job 环境)
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -350,17 +342,93 @@ jobs:
           where cmake && cmake --version
           where ninja && ninja --version
 
+      # Only this hosted MSVC Qt Debug matrix opts into compiler caching.
+      # Use the actual Chocolatey package binary, not its shim and not a
+      # generic launcher that might resolve to another compiler/tool.
+      - name: Resolve real MSVC ccache
+        id: msvc-cache
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:ChocolateyInstall 'lib/ccache/tools'
+          $candidates = @(Get-ChildItem -LiteralPath $tools -Filter ccache.exe -File -Recurse)
+          if ($candidates.Count -ne 1) { throw 'Expected exactly one real ccache.exe in the installed package' }
+          $exe = $candidates[0].FullName
+          $version = & $exe --version
+          if ($LASTEXITCODE -ne 0 -or ($version -join ' ') -notmatch 'ccache version ([0-9]+\.[0-9]+\.[0-9]+)') {
+            throw 'Unknown ccache version'
+          }
+          $cacheVersion = [version]$Matches[1]
+          if ($cacheVersion -lt [version]'4.6') { throw 'MSVC ccache requires version 4.6 or later' }
+          $compiler = (Get-Command cl.exe -CommandType Application -ErrorAction Stop).Source
+          $compilerHash = (Get-FileHash -LiteralPath $compiler -Algorithm SHA256).Hash
+          $cacheHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          $dir = [IO.Path]::GetFullPath($env:CCACHE_DIR)
+          New-Item -ItemType Directory -Path $dir -Force | Out-Null
+          $probe = Join-Path $dir ('.huayan-write-probe-' + [guid]::NewGuid())
+          Set-Content -LiteralPath $probe -Value 'cache directory writable' -Encoding ascii
+          Remove-Item -LiteralPath $probe
+          # Ignore any configuration from a restored cache; do not relax
+          # header/time/debug correctness or configure remote storage.
+          $config = Join-Path $env:RUNNER_TEMP 'huayan-msvc-ccache.conf'
+          Set-Content -LiteralPath $config -Value '' -Encoding ascii
+          "HUAYAN_CI_CCACHE_EXECUTABLE=$exe" >> $env:GITHUB_ENV
+          "CCACHE_DIR=$dir" >> $env:GITHUB_ENV
+          "CCACHE_CONFIGPATH=$config" >> $env:GITHUB_ENV
+          "CCACHE_COMPILERCHECK=content" >> $env:GITHUB_ENV
+          "fingerprint=$compilerHash-$cacheHash" >> $env:GITHUB_OUTPUT
+          Write-Host "Actual MSVC: $compiler; ccache $cacheVersion; cache_dir=$dir"
+
+      - name: Restore MSVC Qt Debug ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-msvc-qt-v1-${{ matrix.scope }}-${{ env.HUAYAN_QT_VERSION }}-Debug-${{ steps.msvc-cache.outputs.fingerprint }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-msvc-qt-v1-${{ matrix.scope }}-${{ env.HUAYAN_QT_VERSION }}-Debug-${{ steps.msvc-cache.outputs.fingerprint }}-
+
+      - name: Reset MSVC ccache statistics
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = $env:HUAYAN_CI_CCACHE_EXECUTABLE
+          $reportedDir = & $exe --get-config cache_dir
+          if ($LASTEXITCODE -ne 0 -or [IO.Path]::GetFullPath(($reportedDir -join '').Trim()) -ne [IO.Path]::GetFullPath($env:CCACHE_DIR)) {
+            throw 'Actual ccache directory differs from the restored cache path'
+          }
+          $sloppiness = & $exe --get-config sloppiness
+          if ($LASTEXITCODE -ne 0 -or ($sloppiness -join '').Trim() -ne '') { throw 'Unsafe ccache sloppiness is not allowed' }
+          $compilerCheck = & $exe --get-config compiler_check
+          if ($LASTEXITCODE -ne 0 -or ($compilerCheck -join '').Trim() -ne 'content') { throw 'Actual ccache compiler content check is required' }
+          & $exe --zero-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to zero ccache statistics' }
+
       - name: Run unified CI pipeline (${{ matrix.scope }} / msvc2022_64)
+        env:
+          HUAYAN_CI_MSVC_CCACHE: 'ON'
         shell: cmd
         run: |
           build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Debug --verbose
 
-      - name: Report ccache statistics (Windows / MSVC / ${{ matrix.scope }})
-        shell: bash
+      - name: Verify actual MSVC ccache use (${{ matrix.scope }})
+        shell: pwsh
         run: |
-          set -euo pipefail
-          echo "=== ccache stats (MSVC / ${{ matrix.scope }}) ==="
-          ccache -s
+          $ErrorActionPreference = 'Stop'
+          $exe = $env:HUAYAN_CI_CCACHE_EXECUTABLE
+          & $exe --show-stats --verbose
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to report ccache statistics' }
+          $stats = & $exe --print-stats
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to read actual ccache counters' }
+          $values = @{}
+          foreach ($line in $stats) {
+            if ($line -match '^([^\s]+)\s+([0-9]+)$') { $values[$Matches[1]] = [long]$Matches[2] }
+          }
+          foreach ($id in @('cache_miss', 'direct_cache_hit', 'preprocessed_cache_hit')) {
+            if (-not $values.ContainsKey($id)) { throw "Unknown ccache statistic: $id" }
+          }
+          $calls = $values['cache_miss'] + $values['direct_cache_hit'] + $values['preprocessed_cache_hit']
+          if ($calls -le 0) { throw 'The MSVC build made no cacheable compiler calls' }
+          Write-Host "Verified cacheable MSVC compiler calls: $calls"
 
   # ── Qt Scope 矩阵：designer / runtime-minimal / desktop-core × {win-mingw} ──
   build-windows-mingw:
