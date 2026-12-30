@@ -3685,6 +3685,37 @@ ApplicationWindow {
             }
         })
     }
+    // Connection session identity remains the exact project/connection/parent key.
+    // The user-facing title is only a current-authority projection, never a UUID
+    // or a second source of identity (including for an unresolved connection).
+    function connectionTabTitle(connectionId, parentId) {
+        const ctrl = projectDocumentController
+        if (!ctrl || !root.projectReady) return "成员连接未解析"
+        const connections = (ctrl.editingMeasurementConnections() || []).filter(function (c) {
+            return String(c.id || "") === String(connectionId || "")
+        })
+        if (connections.length !== 1) return "成员连接未解析"
+        const connection = connections[0]
+        const target = connection.target || {}
+        const oid = String(target.objectInstanceId || "")
+        if (!oid || (parentId && String(parentId) !== oid)) return "成员连接未解析"
+        const objects = (ctrl.editingObjectInstances() || []).filter(function (o) { return o.id === oid })
+        const object = objects.length === 1 ? objects[0] : null
+        const ref = (object || {}).typeRef || {}
+        const types = (ctrl.editingObjectTypes() || []).filter(function (t) {
+            return t.id === ref.id && t.version === ref.version
+        })
+        const members = types.length === 1 ? (types[0].members || []).filter(function (m) {
+            return m.id === target.memberId
+        }) : []
+        const member = members.length === 1 ? members[0] : null
+        const project = (ctrl.editingDocument || {}).project || {}
+        const pointId = (connection.source || {}).pointId
+        const points = (project.tags || []).filter(function (t) { return !!pointId && t.id === pointId })
+        const pointName = points.length === 1 ? String(points[0].name || "") : ""
+        return String((object || {}).name || "对象未解析") + " · "
+            + String((member || {}).name || "成员未解析") + (pointName ? " · " + pointName : "")
+    }
     // Preserve the five-argument QML meta-object contract for C++ callers.
     function activateObjectTab(kind, objectId, pageId, title, parentId) {
         return root.activateObjectTabWithFocus(kind, objectId, pageId, title, parentId, false)
@@ -3694,7 +3725,8 @@ ApplicationWindow {
         if (!pageById(normalizedPage)) return false
         const key = root.objectTabKey(kind, objectId, normalizedPage, parentId)
         const tabs = root.objectTabs.slice()
-        const label = String(title || objectId || "对象")
+        const label = kind === "connection" ? root.connectionTabTitle(objectId, parentId)
+            : String(title || objectId || "对象")
         let found = -1
         for (let i = 0; i < tabs.length; ++i) {
             if (tabs[i].key === key) { found = i; break }
