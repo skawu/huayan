@@ -1,4 +1,4 @@
-pragma ComponentBehavior: Bound
+﻿pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../app/DesignerWorkbench.js" as Workbench
@@ -1294,15 +1294,24 @@ ApplicationWindow {
     function bindingPropertiesForTarget(target) {
         const current = root.checkedBindingIdentity(target)
         if (!current) return []
-        const properties = root.asNativeArray(target.properties).map(function (p) { return String(p || "") })
-            .filter(function (p) { return p.length > 0 })
+        const decision = root.instancePropertyDecision(current.item)
+        // Installed assets are resolved by exact source/id/version/type. Their
+        // declared bindable properties do not depend on a transient canvas
+        // list surviving save/reopen. Blocked metadata never grants new targets.
+        const properties = decision.state === "verified"
+            ? Catalogs.uniquePropertyRows(decision.properties).filter(function(d) { return d.bindable && !d.conflict }).map(function(d) { return d.id })
+            : decision.state === "blocked" ? []
+            : root.asNativeArray(target.properties).map(function (p) { return String(p || "") })
+                .filter(function (p) { return p.length > 0 })
         // An existing formal binding may use a legacy property absent from the
         // current catalog. Only a real current binding row permits editing it.
         for (const row of root.bindingRowsForInstance(current.item)) {
             if (row.propertyName && properties.indexOf(row.propertyName) < 0)
                 properties.push(row.propertyName)
         }
-        return properties
+        const conflicting = root.inspectorPropertyRows(current.item).filter(function(d) { return d.conflict })
+            .map(function(d) { return d.id })
+        return properties.filter(function(p) { return conflicting.indexOf(p) < 0 })
     }
     readonly property var bindingEditorProperties: root.bindingPropertiesForTarget(root.bindingEditorTarget)
     function openCanvasBindingEditor(widgetId) {
@@ -1310,6 +1319,15 @@ ApplicationWindow {
     }
     function openCanvasPointBinding(widgetId) {
         return root.openCanvasBindingDestination(widgetId, "tags")
+    }
+    function returnToBindingCanvas() {
+        const target = root.bindingEditorTarget
+        if (root.canvasActive || !target || root.activePageId !== "bindings"
+                || !root.checkedBindingIdentity(target)) return false
+        // The existing locate intent carries screen + widget identity;
+        // screen.canvas intentionally only opens a page.
+        return root.navigateTo("model.instance.locate", {screenId: target.pageId,
+            widgetId: target.widgetId, inspectorTab: "properties"})
     }
     function openCanvasBindingDestination(widgetId, destination) {
         if (destination !== "bindings" && destination !== "tags") return false
@@ -1405,7 +1423,8 @@ ApplicationWindow {
             return { propertyName: String(b.targetProperty),
                 tag: String(b.sourceRef || ""), sourcePath: String(b.sourcePath || ""),
                 fallback: fb === undefined || fb === null ? "" : String(fb),
-                fallbackRaw: fb, valueType: String(opts.valueType || (user && user.valueType) || ""),
+                fallbackRaw: fb, enabled: b.enabled !== false,
+                valueType: String(opts.valueType || (user && user.valueType) || ""),
                 legacyBindingModel: !user }
         })
     }
@@ -1655,15 +1674,176 @@ ApplicationWindow {
         const s = projectDocumentController.componentSchemaFor(String(type))
         return root.asNativeArray((s && s.properties) ? s.properties : [])
     }
-    function instancePropertySchema(w) {
-        if (!w || !projectDocumentController) return []
+    function instancePropertyDecision(w) {
+        if (!w || !projectDocumentController) return {state:"blocked", properties:[]}
         const ctrl = projectDocumentController
         const a = (ctrl.assetCatalog && ctrl.assetCatalog()) || {}
         const u = (ctrl.userComponentCatalog && ctrl.userComponentCatalog()) || {}
-        const d = Catalogs.instanceMetadataDecision(w, a.components, u.components)
+        return Catalogs.instanceMetadataDecision(w, a.components, u.components)
+    }
+    function instancePropertySchema(w) {
+        const d = root.instancePropertyDecision(w)
         if (d.state === "verified") return d.properties
         if (d.state === "blocked") return []
         return root.componentPropertySchema(w.type)
+    }
+    function inspectorPropertyRows(w) {
+        return Catalogs.uniquePropertyRows(root.instancePropertySchema(w))
+    }
+    function propertyReadingName(desc) { return Catalogs.propertyReadingName(desc) }
+    function bindingTargetTypeReadingName() {
+        const target = root.bindingEditorTarget
+        if (!target || !target.item) return ""
+        const w = target.item
+        const ctrl = projectDocumentController
+        const installed = ctrl && ctrl.assetCatalog ? root.asNativeArray((ctrl.assetCatalog() || {}).components) : []
+        const matches = installed.filter(function(c) { return c.id === w.assetId && (!w.sourceVersion || c.version === w.sourceVersion) })
+        if (matches.length === 1 && matches[0].name) return String(matches[0].name)
+        const type = String(w.componentType || w.type || "")
+        const schema = ctrl && type && ctrl.componentSchemaFor ? ctrl.componentSchemaFor(type) : {}
+        return String((schema || {}).title || type)
+    }
+    function bindingPropertyReadingName(propertyId) {
+        const target = root.bindingEditorTarget
+        if (target) {
+            const item = target.item || {}
+            const row = root.inspectorPropertyRows(item).find(function(d) { return d.id === propertyId })
+            if (row) return root.propertyReadingName(row)
+        }
+        return root.propertyReadingName({id: propertyId, name: propertyId})
+    }
+    // Exact persisted fallback vocabulary; empty string is the existing clear
+    // sentinel, not a new Runtime value. Zero and false are real configured data.
+    function fallbackReading(raw) {
+        if (raw === undefined || raw === null) return "未配置"
+        if (raw === "") return "已清空（无回退）"
+        if (typeof raw === "boolean") return String(raw) + "（布尔）"
+        if (typeof raw === "number") return String(raw) + "（数值）"
+        return JSON.stringify(raw) + "（文本）"
+    }
+    // Authoritative read-only source projection. Do not consume the preview
+    // BindingModel array, which deduplicates target properties and omits enabled.
+    function bindingReadSources(target, propertyId) {
+        const tags = root.projectTagNames()
+        const rows = root.bindingRowsForInstance(target.item).filter(function(b) {
+            return !propertyId || b.propertyName === propertyId
+        }).map(function(b) { return Object.assign({}, b, {missing: !b.tag || tags.indexOf(b.tag) < 0}) })
+        const ctrl = projectDocumentController
+        const conns = ctrl && ctrl.hasEditingSession ? ctrl.editingMeasurementConnections() || [] : []
+        const objects = ctrl && ctrl.hasEditingSession ? ctrl.editingObjectInstances() || [] : []
+        const types = ctrl && ctrl.hasEditingSession ? ctrl.editingObjectTypes() || [] : []
+        const members = root.asNativeArray(root.memberPresentationRefs).filter(function(r) {
+            return r.projectId === target.projectId && r.pageId === target.pageId && r.widgetId === target.widgetId
+                && (!propertyId || r.targetProperty === propertyId)
+        }).map(function(m) {
+            const conn = conns.find(function(c) { return c.id === m.connectionId })
+            const obj = objects.find(function(o) { return o.id === m.objectInstanceId })
+            const type = obj && types.find(function(t) { return obj.typeRef && t.id === obj.typeRef.id && t.version === obj.typeRef.version })
+            const md = type && (type.members || []).find(function(d) { return d.id === m.memberId })
+            const point = root.projectTags.find(function(t) { return t && (String(t.id || "") === m.pointId
+                || String(t.name || "") === m.pointId) })
+            return Object.assign({}, m, {objectName: obj ? obj.name : "对象未解析", memberName: md ? md.name : "成员未解析",
+                pointName: point ? point.name : "", unresolved: !conn || !obj || !md || !point
+                    || String(conn.resolution || "").toLowerCase() === "unresolved"})
+        })
+        const activeRows = rows.filter(function(r) { return r.enabled !== false })
+        const activeMembers = members.filter(function(r) { return r.status === "draft" })
+        const counts = new Map()
+        for (const row of activeRows) counts.set(row.propertyName, (counts.get(row.propertyName) || 0) + 1)
+        for (const member of activeMembers) counts.set(member.targetProperty, (counts.get(member.targetProperty) || 0) + 1)
+        return {rows:rows, members:members, activeRows:activeRows, activeMembers:activeMembers,
+            inactiveRows:rows.filter(function(r) { return r.enabled === false }),
+            disabledMembers:members.filter(function(r) { return r.status === "disabled" }),
+            unknownMembers:members.filter(function(r) { return r.status !== "draft" && r.status !== "disabled" }),
+            conflict:Array.from(counts.values()).some(function(n) { return n > 1 })}
+    }
+    function canvasBindingReading(widgetId, pageId) {
+        const target = root.bindingIdentityForWidget(widgetId)
+        if (!target || target.pageId !== pageId) return "图元来源未确定"
+        const sources = root.bindingReadSources(target)
+        const parts = []
+        const rows = sources.activeRows
+        const members = sources.activeMembers
+        if (rows.length) {
+            const missing = rows.filter(function(r) { return r.missing })
+            const first = String(rows[0].tag || "未指定")
+            parts.push("点位绑定 " + rows.length + " 项 · " + first + (missing.length ? " · 缺失 " + missing.length + " 项" : ""))
+        }
+        if (members.length) {
+            const unresolved = members.filter(function(m) { return m.unresolved })
+            parts.push("成员引用 " + members.length + " 项" + (unresolved.length ? " · 未解析 " + unresolved.length + " 项" : " · 设计期"))
+        }
+        if (sources.inactiveRows.length) {
+            const missing = sources.inactiveRows.filter(function(r) { return r.missing })
+            parts.push("已禁用点位 " + sources.inactiveRows.length + " 项" + (missing.length ? " · 缺失 " + missing.length + " 项" : ""))
+        }
+        if (sources.disabledMembers.length) parts.push("成员引用已禁用 " + sources.disabledMembers.length + " 项")
+        if (sources.unknownMembers.length) parts.push("成员引用状态未知 " + sources.unknownMembers.length + " 项")
+        if (sources.conflict) parts.push("来源冲突")
+        return parts.length ? parts.join("；") : "未绑定点位或成员"
+    }
+    function inspectorPropertySource(w, propertyId) {
+        const target = root.bindingEditorTarget
+        if (!target || !w || target.widgetId !== String(w.id || ""))
+            return {source:"未确定目标", fallback:"—", observation:"—（未接入现场）"}
+        const sources = root.bindingReadSources(target, propertyId)
+        const activeRows = sources.activeRows
+        const activeMembers = sources.activeMembers
+        const parts = []
+        let fallback = "不适用"
+        if (sources.conflict) {
+            parts.push("来源冲突 · 请核查绑定")
+            fallback = "冲突 · 未确定"
+        } else if (activeRows.length === 1) {
+            const row = activeRows[0]
+            parts.push((row.missing ? "点位缺失：" : "点位：") + (row.tag || "未指定") + " · 路径 " + (row.sourcePath || "value"))
+            fallback = root.fallbackReading(row.fallbackRaw)
+        } else if (activeMembers.length === 1) {
+            const member = activeMembers[0]
+            parts.push("成员：" + member.objectName + " / " + member.memberName
+                + (member.pointName ? " · 点位 " + member.pointName : " · 点位未解析")
+                + (member.unresolved ? " · 未解析" : " · 设计期引用"))
+            fallback = "不适用（成员引用）"
+        }
+        if (sources.inactiveRows.length) {
+            parts.push("已禁用点位：" + sources.inactiveRows.map(function(row) {
+                return (row.tag || "未指定") + " · 路径 " + (row.sourcePath || "value") + (row.missing ? " · 缺失" : "")
+            }).join("、"))
+            if (!activeRows.length && !activeMembers.length)
+                fallback = "已禁用 · " + (sources.inactiveRows.length === 1 ? root.fallbackReading(sources.inactiveRows[0].fallbackRaw) : "多个配置")
+        }
+        if (sources.disabledMembers.length) parts.push("成员引用已禁用")
+        if (sources.unknownMembers.length) parts.push("成员引用状态未知")
+        return {source:parts.length ? parts.join("；") : "未绑定（设计配置）", fallback:fallback,
+            observation:"—（未接入现场）", hasSource:sources.rows.length > 0 || sources.members.length > 0}
+    }
+    // This is the design-property writer, distinct from the widget's title,
+    // geometry and appearance commands. In particular properties.label must
+    // not rename the widget or update any binding/fallback.
+    function applyComponentDesignValue(identityKey, propertyId, value) {
+        const current = root.bindingEditorTarget
+        const canvas = root.inspectorCanvas()
+        if (!root.canvasActive || !current || current.key !== identityKey
+                || !canvas || !canvas.selectedWidget || canvas.selectedWidget.id !== current.widgetId) {
+            root.showStatus("图元已切换，未写入旧属性")
+            return false
+        }
+        const desc = root.inspectorPropertyRows(canvas.selectedWidget).find(function(d) { return d.id === propertyId })
+        if (!desc || desc.conflict || (!desc.editable && !desc.bindable)) return false
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession) return false
+        if (typeof canvas.syncCanvasToController === "function") canvas.syncCanvasToController()
+        if (!root.bindingEditorTarget || root.bindingEditorTarget.key !== identityKey) return false
+        const item = ctrl.editingItem(current.widgetId)
+        if (!item || !item.id) return false
+        const properties = Object.assign({}, item.properties || {})
+        if (Object.prototype.hasOwnProperty.call(properties, propertyId) && properties[propertyId] === value)
+            return true
+        properties[propertyId] = value
+        if (!ctrl.updateEditingItem(current.widgetId, {properties: properties})) return false
+        root.projectDirty = true
+        root.inspectorRevision += 1
+        return true
     }
     function componentPropertyValue(w, id, defaultValue) {
         if (w && w.componentProperties && w.componentProperties[id] !== undefined)
@@ -4011,11 +4191,11 @@ ApplicationWindow {
                 outlined: true
                 glyphPath: "M1.5 9 H4 L6 4 L9 12 L11 7 H14.5"
                 visible: root.workbench.shell.appHeader.modeBoundary.visible
-                text: root.simulationPreviewEnabled ? "画布模拟" : "离线只读"
+                text: root.simulationPreviewEnabled ? "预览：模拟" : "预览：离线"
                 checkable: false
                 tooltipText: root.simulationPreviewEnabled
-                    ? "画布内使用示例数据，不启动运行预览、不连接现场；切换至离线只读"
-                    : "画布内离线只读，不连接现场；切换至画布模拟"
+                    ? "当前为设计/模拟预览，无现场观测；点击切换至离线只读"
+                    : "当前为离线设计预览，无现场观测；点击切换至模拟"
                 Accessible.description: tooltipText
                 onClicked: root.simulationPreviewEnabled = !root.simulationPreviewEnabled
             }
@@ -4122,7 +4302,7 @@ ApplicationWindow {
             spacing: HyTokens.spaceLg
 
             Text {
-                text: "离线"
+                text: "未连接现场"
                 color: HyTokens.stateOffline
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
@@ -5723,20 +5903,30 @@ ApplicationWindow {
                                     }
                                 }
 
-                                // #1177 组态编辑：按资产 catalog schema 动态生成组件自身属性编辑器
-                                // （标题/单位/实时值/数据质量…），写回 canonical item.properties，
-                                // 画布预览与保存重开都随之更新。非资产图元不显示。
+                                // One engineering property, one design-value editor;
+                                // source/observation are read-only projections. Both
+                                // catalog capabilities may belong to the same property.
                                 Text {
                                     Layout.fillWidth: true
-                                    visible: inspectorContainer.isAsset && root.instancePropertySchema(inspectorContainer.w).length > 0
-                                    text: "组件属性（资产定义）"
+                                    visible: inspectorContainer.isAsset && root.inspectorPropertyRows(inspectorContainer.w).length > 0
+                                    text: "组件设计属性"
+                                    color: HyTokens.textPrimary
+                                    font.pixelSize: HyTokens.fontSizeBody
+                                    font.bold: true
+                                }
+                                Text {
+                                    objectName: "inspDesignSourceHeader"
+                                    Layout.fillWidth: true
+                                    visible: inspectorContainer.isAsset && root.inspectorPropertyRows(inspectorContainer.w).length > 0
+                                    text: "以下为设计值，不改变绑定来源；现场观测：—（未接入）"
                                     color: HyTokens.textSecondary
                                     font.pixelSize: HyTokens.fontSizeCaption
+                                    wrapMode: Text.Wrap
                                 }
                                 Repeater {
                                     objectName: "inspectorPropRepeater"
                                     model: inspectorContainer.isAsset
-                                        ? root.instancePropertySchema(inspectorContainer.w)
+                                        ? root.inspectorPropertyRows(inspectorContainer.w)
                                         : []
                                     delegate: ColumnLayout {
                                         id: fieldGroup
@@ -5745,53 +5935,112 @@ ApplicationWindow {
                                         spacing: HyTokens.spaceXs
                                         readonly property var desc: modelData || ({})
                                         readonly property string propId: String(desc.id || "")
+                                        readonly property string fieldName: root.propertyReadingName(desc)
                                         readonly property var currentValue: root.componentPropertyValue(inspectorContainer.w, propId, desc.defaultValue)
+                                        readonly property string targetKey: root.bindingEditorTarget ? root.bindingEditorTarget.key : ""
+                                        readonly property bool boolType: ["bool","boolean"].indexOf(String(desc.valueType || "").toLowerCase()) >= 0
+                                        readonly property bool mayEdit: targetKey.length > 0 && !desc.conflict && (desc.editable || desc.bindable)
+                                        readonly property var currentSource: root.inspectorPropertySource(inspectorContainer.w, propId)
                                         property string fieldError: ""
+                                        // A delayed editingFinished must never target the
+                                        // next selected widget with the previous edit.
+                                        function submitValue(key, raw) {
+                                            const r = root.validatePropertyInput(fieldGroup.desc, raw)
+                                            fieldGroup.fieldError = r.ok ? "" : r.message
+                                            if (!r.ok) return false
+                                            if (!root.applyComponentDesignValue(key, fieldGroup.propId, r.value)) {
+                                                fieldGroup.fieldError = "当前图元或属性已失效；未写入"
+                                                return false
+                                            }
+                                            return true
+                                        }
                                         RowLayout {
                                             Layout.fillWidth: true
                                             spacing: HyTokens.spaceSm
                                             Text {
                                                 Layout.preferredWidth: Math.min(106, implicitWidth)
-                                                text: String(fieldGroup.desc.name || fieldGroup.propId)
-                                                    + (fieldGroup.desc.kind === "bindable" ? " · 可绑定" : "")
-                                                color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeBody
+                                                text: fieldGroup.fieldName + (fieldGroup.desc.bindable ? " · 可绑定" : "")
+                                                color: HyTokens.textPrimary
+                                                font.pixelSize: HyTokens.fontSizeBody
                                                 wrapMode: Text.Wrap
                                             }
-                                            TextField {
-                                                id: propField
-                                                objectName: "inspProp_" + fieldGroup.propId
+                                            Loader {
                                                 Layout.fillWidth: true
                                                 Layout.minimumWidth: 48
-                                                implicitHeight: HyTokens.controlHeightMd
-                                                Accessible.name: String(fieldGroup.desc.name || fieldGroup.propId) + (fieldGroup.desc.unit ? " " + fieldGroup.desc.unit : "")
-                                                Accessible.description: [fieldGroup.desc.kind === "bindable" ? "可绑定" : "", fieldGroup.fieldError].filter(function (part) { return part.length > 0 }).join("；")
-                                                text: (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
-                                                background: Rectangle {
-                                                    radius: HyTokens.radiusSm; color: HyTokens.surfacePanel
-                                                    border.width: propField.activeFocus || fieldGroup.fieldError.length ? HyTokens.focusRingWidth : 1
-                                                    border.color: fieldGroup.fieldError.length ? HyTokens.stateCritical : (propField.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong)
-                                                }
-                                                onEditingFinished: {
-                                                    const r = root.validatePropertyInput(fieldGroup.desc, text)
-                                                    fieldGroup.fieldError = r.ok ? "" : r.message
-                                                    if (!r.ok) {
-                                                        text = (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
-                                                        return
-                                                    }
-                                                    root.applyInspectorEdit(fieldGroup.propId, r.value)
-                                                }
+                                                sourceComponent: fieldGroup.boolType ? boolDesignEditor : textDesignEditor
                                             }
                                             Text {
                                                 visible: !!fieldGroup.desc.unit
                                                 text: fieldGroup.desc.unit || ""
-                                                color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption
+                                                color: HyTokens.textSecondary
+                                                font.pixelSize: HyTokens.fontSizeCaption
                                             }
+                                        }
+                                        Component {
+                                            id: textDesignEditor
+                                            TextField {
+                                                objectName: "inspProp_" + fieldGroup.propId
+                                                property string editKey: ""
+                                                Component.onCompleted: editKey = fieldGroup.targetKey
+                                                implicitHeight: HyTokens.controlHeightMd
+                                                enabled: fieldGroup.mayEdit
+                                                Accessible.name: fieldGroup.fieldName + " · 设计值" + (fieldGroup.desc.unit ? " " + fieldGroup.desc.unit : "")
+                                                Accessible.description: fieldGroup.fieldError
+                                                placeholderText: "设计值"
+                                                text: (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
+                                                background: Rectangle {
+                                                    radius: HyTokens.radiusSm
+                                                    color: HyTokens.surfacePanel
+                                                    border.width: parent.activeFocus || fieldGroup.fieldError.length ? HyTokens.focusRingWidth : 1
+                                                    border.color: fieldGroup.fieldError.length ? HyTokens.stateCritical : (parent.activeFocus ? HyTokens.borderFocus : HyTokens.borderStrong)
+                                                }
+                                                onActiveFocusChanged: if (activeFocus) editKey = fieldGroup.targetKey
+                                                onEditingFinished: {
+                                                    const original = (fieldGroup.currentValue === undefined || fieldGroup.currentValue === null) ? "" : String(fieldGroup.currentValue)
+                                                    if (text === original && editKey === fieldGroup.targetKey) return
+                                                    if (!fieldGroup.submitValue(editKey, text)) text = original
+                                                }
+                                            }
+                                        }
+                                        Component {
+                                            id: boolDesignEditor
+                                            CheckBox {
+                                                objectName: "inspProp_" + fieldGroup.propId
+                                                property string editKey: ""
+                                                implicitHeight: HyTokens.controlHeightMd
+                                                enabled: fieldGroup.mayEdit
+                                                checked: fieldGroup.currentValue === true || fieldGroup.currentValue === "true"
+                                                    || fieldGroup.currentValue === 1 || fieldGroup.currentValue === "1"
+                                                text: checked ? "开启" : "关闭"
+                                                Accessible.name: fieldGroup.fieldName + " · 设计值"
+                                                Accessible.description: fieldGroup.fieldError
+                                                onPressed: editKey = fieldGroup.targetKey
+                                                onClicked: {
+                                                    if (!fieldGroup.submitValue(editKey, checked))
+                                                        checked = fieldGroup.currentValue === true || fieldGroup.currentValue === "true"
+                                                            || fieldGroup.currentValue === 1 || fieldGroup.currentValue === "1"
+                                                }
+                                            }
+                                        }
+                                        // This information cannot write anything. The
+                                        // existing Binding panel owns complex source edits.
+                                        Text {
+                                            objectName: "inspSource_" + fieldGroup.propId
+                                            Layout.fillWidth: true
+                                            visible: fieldGroup.desc.bindable || !!fieldGroup.currentSource.hasSource
+                                            text: "来源：" + (fieldGroup.currentSource.source || "—")
+                                                + (fieldGroup.currentSource.fallback && fieldGroup.currentSource.fallback !== "不适用"
+                                                    ? "\n回退：" + fieldGroup.currentSource.fallback : "")
+                                            color: HyTokens.textSecondary
+                                            font.pixelSize: HyTokens.fontSizeCaption
+                                            wrapMode: Text.Wrap
                                         }
                                         Text {
                                             Layout.fillWidth: true
-                                            visible: fieldGroup.fieldError.length > 0
-                                            text: "! " + fieldGroup.fieldError
-                                            color: HyTokens.stateCritical; font.pixelSize: HyTokens.fontSizeBody
+                                            visible: fieldGroup.desc.conflict || fieldGroup.fieldError.length > 0
+                                            text: "! " + (fieldGroup.desc.conflict ? "属性定义冲突，禁止修改" : fieldGroup.fieldError)
+                                            color: HyTokens.stateCritical
+                                            font.pixelSize: HyTokens.fontSizeBody
                                             wrapMode: Text.Wrap
                                             Accessible.role: Accessible.AlertMessage
                                             Accessible.name: text

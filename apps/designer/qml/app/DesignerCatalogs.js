@@ -144,3 +144,54 @@ function instanceMetadataDecision(widget, installed, project) {
         return result("blocked")
     return result("verified", Array.from(a[0].propertySchema))
 }
+
+// Read-only editing projection. Editable and bindable declarations describe
+// capabilities of one engineering property, never two independent values.
+function uniquePropertyRows(schema) {
+    const rows = []
+    const byId = new Map()
+    const typeKind = function(t) {
+        t = String(t || "").toLowerCase()
+        if (t === "boolean") return "bool"
+        if (t === "int" || t === "integer") return "int64"
+        if (t === "float" || t === "number" || t === "real") return "double"
+        return t
+    }
+    for (const raw of Array.from(schema || [])) {
+        const id = String((raw || {}).id || "")
+        if (!id) continue
+        const kind = String(raw.kind || "")
+        let row = byId.get(id)
+        if (!row) {
+            row = Object.assign({}, raw, {id: id, editable: false, bindable: false, conflict: false})
+            byId.set(id, row)
+            rows.push(row)
+        } else {
+            if (row.valueType && raw.valueType && typeKind(row.valueType) !== typeKind(raw.valueType))
+                row.conflict = true
+            if (row.unit && raw.unit && row.unit !== raw.unit) row.conflict = true
+            if (row.defaultValue !== undefined && raw.defaultValue !== undefined
+                    && JSON.stringify(row.defaultValue) !== JSON.stringify(raw.defaultValue))
+                row.conflict = true
+            for (const key of ["name", "unit", "valueType", "defaultValue"])
+                if ((row[key] === undefined || row[key] === null || row[key] === "") && raw[key] !== undefined)
+                    row[key] = raw[key]
+        }
+        row.editable = row.editable || kind === "editable"
+        row.bindable = row.bindable || kind === "bindable"
+    }
+    return rows
+}
+function propertyReadingName(desc) {
+    const d = desc || {}
+    const raw = String(d.name || d.id || "")
+    // Existing asset metadata names "live value" describe the Runtime
+    // target, not a Designer input. The field is always a design value here.
+    if (raw === "实时值") return "数值"
+    const labels = { value: "数值", state: "状态", status: "状态", label: "标签文本",
+        showLabel: "显示标签", title: "标题", unit: "单位", trend: "趋势",
+        emphasis: "强调显示", dischargePressure: "出口压力", flowRate: "流量",
+        rpm: "转速", valveOpening: "开度", level: "液位", temperature: "温度" }
+    if (raw === d.id && Object.prototype.hasOwnProperty.call(labels, raw)) return labels[raw]
+    return raw || "属性"
+}

@@ -1,4 +1,4 @@
-pragma ComponentBehavior: Bound
+﻿pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
@@ -198,10 +198,13 @@ Rectangle {
         return String((w && (w.displayLabel || w.label)) || "未命名图元") + " · " + root.widgetTypeLabel(w)
     }
     function readingBindingText(w) {
+        const page = (root._loadedPages || [])[root.currentPageIndex] || {}
+        if (w && root.shellRoot && typeof root.shellRoot.canvasBindingReading === "function")
+            return root.shellRoot.canvasBindingReading(String(w.id || ""), String(page.id || ""))
         const rows = w ? root.previewBindingModels(w) : []
         if (!rows.length) return "未绑定点位"
         const source = String((rows[0] || {}).sourceRef || "")
-        return "绑定 " + rows.length + " 项" + (source ? " · " + source : "")
+        return "点位绑定 " + rows.length + " 项" + (source ? " · " + source : "")
     }
 
     // 参与批量操作的图元数量：始终由统一选择集_selectedIndexes()派生，避免旧路径残留 id。
@@ -3140,7 +3143,9 @@ Rectangle {
                             HoverHandler { id: objectReadingHover }
                             ToolTip.visible: objectReadingHover.hovered && root.currentTool === "select" && !root.armedAsset
                             ToolTip.delay: 650
-                            ToolTip.text: root.readingWidgetTitle(modelData) + "\n" + root.readingBindingText(modelData)
+                            // Canonical source lookup is needed only for the
+                            // hovered object's help, not every offscreen item.
+                            ToolTip.text: objectReadingHover.hovered ? root.readingWidgetTitle(modelData) + "\n" + root.readingBindingText(modelData) : ""
                             x: modelData.x
                             y: modelData.y
                             transform: Translate {

@@ -140,7 +140,7 @@ int main(int argc, char **argv)
     };
     auto *numeric=findItem(findItem,window->contentItem(),"inspProp_value");
     if (!verify(numeric && numeric->isVisible(),"real numeric asset Inspector field")) return 1;
-    check(findVisibleText(findVisibleText,window->contentItem(),QStringLiteral("实时值 · 可绑定")),
+    check(findVisibleText(findVisibleText,window->contentItem(),QStringLiteral("数值 · 可绑定")),
           "actual bindable field semantics visible in Inspector");
     const QString oldValue=numeric->property("text").toString();
     numeric->forceActiveFocus(); QTest::qWait(20);
@@ -489,5 +489,412 @@ Item {
     QTest::keyClick(window,Qt::Key_Tab); QTest::qWait(60);
     check(window->activeFocusItem()==findItem(findItem,window->contentItem(),"canvasReadingBinding"),
           "ZT98 Tab exits detail to real next binding command");
+
+    // ZT101: real engineering actions distinguish author values, binding
+    // source, fallback and unavailable observation. Do not substitute a
+    // sample binding for the actual selected project's canonical one.
+    window->resize(1920,1080); QTest::qWait(150);
+    const auto zt101Snap=[&](const QString &name) {
+        const QString dirPath=qEnvironmentVariable("HUAYAN_PROPERTY_SOURCE_EVIDENCE_DIR");
+        if (!dirPath.isEmpty()) check(window->grabWindow().save(QDir(dirPath).filePath(name+".png")),"ZT101 actual formal window capture");
+    };
+    const auto writeText=[&](QQuickItem *field,const QString &value) {
+        if (!field || !field->isEnabled()) return false;
+        field->forceActiveFocus(); QTest::qWait(40);
+        QTest::keyClick(window,Qt::Key_A,Qt::ControlModifier);
+        QTest::keyClick(window,Qt::Key_Delete);
+        for (QChar c:value) {
+            if (c=='.') QTest::keyClick(window,Qt::Key_Period);
+            else QTest::keyClick(window,c.toLatin1());
+        }
+        QTest::keyClick(window,Qt::Key_Return); QTest::qWait(160);
+        return true;
+    };
+    const auto countNamed=[](auto &&self,QQuickItem *item,const QString &name)->int {
+        int n=item->objectName()==name && item->isVisible() ? 1 : 0;
+        for(auto *child:item->childItems()) n+=self(self,child,name);
+        return n;
+    };
+    const auto selectCombo=[&](QQuickItem *combo,int index) {
+        if (!combo || !combo->isEnabled() || index<0 || index>=combo->property("count").toInt()) return false;
+        const int beforeIndex=combo->property("currentIndex").toInt();
+        if (beforeIndex==index) return true; // already selected by the actual form
+        combo->forceActiveFocus(); QTest::qWait(40);
+        const int distance=index-beforeIndex;
+        for (int i=0;i<std::abs(distance);++i)
+            QTest::keyClick(window,distance>0?Qt::Key_Down:Qt::Key_Up);
+        QTest::qWait(100);
+        std::printf("ZT101 Combo %s before=%d wanted=%d actual=%d text=%s\n",
+            combo->objectName().toUtf8().constData(),beforeIndex,index,combo->property("currentIndex").toInt(),
+            combo->property("currentText").toString().toUtf8().constData());
+        return combo->property("currentIndex").toInt()==index;
+    };
+    const auto pressButton=[&](QQuickItem *button) {
+        if (!button || !button->isVisible() || !button->isEnabled()) return false;
+        button->forceActiveFocus(); QTest::qWait(30); QTest::keyClick(window,Qt::Key_Space); QTest::qWait(160);
+        return true;
+    };
+    const auto activePageItem=[&]() -> QQuickItem* {
+        const auto *host=root->findChild<QObject*>("pageHost");
+        return host ? host->property("item").value<QQuickItem*>() : nullptr;
+    };
+    const auto sourceText=[&](const QString &property) {
+        auto *label=findItem(findItem,window->contentItem(),"inspSource_"+property);
+        return label ? label->property("text").toString() : QString();
+    };
+    // The previous test has a real, unsaved nonpump asset; retain this
+    // engineering copy for a later genuine binding with no fallback.
+    if (!verify(actualClick(findItem(findItem,window->contentItem(),"topbar-save")) && !root->property("projectDirty").toBool(),
+        "ZT101 saves the existing isolated tank copy before changing project")) return 1;
+    const QString propCopy=dir.filePath("zt101-dual.hy");
+    if (!verify(openCanvasCopy("dual-pump-monitoring-canonical.hy",propCopy),"ZT101 open genuine dual-pump authored engineering copy")) return 1;
+    appearance.setDesired(QStringLiteral("Light"));
+    root->setProperty("activeInspectorTab","properties");
+    QTest::qWait(150);
+    if (!verify(selectActual("status-motor"),"ZT101 select genuine status light by actual pointer")) return 1;
+    check(countNamed(countNamed,window->contentItem(),"inspProp_label")==1
+        && countNamed(countNamed,window->contentItem(),"inspProp_showLabel")==1,
+        "ZT101 overlapping editable/bindable declarations render exactly one control each");
+    auto *header=findItem(findItem,window->contentItem(),"inspDesignSourceHeader");
+    check(header && header->property("text").toString().contains(QStringLiteral("现场观测：—"))
+        && sourceText("state").contains("motor_status") && sourceText("state").contains("value"),
+        "ZT101 real existing Tag/path distinguished from unobserved site");
+    zt101Snap("status-one-property");
+    const QVariantMap beforeStatus=controller.editingItem("status-motor");
+    auto *showLabel=findItem(findItem,window->contentItem(),"inspProp_showLabel");
+    if (!verify(showLabel && showLabel->property("checked").toBool(),"ZT101 actual typed bool editor presents configured true")) return 1;
+    check(actualClick(showLabel),"ZT101 actual pointer toggles one bool design editor");
+    const QVariantMap toggled=controller.editingItem("status-motor");
+    check(!toggled.value("properties").toMap().value("showLabel").toBool()
+        && toggled.value("properties").toMap().value("showLabel").userType()==QMetaType::Bool
+        && toggled.value("bindingModels")==beforeStatus.value("bindingModels")
+        && root->property("activePageId").toString()=="canvas","ZT101 bool stored once, no route change or source mutation");
+    auto *labelEdit=findItem(findItem,window->contentItem(),"inspProp_label");
+    check(writeText(labelEdit,QStringLiteral("Label101")),"ZT101 actual keyboard edits asset label");
+    const auto editedStatus=controller.editingItem("status-motor");
+    check(editedStatus.value("properties").toMap().value("label").toString()=="Label101"
+        && editedStatus.value("label")==beforeStatus.value("label")
+        && editedStatus.value("bindingModels")==beforeStatus.value("bindingModels"),
+        "ZT101 label is the asset design property, not the widget name or binding");
+    // Two independent same-type pumps and a member-referenced reading:
+    // display the established typed false fallback and the unobserved member
+    // source without treating either as the current field observation.
+    if (!verify(selectActual("pump-01"),"ZT101 actual first pump selection")) return 1;
+    check(sourceText("hasAlarm").contains("false") && sourceText("hasAlarm").contains(QStringLiteral("布尔")),
+          "ZT101 existing boolean false fallback is a configured value, not empty");
+    if (!verify(selectActual("metric-pressure"),"ZT101 actual member-referenced metric selection")) return 1;
+    check(sourceText("value").contains(QStringLiteral("成员：")) && !sourceText("value").contains(QStringLiteral("未绑定"))
+        && findItem(findItem,window->contentItem(),"canvasReadingDetail")->property("text").toString().contains(QStringLiteral("成员引用"))
+        && !findItem(findItem,window->contentItem(),"canvasReadingDetail")->property("text").toString().contains(QStringLiteral("未绑定")),
+          "ZT101 actual member source aligns Inspector and canvas reading, not misidentified as unbound");
+    zt101Snap("member-source");
+    const QVariantMap pressureBefore=controller.editingItem("metric-pressure");
+    if (!verify(selectActual("metric-flow"),"ZT101 actual other metric selection")) return 1;
+    check(countNamed(countNamed,window->contentItem(),"inspProp_value")==1
+        && sourceText("value").contains("flow_rate") && sourceText("value").contains("86.5"),
+        "ZT101 other object has its own Tag and configured fallback");
+    const QVariantMap flowBefore=controller.editingItem("metric-flow");
+    auto *valueEdit=findItem(findItem,window->contentItem(),"inspProp_value");
+    check(writeText(valueEdit,"42.75"),"ZT101 actual numeric design edit");
+    check(controller.editingItem("metric-flow").value("properties").toMap().value("value").toDouble()==42.75
+        && controller.editingItem("metric-flow").value("bindingModels")==flowBefore.value("bindingModels")
+        && controller.editingItem("metric-pressure")==pressureBefore,
+        "ZT101 numeric design value changes only selected metric, leaves existing source/fallback and other metric");
+    zt101Snap("tag-source-design-value");
+    check(actualClick(findItem(findItem,window->contentItem(),"canvasReadingBinding"))
+        && root->property("activeInspectorTab").toString()=="binding",
+        "ZT101 actual colocated binding action reaches existing Inspector editor");
+    if (!verify(actualClick(findItem(findItem,window->contentItem(),"openSelectedBindingEditor"))
+        && root->property("activePageId").toString()=="bindings", "ZT101 one explicit jump to complex binding editor")) return 1;
+    auto *p15=activePageItem();
+    if (!verify(p15 && p15->property("bindingWidgetId").toString()=="metric-flow","ZT101 same canonical binding target after jump")) return 1;
+    check(p15->property("bindingProperty").toString()=="value"
+        && p15->property("bindingTag").toString()=="flow_rate"
+        && p15->property("bindingFallback").toString()=="86.5",
+        "ZT101 entering existing property hydrates its real source and fallback, not first project Tag");
+    zt101Snap("binding-existing-source");
+    auto propertyOptions=p15->property("bindingPropertyOptions").toStringList();
+    if(propertyOptions.isEmpty()) for(const QVariant &p:p15->property("bindingPropertyOptions").toList()) propertyOptions<<p.toString();
+    auto *combo=findItem(findItem,p15,"bindingPropertyCombo");
+    std::printf("ZT101 property options=%s current=%s count=%d\n",propertyOptions.join(",").toUtf8().constData(),
+        p15->property("bindingProperty").toString().toUtf8().constData(),combo?combo->property("count").toInt():-1);
+    if (!verify(propertyOptions.contains("status") && selectCombo(combo,propertyOptions.indexOf("status"))
+        && p15->property("bindingProperty").toString()=="status"
+        && selectCombo(combo,propertyOptions.indexOf("value")) && p15->property("bindingProperty").toString()=="value"
+        && combo->property("displayText").toString()==QStringLiteral("数值")
+        && p15->property("bindingTag").toString()=="flow_rate"
+        && p15->property("bindingFallback").toString()=="86.5",
+        "ZT101 actual property chooser switches and restores stable value identity while displaying business name")) {
+        zt101Snap("property-selection-fail");
+        return 1;
+    }
+    auto *tagsCombo=findItem(findItem,p15,"bindingTagCombo");
+    const auto filtered=p15->property("filteredTags").toList();
+    int flowIndex=-1;
+    for(int i=0;i<filtered.size();++i)
+        if(filtered.at(i).toString()=="flow_rate" || filtered.at(i).toMap().value("name").toString()=="flow_rate") flowIndex=i;
+    if (!verify(selectCombo(tagsCombo,flowIndex) && p15->property("bindingTag").toString()=="flow_rate",
+        "ZT101 actual Tag chooser selects the existing source")) return 1;
+    auto *typeCombo=findItem(findItem,p15,"bindingFallbackTypeCombo");
+    if (!verify(selectCombo(typeCombo,1),"ZT101 actual typed numeric fallback selector")) return 1;
+    auto *fb=findItem(findItem,p15,"bindingFallbackField");
+    const auto trySwitch=[&](Qt::Key key) {
+        combo->forceActiveFocus(); QTest::keyClick(window,key); QTest::qWait(150);
+        return !p15->property("pendingPropertyChange").toString().isEmpty();
+    };
+    check(writeText(fb,"bad") && trySwitch(Qt::Key_Down)
+        && p15->property("bindingProperty").toString()=="value"
+        && p15->property("pendingPropertyChange").toString()=="status",
+        "ZT101 switching an edited property asks instead of carrying a stale draft");
+    check(pressButton(findItem(findItem,p15,"applyAndSwitchBindingProperty"))
+        && p15->property("bindingProperty").toString()=="value"
+        && p15->property("pendingPropertyChange").toString()=="status"
+        && !p15->property("bindingFallbackError").toString().isEmpty(),
+        "ZT101 invalid fallback cannot apply or switch property");
+    check(pressButton(findItem(findItem,p15,"cancelBindingPropertyChange"))
+        && p15->property("pendingPropertyChange").toString().isEmpty()
+        && p15->property("bindingFallback").toString()=="bad",
+        "ZT101 cancel keeps the current unapplied draft");
+    check(writeText(fb,"0") && trySwitch(Qt::Key_Down),
+        "ZT101 edit zero then request another property with explicit choice");
+    const auto visibleInViewport=[&](QQuickItem *item,QQuickItem *viewport) {
+        if(!item || !viewport || !item->isVisible()) return false;
+        const QPointF pos=item->mapToItem(viewport,QPointF(0,0));
+        return pos.x() >= -1 && pos.y() >= -1
+            && pos.x()+item->width() <= viewport->width()+1
+            && pos.y()+item->height() <= viewport->height()+1;
+    };
+    auto *bindingViewport=findItem(findItem,p15,"bindingEditorScroll");
+    auto *bindingCard=findItem(findItem,p15,"bindingConfigurationCard");
+    auto *applyChoice=findItem(findItem,p15,"applyAndSwitchBindingProperty");
+    auto *discardChoice=findItem(findItem,p15,"discardAndSwitchBindingProperty");
+    auto *cancelChoice=findItem(findItem,p15,"cancelBindingPropertyChange");
+    check(applyChoice && discardChoice && cancelChoice
+        && applyChoice->property("variant").toString()=="primary"
+        && discardChoice->property("variant").toString()=="secondary"
+        && cancelChoice->property("variant").toString()=="ghost",
+        "ZT101 desktop pending choices express distinct primary/secondary/cancel hierarchy");
+    for(int width:{1920,1280,640}) {
+        window->resize(width,width==1920?1080:width==1280?768:600); QTest::qWait(180);
+        applyChoice->forceActiveFocus(); QTest::qWait(120);
+        check(bindingCard && bindingCard->width() <= 761 && visibleInViewport(applyChoice,bindingViewport)
+            && applyChoice->property("showsFocusRing").toBool(),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" readable form with actual focused primary visible").toUtf8().constData());
+        zt101Snap("pending-"+QString::number(width));
+        QTest::keyClick(window,Qt::Key_Tab); QTest::qWait(120);
+        check(discardChoice->hasActiveFocus() && visibleInViewport(discardChoice,bindingViewport),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" real Tab reaches visible discard").toUtf8().constData());
+        QTest::keyClick(window,Qt::Key_Tab); QTest::qWait(120);
+        check(cancelChoice->hasActiveFocus() && visibleInViewport(cancelChoice,bindingViewport),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" real Tab reaches visible cancel").toUtf8().constData());
+        auto *clearControl=findItem(findItem,p15,"clearFallbackButton");
+        auto *submitControl=findItem(findItem,p15,"applyBindingButton");
+        auto *memberControl=findItem(findItem,p15,"applyMemberBindingButton");
+        clearControl->forceActiveFocus(); QTest::qWait(120);
+        const QPointF clearInCard=clearControl->mapToItem(bindingCard,QPointF());
+        check(visibleInViewport(clearControl,bindingViewport) && clearInCard.y()+clearControl->height()<=bindingCard->height(),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" clear fallback no longer clipped by fixed card").toUtf8().constData());
+        submitControl->forceActiveFocus(); QTest::qWait(120);
+        check(visibleInViewport(submitControl,bindingViewport),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" submit actual focused and visible").toUtf8().constData());
+        zt101Snap("submit-"+QString::number(width));
+        auto *memberChoice=findItem(findItem,p15,"bindingMemberChoice");
+        if (p15->property("selectedMemberConnectionId").toString().isEmpty()) {
+            check(memberChoice && memberChoice->property("displayText").toString().contains(QStringLiteral("请选择")),
+                "ZT101 member selection has honest unselected placeholder");
+            const int memberIndex=memberChoice->property("currentIndex").toInt();
+            check(selectCombo(memberChoice,memberIndex==0?1:0)
+                && !p15->property("selectedMemberConnectionId").toString().isEmpty(),
+                "ZT101 actual keyboard selects measurement member without applying");
+        }
+        memberControl->forceActiveFocus();QTest::qWait(120);
+        check(memberControl->isEnabled() && memberControl->hasActiveFocus()
+            && visibleInViewport(memberControl,bindingViewport),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" selected member action visible and focused").toUtf8().constData());
+        zt101Snap("member-action-"+QString::number(width));
+        const QPointF memberInCard=memberControl->mapToItem(bindingCard,QPointF());
+        check(memberInCard.x()>=0 && memberInCard.x()+memberControl->width()<=bindingCard->width()
+            && memberInCard.y()+memberControl->height()<=bindingCard->height(),
+            (QStringLiteral("ZT101 desktop width ")+QString::number(width)+" member action inside content-height card").toUtf8().constData());
+    }
+    window->resize(1920,1080); QTest::qWait(180);
+    applyChoice->forceActiveFocus();QTest::qWait(120);
+    zt101Snap("pending-property-choice");
+    check(pressButton(findItem(findItem,p15,"applyAndSwitchBindingProperty"))
+        && p15->property("bindingProperty").toString()=="status",
+        "ZT101 valid zero applied to original value before switching");
+    check(writeText(fb,"notapplied") && trySwitch(Qt::Key_Up)
+        && pressButton(findItem(findItem,p15,"discardAndSwitchBindingProperty"))
+        && p15->property("bindingProperty").toString()=="value"
+        && p15->property("bindingFallback").toString()=="0",
+        "ZT101 discard changes only the unapplied second property form, preserves configured zero");
+    const auto bindingList=p15->property("bindingList").toList();
+    bool statusCreated=false;
+    for(const auto& row:bindingList)
+        if(row.toMap().value("propertyName").toString()=="status") statusCreated=true;
+    check(!statusCreated,"ZT101 discarded unbound status draft has no authority write");
+    // The actual selected value remains hydrated after switching.
+
+    auto *fbReading=findItem(findItem,p15,"bindingFallbackReading");
+    check(fbReading && fbReading->property("text").toString().contains(QStringLiteral("0（数值）"))
+        && !fbReading->property("text").toString().contains(QStringLiteral("未配置")),
+        "ZT101 zero is visible as configured numeric fallback");
+    zt101Snap("fallback-zero");
+    check(pressButton(findItem(findItem,p15,"clearFallbackButton"))
+        && fbReading->property("text").toString().contains(QStringLiteral("本次清空")),
+        "ZT101 clear is explicit unapplied operation");
+    check(pressButton(findItem(findItem,p15,"applyBindingButton"))
+        && fbReading->property("text").toString().contains(QStringLiteral("已清空（无回退）")),
+        "ZT101 committed cleared sentinel differs from unconfigured and zero");
+    zt101Snap("fallback-cleared");
+    check(selectCombo(typeCombo,1) && writeText(fb,"0")
+        && pressButton(findItem(findItem,p15,"applyBindingButton")),"ZT101 restore numeric zero via same editor for persistence check");
+    if (!verify(actualClick(findItem(findItem,p15,"returnToSelectedBindingCanvas")),"ZT101 actual return-to-original-widget command")) return 1;
+    QTest::qWait(450);
+    check(root->property("activePageId").toString()=="canvas" && root->property("selectedObjectId").toString()=="metric-flow",
+        "ZT101 return restores the same selected stable object rather than another metric");
+    check(sourceText("value").contains(QStringLiteral("0（数值）")),"ZT101 original Inspector immediately shows new canonical fallback projection");
+    check(actualClick(findItem(findItem,window->contentItem(),"topbar-save")) && !root->property("projectDirty").toBool(),
+          "ZT101 actual save commits the intended engineering copy");
+    check(invoke(root,"openProjectAt",QVariant(propCopy)) && invoke(root,"activatePage",QVariant(QStringLiteral("canvas"))),
+        "ZT101 reopen same saved engineering copy");
+    QTest::qWait(450);
+    if (!verify(selectActual("metric-flow"),"ZT101 actual reselect persistent metric")) return 1;
+    check(controller.editingItem("metric-flow").value("properties").toMap().value("value").toDouble()==42.75
+        && sourceText("value").contains(QStringLiteral("0（数值）"))
+        && controller.editingItem("metric-pressure").value("properties")==pressureBefore.value("properties"),
+        "ZT101 re-open retains selected static value/zero fallback and independent member metric");
+    // Switch modes through the actual global command. No observed sample is
+    // inferred, and no project changes arise from presentation preference.
+    auto *mode=findItem(findItem,window->contentItem(),"topbar-simulationMode");
+    const auto beforeMode=readBytes(propCopy);
+    check(mode && mode->property("text").toString().contains(QStringLiteral("预览：")) && actualClick(mode)
+        && !root->property("projectDirty").toBool() && readBytes(propCopy)==beforeMode,
+        "ZT101 explicit mode switch does not mutate engineering or create observed data");
+    check(findItem(findItem,window->contentItem(),"inspDesignSourceHeader")->property("text").toString().contains(QStringLiteral("现场观测：—")),
+        "ZT101 offline and simulated design modes retain unavailable observation");
+    zt101Snap("no-field-observation");
+    // Reuse the saved non-pump copy and verify distinct genuine new tank;
+    // no new source is fabricated to demonstrate a missing fallback.
+    check(invoke(root,"openProjectAt",QVariant(tank)) && invoke(root,"activatePage",QVariant(QStringLiteral("canvas"))),
+        "ZT101 actual reopen non-pump copy");
+    QTest::qWait(400);
+    if (!verify(selectActual(tankId),"ZT101 actual reselect the saved non-pump object")) return 1;
+    if (root->property("activeInspectorTab").toString()!="properties") {
+        auto *propertiesTab=findVisibleText(findVisibleText,window->contentItem(),QStringLiteral("属性"));
+        check(actualClick(propertiesTab),"ZT101 actual properties tab opens non-pump Inspector");
+    }
+    check(countNamed(countNamed,window->contentItem(),"inspProp_level")==1
+        && sourceText("level").contains(QStringLiteral("未绑定")),
+        "ZT101 new real tank level has one editor, an unbound source and no fabricated fallback");
+    zt101Snap("tank-unbound");
+    check(actualClick(findItem(findItem,window->contentItem(),"canvasReadingBinding")),
+        "ZT101 real non-pump binding action after save/reopen");
+    if (!verify(actualClick(findItem(findItem,window->contentItem(),"openSelectedBindingEditor"))
+        && root->property("activePageId").toString()=="bindings","ZT101 non-pump explicit logical editor")) return 1;
+    p15=activePageItem();
+    if (!verify(p15 && p15->property("bindingWidgetId").toString()==tankId,
+        "ZT101 exact non-pump object identity after jump")) return 1;
+    auto tankOptions=p15->property("bindingPropertyOptions").toStringList();
+    if(tankOptions.isEmpty()) for(const QVariant &p:p15->property("bindingPropertyOptions").toList()) tankOptions<<p.toString();
+    if (!verify(tankOptions.contains("level") && selectCombo(findItem(findItem,p15,"bindingPropertyCombo"),tankOptions.indexOf("level")),
+        "ZT101 reopened installed asset has actual declared level property, not transient stale allowlist")) return 1;
+    int levelTag=-1; const auto tankTags=p15->property("filteredTags").toList();
+    for(int i=0;i<tankTags.size();++i)
+        if(tankTags.at(i).toString()=="tank_level" || tankTags.at(i).toMap().value("name").toString()=="tank_level") levelTag=i;
+    if (!verify(selectCombo(findItem(findItem,p15,"bindingTagCombo"),levelTag)
+        && p15->property("bindingTag").toString()=="tank_level"
+        && p15->property("bindingFallbackEditState").toInt()==0,
+        "ZT101 select actual tank point without inventing fallback")) return 1;
+    check(pressButton(findItem(findItem,p15,"applyBindingButton"))
+        && findItem(findItem,p15,"bindingFallbackReading")->property("text").toString().contains(QStringLiteral("未配置")),
+        "ZT101 new real tank binding has explicitly unconfigured fallback, not zero or cleared");
+    zt101Snap("tank-bound-no-fallback");
+    if (!verify(actualClick(findItem(findItem,p15,"returnToSelectedBindingCanvas")),"ZT101 non-pump return to original object")) return 1;
+    QTest::qWait(450);
+    check(root->property("selectedObjectId").toString()==tankId
+        && sourceText("level").contains("tank_level")
+        && sourceText("level").contains(QStringLiteral("未配置")),
+        "ZT101 non-pump source and no fallback align in Inspector on return");
+    if (!verify(actualClick(findItem(findItem,window->contentItem(),"topbar-save")) && !root->property("projectDirty").toBool(),
+        "ZT101 actual save tank binding")) return 1;
+    check(invoke(root,"openProjectAt",QVariant(tank)) && invoke(root,"activatePage",QVariant(QStringLiteral("canvas"))),"ZT101 reopen saved tank binding");
+    QTest::qWait(450);
+    if (!verify(selectActual(tankId),"ZT101 select reopened independent tank")) return 1;
+    check(sourceText("level").contains("tank_level") && sourceText("level").contains(QStringLiteral("未配置")),
+        "ZT101 tank persisted real source with no fallback");
+    // Read-only source review on a separate real canonical engineering copy:
+    // a disabled Tag, a missing live-design Tag, and a draft member with a
+    // disabled same-property Tag. Do not write/enable either source via UI.
+    const QString sourceFixture=dir.filePath("zt101-source-states.hy");
+    QJsonObject fixture=QJsonDocument::fromJson(readBytes(QStringLiteral(HUAYAN_SOURCE_ROOT)+"/examples/projects/dual-pump-monitoring-canonical.hy")).object();
+    QJsonObject content=fixture["content"].toObject();
+    QJsonObject presentation=content["presentation"].toObject();
+    QJsonArray sourcePages=presentation["pages"].toArray();
+    QJsonObject sourcePage=sourcePages[0].toObject();
+    QJsonArray sourceItems=sourcePage["items"].toArray();
+    for(int i=0;i<sourceItems.size();++i) {
+        QJsonObject item=sourceItems[i].toObject();
+        const auto id=item["id"].toString();
+        QJsonArray models=item["bindingModels"].toArray();
+        if(id=="metric-flow" || id=="status-motor") {
+            auto model=models[0].toObject();
+            if(id=="metric-flow") model["enabled"]=false;
+            else model["sourceRef"]=QStringLiteral("missing.source.tag");
+            models[0]=model;
+        } else if(id=="metric-pressure") {
+            QJsonObject disabled{{"enabled",false},{"id",QStringLiteral("bm.pressure.disabled")},
+                {"sourceType",QStringLiteral("tag")},{"sourceRef",QStringLiteral("pressure")},
+                {"sourcePath",QStringLiteral("value")},{"targetProperty",QStringLiteral("value")},
+                {"transformExpression",QString()},{"options",QJsonObject{}}};
+            models.append(disabled);
+        } else if(id=="pump-01") {
+            // Actual two active sources on one property are a diagnostic
+            // draft, not a validated/releasable engineering configuration.
+            QJsonObject conflicting{{"enabled",true},{"id",QStringLiteral("bm.pump.pressure.conflict")},
+                {"sourceType",QStringLiteral("tag")},{"sourceRef",QStringLiteral("pressure")},
+                {"sourcePath",QStringLiteral("value")},{"targetProperty",QStringLiteral("dischargePressure")},
+                {"transformExpression",QString()},{"options",QJsonObject{}}};
+            models.append(conflicting);
+        }
+        item["bindingModels"]=models;sourceItems[i]=item;
+    }
+    sourcePage["items"]=sourceItems;sourcePages[0]=sourcePage;
+    presentation["pages"]=sourcePages;content["presentation"]=presentation;fixture["content"]=content;
+    QFile sourceFile(sourceFixture);
+    const QByteArray beforeSourceFixture=QJsonDocument(fixture).toJson(QJsonDocument::Compact);
+    if(!verify(sourceFile.open(QIODevice::WriteOnly) && sourceFile.write(beforeSourceFixture)==beforeSourceFixture.size(),
+        "ZT101 separate canonical source-state diagnostic engineering fixture")) return 1;
+    sourceFile.close();
+    if(!verify(invoke(root,"openProjectAt",QVariant(sourceFixture)) && invoke(root,"activatePage",QVariant(QStringLiteral("canvas"))),
+        "ZT101 open actual source-state diagnostic engineering copy")) return 1;
+    QTest::qWait(450);root->setProperty("activeInspectorTab",QStringLiteral("properties"));QTest::qWait(100);
+    const auto canvasReading=[&]() {
+        auto *detail=findItem(findItem,window->contentItem(),"canvasReadingDetail");
+        return detail?detail->property("text").toString():QString();
+    };
+    if(!verify(selectActual("metric-flow"),"ZT101 select real disabled Tag object")) return 1;
+    check(sourceText("value").contains(QStringLiteral("已禁用点位")) && canvasReading().contains(QStringLiteral("已禁用点位"))
+        && !canvasReading().contains(QStringLiteral("未绑定")) && !canvasReading().contains(QStringLiteral("来源冲突")),
+        "ZT101 disabled canonical Tag is visibly disabled in both Inspector and canvas, not unbound or active");
+    zt101Snap("disabled-tag");
+    if(!verify(selectActual("status-motor"),"ZT101 select real missing Tag object")) return 1;
+    check(sourceText("state").contains(QStringLiteral("点位缺失")) && sourceText("state").contains("missing.source.tag")
+        && canvasReading().contains(QStringLiteral("缺失")) && !canvasReading().contains(QStringLiteral("未绑定")),
+        "ZT101 missing source remains configured but unresolved on both presentations");
+    zt101Snap("missing-tag");
+    if(!verify(selectActual("metric-pressure"),"ZT101 select draft member and disabled same-target Tag")) return 1;
+    check(sourceText("value").contains(QStringLiteral("成员：")) && sourceText("value").contains(QStringLiteral("未解析"))
+        && sourceText("value").contains(QStringLiteral("已禁用点位")) && canvasReading().contains(QStringLiteral("成员引用"))
+        && canvasReading().contains(QStringLiteral("已禁用点位")) && canvasReading().contains(QStringLiteral("未解析"))
+        && !canvasReading().contains(QStringLiteral("来源冲突")) && !sourceText("value").contains(QStringLiteral("来源冲突")),
+        "ZT101 inactive same-property Tag does not masquerade as live-source conflict or hide unresolved draft member");
+    zt101Snap("disabled-tag-active-member");
+    if(!verify(selectActual("pump-01"),"ZT101 select actual conflicting-source diagnostic draft")) return 1;
+    check(sourceText("dischargePressure").contains(QStringLiteral("来源冲突")) && canvasReading().contains(QStringLiteral("来源冲突")),
+        "ZT101 two real active same-property sources are still explicitly conflicting on both presentations");
+    zt101Snap("active-source-conflict");
+    check(!root->property("projectDirty").toBool() && readBytes(sourceFixture)==beforeSourceFixture,
+        "ZT101 source-only review neither edits nor rewrites the diagnostic engineering copy");
     return failures==0?0:1;
 }
