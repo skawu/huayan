@@ -9,6 +9,7 @@
 #include "support/MinimalJson.h"
 #include "support/Sha256.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -250,10 +251,25 @@ int main(int argc, char** argv)
         check(report.readOnly, "builtin package is readOnly");
         check(report.offline, "builtin package is offline");
         check(report.license == "Apache-2.0", "package license recorded");
-        // 内置包当前含 9 组件 + 4 套件 + 4 模板 = 17 个资产。此快照需与
+        // 内置包当前含 11 组件 + 4 套件 + 4 模板 = 19 个资产。此快照需与
         // assets/primitives/industrial-assets/catalog.json 的 components/kits/templates
         // 条目数保持一致（资产包演进增长时同步更新，而非放松校验）。
-        check(report.assets.size() == 17, "package resource inventory size");
+        check(report.assets.size() == 19, "package resource inventory size");
+        // #104: both new version-pinned read-only presentation assets must
+        // be present at their exact package paths, not just raise the count.
+        const auto hasExactPresentation = [&](const std::string& id, const std::string& path) {
+            return std::count_if(report.assets.begin(), report.assets.end(),
+                [&](const auto& asset) {
+                    return asset.key.id == id && asset.key.version == "0.1.0"
+                        && asset.kind == "component" && asset.relativePath == path;
+                }) == 1;
+        };
+        check(hasExactPresentation("component.industrial.metric-readout",
+                    "components/component.industrial-metric-readout.json"),
+              "modern metric readout exact package identity and path");
+        check(hasExactPresentation("component.industrial.state-badge",
+                    "components/component.industrial-state-badge.json"),
+              "modern state badge exact package identity and path");
         check(report.contentDigest.size() == 64, "package content digest computed");
         // 内置包含 4 个模板 plan。需与 catalog.json 的 templates 条目数一致。
         check(report.planCount == 4, "template plan resolved offline");

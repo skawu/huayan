@@ -5,7 +5,7 @@ import "../components" as RuntimeComponents
 import "../../templates" as Templates
 import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 import "BindingSpecBuilder.js" as BindingSpecBuilder
-import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
+import "../../../common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 
 import "../theme" as Theme
 Item {
