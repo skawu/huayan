@@ -29,6 +29,7 @@ Rectangle {
     // 专业工作面：对象实例与应用角色分开呈现，创建草稿与已选对象编辑互斥。
     property string modelSection: "objects"
     property bool creationExpanded: false
+    property bool showAdvancedObjectIdentity: false
     // S3 复用配置：显式命名与确认，取消不改变权威；目标候选来自真实角色分配。
     property bool reuseExpanded: false
     property string reuseName: ""
@@ -255,7 +256,7 @@ Rectangle {
             const mid = ((c.target || {}).memberId) || ""
             const src = c.source || {}
             const pid = src.pointId || ""
-            let objectName = oid, memberName = mid, pointName = pid
+            let objectName = oid, memberName = mid, pointName = pid, pointUnit = "", pointResolved = false
             for (const o of root.industrialObjects)
                 if (o.id === oid) { objectName = o.name || oid; break }
             const tr = (root.industrialObjects.find(function (o) { return o.id === oid }) || {}).typeRef || {}
@@ -264,19 +265,78 @@ Rectangle {
                     for (const m of (t.members || []))
                         if (m.id === mid) { memberName = m.name || mid; break }
             for (const t of tags)
-                if (t.id === pid) { pointName = t.name || pid; break }
+                if (t.id === pid) { pointName = t.name || pid; pointUnit = String(t.unit || ""); pointResolved = true; break }
             rows.push({
                 id: c.id || "", objectName: objectName, memberName: memberName,
-                pointName: pointName, pointId: pid,
+                pointName: pointName, pointId: pid, pointUnit: pointUnit, pointResolved: pointResolved,
                 objectId: oid, applicationId: c.applicationInstanceId || "", memberId: mid,
                 dataSourceId: src.dataSourceId || "",
                 dataSourceLabel: src.dataSourceId ? (sources[src.dataSourceId] || src.dataSourceId) : "",
+                sourceResolved: !!src.dataSourceId && Object.prototype.hasOwnProperty.call(sources, src.dataSourceId),
                 tagPath: src.tagPath || "",
                 protocol: src.protocol || "",
                 resolution: c.resolution || "Unresolved"
             })
         }
         return rows
+    }
+    // Display only the canonical type/member and actual design connection. No
+    // observed value is inferred from a point declaration or endpoint.
+    function memberTypeLabel(member, pointUnit) {
+        if (!member) return "类型未解析"
+        const names = { boolean: "布尔", bool: "布尔", number: "数值", double: "数值",
+                        integer: "整数", int64: "整数", string: "文本", enum: "枚举" }
+        return (names[member.valueType] || String(member.valueType || "未定义"))
+            + (member.unit ? " · " + String(member.unit) : "")
+            + (pointUnit && pointUnit !== String(member.unit || "") ? " · 点位 " + pointUnit : "")
+    }
+    function connectionStateLabel(row) {
+        if (!row.id) return "未建立连接"
+        if (row.resolution === "Unresolved") return "未解析（设计期）"
+        return "状态待核（设计期）"
+    }
+    function selectedMeasurementRows() {
+        const obj = root.selectedObject()
+        if (!obj) return []
+        const type = root.objectTypeFor(obj)
+        const connections = root.selectedObjectConnectionRows()
+        const rows = []
+        const members = type ? (type.members || []) : []
+        for (const member of members) {
+            if (member.category !== "measurement") continue
+            const related = connections.filter(function (row) { return row.memberId === member.id })
+            if (!related.length) {
+                rows.push({ id: "", memberId: member.id, memberName: member.name || "未命名成员",
+                            typeLabel: root.memberTypeLabel(member), pointName: "",
+                            dataSourceLabel: "", applicationName: "", resolution: "" })
+            }
+            for (const row of related) {
+                const app = root.applications.find(function (a) { return a.id === row.applicationId })
+                rows.push(Object.assign({}, row, { typeLabel: root.memberTypeLabel(member, row.pointUnit),
+                    applicationName: app ? String(app.name || "未命名应用") : "应用未解析" }))
+            }
+        }
+        // Preserve unresolved or orphaned existing connections; never hide
+        // an authority row just because its type/version no longer resolves.
+        for (const row of connections) {
+            if (rows.some(function (r) { return r.id === row.id })) continue
+            const member = members.find(function (m) { return m.id === row.memberId })
+            const app = root.applications.find(function (a) { return a.id === row.applicationId })
+            rows.push(Object.assign({}, row, { typeLabel: root.memberTypeLabel(member, row.pointUnit),
+                memberName: member ? String(member.name || "未命名成员") : "成员未解析",
+                applicationName: app ? String(app.name || "未命名应用") : "应用未解析" }))
+        }
+        return rows
+    }
+    component WorkbenchLabel: Text {
+        font.family: HyTokens.fontFamily
+        font.pixelSize: HyTokens.fontSizeBody
+        color: root.inkColor
+        elide: Text.ElideRight
+    }
+    component TableLabel: WorkbenchLabel {
+        color: root.mutedColor
+        font.pixelSize: HyTokens.fontSizeControl
     }
     function selectedObjectConnectionRows() {
         const obj = root.selectedObject()
@@ -1119,7 +1179,6 @@ Rectangle {
             const obj = root.selectedObject()
             if (obj) {
                 fields.push({ label: "工业对象", value: obj.name || obj.id })
-                fields.push({ label: "对象身份", value: obj.id })
                 fields.push({ label: "类型版本", value: root.objectTypeLabel(obj) })
                 fields.push({ label: "参数覆盖", value: String(Object.keys(obj.parameterValues || {}).length) + " 项" })
                 fields.push({ label: "采集连接", value: root.connectionSummary(root.selectedObjectConnectionRows()) })
@@ -1131,6 +1190,7 @@ Rectangle {
         root.shellRoot.setContextSelection("模型实例上下文", fields)
     }
     onSelectedObjectIdChanged: {
+        root.showAdvancedObjectIdentity = false
         root.selectedObjectIndex = root.objectIndexForId(root.selectedObjectId)
         if (root.selectedObjectId && root.selectedObjectIndex < 0) {
             root.selectedObjectId = ""
@@ -1225,7 +1285,7 @@ Rectangle {
         spacing: 0
 
         Rectangle {
-            Layout.fillWidth: true; Layout.preferredHeight: 52
+            Layout.fillWidth: true; Layout.preferredHeight: root.screenMode ? 52 : 44
             color: root.panelColor; border.width: 1; border.color: root.borderColor
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
@@ -1233,23 +1293,23 @@ Rectangle {
                     text: root.screenMode ? "画面图元实例与版本影响" : "工业对象 / 应用实例"
                     color: root.inkColor; font.bold: true; font.family: HyTokens.fontFamily; font.pixelSize: 15
                 }
-                Text { text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : "") + (root.unresolvedVersionCount > 0 ? " · " + root.unresolvedVersionCount + " 待核对" : (root.driftedCount === 0 ? " · 无待升级" : "")); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
+                Text { visible: root.screenMode; text: root.instances.length + " 个画布实例" + (root.driftedCount > 0 ? " · " + root.driftedCount + " 待升级" : "") + (root.unresolvedVersionCount > 0 ? " · " + root.unresolvedVersionCount + " 待核对" : (root.driftedCount === 0 ? " · 无待升级" : "")); color: root.driftedCount > 0 ? root.accentColor : root.mutedColor; font.family: HyTokens.fontFamily; font.pixelSize: 11 }
                 Item { Layout.fillWidth: true }
                 // 跨页批量升级需要工程权威的单事务 revision 操作；当前不提供伪批量入口。
-                Button {
+                HyToolButton {
                     visible: !root.screenMode
+                    outlined: true
                     text: "放到画面"
-                    font.family: HyTokens.fontFamily
                     enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
-                    ToolTip.visible: hovered
-                    ToolTip.text: "把选中的工业对象实例作为图元放到当前画面，携带对象成员引用"
+                    tooltipText: "把选中的工业对象实例作为图元放到当前画面，携带对象成员引用"
                     onClicked: { if (root.shellRoot) root.shellRoot.placeObjectOnCanvas(root.selectedObjectId) }
                 }
-                Button { text: "打开画面画布"; font.family: HyTokens.fontFamily; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
+                HyToolButton { text: "打开画面画布"; outlined: true; onClicked: { if (root.shellRoot) root.shellRoot.navigateTo("screen.canvas", {}) } }
             }
         }
 
         Rectangle {
+            visible: root.screenMode
             Layout.fillWidth: true; Layout.preferredHeight: 40
             color: root.panelAltColor
             Text {
@@ -1272,11 +1332,9 @@ Rectangle {
                     { key: "objects", label: "对象实例与参数" },
                     { key: "applications", label: "应用与角色" }
                 ]
-                delegate: Button {
+                delegate: HyButton {
                     required property var modelData
-                    Layout.preferredHeight: 26
-                    checkable: true
-                    checked: root.modelSection === modelData.key
+                    variant: root.modelSection === modelData.key ? "primary" : "ghost"
                     text: modelData.label
                     objectName: "modelSection-" + modelData.key
                     onClicked: root.switchModelSection(modelData.key)
@@ -1289,28 +1347,41 @@ Rectangle {
             id: industrialCard
             visible: !root.screenMode && root.modelSection === "objects"
             Layout.fillWidth: true
-            Layout.preferredHeight: industrialCol.implicitHeight + 18
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
             color: root.panelColor
-            border.width: root.requestedSection === "objectInstance" ? 2 : 1
-            border.color: root.requestedSection === "objectInstance" ? root.accentColor : root.borderColor
+            ScrollView {
+                id: objectWorkbenchScroll
+                objectName: "objectWorkbenchScroll"
+                anchors.fill: parent
+                anchors.margins: HyTokens.spaceMd
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: industrialCol.implicitHeight
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 id: industrialCol
-                anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
-                spacing: 6
+                width: objectWorkbenchScroll.availableWidth
+                spacing: HyTokens.spaceSm
                 RowLayout {
                     Layout.fillWidth: true
-                    Text {
+                    WorkbenchLabel {
+                        objectName: "instanceObjectHeading"
                         Layout.fillWidth: true
-                        text: "工程工业对象 · " + root.industrialObjects.length + " 个实例（草稿）"
-                        color: root.inkColor; font.bold: true; font.pixelSize: 14
+                        text: root.creationExpanded ? "新建工业对象" : root.reuseExpanded ? "复用工业对象"
+                            : root.selectedObject() ? String(root.selectedObject().name || "未命名对象")
+                                : "工程对象  ·  " + root.industrialObjects.length
+                        font.bold: true; font.pixelSize: HyTokens.fontSizeWorkspaceTitle
                     }
-                    Button {
+                    HyButton {
+                        variant: "secondary"
                         objectName: "reuseSameTypeObjectButton"
                         text: "复用同型对象"
                         enabled: !root.creationExpanded && !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
                         onClicked: root.openReuseConfig()
                     }
-                    Button {
+                    HyButton {
+                        variant: root.creationExpanded ? "secondary" : "primary"
                         objectName: "createInstanceDraftButton"
                         text: root.creationExpanded ? "返回实例列表" : "新建实例"
                         enabled: !!root.shellRoot && root.shellRoot.projectReady
@@ -1536,132 +1607,301 @@ Rectangle {
                     text: root.industrialObjectStatus
                     color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.WordWrap
                 }
-                RowLayout {
+                // Collection is a real list, not an empty editor with a
+                // preselected placeholder. Selected detail has one stable target.
+                ColumnLayout {
+                    visible: !root.creationExpanded && !root.reuseExpanded && !root.selectedObject()
                     Layout.fillWidth: true
-                    visible: !root.creationExpanded
-                    Text { text: "对象实例"; color: root.inkColor; font.pixelSize: 12; font.bold: true }
-                    ObjectInstancePicker {
-                        objectName: "objectParameterPicker"
+                    spacing: HyTokens.spaceXs
+                    WorkbenchLabel {
+                        objectName: "instanceSelectionState"
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 160
-                    }
-                    Button {
-                        objectName: "updateInstanceParametersButton"
-                        text: "更新独立参数"
-                        enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
-                            && root.configurableMembersFor(root.selectedObject()).length > 0
-                            && Object.keys(root.parameterInputs || {}).length > 0
-                        onClicked: root.updateSelectedObjectParams()
-                    }
-                }
-                Text {
-                    objectName: "instanceSelectionState"
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded
-                    text: {
-                        const obj = root.selectedObject()
-                        if (!obj) return root.industrialObjects.length > 0
-                            ? "尚未选择对象实例。选择实例后可查看身份、独立参数和成员连接。"
+                        text: root.industrialObjects.length > 0
+                            ? "尚未选择对象。打开设备查看独立参数与成员连接。"
                             : "工程尚无对象实例。点击「新建实例」开始。"
-                        return "当前实例： " + String(obj.name || obj.id)
-                            + "  ·  " + root.objectTypeLabel(obj)
+                        color: root.mutedColor; wrapMode: Text.WordWrap
                     }
-                    color: root.selectedObject() ? root.inkColor : root.mutedColor
-                    font.bold: !!root.selectedObject(); font.pixelSize: 12; wrapMode: Text.Wrap
-                }
-                Text {
-                    objectName: "selectedInstanceIdentity"
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                    text: root.selectedObject() ? "对象 ID  " + String(root.selectedObject().id) : ""
-                    color: root.mutedColor; font.family: HyTokens.fontCodeFamily
-                    font.pixelSize: 10; wrapMode: Text.WrapAnywhere
-                }
-                Text {
-                    objectName: "selectedInstanceConnectionSummary"
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                    text: root.selectedObject() ? root.connectionSummary(root.selectedObjectConnectionRows()) : ""
-                    color: root.mutedColor; font.pixelSize: 11; wrapMode: Text.Wrap
-                }
-                Repeater {
-                    model: !root.creationExpanded ? root.selectedObjectConnectionRows() : []
-                    delegate: RowLayout {
-                        required property var modelData
-                        objectName: "selectedInstanceConnection-" + String(modelData.id || "")
+                    Rectangle {
+                        visible: root.industrialObjects.length > 0
                         Layout.fillWidth: true
-                        Text {
-                            Layout.fillWidth: true
-                            text: modelData.memberName + " ← 点位「" + modelData.pointName + "」（" + modelData.resolution + "）"
-                            color: root.mutedColor; font.pixelSize: 11; elide: Text.ElideRight
-                        }
-                        Button {
-                            text: "配置"
-                            font.pixelSize: 11
-                            enabled: !!modelData.id
-                            onClicked: root.goToConnectionInData(modelData)
+                        Layout.preferredHeight: HyTokens.controlHeightMd
+                        color: root.panelAltColor
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: HyTokens.spaceSm
+                            TableLabel { text: "对象名称"; Layout.fillWidth: true; Layout.preferredWidth: 180 }
+                            TableLabel { text: "类型 / 版本"; Layout.fillWidth: true; Layout.preferredWidth: 150 }
+                            TableLabel { text: "参数覆盖"; Layout.preferredWidth: 72; visible: industrialCol.width >= 560 }
+                            TableLabel { text: "设计连接"; Layout.preferredWidth: 120 }
+                            Item { Layout.preferredWidth: 70 }
                         }
                     }
-                }
-                Button {
-                    objectName: "addMemberConnectionFromObjectButton"
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                    text: "为所选对象在数据区新增成员连接"
-                    enabled: root.applicationsForObject(root.selectedObjectId).length > 0
-                    ToolTip.visible: hovered && !enabled
-                    ToolTip.text: "先在应用与角色工作区为所选实例分配应用角色"
-                    onClicked: root.goToConnectionInData(null)
-                }
-                Text {
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                             && root.applicationsForObject(root.selectedObjectId).length === 0
-                    text: "尚未分配应用角色，先在「应用与角色」中分配。"
-                    font.pixelSize: 11; color: root.mutedColor
-                }
-                Text {
-                    Layout.fillWidth: true
-                    visible: !root.creationExpanded && !!root.selectedObject()
-                             && root.configurableMembersFor(root.selectedObject()).length === 0
-                    text: "当前实例类型没有可配置的独立参数。"
-                    font.pixelSize: 11; color: root.mutedColor
-                }
-                Repeater {
-                    model: !root.creationExpanded ? root.configurableMembersFor(root.selectedObject()) : []
-                    delegate: RowLayout {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Text {
-                            Layout.preferredWidth: 155
-                            text: {
-                                const obj = root.selectedObject()
-                                const pv = obj && obj.parameterValues ? obj.parameterValues[modelData.id] : undefined
-                                return modelData.name + " · 当前 "
-                                    + (pv === undefined ? "继承默认" : String(pv))
-                            }
-                            color: root.mutedColor; font.pixelSize: 11
-                        }
-                        ComboBox {
-                            objectName: "instanceParameter-" + String(modelData.id || "")
+                    Repeater {
+                        model: root.industrialObjects
+                        delegate: Rectangle {
+                            required property var modelData
+                            required property int index
                             Layout.fillWidth: true
-                            visible: modelData.valueType === "boolean"
-                            model: ["保持现值", "是", "否"]
-                            currentIndex: root.parameterInputs[modelData.id] === true ? 1 : root.parameterInputs[modelData.id] === false ? 2 : 0
-                            onActivated: function(i) {
-                                root.setParameterInput(modelData.id, i === 0 ? undefined : i === 1, false)
+                            Layout.preferredHeight: HyTokens.controlHeightLg + HyTokens.spaceXs
+                            color: root.panelColor
+                            RowLayout {
+                                anchors.fill: parent; anchors.margins: HyTokens.spaceSm
+                                WorkbenchLabel {
+                                    text: String(modelData.name || "未命名对象")
+                                    font.bold: true; Layout.fillWidth: true; Layout.preferredWidth: 180
+                                }
+                                WorkbenchLabel {
+                                    text: root.objectTypeLabel(modelData)
+                                    Layout.fillWidth: true; Layout.preferredWidth: 150
+                                }
+                                WorkbenchLabel {
+                                    text: String(Object.keys(modelData.parameterValues || {}).length) + " 项"
+                                    Layout.preferredWidth: 72; visible: industrialCol.width >= 560
+                                }
+                                TableLabel {
+                                    Layout.preferredWidth: 120
+                                    text: {
+                                        const rows = root.scopedConnectionRows(modelData.id, "")
+                                        const unresolved = rows.filter(function(r) { return r.resolution === "Unresolved" }).length
+                                        return rows.length + " 条 · " + unresolved + " 未解析"
+                                    }
+                                }
+                                HyButton {
+                                    objectName: "openObjectWorkspace-" + String(modelData.id)
+                                    text: "打开"; variant: "secondary"
+                                    Layout.preferredWidth: 70
+                                    onClicked: root.selectObjectAtIndex(index, false)
+                                }
+                            }
+                            Rectangle {
+                                anchors.bottom: parent.bottom; width: parent.width; height: 1
+                                color: root.borderColor
                             }
                         }
+                    }
+                }
+
+                ColumnLayout {
+                    visible: !root.creationExpanded && !root.reuseExpanded && !!root.selectedObject()
+                    Layout.fillWidth: true
+                    spacing: HyTokens.spaceSm
+                    RowLayout {
+                        Layout.fillWidth: true
+                        HyButton {
+                            text: "全部对象"; variant: "ghost"
+                            objectName: "backToObjectCollection"
+                            onClicked: root.openInstanceCollection("objects")
+                        }
+                        TableLabel {
+                            Layout.fillWidth: true
+                            text: root.selectedObject() ? root.objectTypeLabel(root.selectedObject()) : ""
+                        }
+                        HyButton {
+                            objectName: "advancedObjectIdentityButton"
+                            text: root.showAdvancedObjectIdentity ? "隐藏高级信息" : "高级信息"
+                            variant: "ghost"
+                            onClicked: root.showAdvancedObjectIdentity = !root.showAdvancedObjectIdentity
+                        }
+                        ObjectInstancePicker {
+                            objectName: "objectParameterPicker"
+                            Layout.preferredWidth: 180
+                            Layout.maximumWidth: 240
+                            Layout.fillWidth: true
+                            font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeBody
+                            Accessible.name: "切换对象实例"
+                        }
+                    }
+                    RowLayout {
+                        visible: root.showAdvancedObjectIdentity
+                        Layout.fillWidth: true
+                        TableLabel { text: "对象 ID" }
                         TextField {
-                            objectName: "instanceParameter-" + String(modelData.id || "")
-                            Layout.fillWidth: true
-                            visible: modelData.valueType !== "boolean"
-                            placeholderText: root.parameterHint(modelData, false)
-                            text: root.parameterInputs[modelData.id] === undefined ? "" : String(root.parameterInputs[modelData.id])
-                            onTextEdited: root.setParameterInput(modelData.id, text, false)
+                            id: advancedIdentity
+                            objectName: "selectedInstanceIdentity"
+                            Layout.fillWidth: true; Layout.maximumWidth: 420
+                            readOnly: true; selectByMouse: true
+                            text: root.selectedObject() ? String(root.selectedObject().id) : ""
+                            font.family: HyTokens.fontCodeFamily; font.pixelSize: HyTokens.fontSizeCode
+                        }
+                        HyButton {
+                            objectName: "copyObjectIdentityButton"
+                            text: "复制 ID"; variant: "secondary"
+                            onClicked: { advancedIdentity.selectAll(); advancedIdentity.copy(); advancedIdentity.deselect() }
+                        }
+                        Item { Layout.fillWidth: true }
+                    }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.borderColor }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        visible: root.configurableMembersFor(root.selectedObject()).length > 0
+                        WorkbenchLabel { text: "独立参数"; font.bold: true; Layout.fillWidth: true }
+                        HyButton {
+                            objectName: "updateInstanceParametersButton"
+                            text: "应用参数"
+                            enabled: !!root.selectedObject() && !!root.shellRoot && root.shellRoot.projectReady
+                                && root.configurableMembersFor(root.selectedObject()).length > 0
+                                && Object.keys(root.parameterInputs || {}).length > 0
+                            onClicked: root.updateSelectedObjectParams()
                         }
                     }
+                    TableLabel {
+                        Layout.fillWidth: true
+                        visible: root.configurableMembersFor(root.selectedObject()).length === 0
+                        text: "独立参数 · 该类型未定义可配置参数。"
+                    }
+                    Repeater {
+                        model: root.configurableMembersFor(root.selectedObject())
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            WorkbenchLabel {
+                                Layout.preferredWidth: 160; Layout.fillWidth: true
+                                Layout.maximumWidth: 240
+                                text: modelData.name + (modelData.unit ? " (" + modelData.unit + ")" : "")
+                            }
+                            TableLabel {
+                                Layout.preferredWidth: 130; Layout.fillWidth: true
+                                Layout.maximumWidth: 180
+                                text: {
+                                    const obj = root.selectedObject()
+                                    const pv = obj && obj.parameterValues ? obj.parameterValues[modelData.id] : undefined
+                                    if (pv !== undefined) return "独立覆盖 " + String(pv)
+                                    if (modelData.defaultValue !== undefined)
+                                        return "继承默认 " + String(modelData.defaultValue)
+                                    return "未配置 · 无默认值"
+                                }
+                            }
+                            ComboBox {
+                                objectName: "instanceParameter-" + String(modelData.id || "")
+                                Layout.preferredWidth: 180; Layout.maximumWidth: 260
+                                font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeBody
+                                visible: modelData.valueType === "boolean"
+                                model: ["保持现值", "是", "否"]
+                                currentIndex: root.parameterInputs[modelData.id] === true ? 1
+                                    : root.parameterInputs[modelData.id] === false ? 2 : 0
+                                onActivated: function(i) { root.setParameterInput(modelData.id, i === 0 ? undefined : i === 1, false) }
+                            }
+                            TextField {
+                                objectName: "instanceParameter-" + String(modelData.id || "")
+                                Layout.preferredWidth: 180; Layout.maximumWidth: 260
+                                font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeBody
+                                visible: modelData.valueType !== "boolean"
+                                implicitHeight: HyTokens.controlHeightMd
+                                color: HyTheme.inputText
+                                placeholderTextColor: HyTokens.textSecondary
+                                selectionColor: HyTokens.selectionBackground
+                                selectedTextColor: HyTokens.selectionText
+                                background: Rectangle {
+                                    color: HyTheme.inputFill
+                                    radius: HyTokens.radiusSm
+                                    border.color: parent.activeFocus ? HyTheme.inputBorderFocus : HyTheme.inputBorder
+                                    border.width: HyTokens.borderWidthDefault
+                                }
+                                placeholderText: root.parameterHint(modelData, false)
+                                text: root.parameterInputs[modelData.id] === undefined ? "" : String(root.parameterInputs[modelData.id])
+                                onTextEdited: root.setParameterInput(modelData.id, text, false)
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                    }
+                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: root.borderColor }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        WorkbenchLabel { text: "成员与采集连接"; font.bold: true; Layout.fillWidth: true }
+                        HyButton {
+                            objectName: "addMemberConnectionFromObjectButton"
+                            text: "新增连接"; variant: "secondary"
+                            enabled: root.applicationsForObject(root.selectedObjectId).length > 0
+                            onClicked: root.goToConnectionInData(null)
+                        }
+                    }
+                    TableLabel {
+                        objectName: "selectedInstanceConnectionSummary"
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        text: root.selectedObject() ? root.connectionSummary(root.selectedObjectConnectionRows()) : ""
+                    }
+                    Rectangle {
+                        Layout.fillWidth: true; Layout.preferredHeight: HyTokens.controlHeightMd
+                        color: root.panelAltColor
+                        RowLayout {
+                            anchors.fill: parent; anchors.margins: HyTokens.spaceSm
+                            TableLabel { text: "测量成员"; Layout.fillWidth: true; Layout.preferredWidth: 120 }
+                            TableLabel { text: "类型 / 单位"; Layout.fillWidth: true; Layout.preferredWidth: 110 }
+                            TableLabel { text: "设计点位 / 来源"; Layout.fillWidth: true; Layout.preferredWidth: 178 }
+                            TableLabel { text: "连接状态"; Layout.fillWidth: true; Layout.preferredWidth: 105 }
+                            Item { Layout.preferredWidth: 70 }
+                        }
+                    }
+                    Repeater {
+                        model: root.selectedMeasurementRows()
+                        delegate: Rectangle {
+                            required property var modelData
+                            objectName: "selectedInstanceConnection-" + String(modelData.id || modelData.memberId)
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.max(HyTokens.controlHeightLg + HyTokens.spaceSm,
+                                memberRow.implicitHeight + 2 * HyTokens.spaceXs)
+                            color: root.panelColor
+                            RowLayout {
+                                id: memberRow
+                                anchors.fill: parent
+                                anchors.leftMargin: HyTokens.spaceSm; anchors.rightMargin: HyTokens.spaceSm
+                                anchors.topMargin: HyTokens.spaceXs; anchors.bottomMargin: HyTokens.spaceXs
+                                ColumnLayout {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 120
+                                    spacing: HyTokens.spaceXs
+                                    WorkbenchLabel { Layout.fillWidth: true; text: String(modelData.memberName || "未命名成员"); font.bold: true }
+                                    TableLabel {
+                                        Layout.fillWidth: true; visible: !!modelData.applicationName
+                                        text: String(modelData.applicationName || "")
+                                    }
+                                }
+                                WorkbenchLabel {
+                                    objectName: "memberTypeUnit-" + String(modelData.id || modelData.memberId)
+                                    Layout.fillWidth: true; Layout.preferredWidth: 110
+                                    text: modelData.typeLabel; wrapMode: Text.WordWrap
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 178
+                                    spacing: HyTokens.spaceXs
+                                    WorkbenchLabel {
+                                        Layout.fillWidth: true
+                                        text: modelData.pointResolved ? String(modelData.pointName) : (modelData.id ? "点位未解析" : "—")
+                                        font.family: HyTokens.fontCodeFamily
+                                        wrapMode: Text.WrapAnywhere; elide: Text.ElideNone
+                                    }
+                                    TableLabel {
+                                        Layout.fillWidth: true
+                                        text: !modelData.id ? "未配置连接" : (!modelData.dataSourceId ? "未配置来源"
+                                            : !modelData.sourceResolved ? "来源未解析" : modelData.dataSourceLabel)
+                                        wrapMode: Text.WordWrap
+                                    }
+                                }
+                                WorkbenchLabel {
+                                    Layout.fillWidth: true; Layout.preferredWidth: 105
+                                    text: root.connectionStateLabel(modelData)
+                                    color: modelData.id ? HyTokens.stateWarning : root.mutedColor
+                                    wrapMode: Text.WordWrap; elide: Text.ElideNone
+                                }
+                                HyButton {
+                                    objectName: "configureObjectConnection-" + String(modelData.id || modelData.memberId)
+                                    text: "配置"; variant: "secondary"
+                                    Layout.preferredWidth: 70; enabled: !!modelData.id
+                                    onClicked: root.goToConnectionInData(modelData)
+                                }
+                            }
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.borderColor }
+                        }
+                    }
+                    TableLabel {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        text: "设计连接仅描述工程配置；当前页面不读取现场值。"
+                    }
+                    TableLabel {
+                        Layout.fillWidth: true; wrapMode: Text.WordWrap
+                        visible: root.applicationsForObject(root.selectedObjectId).length === 0
+                        text: "尚未分配应用角色，先在「应用与角色」中分配。"
+                    }
                 }
+            }
             }
         }
 
@@ -1963,7 +2203,7 @@ Rectangle {
         // Object/application workbench grows from the top; unused desktop
         // height belongs below the compact work card, not between commands.
         Item {
-            visible: !root.screenMode
+            visible: !root.screenMode && root.modelSection === "applications"
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 0

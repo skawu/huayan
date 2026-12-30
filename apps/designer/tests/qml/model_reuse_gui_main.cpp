@@ -23,6 +23,8 @@
 #include <cstdio>
 
 #include "projectdocumentcontroller.h"
+#include "hydesignerappearance.h"
+#include <QClipboard>
 
 namespace {
 QQuickItem* visibleItem(QQuickItem* root, const QString& name)
@@ -282,7 +284,10 @@ int main(int argc, char* argv[])
     }
 
     ProjectDocumentController controller;
+    HyDesignerAppearance appearance(app);
+    appearance.setDesired(QStringLiteral("Light"));
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty(QStringLiteral("designerAppearance"), &appearance);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"), &controller);
     engine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml")));
@@ -298,30 +303,21 @@ int main(int argc, char* argv[])
     QMetaObject::invokeMethod(window, "activatePage",
         Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
     QTest::qWait(450);
-    auto* initialPicker = visibleItem(window->contentItem(), QStringLiteral("objectParameterPicker"));
-    auto* initialUpdate = visibleItem(window->contentItem(), QStringLiteral("updateInstanceParametersButton"));
+    auto* initialRow = visibleItem(window->contentItem(), QStringLiteral("openObjectWorkspace-") + sourceId);
     auto* initialState = visibleItem(window->contentItem(), QStringLiteral("instanceSelectionState"));
-    std::printf("Bug25 initial picker count=%d index=%d updateEnabled=%d selectedEmpty=%d contextEmpty=%d\n",
-        initialPicker ? initialPicker->property("count").toInt() : -99,
-        initialPicker ? initialPicker->property("currentIndex").toInt() : -99,
-        initialUpdate && initialUpdate->isEnabled(),
-        modelPage(window) && modelPage(window)->property("selectedObjectId").toString().isEmpty(),
-        contextField(window, QStringLiteral("采集连接")).isEmpty());
-    eng::check(initialPicker && initialPicker->property("count").toInt() == 1
-        && initialPicker->property("currentIndex").toInt() == -1
-        && initialPicker->property("displayText").toString().contains(QStringLiteral("选择对象实例"))
-        && initialUpdate && !initialUpdate->isEnabled()
+    eng::check(initialRow && initialRow->isEnabled()
+        && !visibleItem(window->contentItem(), QStringLiteral("updateInstanceParametersButton"))
         && initialState && initialState->property("text").toString().contains(QStringLiteral("尚未选择"))
         && modelPage(window) && modelPage(window)->property("selectedObjectId").toString().isEmpty()
         && contextField(window, QStringLiteral("采集连接")).isEmpty(),
-        "Bug25 nonempty instance list has explicit unselected prompt and no global context/action");
+        "Bug25 nonempty instance collection has explicit unselected prompt and no edit context/action");
     captureInstanceEvidence(window, QStringLiteral("instance-picker-unselected.png"));
-    eng::check(selectPickerIndex(window, initialPicker, 0)
+    eng::check(clickItem(window, initialRow)
         && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == sourceId
-        && contextField(window, QStringLiteral("对象身份")) == sourceId
+        && contextField(window, QStringLiteral("工业对象")) == QStringLiteral("调节阀 A")
         && activeInstanceSession(window, QStringLiteral("industrialObject"), sourceId, QStringLiteral("调节阀 A"))
         && contextField(window, QStringLiteral("采集连接")).startsWith(QStringLiteral("1 条")),
-        "Bug25 actual dropdown selection establishes the unique object and its own connection only");
+        "Bug25 actual collection opens unique object and its own connection only");
     captureInstanceEvidence(window, QStringLiteral("instance-picker-selected.png"));
 
     QMetaObject::invokeMethod(window, "activateObjectTab",
@@ -377,7 +373,7 @@ int main(int argc, char* argv[])
         "manual GUI path creates one independent object with the typed parameter");
     QTest::qWait(120);
     eng::check(!manualId.isEmpty() && activeInstanceSession(window, QStringLiteral("industrialObject"), manualId,
-        QStringLiteral("manual")) && contextField(window, QStringLiteral("对象身份")) == manualId,
+        QStringLiteral("manual")) && contextField(window, QStringLiteral("工业对象")) == QStringLiteral("manual"),
         "Bug25 created instance opens its own active tab and context");
     // 手工路径的角色/连接入口必须在应用工作区可见，才可能继续构成同等完整任务。
     auto* applicationsSection = visibleItem(window->contentItem(),
@@ -960,7 +956,7 @@ int main(int argc, char* argv[])
     eng::check(firstTabClicked
         && activeInstanceSession(window, QStringLiteral("industrialObject"), newId, QStringLiteral("调节阀 A 复用"))
         && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == newId
-        && contextField(window, QStringLiteral("对象身份")) == newId
+        && contextField(window, QStringLiteral("工业对象")) == QStringLiteral("调节阀 A 复用")
         && modelPage(window)->property("parameterInputs").toMap().value(memberId).toString() == QStringLiteral("91.5")
         && controller.editingRevision() == beforeSwitchRevision,
         "Bug25 actual old tab restores its own context and draft without authority writes");
@@ -970,14 +966,23 @@ int main(int argc, char* argv[])
         && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == manualId
         && modelPage(window)->property("parameterInputs").toMap().value(memberId).toString() != QStringLiteral("91.5"),
         "Bug25 returning to manual restores its independent draft and active tab");
+    eng::check(!visibleItem(window->contentItem(), QStringLiteral("selectedInstanceIdentity"))
+        && contextField(window, QStringLiteral("对象身份")).isEmpty(),
+        "ZT111 raw object identity not duplicated in ordinary editor or inspector");
+    eng::check(clickItem(window, visibleItem(window->contentItem(), QStringLiteral("advancedObjectIdentityButton"))),
+        "ZT111 open advanced selected-object identity");
     auto* identity = visibleItem(window->contentItem(), QStringLiteral("selectedInstanceIdentity"));
     auto* summary = visibleItem(window->contentItem(), QStringLiteral("selectedInstanceConnectionSummary"));
     eng::check(identity && identity->property("text").toString().contains(manualId)
         && !identity->property("text").toString().contains(sourceId)
         && summary && summary->property("text").toString().startsWith(QStringLiteral("1 条"))
-        && contextField(window, QStringLiteral("对象身份")) == manualId
+        && contextField(window, QStringLiteral("工业对象")) == QStringLiteral("manual")
         && contextField(window, QStringLiteral("采集连接")).startsWith(QStringLiteral("1 条")),
         "Bug25 selected object identity and one member connection replace the other object's context");
+    eng::check(clickItem(window, visibleItem(window->contentItem(), QStringLiteral("copyObjectIdentityButton")))
+        && QGuiApplication::clipboard()->text() == manualId,
+        "ZT111 copy exact current object identity without editing authority");
+    clickItem(window, visibleItem(window->contentItem(), QStringLiteral("advancedObjectIdentityButton")));
     eng::check(visibleItem(window->contentItem(), QStringLiteral("selectedInstanceConnection-") + manualConnectionId)
         && !visibleItem(window->contentItem(), QStringLiteral("selectedInstanceConnection-") + sourceConnectionId),
         "Bug25 visible member rows belong only to the selected object");
@@ -995,7 +1000,7 @@ int main(int argc, char* argv[])
                .toMap().value(memberId) == sourceValueBefore
         && controller.editingMeasurementConnections() == connectionsBeforeEdit
         && activeInstanceSession(window, QStringLiteral("industrialObject"), manualId, QStringLiteral("manual"))
-        && contextField(window, QStringLiteral("对象身份")) == manualId,
+        && contextField(window, QStringLiteral("工业对象")) == QStringLiteral("manual"),
         "Bug25 one selected instance changed, other instance and connections unchanged, tab/context match");
     captureInstanceEvidence(window, QStringLiteral("instance-parameter-updated.png"));
     auto* saveUpdated = visibleItem(window->contentItem(), QStringLiteral("topbar-save"));
@@ -1037,19 +1042,205 @@ int main(int argc, char* argv[])
         QMetaObject::invokeMethod(window, "activatePage",
             Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
         QTest::qWait(450);
-        auto* otherPicker = visibleItem(window->contentItem(), QStringLiteral("objectParameterPicker"));
+        auto* otherRow = visibleItem(window->contentItem(), QStringLiteral("openObjectWorkspace-") + manualId);
         auto* otherUpdate = visibleItem(window->contentItem(), QStringLiteral("updateInstanceParametersButton"));
         QObject* otherPage = modelPage(window);
         eng::check(window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString() == otherProjectId
-            && otherPicker && otherPicker->property("count").toInt() == instancesBeforeEdit.size()
-            && otherPicker->property("currentIndex").toInt() == -1
+            && otherRow && otherRow->isEnabled()
             && otherPage && otherPage->property("selectedObjectId").toString().isEmpty()
             && otherPage->property("parameterInputs").toMap().isEmpty()
-            && otherUpdate && !otherUpdate->isEnabled()
+            && !otherUpdate
             && contextField(window, QStringLiteral("采集连接")).isEmpty(),
             "Bug25 cross-project transition clears identity, draft and context despite overlapping object IDs");
         captureInstanceEvidence(window, QStringLiteral("instance-cross-project-unselected.png"));
     }
+
+    // ZT111: real canonical engineering examples, opening a row and its actual
+    // connection via mouse, then restoring the same object session through the tab.
+    auto openCollectionCopy = [&](const QString& sample, const QString& copy) {
+        const QString src = QStringLiteral(HUAYAN_SOURCE_ROOT) + "/examples/projects/" + sample;
+        if (!QFile::copy(src, copy)) return false;
+        eng::openAndLoad(window, copy);
+        QMetaObject::invokeMethod(window, "activatePage",
+            Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
+        QTest::qWait(300);
+        return window->property("projectReady").toBool() && modelPage(window);
+    };
+    const QString conveyorPath = dir.filePath(QStringLiteral("conveyor-workbench.hy"));
+    window->resize(1366, 768);
+    appearance.setDesired(QStringLiteral("Dark"));
+    eng::check(openCollectionCopy(QStringLiteral("conveyor-monitoring-canonical.hy"), conveyorPath),
+        "ZT111 open real conveyor project collection at 1366 dark");
+    const auto conveyors = controller.editingObjectInstances();
+    const auto conveyorConnections = controller.editingMeasurementConnections();
+    const int conveyorRevision = controller.editingRevision();
+    QString conveyor1, conveyor2, conn1, conn2;
+    QStringList firstConnectionIds;
+    for (const auto& v : conveyors) {
+        const auto o = v.toMap();
+        if (o.value("name").toString() == "CONVEYOR-1") conveyor1 = idOf(o);
+        if (o.value("name").toString() == "CONVEYOR-2") conveyor2 = idOf(o);
+    }
+    for (const auto& v : conveyorConnections) {
+        const auto c = v.toMap();
+        if (c.value("target").toMap().value("objectInstanceId") == conveyor1) {
+            firstConnectionIds << idOf(c);
+            if (conn1.isEmpty()) conn1 = idOf(c);
+        }
+        if (c.value("target").toMap().value("objectInstanceId") == conveyor2 && conn2.isEmpty()) conn2 = idOf(c);
+    }
+    eng::check(conveyors.size() == 2 && conveyorConnections.size() == 6 && !conveyor1.isEmpty() && !conveyor2.isEmpty()
+        && visibleItem(window->contentItem(), "openObjectWorkspace-" + conveyor1)
+        && visibleItem(window->contentItem(), "openObjectWorkspace-" + conveyor2),
+        "ZT111 actual two conveyor rows and six connections");
+    captureInstanceEvidence(window, QStringLiteral("zt111-conveyor-collection-dark-1366.png"));
+    eng::check(clickItem(window, visibleItem(window->contentItem(), "openObjectWorkspace-" + conveyor1))
+        && activeInstanceSession(window, "industrialObject", conveyor1, "CONVEYOR-1")
+        && contextField(window, QStringLiteral("采集连接")).startsWith(QStringLiteral("3 条")),
+        "ZT111 one actual row click opens conveyor 1 with its three connections");
+    eng::check(visibleItem(window->contentItem(), "configureObjectConnection-" + conn1)
+        && !visibleItem(window->contentItem(), "configureObjectConnection-" + conn2),
+        "ZT111 selected conveyor shows only its own member configuration action");
+    auto* viewport = visibleItem(window->contentItem(), QStringLiteral("objectWorkbenchScroll"));
+    bool allRowsFit = viewport && firstConnectionIds.size() == 3;
+    bool pointUnitTruthful = false;
+    for (const auto& id : firstConnectionIds) {
+        auto* row = visibleItem(window->contentItem(), "selectedInstanceConnection-" + id);
+        auto* unit = visibleItem(window->contentItem(), "memberTypeUnit-" + id);
+        if (unit && unit->property("text").toString().contains(QStringLiteral("点位 m/s"))) pointUnitTruthful = true;
+        if (!row || !viewport) { allRowsFit = false; continue; }
+        const QPointF top = row->mapToItem(viewport, QPointF(0, 0));
+        const QPointF bottom = row->mapToItem(viewport, QPointF(row->width(), row->height()));
+        allRowsFit = allRowsFit && top.x() >= -1 && top.y() >= -1
+            && bottom.x() <= viewport->width() + 1 && bottom.y() <= viewport->height() + 1;
+    }
+    eng::check(allRowsFit && pointUnitTruthful,
+        "ZT111 1366 all three real member rows fully visible; speed unit explicitly attributed to point");
+    captureInstanceEvidence(window, QStringLiteral("zt111-conveyor-detail-dark-1366.png"));
+    auto* locate = visibleItem(window->contentItem(), "configureObjectConnection-" + conn1);
+    auto* secondLocate = firstConnectionIds.size() > 1
+        ? visibleItem(window->contentItem(), "configureObjectConnection-" + firstConnectionIds.at(1)) : nullptr;
+    if (locate) locate->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Tab);
+    QTest::qWait(100);
+    eng::check(secondLocate && secondLocate->hasActiveFocus(), "ZT111 Tab reaches next real configuration command");
+    QTest::keyClick(window, Qt::Key_Backtab);
+    QTest::qWait(80);
+    eng::check(locate && locate->hasActiveFocus(), "ZT111 Backtab returns to original configuration action");
+    captureInstanceEvidence(window, QStringLiteral("zt111-conveyor-keyboard-focus-dark-1366.png"));
+    QTest::keyClick(window, Qt::Key_Return);
+    QTest::qWait(250);
+    eng::check(window->property("activePageId").toString() == QStringLiteral("dataSources"),
+        "ZT111 actual keyboard Enter opens existing data source workspace");
+    auto* editor = window->findChild<QObject*>("memberConnectionEditor");
+    eng::check(editor && editor->property("selectedConnectionId").toString() == conn1,
+        "ZT111 actual data editor selects exact originating connection");
+    const auto connectionSessionKey = [&](const QString& conn, const QString& parent) {
+        QVariant key;
+        QMetaObject::invokeMethod(window, "objectTabKey", Q_RETURN_ARG(QVariant, key),
+            Q_ARG(QVariant, QVariant(QStringLiteral("connection"))), Q_ARG(QVariant, QVariant(conn)),
+            Q_ARG(QVariant, QVariant(QStringLiteral("dataSources"))), Q_ARG(QVariant, QVariant(parent)));
+        return key.toString();
+    };
+    const auto connectionTabMatches = [&](const QString& conn, const QString& parent, const QString& title) {
+        const auto session = window->property("activeEditorSession").toMap();
+        const auto typed = window->property("typedSelection").toMap();
+        auto* titleItem = visibleItem(window->contentItem(),
+            "editorTabTitle-" + connectionSessionKey(conn, parent));
+        bool visibleTitle = false;
+        if (titleItem)
+            for (const QQuickItem* child : titleItem->childItems())
+                if (child->isVisible() && child->property("text").toString() == title) visibleTitle = true;
+        return session.value("key") == connectionSessionKey(conn, parent)
+            && session.value("title").toString() == title
+            && typed.value("resourceKind").toString() == QStringLiteral("connection")
+            && typed.value("resourceId").toString() == conn
+            && typed.value("parentId").toString() == parent
+            && visibleTitle;
+    };
+    eng::check(connectionTabMatches(conn1, conveyor1, QStringLiteral("CONVEYOR-1 · 带速 · conveyor1.speed")),
+        "ZT111 constituent member tab uses actual object/member/point name, not connection UUID");
+    QVariant unresolvedTitle;
+    eng::check(QMetaObject::invokeMethod(window, "connectionTabTitle", Q_RETURN_ARG(QVariant, unresolvedTitle),
+            Q_ARG(QVariant, QVariant(conn1)), Q_ARG(QVariant, QVariant(conveyor2)))
+        && unresolvedTitle.toString() == QStringLiteral("成员连接未解析"),
+        "ZT111 mismatched real connection parent cannot project an incorrect name or UUID");
+    captureInstanceEvidence(window, QStringLiteral("zt111-conveyor-connection1-named-dark-1366.png"));
+    auto* conveyorTab = visibleItem(window->contentItem(), "editorTabTitle-" + instanceSessionKey(window, "industrialObject", conveyor1));
+    eng::check(clickItem(window, conveyorTab)
+        && activeInstanceSession(window, "industrialObject", conveyor1, "CONVEYOR-1")
+        && visibleItem(window->contentItem(), "selectedInstanceConnection-" + conn1),
+        "ZT111 actual object tab returns to original member context");
+    eng::check(clickItem(window, visibleItem(window->contentItem(), "backToObjectCollection"))
+        && clickItem(window, visibleItem(window->contentItem(), "openObjectWorkspace-" + conveyor2))
+        && activeInstanceSession(window, "industrialObject", conveyor2, "CONVEYOR-2")
+        && visibleItem(window->contentItem(), "selectedInstanceConnection-" + conn2)
+        && !visibleItem(window->contentItem(), "selectedInstanceConnection-" + conn1)
+        && controller.editingRevision() == conveyorRevision
+        && controller.editingMeasurementConnections() == conveyorConnections,
+        "ZT111 second object opens independently and pure navigation never modifies authority");
+    appearance.setDesired(QStringLiteral("Light")); window->resize(1920, 1080); QTest::qWait(180);
+    eng::check(clickItem(window, visibleItem(window->contentItem(), "configureObjectConnection-" + conn2))
+        && connectionTabMatches(conn2, conveyor2, QStringLiteral("CONVEYOR-2 · 带速 · conveyor2.speed"))
+        && connectionSessionKey(conn1, conveyor1) != connectionSessionKey(conn2, conveyor2),
+        "ZT111 second same-member connection has distinct stable name and key");
+    captureInstanceEvidence(window, QStringLiteral("zt111-conveyor-two-named-connections-light-1920.png"));
+    auto* conn1Tab = visibleItem(window->contentItem(), "editorTabTitle-" + connectionSessionKey(conn1, conveyor1));
+    eng::check(clickItem(window, conn1Tab)
+        && connectionTabMatches(conn1, conveyor1, QStringLiteral("CONVEYOR-1 · 带速 · conveyor1.speed"))
+        && window->findChild<QObject*>("memberConnectionEditor")
+        && window->findChild<QObject*>("memberConnectionEditor")->property("selectedConnectionId").toString() == conn1,
+        "ZT111 reactivating first named tab returns to its own data connection");
+    auto* closeConn1 = visibleItem(window->contentItem(), "editorTabClose-" + connectionSessionKey(conn1, conveyor1));
+    eng::check(clickItem(window, closeConn1)
+        && !visibleItem(window->contentItem(), "editorTabTitle-" + connectionSessionKey(conn1, conveyor1))
+        && visibleItem(window->contentItem(), "editorTabTitle-" + connectionSessionKey(conn2, conveyor2))
+        && controller.editingMeasurementConnections() == conveyorConnections,
+        "ZT111 closing first named tab leaves the second and unchanged connection authority");
+    auto* conveyor2Tab = visibleItem(window->contentItem(), "editorTabTitle-" + instanceSessionKey(window, "industrialObject", conveyor2));
+    eng::check(clickItem(window, conveyor2Tab)
+        && activeInstanceSession(window, "industrialObject", conveyor2, "CONVEYOR-2")
+        && visibleItem(window->contentItem(), "selectedInstanceConnection-" + conn2),
+        "ZT111 after independent connection close original object return remains correct");
+    captureInstanceEvidence(window, QStringLiteral("zt111-conveyor-detail-light-1920.png"));
+    // Reuse existing formal model parameter edit, not an invented pump capability.
+    const QString pumpsPath = dir.filePath(QStringLiteral("dual-pump-workbench.hy"));
+    eng::check(openCollectionCopy(QStringLiteral("dual-pump-monitoring-canonical.hy"), pumpsPath),
+        "ZT111 open real dual pump collection");
+    QString pump1, pump2, pressure;
+    auto pumpObjects = controller.editingObjectInstances();
+    for (const auto& v : pumpObjects) {
+        const auto o = v.toMap();
+        if (o.value("name").toString() == QStringLiteral("1# 泵")) pump1 = idOf(o);
+        if (o.value("name").toString() == QStringLiteral("2# 泵")) pump2 = idOf(o);
+    }
+    const auto overrides = findById(pumpObjects, pump2).value("parameterValues").toMap();
+    if (overrides.size() == 1) pressure = overrides.firstKey();
+    const auto originalPump1 = findById(pumpObjects, pump1).value("parameterValues");
+    const auto pumpConnections = controller.editingMeasurementConnections();
+    eng::check(!pump2.isEmpty() && !pressure.isEmpty()
+        && clickItem(window, visibleItem(window->contentItem(), "openObjectWorkspace-" + pump2))
+        && activeInstanceSession(window, "industrialObject", pump2, QStringLiteral("2# 泵")),
+        "ZT111 actual pump row opens the correct instance");
+    auto* pressureField = visibleItem(window->contentItem(), "instanceParameter-" + pressure);
+    auto* applyParams = visibleItem(window->contentItem(), "updateInstanceParametersButton");
+    eng::check(pressureField && typeText(window, pressureField, QStringLiteral("18")) > 0
+        && applyParams && applyParams->isEnabled() && clickItem(window, applyParams),
+        "ZT111 edit real 2# pump rated pressure through the single parameter editor");
+    eng::check(findById(controller.editingObjectInstances(), pump2).value("parameterValues").toMap().value(pressure).toInt() == 18
+        && findById(controller.editingObjectInstances(), pump1).value("parameterValues") == originalPump1
+        && controller.editingMeasurementConnections() == pumpConnections,
+        "ZT111 2# pump changed only its own design value and no connection identity");
+    captureInstanceEvidence(window, QStringLiteral("zt111-dual-pump-parameter-light-1920.png"));
+    eng::check(clickItem(window, visibleItem(window->contentItem(), "topbar-save")),
+        "ZT111 actual project save");
+    QTest::qWait(200);
+    ProjectDocumentController pumpReopen;
+    eng::check(pumpReopen.beginEditing(pumpReopen.loadProject(pumpsPath))
+        && findById(pumpReopen.editingObjectInstances(), pump2).value("parameterValues").toMap().value(pressure).toInt() == 18
+        && findById(pumpReopen.editingObjectInstances(), pump1).value("parameterValues") == originalPump1
+        && pumpReopen.editingMeasurementConnections() == pumpConnections,
+        "ZT111 independent reopen verifies real pump parameter/connection preservation");
 
     std::printf("AUTOMATION EVENTS manual=%d elapsed=%lldms "
                 "(object+role+connection+widget+ref); "
