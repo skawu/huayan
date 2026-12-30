@@ -635,7 +635,7 @@ topics:
   - topic: experience-designer-information-architecture
     doc_id: HY-UX-DES-002
     source_path: docs/zh-CN/06-体验设计/Designer信息架构与页面基线.md
-    lifecycle_code: approved
+    lifecycle_code: effective
     canonical: true
     trace_links:
       - "#930"
