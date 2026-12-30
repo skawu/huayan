@@ -32,6 +32,8 @@ jobs:
       category: ${{ steps.classify.outputs.category }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
       run_build: ${{ steps.classify.outputs.run_build }}
+      designer_only: ${{ steps.classify.outputs.designer_only }}
+      qt_scopes: ${{ steps.classify.outputs.qt_scopes }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -47,7 +49,8 @@ jobs:
           # NUL records preserve Chinese paths, spaces and other legal Git names.
           # Capture Git's exit status (process substitution can hide failure).
           changed_paths=$(mktemp)
-          trap 'rm -f "$changed_paths"' EXIT
+          trusted_gate=$(mktemp)
+          trap 'rm -f "$changed_paths" "$trusted_gate"' EXIT
           base=""
           head=""
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
@@ -124,10 +127,9 @@ jobs:
               continue
             fi
 
-            if [[ "$file" == .github/workflows/* ]]; then
-              # 工作流自身就是构建矩阵的定义。若把它并入下面的 .github/* 文档白名单，
-              # 只改 ci.yml 的 PR 会被判成 docs-only 而跳过全部 verify cell，
-              # 等于“改了构建矩阵却从不验证这次改动”。必须在文档规则之前提前拦截。
+            if [[ "$file" == .github/workflows/* || "$file" == .github/actions/* ]]; then
+              # 工作流和它直接消费的本地 Action 都是构建定义；不能落入 .github/*
+              # 文档白名单。改 CI/工具链 action 的 PR 必须走原完整验证矩阵。
               docs_only="false"
               if [[ "$category" != "code" ]]; then category="code"; fi
               has_qt_build="true"
@@ -137,7 +139,7 @@ jobs:
             if [[ "$file" == docs/* || "$file" == AGENTS.md || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
               # 这些路径不把 PR 归类为“代码/Qt 构建”，但仍可能包含构建体系变更；
               # 仅当全部变更都属于此类时才视为 docs-only。
-              # 注意：.github/workflows/* 已在上面提前拦截，不会落到这里。
+              # 注意：.github/workflows/*、.github/actions/* 已在上面提前拦截。
               continue
             fi
 
@@ -155,6 +157,33 @@ jobs:
           run_build="false"
           if [[ "$docs_only" == "false" ]]; then
             run_build="true"
+          fi
+
+          # Scope reduction is an *additional*, narrowly checked permission.
+          # Execute the eligibility script from the trusted base commit, never
+          # from the PR working tree. The first rollout lacks that script in its
+          # base, hence runs the unreduced matrix; an edited/unknown path also
+          # fails the base script's allowlist.
+          designer_only="false"
+          qt_scopes='["desktop-core","designer","runtime-minimal"]'
+          if [[ "$run_build" == "true" && "${{ github.event_name }}" == "pull_request" && "${{ github.base_ref }}" == "develop" ]]; then
+            if gate_entry=$(git ls-tree "$base" -- tools/ci/designer_scope_gate.py); then
+              read -r gate_mode gate_kind gate_blob gate_path <<< "$gate_entry"
+              if [[ "$gate_mode" == "100644" && "$gate_kind" == "blob" && "$gate_path" == "tools/ci/designer_scope_gate.py" ]] &&
+                 git show "$base:tools/ci/designer_scope_gate.py" > "$trusted_gate" 2>/dev/null; then
+                if eligibility=$(python -B "$trusted_gate" eligibility --event pull_request --base-ref develop --base "$base" --head "$head"); then
+                  if [[ "$eligibility" == "designer-only" ]]; then
+                    designer_only="true"
+                    qt_scopes='["desktop-core","designer"]'
+                  fi
+                fi
+              fi
+            fi
+          fi
+          echo "designer_only=$designer_only" >> "$GITHUB_OUTPUT"
+          echo "qt_scopes=$qt_scopes" >> "$GITHUB_OUTPUT"
+          if [[ "$designer_only" == "true" ]]; then
+            echo "Approved narrow Designer scope: unrelated runtime-minimal/backend/gateway cells intentionally not run."
           fi
 
           echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
@@ -176,8 +205,12 @@ jobs:
         shell: bash
         run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_single_build_entry.cmake
 
-      # Cheap source-only checks run before all 15 build cells. Their full
-      # CTest counterparts stay mandatory; no matrix or protection is relaxed.
+      - name: Validate conservative scope gate contract
+        shell: bash
+        run: python -B -m unittest discover -s tools/ci -p "test_designer_scope_gate.py"
+
+      # Cheap source-only checks always run before planned build cells. Their
+      # full CTest counterparts stay mandatory in the retained scopes.
       - name: Validate class name collisions before build matrix
         shell: bash
         run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_class_name_duplication.cmake
@@ -217,7 +250,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [desktop-core, designer, runtime-minimal]
+        scope: ${{ fromJSON(needs.classify.outputs.qt_scopes) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -275,7 +308,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [desktop-core, designer, runtime-minimal]
+        scope: ${{ fromJSON(needs.classify.outputs.qt_scopes) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -338,7 +371,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scope: [desktop-core, designer, runtime-minimal]
+        scope: ${{ fromJSON(needs.classify.outputs.qt_scopes) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -413,7 +446,7 @@ jobs:
   build-linux-stdcxx:
     name: Build & test (Linux / GCC / standard C++ / ${{ matrix.scope }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && needs.classify.outputs.designer_only == 'false'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -460,7 +493,7 @@ jobs:
   build-windows-stdcxx:
     name: Build & test (Windows / standard C++ / ${{ matrix.scope }} / ${{ matrix.platform }})
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_build == 'true'
+    if: needs.classify.outputs.run_build == 'true' && needs.classify.outputs.designer_only == 'false'
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -666,3 +699,33 @@ jobs:
           name: huayan-full-platform-dev-report-${{ matrix.platform }}
           path: tmp/reports
           if-no-files-found: warn
+
+  # A skipped cell is not a passing test. Always verify the exact scope plan
+  # and actual group outcomes, including failure/cancellation and intentional skips.
+  scope-verdict:
+    name: CI scope verdict
+    needs: [classify, light-check, build-linux, build-windows-msvc, build-windows-mingw, build-linux-stdcxx, build-windows-stdcxx, build-full-platform]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify planned scope results
+        shell: bash
+        env:
+          RUN_BUILD: ${{ needs.classify.outputs.run_build }}
+          DOCS_ONLY: ${{ needs.classify.outputs.docs_only }}
+          DESIGNER_ONLY: ${{ needs.classify.outputs.designer_only }}
+          QT_SCOPES: ${{ needs.classify.outputs.qt_scopes }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          FULL_MATRIX_INPUT: ${{ inputs.full_matrix }}
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          LIGHT_RESULT: ${{ needs.light-check.result }}
+          LINUX_QT_RESULT: ${{ needs.build-linux.result }}
+          MSVC_QT_RESULT: ${{ needs.build-windows-msvc.result }}
+          MINGW_QT_RESULT: ${{ needs.build-windows-mingw.result }}
+          LINUX_STD_RESULT: ${{ needs.build-linux-stdcxx.result }}
+          WINDOWS_STD_RESULT: ${{ needs.build-windows-stdcxx.result }}
+          FULL_PLATFORM_RESULT: ${{ needs.build-full-platform.result }}
+        run: python -B tools/ci/designer_scope_gate.py verdict
