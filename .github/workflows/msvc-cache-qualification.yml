@@ -1,0 +1,163 @@
+name: Temporary MSVC ccache qualification
+on:
+  push:
+    branches: ['chore/ci-msvc-cache-qualification-20261230']
+permissions:
+  contents: read
+jobs:
+  cold-warm:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install the same build tools as formal CI
+        shell: bash
+        run: choco install -y ccache ninja
+      - name: Prepare x64 MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Qualify compiler cache with two real object files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Assert-Native([string]$what) {
+            if ($LASTEXITCODE -ne 0) { throw "$what failed ($LASTEXITCODE)" }
+          }
+          $tools = Join-Path $env:ChocolateyInstall 'lib/ccache/tools'
+          $candidates = @(Get-ChildItem -LiteralPath $tools -Filter ccache.exe -File -Recurse)
+          if ($candidates.Count -ne 1) { throw 'Expected exactly one real ccache.exe in the installed package' }
+          $exe = $candidates[0].FullName
+          $version = & $exe --version
+          Assert-Native 'ccache version'
+          Write-Host ($version -join "`n")
+          if (($version -join ' ') -notmatch 'ccache version ([0-9]+\.[0-9]+\.[0-9]+)') { throw 'Unknown ccache version' }
+          if ([version]$Matches[1] -lt [version]'4.6') { throw 'MSVC ccache requires 4.6 or later' }
+          $compiler = (Get-Command cl.exe -CommandType Application).Source
+          Write-Host "Actual cl: $compiler"
+          Get-Item -LiteralPath $compiler | Select-Object -ExpandProperty VersionInfo | Format-List FileVersion,ProductVersion
+          Get-FileHash -LiteralPath $compiler,$exe -Algorithm SHA256 | Format-List
+          & cmake --version
+          Assert-Native 'cmake version'
+          & ninja --version
+          Assert-Native 'ninja version'
+          $root = Join-Path $env:RUNNER_TEMP ('huayan-cache-qualification-' + [guid]::NewGuid())
+          $src = Join-Path $root 'source'
+          $build = Join-Path $root 'build'
+          $env:CCACHE_DIR = Join-Path $root 'cache'
+          $env:CCACHE_CONFIGPATH = Join-Path $root 'ccache.conf'
+          $env:CCACHE_COMPILERCHECK = 'content'
+          New-Item -ItemType Directory -Path $src,$env:CCACHE_DIR | Out-Null
+          Set-Content -LiteralPath $env:CCACHE_CONFIGPATH -Value '' -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $src 'CMakeLists.txt') -Encoding ascii -Value @'
+          cmake_minimum_required(VERSION 3.22)
+          project(HuayanCacheProbe LANGUAGES C CXX)
+          if(NOT MSVC OR NOT CMAKE_POLICY_DEFAULT_CMP0141 STREQUAL "NEW")
+              message(FATAL_ERROR "Exact MSVC policy not qualified")
+          endif()
+          add_executable(huayan_cache_probe probe.c main.cpp)
+          '@
+          Set-Content -LiteralPath (Join-Path $src 'probe.c') -Encoding ascii -Value @'
+          int huayan_c_probe(int x) { return x * 2; }
+          '@
+          Set-Content -LiteralPath (Join-Path $src 'main.cpp') -Encoding ascii -Value @'
+          #include <cstdio>
+          extern "C" int huayan_c_probe(int);
+          int main() {
+              const int value = huayan_c_probe(21);
+              std::printf("HUAYAN_CACHE_PROBE=%d\n", value);
+              return value == 42 ? 0 : 1;
+          }
+          '@
+          $reportedDir = & $exe --get-config cache_dir
+          Assert-Native 'cache path'
+          if ([IO.Path]::GetFullPath(($reportedDir -join '').Trim()) -ne [IO.Path]::GetFullPath($env:CCACHE_DIR)) { throw 'Wrong cache directory' }
+          $sloppiness = & $exe --get-config sloppiness
+          Assert-Native 'sloppiness'
+          if (($sloppiness -join '').Trim() -ne '') { throw 'Unsafe sloppiness' }
+          $check = & $exe --get-config compiler_check
+          Assert-Native 'compiler check'
+          if (($check -join '').Trim() -ne 'content') { throw 'Compiler content check not applied' }
+          Write-Host "cache_dir=$reportedDir; compiler_check=$check; launcher=$exe"
+          & cmake -S $src -B $build -G Ninja '-DCMAKE_BUILD_TYPE=Debug' '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON' '-DCMAKE_POLICY_DEFAULT_CMP0141=NEW' '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded' "-DCMAKE_C_COMPILER=$compiler" "-DCMAKE_CXX_COMPILER=$compiler" "-DCMAKE_C_COMPILER_LAUNCHER=$exe" "-DCMAKE_CXX_COMPILER_LAUNCHER=$exe"
+          Assert-Native 'configure'
+          $commands = @(Get-Content -LiteralPath (Join-Path $build 'compile_commands.json') -Raw | ConvertFrom-Json)
+          if ($commands.Count -ne 2) { throw 'Expected precisely two compilation commands' }
+          foreach ($row in $commands) {
+            Write-Host $row.command
+            if ($row.command -notmatch '(?<!\S)[/-]Z7(?=\s|$)' -or $row.command -cmatch '(?<!\S)[/-]Z[iI](?=\s|$)') { throw 'Not genuine embedded debug information' }
+          }
+          $expanded = @(& ninja -C $build -t commands huayan_cache_probe)
+          Assert-Native 'expanded Ninja commands'
+          $found = @($expanded | Where-Object { $_ -match '(?<!\S)[/-]c(?=\s|$)' -and $_ -match '(?i)cl\.exe' })
+          if ($found.Count -ne 2) { throw 'Expected two actual cl compile commands' }
+          foreach ($line in $found) {
+            Write-Host $line
+            $normalized = $line.Replace('\','/')
+            $launcherIndex = $normalized.IndexOf($exe.Replace('\','/'), [StringComparison]::OrdinalIgnoreCase)
+            $compilerIndex = $normalized.IndexOf($compiler.Replace('\','/'), [StringComparison]::OrdinalIgnoreCase)
+            if ($launcherIndex -lt 0 -or $compilerIndex -le $launcherIndex) { throw 'Actual launcher not ahead of MSVC' }
+          }
+          # Compiler identification/configure calls may use the launchers. Empty only the
+          # newly-created private qualification cache before timing the first two files.
+          & $exe --clear
+          Assert-Native 'clear qualification cache only'
+          function Read-Stats {
+            $lines = & $exe --print-stats
+            Assert-Native 'machine-readable stats'
+            $v = @{}
+            foreach ($line in $lines) {
+              if ($line -match '^([^\s]+)\s+([0-9]+)$') { $v[$Matches[1]] = [long]$Matches[2] }
+            }
+            foreach ($key in @('cache_miss','direct_cache_hit','preprocessed_cache_hit')) {
+              if (-not $v.ContainsKey($key)) { throw "Unknown statistic $key" }
+            }
+            return $v
+          }
+          function Build-Probe {
+            $stopwatch = [Diagnostics.Stopwatch]::StartNew()
+            & cmake --build $build --target huayan_cache_probe --verbose
+            Assert-Native 'actual build'
+            $stopwatch.Stop()
+            Write-Host "BUILD_ELAPSED_MS=$($stopwatch.ElapsedMilliseconds)"
+            & $exe --show-stats --verbose
+            Assert-Native 'show stats'
+          }
+          function Check-Executable {
+            $value = & (Join-Path $build 'huayan_cache_probe.exe')
+            Assert-Native 'execute actual binary'
+            if (($value -join '').Trim() -ne 'HUAYAN_CACHE_PROBE=42') { throw 'Incorrect program result' }
+            Write-Host $value
+          }
+          & $exe --zero-stats
+          Assert-Native 'zero cold stats'
+          Build-Probe
+          $cold = Read-Stats
+          if ($cold.cache_miss -ne 2 -or ($cold.direct_cache_hit + $cold.preprocessed_cache_hit) -ne 0) { throw 'Cold build did not make exactly two real cache misses' }
+          Check-Executable
+          $objDir = Join-Path $build 'CMakeFiles/huayan_cache_probe.dir'
+          $objects = @(Get-ChildItem -LiteralPath $objDir -Filter '*.obj' -File -Recurse)
+          if ($objects.Count -ne 2) { throw 'Expected exactly two target object outputs' }
+          $coldHashes = @{}
+          foreach ($obj in $objects) {
+            $coldHashes[$obj.FullName] = (Get-FileHash -LiteralPath $obj.FullName -Algorithm SHA256).Hash
+            Remove-Item -LiteralPath $obj.FullName
+          }
+          & $exe --zero-stats
+          Assert-Native 'zero warm stats'
+          Build-Probe
+          $warm = Read-Stats
+          if (($warm.direct_cache_hit + $warm.preprocessed_cache_hit) -lt 2 -or $warm.cache_miss -ne 0) { throw 'Warm build did not make two genuine cache hits' }
+          Check-Executable
+          $dumpbin = (Get-Command dumpbin.exe -CommandType Application).Source
+          foreach ($oldPath in $coldHashes.Keys) {
+            $warmHash = (Get-FileHash -LiteralPath $oldPath -Algorithm SHA256).Hash
+            if ($warmHash -ne $coldHashes[$oldPath]) { throw 'Restored object differs from actual cold object' }
+            $headers = & $dumpbin /headers $oldPath
+            Assert-Native 'actual COFF object headers'
+            if (($headers -join "`n") -notmatch '\.debug\$S') { throw 'Embedded CodeView debug symbol section not found' }
+            Write-Host ('Verified .debug$S: {0} ({1})' -f $oldPath,$warmHash)
+          }
+          $pdb = Get-Item -LiteralPath (Join-Path $build 'huayan_cache_probe.pdb')
+          if ($pdb.Length -le 0) { throw 'Linker debug PDB missing' }
+          Write-Host "Real linker PDB: $($pdb.Name), $($pdb.Length) bytes"
+          Write-Host "QUALIFIED: cold_misses=$($cold.cache_miss), warm_hits=$($warm.direct_cache_hit + $warm.preprocessed_cache_hit), warm_misses=$($warm.cache_miss)"
