@@ -34,11 +34,39 @@ Rectangle {
             root.syncInspector()
             return true
         }
-        if (!pointTable.focusPoint(id)) return false
+        if (!pointTable.focusPoint(id)) {
+            pointHeader.searchText = ""; pointHeader.typeFilter = ""
+            if (!pointTable.focusPoint(id)) return false
+        }
         root.selectedPointId = id
         root.feedback = "已定位工程点位：" + pointTable.selectedPointName
         root.syncInspector()
         return true
+    }
+    function choosePoint(id) {
+        const key=String(id||"")
+        if (!key) {
+            // A filter can temporarily hide a typed point; preserve its real
+            // identity and Inspector instead of pretending an empty object tab.
+            if (root.hostShell && root.hostShell.typedSelection.resourceKind==="point"
+                    && root.selectedPointId
+                    && (root.projectTags||[]).some(function(t){return t.id===root.selectedPointId})) {
+                root.feedback="当前所选点位不在筛选结果；清除筛选可重新显示。"
+                return
+            }
+            root.focusPoint("")
+            return
+        }
+        const rows=(root.projectTags||[]).filter(function(t){return String(t.id||"")===key})
+        if(rows.length!==1)return
+        // Selecting within an explicit point document must match its typed
+        // session. In the collection (or explicit canvas binding context),
+        // selection remains subordinate and does not create extra editor tabs.
+        if(root.hostShell && root.hostShell.typedSelection.resourceKind==="point"
+                && root.hostShell.typedSelection.resourceId!==key
+                && !root.hostShell.activateObjectTabWithFocus("point",key,"tags",String(rows[0].name||"未命名点位"),"",true))
+            return
+        root.focusPoint(key)
     }
     // #1177 U4：接收 Shell 的隔离模拟预览开关（边界在顶栏角标统一标注）。
     property bool simulationPreviewEnabled: false
@@ -49,6 +77,10 @@ Rectangle {
     // 诊断面板默认折叠：让点表拿到足够高度显示真实数据 / 空态，不被底部遮挡。
     property bool showBindingHealth: false
     property string feedback: ""
+    property var pointConnections: []
+    function refreshPointConnections() {
+        pointConnections = projectDocumentController ? projectDocumentController.editingMeasurementConnections() : []
+    }
     function submitPoint(def) {
         if (!hostShell || !hostShell.projectReady) {
             feedback = "请先新建或打开工程"
@@ -153,18 +185,20 @@ Rectangle {
     // 工程事实变化（含成员连接/画面引用）即重算，避免统计滞后。
     Connections {
         target: (typeof projectDocumentController !== "undefined") ? projectDocumentController : null
-        function onEditingDocumentChanged() { root.computeHealth() }
+        function onEditingDocumentChanged() { root.computeHealth(); root.refreshPointConnections() }
         function onEditingRevisionChanged() { root.computeHealth() }
     }
     // 第四层上下文：投影点位工程的真实统计与健康度，不展示未经证实的现场值。
     function syncInspector() {
         if (!hostShell || typeof hostShell.setContextSelection !== "function") return
-        const point = (root.projectTags || []).find(function(t) { return String(t.id || "") === root.selectedPointId })
+        const matches = root.selectedPointId ? (root.projectTags || []).filter(function(t) { return String(t.id || "") === root.selectedPointId }) : []
+        const point = matches.length === 1 ? matches[0] : null
         if (point) {
             hostShell.setContextSelection("工程点位 · " + (point.name || ""), [
                 { label: "名称", value: String(point.name || "未命名") },
                 { label: "单位", value: String(point.unit || "未配置") },
                 { label: "数据类型", value: String(point.dataType || "未配置") },
+                { label: "成员连接", value: root.pointConnections.filter(function(c){return String((c.source||{}).pointId||"")===root.selectedPointId}).length + " 条（设计期）" },
                 { label: "边界", value: "设计期工程点位，非现场实时值。" }
             ])
             return
@@ -177,7 +211,7 @@ Rectangle {
         ])
     }
     onHealthSummaryChanged: root.syncInspector()
-    Component.onCompleted: { root.computeHealth(); root.refreshBindings(); root.restorePointBindingForm(); root.syncInspector() }
+    Component.onCompleted: { root.refreshPointConnections(); root.computeHealth(); root.refreshBindings(); root.restorePointBindingForm(); root.syncInspector() }
 
     // #1177 新建点位：本页只收集输入并发出意图，落盘由壳的「保存」命令经 C++ 权威完成。
     // 明确标注这是「设计态点位定义」，不冒充已连接设备/实时值。
@@ -255,7 +289,14 @@ Rectangle {
 
         // Header bar with operation buttons + filter
         PImp.HyImportHeaderBar {
+            id:pointHeader
             Layout.fillWidth: true
+            availableTypes: Array.from(new Set((root.projectTags || []).map(function(t){return String(t.dataType||"未配置")}))).sort()
+            canCreate:!!(root.hostShell&&root.hostShell.projectReady)
+            canReturn:!!(root.hostShell&&root.hostShell.dataWorkbenchContextMatches(root.hostShell.dataPointReturnTarget)
+                         && root.hostShell.typedSelection.resourceKind==="point"
+                         && root.hostShell.typedSelection.resourceId===root.hostShell.dataPointReturnTarget.pointId)
+            onReturnRequested:if(root.hostShell)root.hostShell.returnFromDataPoint()
             pointCount: (root.projectTags && typeof root.projectTags.length === "number")
                 ? root.projectTags.length : 0
             onNewPointRequested: {
@@ -290,17 +331,18 @@ Rectangle {
         // 证明跨页共享同一 objectId（library 插入 → canvas 编辑 → tags 绑定）。
         Rectangle {
             Layout.fillWidth: true
+            visible: root.selectedObjectId.length > 0
             radius: 10
             color: HyTokens.surfacePanel
             border.width: 1
             border.color: HyTokens.textSecondary
             Layout.preferredHeight: root.selectedObjectId.length > 0
-                ? 110 : Math.max(56, quickBindingBody.implicitHeight + 24)
+                ? 110 : Math.max(32, quickBindingBody.implicitHeight + 10)
 
             ColumnLayout {
                 id: quickBindingBody
                 anchors.fill: parent
-                anchors.margins: 12
+                anchors.margins: root.selectedObjectId.length > 0 ? 12 : 5
                 spacing: 6
 
                 Text {
@@ -460,7 +502,10 @@ Rectangle {
             Layout.minimumHeight: 140
             // #1177：点表展示工程真实点位定义，不再用硬编码 mock 冒充有数据。
             rows: root.projectTags
-            onPointSelected: function (id) { root.focusPoint(id) }
+            connectionRows:root.pointConnections
+            searchText:pointHeader.searchText
+            typeFilter:pointHeader.typeFilter
+            onPointSelected: function (id) { root.choosePoint(id) }
         }
     }
 }

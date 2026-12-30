@@ -24,15 +24,45 @@ Item {
     property string selectedConnectionId: ""
     property int contentHeightHint: 0
 
+    readonly property bool compactTable:root.width<=640
+    function memberColumn(kind) {
+        const w=Math.max(0,connectionList.width-16)
+        const remaining=Math.max(0,w-96)
+        return kind==="object"?remaining*0.31:kind==="point"?remaining*0.34:kind==="source"?remaining*0.35:96
+    }
+    function sessionContext() {
+        return {identity: root.shellRoot ? root.shellRoot.dataWorkbenchIdentity() : "",
+                expectedRevision: projectDocumentController.editingRevision}
+    }
+    function contextMatches(c) {
+        return root.shellRoot && root.shellRoot.dataWorkbenchContextMatches(c)
+            && projectDocumentController.editingRevision === c.expectedRevision
+    }
+    property string filterText: ""
+    property string resolutionFilter: ""
+    readonly property var visibleRows: root.connectionRows().filter(function(r) {
+        const q = root.filterText.trim().toLowerCase()
+        return (!root.selectedObjectId || r.objectId === root.selectedObjectId)
+            && (!root.selectedApplicationId || r.applicationId === root.selectedApplicationId)
+            && (!root.resolutionFilter || (root.resolutionFilter === "configured") === !!r.dataSourceId)
+            && (!q || [r.objectName,r.memberName,r.pointName,r.tagPath,r.dataSourceLabel]
+                .some(function(v){return String(v||"").toLowerCase().indexOf(q)>=0}))
+    })
+    onVisibleRowsChanged: {
+        if (root.selectedConnectionId && !root.visibleRows.some(function(r){return r.id===root.selectedConnectionId}))
+            root.selectedConnectionId=""
+    }
     function currentProjectIdentity() {
         const p = root.shellRoot && root.shellRoot.currentProject ? root.shellRoot.currentProject : ({})
         return String(p.projectId || "")
     }
     function selectedObject() {
-        return root.industrialObjects.find(function (o) { return o.id === root.selectedObjectId }) || null
+        const rows = root.industrialObjects.filter(function (o) { return root.selectedObjectId && o.id === root.selectedObjectId })
+        return rows.length === 1 ? rows[0] : null
     }
     function selectedApplication() {
-        return root.applications.find(function (a) { return a.id === root.selectedApplicationId }) || null
+        const rows = root.applications.filter(function (a) { return root.selectedApplicationId && a.id === root.selectedApplicationId })
+        return rows.length === 1 ? rows[0] : null
     }
     function selectedTypeFor(object) {
         if (!object) return null
@@ -65,6 +95,7 @@ Item {
         root.selectedMeasurementMembers = measures
         root.measurementDialogContext = {
             projectId: root.currentProjectIdentity(),
+            identity: root.shellRoot.dataWorkbenchIdentity(),
             applicationId: app.id,
             objectInstanceId: object.id,
             typeId: (object.typeRef || {}).id || "",
@@ -87,8 +118,7 @@ Item {
             root.measurementStatus = "关联失败：测量上下文缺失，请重新选择对象与成员"
             return
         }
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision
+        if (!root.contextMatches(c)
                 || c.memberIds.indexOf(member.id) < 0) {
             root.measurementStatus = "关联失败：工程或编辑已变更，请重新打开此对话框确认上下文"
             measurementDialog.close()
@@ -135,23 +165,24 @@ Item {
             const mid = ((c.target || {}).memberId) || ""
             const src = c.source || {}
             const pid = src.pointId || ""
-            let objectName = oid, memberName = mid, pointName = pid
+            let objectName = "对象未解析", memberName = "成员未解析", pointName = "点位未解析"
             const object = root.industrialObjects.find(function (o) { return o.id === oid })
-            if (object) objectName = object.name || oid
+            if (object) objectName = object.name || "未命名对象"
             const type = object ? root.selectedTypeFor(object) : null
             if (type) {
                 const m = (type.members || []).find(function (x) { return x.id === mid })
-                if (m) memberName = m.name || mid
+                if (m) memberName = m.name || "未命名成员"
             }
             const tag = tags.find(function (t) { return t.id === pid })
-            if (tag) pointName = tag.name || pid
+            if (tag) pointName = tag.name || "未命名点位"
             rows.push({
                 id: c.id || "", objectName: objectName, memberName: memberName,
                 pointName: pointName, pointId: pid, objectId: oid, memberId: mid,
+                applicationId: c.applicationInstanceId || "", unit: tag ? String(tag.unit || "") : "",
                 dataSourceId: src.dataSourceId || "",
-                dataSourceLabel: src.dataSourceId ? (sources[src.dataSourceId] || src.dataSourceId) : "",
+                dataSourceLabel: src.dataSourceId ? (sources[src.dataSourceId] || "数据源未解析") : "",
                 tagPath: src.tagPath || "", protocol: src.protocol || "",
-                resolution: c.resolution || "Unresolved"
+                resolution: c.resolution === "Unresolved" ? "未解析" : "设计态未核验"
             })
         }
         return rows
@@ -179,24 +210,25 @@ Item {
         }
         const draft = (typeof root.shellRoot.connectionEditDraft === "function")
             ? root.shellRoot.connectionEditDraft(row.id) : ({})
-        root.connectionEditContext = (draft && draft.context && draft.context.connectionId === row.id)
-            ? Object.assign({}, draft.context)
-            : {
+        const existing = draft && draft.context && draft.context.connectionId === row.id
+            && root.shellRoot.dataWorkbenchContextMatches(draft.context)
+        const stale = existing && !root.contextMatches(draft.context)
+        root.connectionEditContext = {
                 connectionId: row.id, projectId: root.currentProjectIdentity(),
+            identity: root.shellRoot.dataWorkbenchIdentity(),
                 expectedRevision: projectDocumentController.editingRevision,
-                pointName: row.pointName || ""
+                pointName: row.pointName || "", objectName:row.objectName || "", memberName:row.memberName || ""
             }
-        root.editingSourceId = draft && draft.sourceId ? String(draft.sourceId) : (row.dataSourceId || "")
-        root.editingTagPath = draft && draft.tagPath ? String(draft.tagPath) : (row.tagPath || "")
-        root.statusMessage = ""
+        root.editingSourceId = existing ? String(draft.sourceId || "") : (row.dataSourceId || "")
+        root.editingTagPath = existing ? String(draft.tagPath || "") : (row.tagPath || "")
+        root.statusMessage = stale ? "修订已变化：请核对当前连接与保留的草稿，再确认配置。" : ""
         connectionEditDialog.open()
     }
     function commitConnectionEdit() {
         if (!root.canEdit) { root.statusMessage = "当前工程只读，不能配置连接"; return }
         const c = root.connectionEditContext
         if (!c || !c.connectionId) return
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision) {
+        if (!root.contextMatches(c)) {
             root.statusMessage = "配置失败：工程或编辑已变更，请重新打开该连接"
             connectionEditDialog.close()
             return
@@ -223,6 +255,7 @@ Item {
         if (!root.canEdit || !row || !row.id || !root.shellRoot || !root.shellRoot.projectReady) return
         root.connectionRemoveContext = {
             connectionId: row.id, projectId: root.currentProjectIdentity(),
+            identity: root.shellRoot.dataWorkbenchIdentity(),
             expectedRevision: projectDocumentController.editingRevision,
             objectInstanceId: row.objectId || "",
             label: (row.objectName || "") + " · " + (row.memberName || ""),
@@ -240,8 +273,7 @@ Item {
         if (!root.canEdit) return
         const c = root.connectionRemoveContext || {}
         if (!c.connectionId || !c.hasSource) return
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision) {
+        if (!root.contextMatches(c)) {
             root.statusMessage = "解除失败：工程或编辑已变更，请重新选择该连接"
             connectionRemoveDialog.close()
             return
@@ -264,8 +296,7 @@ Item {
         if (!root.canEdit) { root.statusMessage = "当前工程只读，不能删除连接"; return }
         const c = root.connectionRemoveContext
         if (!c || !c.connectionId) return
-        if (root.currentProjectIdentity() !== c.projectId
-                || projectDocumentController.editingRevision !== c.expectedRevision) {
+        if (!root.contextMatches(c)) {
             root.statusMessage = "删除失败：工程或编辑已变更，请重新打开该连接"
             connectionRemoveDialog.close()
             return
@@ -320,6 +351,10 @@ Item {
         root.refreshConnections()
         connectionRemoveDialog.close()
     }
+    Connections {
+        target: projectDocumentController
+        function onEditingDocumentChanged() { root.refreshConnections() }
+    }
     function refreshConnections() {
         root.measurementConnections = projectDocumentController.editingMeasurementConnections()
     }
@@ -342,9 +377,11 @@ Item {
             root.statusMessage = "连接或所属应用、对象已失效，请重新选择。"
             return
         }
+        root.filterText = ""
+        root.resolutionFilter = ""
         root.selectedApplicationId = aid
         root.selectedObjectId = oid
-        const rows = root.connectionRows()
+        const rows = root.visibleRows
         const index = rows.findIndex(function(r) { return r.id === connectionId })
         if (index < 0) {
             root.selectedConnectionId = ""
@@ -357,117 +394,151 @@ Item {
         if (!focusOnly && root.canEdit) root.openConnectionEdit(rows[index])
     }
 
-    // ── 编辑器主体：对象/成员选择 + 连接表 ──
+    function chooseConnection(row) {
+        if (!row || !row.id || !row.objectId || !root.shellRoot) return false
+        root.selectedConnectionId = row.id
+        return root.shellRoot.activateObjectTabWithFocus("connection",row.id,"dataSources","",row.objectId,true)
+    }
+    function chooseCollection() {
+        if (root.shellRoot) root.shellRoot.activatePageWithSession("dataSources","collection")
+        root.selectedConnectionId=""
+    }
+
+    // Object and application filters govern the actual member table; editing is
+    // a single selected row operation, with the existing stable-ID commands.
     ColumnLayout {
         anchors.fill: parent
         spacing: HyTokens.spaceSm
-
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: HyTokens.spaceSm
+        Flow {
+            Layout.fillWidth:true; Layout.preferredHeight:implicitHeight; spacing:6
             ComboBox {
-                objectName: "memberEditorObjectCombo"
-                Layout.preferredWidth: 240
-                model: root.industrialObjects.map(function (o) { return { id: o.id, label: o.name || o.id } })
-                textRole: "label"; valueRole: "id"
-                currentIndex: {
-                    for (let i = 0; i < model.length; ++i)
-                        if (model[i].id === root.selectedObjectId) return i
-                    return -1
-                }
-                onActivated: function (index) {
-                    root.selectedObjectId = index >= 0 && index < model.length ? model[index].id : ""
-                }
+                objectName:"memberEditorObjectCombo"
+                width:Math.min(210,parent.width)
+                model:[{id:"",label:"全部对象"}].concat(root.industrialObjects.map(function(o){return {id:o.id,label:o.name||"未命名对象"}}))
+                textRole:"label"; valueRole:"id"
+                currentIndex:Math.max(0,model.findIndex(function(o){return o.id===root.selectedObjectId}))
+                onActivated:function(i){root.chooseCollection();root.selectedObjectId=model[i].id}
             }
             ComboBox {
-                objectName: "memberEditorApplicationCombo"
-                Layout.preferredWidth: 220
-                model: root.applications.map(function (a) { return { id: a.id, label: a.name || a.id } })
-                textRole: "label"; valueRole: "id"
-                currentIndex: {
-                    for (let i = 0; i < model.length; ++i)
-                        if (model[i].id === root.selectedApplicationId) return i
-                    return -1
-                }
-                onActivated: function (index) {
-                    root.selectedApplicationId = index >= 0 && index < model.length ? model[index].id : ""
-                }
+                objectName:"memberEditorApplicationCombo"
+                width:Math.min(210,parent.width)
+                model:[{id:"",label:"全部应用"}].concat(root.applications.map(function(o){return {id:o.id,label:o.name||"未命名应用"}}))
+                textRole:"label"; valueRole:"id"
+                currentIndex:Math.max(0,model.findIndex(function(o){return o.id===root.selectedApplicationId}))
+                onActivated:function(i){root.chooseCollection();root.selectedApplicationId=model[i].id}
             }
-            Button {
-                objectName: "memberEditorCreateButton"
-                text: "新增点位并建立连接"
-                enabled: root.canEdit
-                onClicked: root.openMeasurementDialog()
+            HyButton { objectName:"memberEditorCreateButton"; text:"新建成员连接"; enabled:root.canEdit&&!!root.selectedObjectId&&!!root.selectedApplicationId; onClicked:root.openMeasurementDialog() }
+        }
+        Flow {
+            Layout.fillWidth:true; Layout.preferredHeight:implicitHeight; spacing:6
+            TextField { objectName:"memberSearchField"; width:Math.min(220,parent.width); placeholderText:"搜索对象 / 成员 / 点位"; text:root.filterText; onTextEdited:root.filterText=text }
+            ComboBox {
+                objectName:"memberStatusFilter"; width:Math.min(150,parent.width)
+                model:[{key:"",label:"全部来源"},{key:"configured",label:"已配置定义"},{key:"unconfigured",label:"未配置来源"}]
+                textRole:"label"; valueRole:"key"
+                currentIndex:Math.max(0,model.findIndex(function(m){return m.key===root.resolutionFilter}))
+                onActivated:function(i){root.resolutionFilter=model[i].key}
+            }
+            HyButton { objectName:"editConnectionButton"; text:"配置所选"; variant:"secondary"; enabled:root.canEdit&&!!root.selectedConnectionId
+                onClicked:root.openConnectionEdit(root.visibleRows.find(function(r){return r.id===root.selectedConnectionId})) }
+            HyButton { objectName:"removeConnectionButton"; text:"解除 / 删除"; variant:"ghost"; enabled:root.canEdit&&!!root.selectedConnectionId
+                onClicked:root.openConnectionRemove(root.visibleRows.find(function(r){return r.id===root.selectedConnectionId})) }
+            HyButton { objectName:"memberPointSelectionButton"; text:"定位点位"; variant:"ghost"; enabled:!!root.selectedConnectionId
+                onClicked:{
+                    const row=root.visibleRows.find(function(r){return r.id===root.selectedConnectionId})
+                    if(row&&row.pointId)root.shellRoot.openDataWorkbenchPoint(row.pointId,row.pointName,"connection",row.id,row.objectId)
+                }
             }
         }
-
+        Text { Layout.fillWidth:true; text:root.statusMessage; visible:root.statusMessage.length>0; color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeBody; wrapMode:Text.WordWrap }
+        Rectangle {
+            Layout.fillWidth:true; Layout.fillHeight:true
+            border.color:HyTokens.borderSubtle; color:HyTokens.surfacePanel; clip:true
+            ColumnLayout {
+                anchors.fill:parent; anchors.margins:1; spacing:0
+                Row {
+                    Layout.fillWidth:true; Layout.leftMargin:8; Layout.preferredHeight:32; visible:!root.compactTable
+                    Cell { width:root.memberColumn("object"); height:32; text:"对象 / 成员"; heading:true }
+                    Cell { width:root.memberColumn("point"); height:32; text:"工程点位"; heading:true }
+                    Cell { width:root.memberColumn("source"); height:32; text:"采集定义 / 路径"; heading:true }
+                    Cell { width:root.memberColumn("state"); height:32; text:"状态"; heading:true }
+                }
+                Cell {Layout.fillWidth:true;Layout.preferredHeight:32;visible:root.compactTable;text:"对象 · 成员 / 点位";heading:true}
+                ListView {
+                    id:connectionList
+                    objectName:"memberEditorConnectionList"
+                    Layout.fillWidth:true; Layout.fillHeight:true; clip:true
+                    model:root.visibleRows; ScrollBar.vertical:ScrollBar{}
+                    delegate: ItemDelegate {
+                        id:cr
+                        required property var modelData
+                        required property int index
+                        width:ListView.view.width; height:root.compactTable?64:48
+                        leftPadding:8;rightPadding:8;topPadding:0;bottomPadding:0
+                        objectName:"memberConnectionRow"
+                        highlighted:root.selectedConnectionId===modelData.id
+                        onClicked:root.chooseConnection(modelData)
+                        onDoubleClicked:{root.chooseConnection(modelData);root.openConnectionEdit(modelData)}
+                        background:Rectangle {
+                            color:cr.highlighted?HyTokens.selectionBackground:cr.hovered||cr.index%2?HyTokens.surfacePanelAlt:HyTokens.surfacePanel
+                            border.color:cr.activeFocus?HyTokens.brandPrimary:"transparent"
+                        }
+                        contentItem:Item {
+                            Row {
+                                anchors.fill:parent; visible:!root.compactTable
+                                Column {
+                                    width:root.memberColumn("object"); spacing:1; anchors.verticalCenter:parent.verticalCenter
+                                    Cell {width:parent.width;height:20;text:cr.modelData.objectName;chosen:cr.highlighted}
+                                    Cell {width:parent.width;height:20;text:cr.modelData.memberName;chosen:cr.highlighted;secondary:true}
+                                }
+                                Column {
+                                    width:root.memberColumn("point"); spacing:1; anchors.verticalCenter:parent.verticalCenter
+                                    Cell {width:parent.width;height:20;text:cr.modelData.pointName;chosen:cr.highlighted}
+                                    Cell {width:parent.width;height:20;text:cr.modelData.unit||"单位未配置";chosen:cr.highlighted;secondary:true}
+                                }
+                                Column {
+                                    width:root.memberColumn("source"); spacing:1; anchors.verticalCenter:parent.verticalCenter
+                                    Cell {width:parent.width;height:20;text:cr.modelData.dataSourceLabel||"未配置";chosen:cr.highlighted}
+                                    Cell {width:parent.width;height:20;text:cr.modelData.tagPath||"—";chosen:cr.highlighted;secondary:true}
+                                }
+                                Cell {width:root.memberColumn("state");height:parent.height;text:cr.modelData.resolution;chosen:cr.highlighted}
+                            }
+                            Column {
+                                anchors.fill:parent;anchors.topMargin:4;spacing:1;visible:root.compactTable
+                                Cell {width:parent.width;height:18;text:cr.modelData.objectName+" · "+cr.modelData.memberName;chosen:cr.highlighted}
+                                Cell {width:parent.width;height:18;text:cr.modelData.pointName;chosen:cr.highlighted}
+                                Cell {width:parent.width;height:18;text:(cr.modelData.dataSourceLabel||"未配置来源")+" · "+cr.modelData.resolution;chosen:cr.highlighted;secondary:true}
+                            }
+                        }
+                    }
+                    Label { anchors.centerIn:parent; visible:connectionList.count===0; text:"未找到符合条件的成员连接"; color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeBody }
+                }
+            }
+        }
         Text {
-            Layout.fillWidth: true
-            text: root.statusMessage
-            visible: root.statusMessage.length > 0
-            color: HyTokens.textSecondary
-            font.family: HyTokens.fontFamily; font.pixelSize: HyTokens.fontSizeCaption
-            wrapMode: Text.WordWrap
-        }
-
-        ListView {
-            id: connectionList
-            objectName: "memberEditorConnectionList"
-            Layout.fillWidth: true; Layout.fillHeight: true
-            clip: true
-            model: root.connectionRows()
-            delegate: Rectangle {
-                required property var modelData
-                width: ListView.view.width
-                implicitHeight: 58
-                radius: HyTokens.radiusSm
-                color: root.selectedConnectionId === modelData.id ? HyTokens.selectionBackground : HyTokens.surfacePanelAlt
-                border.width: root.selectedConnectionId === modelData.id ? HyTokens.borderWidthStrong : HyTokens.borderWidthDefault
-                border.color: root.selectedConnectionId === modelData.id ? HyTokens.brandPrimary : HyTokens.borderSubtle
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: HyTokens.spaceSm; anchors.rightMargin: HyTokens.spaceSm
-                    ColumnLayout {
-                        Layout.fillWidth: true; spacing: 2
-                        Label {
-                            Layout.fillWidth: true
-                            text: modelData.objectName + " · " + modelData.memberName + "  ← 点位「" + modelData.pointName + "」"
-                            color: HyTokens.selectedForeground(root.selectedConnectionId === modelData.id, HyTokens.textPrimary); font.pixelSize: HyTokens.fontSizeBody; font.bold: true
-                            elide: Text.ElideRight
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: "设计期采集：" + (modelData.dataSourceLabel || "未配置")
-                                + (modelData.tagPath ? (" / 路径 " + modelData.tagPath) : "")
-                                + "  ·  " + modelData.resolution + "  ·  非运行映射"
-                            color: HyTokens.selectedForeground(root.selectedConnectionId === modelData.id, HyTokens.textSecondary); font.pixelSize: HyTokens.fontSizeCaption
-                            elide: Text.ElideRight
-                        }
-                    }
-                    Button {
-                        objectName: "editConnectionButton"
-                        text: "配置MQTT来源"
-                        font.pixelSize: 10
-                        enabled: root.canEdit
-                        onClicked: root.openConnectionEdit(modelData)
-                    }
-                    Button {
-                        objectName: "removeConnectionButton"
-                        text: "解除 / 删除"
-                        font.pixelSize: 10
-                        enabled: root.canEdit
-                        onClicked: root.openConnectionRemove(modelData)
-                    }
-                }
+            Layout.fillWidth:true; wrapMode:Text.WordWrap
+            text:{
+                const r=root.visibleRows.find(function(row){return row.id===root.selectedConnectionId})
+                return r? r.objectName+" · "+r.memberName+" → "+r.pointName+" · "+(r.dataSourceLabel||"未配置来源")+(r.tagPath?" / "+r.tagPath:"")+" · 无现场观测"
+                    : root.visibleRows.length+" 条成员连接 · 仅工程设计，未验证现场连接"
             }
+            color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeBody
         }
+    }
+    component Cell: Text {
+        property bool heading:false
+        property bool chosen:false
+        property bool secondary:false
+        color:HyTokens.selectedForeground(chosen,heading||secondary?HyTokens.textSecondary:HyTokens.textPrimary)
+        font.family:HyTokens.fontFamily; font.pixelSize:HyTokens.fontSizeBody; font.bold:heading
+        elide:Text.ElideRight; verticalAlignment:Text.AlignVCenter; leftPadding:4
     }
 
     Dialog {
         id: measurementDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: 510; modal: true
+        width: Math.min(510, parent.width-24); modal: true
         title: "关联工业对象测量成员"
         standardButtons: Dialog.Cancel
         ColumnLayout {
@@ -516,12 +587,13 @@ Item {
         id: connectionEditDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: 460; modal: true
+        width: Math.min(460, parent.width-24); modal: true
         title: "配置 MQTT 数据来源"
         standardButtons: Dialog.Cancel
         onRejected: {
             const cid = String(root.connectionEditContext.connectionId || "")
-            if (cid && root.shellRoot) root.shellRoot.clearConnectionEditDraft(cid)
+            if (cid && root.shellRoot && root.shellRoot.dataWorkbenchContextMatches(root.connectionEditContext))
+                root.shellRoot.clearConnectionEditDraft(cid)
             root.connectionEditContext = ({})
             root.editingSourceId = ""
             root.editingTagPath = ""
@@ -536,7 +608,7 @@ Item {
             }
             Text {
                 Layout.fillWidth: true
-                text: "工程点位：" + (root.connectionEditContext.pointName || "")
+                text: [root.connectionEditContext.objectName,root.connectionEditContext.memberName,root.connectionEditContext.pointName].filter(function(v){return !!v}).join(" · ")
                 color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption
             }
             ComboBox {
@@ -559,6 +631,7 @@ Item {
                 text: root.editingTagPath
                 onTextEdited: root.editingTagPath = text
             }
+            Text { Layout.fillWidth:true; visible:root.statusMessage.length>0; text:root.statusMessage; color:HyTokens.textSecondary; wrapMode:Text.WordWrap }
             Button {
                 objectName: "commitConnectionEditButton"
                 text: "确认配置"
@@ -572,7 +645,7 @@ Item {
         id: connectionRemoveDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: 460; modal: true
+        width: Math.min(460, parent.width-24); modal: true
         title: "成员连接操作"
         standardButtons: Dialog.Cancel
         ColumnLayout {

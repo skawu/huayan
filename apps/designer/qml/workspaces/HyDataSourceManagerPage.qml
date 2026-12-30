@@ -1,9 +1,7 @@
 pragma ComponentBehavior: Bound
 
-// dataSources 数据源管理（#1177 第一阶段：目的建设页面）
-// 职责：配置外部数据源连接定义——Designer 不直接控制现场设备（IA 基线）。
-// 交互：真实工程数据源的新增、编辑、删除，保存后重开可恢复。
-// Designer 只编辑连接定义，不进行现场连接或管理设备凭据。
+// Formal data engineering workbench. Drafts are session-local; the existing
+// ProjectDocumentController batch preview/commit is the only mutation authority.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -13,590 +11,495 @@ import "../components"
 Rectangle {
     id: root
     color: HyTokens.surfacePanel
-
-    // Display projection of the active ProjectDocument editing authority.
-    // Mutations are dispatched to the shell; this page owns no durable source list.
+    objectName: "dataEngineeringWorkbench"
     property var hostShell: null
     property var projectDataSources: []
-    property string feedback: ""
-    property string pendingDeleteSourceId: ""
+    property bool readOnly: false
+    property bool simulationPreviewEnabled: false
     readonly property bool hasProject: !!(hostShell && hostShell.projectReady)
     readonly property bool canEdit: hasProject && !readOnly
-    property var sources: []
-    readonly property var normalizedSources: (root.projectDataSources || []).map(function (d) {
-        const cfg = (d && d.config) || {}
-        const protoLabel = {
-            mock: "模拟", static: "静态", modbusTcp: "Modbus TCP",
-            modbusRtu: "Modbus RTU", mqtt: "MQTT", opcua: "OPC UA"
-        }
-        const type = d ? d.type : ""
-        return {
-            id: (d && d.id) || "",
-            name: (d && d.label) || (d && d.id) || "数据源",
-            protocol: protoLabel[type] || (type || "未知"),
-            host: (cfg.host !== undefined ? cfg.host : (cfg.endpoint !== undefined ? cfg.endpoint : "")),
-            port: (typeof cfg.port === "number") ? cfg.port : 0,
-            credential: "由 Adapter 安全管理",
-            // #1177 U4 边界：enabled 仅表示数据源已启用，不等于已建立真实连接；
-            // 真实连接态须由 Adapter 验证后才可标“已连接”，原型不模拟连接测试。
-            status: (d && d.enabled) ? "enabled" : "disabled",
-            description: (d && d.tagMappings && d.tagMappings.length)
-                ? ("绑定 " + d.tagMappings.length + " 个 tag 映射") : "无 tag 映射"
-        }
-    })
-    onProjectDataSourcesChanged: { root.sources = root.normalizedSources; root.syncInspector() }
-    Component.onCompleted: {
-        root.sources = root.normalizedSources
-        root.syncInspector()
-        if (root.hostShell) root.hostShell.consumeConnectionFocus(root)
-    }
-    property string selectedId: sources.length > 0 ? sources[0].id : ""
-    // 数据工作区三类配置集中入口：数据源 / 工程点位 / 成员连接（真实编辑入口，不制造假配置）。
+    property string selectedId: ""
     property string dataSection: "sources"
+    property string feedback: ""
+    property string filterText: ""
+    onFilterTextChanged: root.remember()
+    property var stagedChanges: []
+    property var batchPreview: ({})
+    property var previewContext: ({})
+    property bool reviewingBatch: false
+    property bool restoringState: false
+    property string sourceFormId: ""
+    property bool sourceFormNewDefinition: false
+    property var sourceFormContext: ({})
+    readonly property string sessionIdentity: hostShell ? hostShell.dataWorkbenchIdentity() : ""
+    readonly property var protocols: [
+        {key:"mqtt", label:"MQTT"}, {key:"modbusTcp", label:"Modbus TCP"},
+        {key:"modbusRtu", label:"Modbus RTU"}, {key:"opcua", label:"OPC UA"},
+        {key:"mock", label:"模拟"}, {key:"static", label:"静态"}
+    ]
+    function protocolLabel(type) {
+        const r = protocols.find(function(p) { return p.key === type })
+        return r ? r.label : "未识别"
+    }
+    readonly property bool compactTable: root.width <= 565
+    function sourceColumn(kind) {
+        const w = Math.max(0, sourceList.width - 16)
+        const flex = Math.max(0, w - 298)
+        return kind === "name" ? flex*0.48 : kind === "host" ? flex*0.52
+            : kind === "protocol" ? 90 : kind === "state" ? 136 : 72
+    }
+    function sourceName(id) {
+        const row = sourceById(id)
+        return row ? String(row.label || "未命名数据源") : "未解析的数据源"
+    }
+    function sourceById(id) {
+        if (!id) return null
+        const rows = (root.projectDataSources || []).filter(function(s) { return String(s.id || "") === id })
+        return rows.length === 1 ? rows[0] : null
+    }
+    function selectedSource() { return root.sourceById(root.selectedId) }
+    readonly property var sources: (root.projectDataSources || []).filter(function (d) {
+        const q = root.filterText.trim().toLowerCase()
+        return !q || [d.label, root.protocolLabel(d.type), (d.config || {}).host]
+            .some(function(v) { return String(v || "").toLowerCase().indexOf(q) >= 0 })
+    })
+    readonly property var previewImpacts: (root.batchPreview.impacts || []).slice().sort(function(a,b) {
+        const blocked=String(root.batchPreview.sourceId||"")
+        return Number(b.sourceId===blocked)-Number(a.sourceId===blocked)
+    })
+    readonly property bool previewCurrent: hasProject && !!previewContext.identity
+        && hostShell.dataWorkbenchContextMatches(previewContext)
+        && projectDocumentController.editingRevision === previewContext.revision
+    function remember() {
+        if (root.restoringState || !root.hostShell || !root.hasProject) return
+        root.hostShell.storeSourceWorkbenchState({
+            identity: root.sessionIdentity, selectedId: root.selectedId, filterText:root.filterText,
+            changes: root.stagedChanges, preview: root.batchPreview,
+            context: root.previewContext, reviewing: root.reviewingBatch
+        })
+    }
+    function restoreState() {
+        if (!hostShell) return
+        root.restoringState = true
+        const st = hostShell.sourceWorkbenchState()
+        root.filterText = String(st.filterText || "")
+        root.stagedChanges = st.changes || []
+        root.batchPreview = st.preview || ({})
+        root.previewContext = st.context || ({})
+        root.reviewingBatch = !!st.reviewing
+        root.selectedId = root.sourceById(String(st.selectedId || "")) ? String(st.selectedId) : ""
+        root.restoringState = false
+        root.syncInspector()
+    }
+    onSessionIdentityChanged: {
+        root.sourceFormContext = ({})
+        if (sourceForm.opened) sourceForm.close()
+        root.restoreState()
+    }
+    Component.onCompleted: {
+        root.restoreState()
+        if (hostShell) hostShell.consumeConnectionFocus(root)
+    }
     Connections {
         target: root.hostShell
         enabled: !!root.hostShell
         function onPendingConnectionFocusChanged() { root.hostShell.consumeConnectionFocus(root) }
     }
-
-    // 把数据工作区当前选择的真实工程事实投影到 Shell 全局上下文检查器（第四层）。
+    onSelectedIdChanged: {
+        if (root.selectedId && !root.sourceById(root.selectedId)) root.selectedId = ""
+        if (root.selectedId) root.dataSection = "sources"
+        root.syncInspector()
+        if (root.selectedId) root.remember()
+    }
+    onProjectDataSourcesChanged: root.syncInspector()
+    onDataSectionChanged: root.syncInspector()
     function syncInspector() {
         if (!hostShell || typeof hostShell.setContextSelection !== "function") return
-        if (root.dataSection === "sources") {
-            const s = root.selectedSource()
-            if (s) {
-                hostShell.setContextSelection(s.name, [
-                    { label: "协议", value: s.protocol },
-                    { label: "主机 / 端口", value: String(s.host || "") + (s.port ? (":" + s.port) : "") },
-                    { label: "定义状态", value: root.statusLabel(s.status) },
-                    { label: "映射", value: s.description }
-                ])
-                return
-            }
-            // 无数据源选择时清空失效上下文，禁止落入其它分区的错误标题。
-            hostShell.clearContextSelection()
-            return
-        }
-        // 分区说明不是对象事实：点位/连接段没有具体选择时一律清空上下文，第四层收起。
-        hostShell.clearContextSelection()
+        const s = root.selectedSource()
+        if (root.dataSection !== "sources" || !s) { hostShell.clearContextSelection(); return }
+        const cfg = s.config || {}
+        hostShell.setContextSelection(String(s.label || "未命名数据源"), [
+            {label:"协议", value:root.protocolLabel(s.type)},
+            {label:"定义地址", value:String(cfg.host || cfg.endpoint || "未配置") + (cfg.port ? ":" + cfg.port : "")},
+            {label:"定义状态", value:s.enabled === true ? "启用 · 未验证连接" : "未启用"},
+            {label:"运行边界", value:"仅工程定义；无现场观测"}
+        ])
     }
-    onSelectedIdChanged: root.syncInspector()
-    onDataSectionChanged: root.syncInspector()
-    property bool readOnly: false
-    property bool simulationPreviewEnabled: true
-    function protocolType(value) {
-        const mapping = {
-            "MQTT": "mqtt", "Modbus TCP": "modbusTcp",
-            "Modbus RTU": "modbusRtu", "OPC UA": "opcua",
-            "模拟": "mock", "静态": "static"
-        }
-        return mapping[String(value).trim()] || String(value).trim()
+    function contextNow() { return {identity:root.sessionIdentity, revision:projectDocumentController.editingRevision} }
+    function draftFor(id, field) {
+        return root.stagedChanges.find(function(c) { return c.sourceId === id && c.field === field })
     }
+    function rawField(source, field) {
+        if (!source) return undefined
+        if (field === "config.host") return (source.config || {}).host
+        if (field === "config.port") return (source.config || {}).port
+        return source[field]
+    }
+    function draftValue(source, field) {
+        const row = root.draftFor(source.id, field)
+        return row ? row.value : root.rawField(source, field)
+    }
+    function pendingRemove(id) {
+        return root.stagedChanges.some(function(c) { return c.sourceId === id && c.operation === "remove" })
+    }
+    function stagedCount(id) { return root.stagedChanges.filter(function(c) { return c.sourceId === id }).length }
+    function invalidatePreview() {
+        root.batchPreview = ({})
+        root.previewContext = ({})
+        root.reviewingBatch = false
+        root.remember()
+    }
+    // Stage a single allowed field without touching the engineering document.
+    // Compatibility name retained for existing callers, but now explicit preview/commit is required.
     function updateField(id, field, value) {
-        if (!canEdit || !hostShell) return false
-        const ok = hostShell.updateProjectDataSource(id, field, value)
-        feedback = ok ? "数据源已修改，请保存工程" : (hostShell.statusMessage || "数据源修改被拒绝")
-        return ok
+        if (!canEdit || !root.sourceById(id) || root.pendingRemove(id)) return false
+        if (["label","type","config.host","config.port","enabled"].indexOf(field) < 0) return false
+        const old = root.rawField(root.sourceById(id), field)
+        let edits = root.stagedChanges.filter(function(c) { return !(c.sourceId === id && c.field === field) })
+        if (String(old === undefined ? "" : old) !== String(value))
+            edits.push({sourceId:id, field:field, value:value})
+        root.stagedChanges = edits
+        root.invalidatePreview()
+        root.feedback = "草稿已暂存；尚未修改工程"
+        return true
     }
-
-    // 只表达 Designer 权威已知状态；连接/质量/新鲜度属于 Adapter/Runtime，
-    // 本工作区绝不显示"已连接/未连接/错误"等未验证的运行态。
-    readonly property var statusMeta: ({
-        "enabled": { label: "已启用（未验证连接）", color: HyTokens.textSecondary },
-        "disabled": { label: "未启用", color: HyTokens.textSecondary }
-    })
-
-    function selectedSource() {
-        for (let i = 0; i < sources.length; ++i) {
-            if (sources[i].id === selectedId) return sources[i]
-        }
-        return null
-    }
-    function addSource() {
-        if (!canEdit || !hostShell) return ""
-        const source = hostShell.createProjectDataSource()
-        if (source && source.id) {
-            selectedId = source.id
-            feedback = "已新增连接定义，请配置后保存工程"
-            return source.id
-        }
-        feedback = hostShell.statusMessage || "新增数据源失败"
-        return ""
+    function discardSelectedDraft() {
+        if (!root.selectedId) return
+        root.stagedChanges = root.stagedChanges.filter(function(c) { return c.sourceId !== root.selectedId })
+        root.invalidatePreview()
+        root.feedback = "已撤销所选数据源的未应用操作"
     }
     function removeSource(sourceId) {
-        if (!canEdit || !hostShell) return false
-        const removed = hostShell.deleteProjectDataSource(sourceId)
-        feedback = removed ? "已删除连接定义，请保存工程"
-            : (hostShell.statusMessage || "删除数据源失败")
-        if (removed && selectedId === sourceId)
-            selectedId = sources.length ? sources[0].id : ""
-        return removed
+        if (!root.canEdit || !root.sourceById(sourceId)) return false
+        if (root.stagedCount(sourceId)) {
+            root.feedback = "所选源已有未应用操作，请先撤销该源草稿，再暂存删除"
+            return false
+        }
+        root.stagedChanges = root.stagedChanges.concat([{sourceId:sourceId, operation:"remove"}])
+        root.invalidatePreview()
+        root.feedback = "删除已暂存；须预览引用影响后确认，未删除实际定义"
+        return true
     }
-    function statusLabel(s) { return statusMeta[s] ? statusMeta[s].label : s }
-    function statusColor(s) { return statusMeta[s] ? statusMeta[s].color : HyTokens.textSecondary }
-
-    function refreshConnectionEditor() {
-        if (memberConnectionEditor && typeof memberConnectionEditor.refreshConnections === "function")
-            memberConnectionEditor.refreshConnections()
+    function addSource() {
+        if (!root.canEdit || !hostShell) return ""
+        if (root.stagedChanges.length) {
+            root.feedback = "请先应用或撤销当前批次，再新增独立未启用定义"
+            return ""
+        }
+        const created = root.hostShell.createProjectDataSource()
+        if (created && created.id) {
+            root.selectSource(created.id)
+            root.feedback = "已新增未启用定义；编辑配置需另行预览与应用"
+            root.openSourceForm(true)
+            return created.id
+        }
+        root.feedback = "新增数据源失败"
+        return ""
     }
+    function previewChanges() {
+        if (!canEdit || !root.stagedChanges.length || !projectDocumentController.hasEditingSession) return false
+        root.previewContext = root.contextNow()
+        root.batchPreview = projectDocumentController.previewEditingDataSourceChanges(root.stagedChanges, root.previewContext.revision)
+        root.reviewingBatch = true
+        root.feedback = root.batchPreview.ok ? "已生成权威预览，工程未修改"
+            : String(root.batchPreview.message || "预览被拒绝，工程未修改")
+        root.remember()
+        return !!root.batchPreview.ok
+    }
+    function confirmBatch() {
+        if (!root.canEdit || !root.batchPreview.ok || !root.previewCurrent) {
+            root.feedback = "预览已失效或被拒绝；请重新预览，工程未修改"
+            return false
+        }
+        const result = root.hostShell.commitDataSourceWorkbench(root.stagedChanges, root.previewContext)
+        if (!result.ok) {
+            root.feedback = String(result.message || "批量修改被拒绝")
+            root.batchPreview = result
+            root.remember()
+            return false
+        }
+        root.stagedChanges = []
+        root.invalidatePreview()
+        const oldId = root.selectedId
+        if (!root.sourceById(oldId)) {
+            if(oldId)root.hostShell.closeObjectTab(root.hostShell.objectTabKey("dataSource",oldId,"dataSources",""))
+            root.selectedId = ""
+        } else root.selectSource(oldId)
+        root.feedback = result.changed ? "批量修改已应用；请保存工程" : "没有实际变更"
+        root.remember()
+        return true
+    }
+    function fieldName(field) {
+        return ({"label":"名称","type":"协议","config.host":"主机","config.port":"端口","enabled":"定义状态"})[field] || "字段"
+    }
+    function previewValue(field, value) {
+        if (value === undefined || value === null) return "—"
+        if (field === "type") return root.protocolLabel(value)
+        if (field === "enabled") return value === true ? "启用" : "未启用"
+        return String(value)
+    }
+    function impactPointName(impact) {
+        const rows = (root.hostShell.projectTags || []).filter(function(t) { return String(t.id || "") === String(impact.pointId || "") })
+        return rows.length === 1 ? String(rows[0].name || "未命名点位") : "点位未解析"
+    }
+    function impactObjectName(impact) {
+        const rows = projectDocumentController.editingObjectInstances().filter(function(o) {
+            return String(o.id || "") === String(impact.objectInstanceId || "")
+        })
+        return rows.length === 1 ? String(rows[0].name || "未命名对象") : ""
+    }
+    function impactMemberName(impact) {
+        const object = projectDocumentController.editingObjectInstances().find(function(o){return o.id===impact.objectInstanceId})
+        if (!object) return ""
+        const tr = object.typeRef || {}
+        const type = projectDocumentController.editingObjectTypes().find(function(t){return t.id===tr.id && String(t.version)===String(tr.version)})
+        const member = type && (type.members || []).find(function(m){return m.id===impact.memberId})
+        return member ? String(member.name || "未命名成员") : ""
+    }
+    function impactPageName(impact) {
+        const pages = root.hostShell.realProjectPages || []
+        const page = pages.find(function(p) { return p.id === impact.pageId })
+        return page ? String(page.label || page.name || page.title || "未命名画面") : "画面未解析"
+    }
+    function impactText(impact) {
+        const source = root.sourceName(impact.sourceId)
+        const point = root.impactPointName(impact)
+        const object = root.impactObjectName(impact)
+        const member = root.impactMemberName(impact)
+        const screen = impact.pageId ? root.impactPageName(impact) : ""
+        return [source, point, object, member, screen, impact.targetProperty || ""].filter(function(v){return !!v}).join(" · ")
+    }
+    function locateImpact(impact, kind) {
+        if (!root.previewCurrent || !root.hostShell) return
+        root.remember()
+        if (kind === "point" && impact.pointId)
+            root.hostShell.openDataWorkbenchPoint(impact.pointId, root.impactPointName(impact), "source", "", "")
+        else if (kind === "member" && impact.connectionId && impact.objectInstanceId)
+            root.hostShell.activateObjectTabWithFocus("connection", impact.connectionId, "dataSources", "", impact.objectInstanceId, true)
+        else if (kind === "canvas" && impact.pageId && impact.objectId)
+            root.hostShell.navigateTo("screen.canvas", {screenId:impact.pageId, widgetId:impact.objectId})
+    }
+    function openSourceForm(newDefinition) {
+        root.sourceFormNewDefinition = newDefinition === true
+        const row = root.selectedSource()
+        if (!canEdit || !row || root.pendingRemove(row.id)) return
+        root.sourceFormId = row.id
+        root.sourceFormContext = root.contextNow()
+        sourceLabel.text = String(root.draftValue(row,"label") || "")
+        sourceHost.text = String(root.draftValue(row,"config.host") || "")
+        sourcePort.text = String(root.draftValue(row,"config.port") || "")
+        sourceProtocol.currentIndex = root.protocols.findIndex(function(p) {return p.key === root.draftValue(row,"type")})
+        sourceEnabled.checked = root.draftValue(row,"enabled") === true
+        sourceForm.open()
+    }
+    function stageForm() {
+        const row = root.sourceById(root.sourceFormId)
+        if (!root.canEdit || !row || !root.hostShell.dataWorkbenchContextMatches(root.sourceFormContext)
+                || projectDocumentController.editingRevision !== root.sourceFormContext.revision) {
+            root.feedback = "工程或连接定义已变化，请重新打开编辑"
+            sourceForm.close()
+            return
+        }
+        const fields = [
+            ["label",sourceLabel.text], ["config.host",sourceHost.text],
+            ["config.port",sourcePort.text], ["enabled",sourceEnabled.checked]
+        ]
+        if (sourceProtocol.currentIndex >= 0) fields.push(["type",root.protocols[sourceProtocol.currentIndex].key])
+        for (const item of fields) root.updateField(row.id,item[0],item[1])
+        sourceForm.close()
+    }
+    function refreshConnectionEditor() { memberConnectionEditor.refreshConnections() }
     function focusConnection(connectionId, objectId, focusOnly) {
         root.dataSection = "connections"
         if (objectId && hostShell) hostShell.selectedIndustrialObjectId = objectId
-        if (memberConnectionEditor)
-            Qt.callLater(function () { memberConnectionEditor.focusObject(objectId, connectionId, focusOnly) })
+        Qt.callLater(function() { memberConnectionEditor.focusObject(objectId, connectionId, focusOnly) })
     }
-    function connectionRows() {
-        const rows = []
-        const doc = (typeof projectDocumentController !== "undefined" && projectDocumentController)
-            ? (projectDocumentController.editingDocument || {}) : {}
-        const tags = ((doc.project || {}).tags) || []
-        const conns = (typeof projectDocumentController !== "undefined" && projectDocumentController)
-            ? projectDocumentController.editingMeasurementConnections() : []
-        for (const c of conns) {
-            const src = c.source || {}
-            let pointName = src.pointId || ""
-            for (const t of tags) if (t.id === src.pointId) { pointName = t.name || pointName; break }
-            rows.push({ id: c.id || "", pointName: pointName, tagPath: src.tagPath || "",
-                        dataSourceId: src.dataSourceId || "" })
-        }
-        return rows
+    function connectionRows() { return memberConnectionEditor.connectionRows() }
+    function focusDataSource(id) {
+        if (!root.sourceById(id)) return false
+        root.dataSection="sources"
+        root.selectedId=id
+        root.syncInspector()
+        return true
+    }
+    function selectSource(id) {
+        if (!root.focusDataSource(id)) return false
+        if (root.hostShell)
+            root.hostShell.activateObjectTabWithFocus("dataSource",id,"dataSources",root.sourceName(id),"",true)
+        return true
+    }
+    function openSources() {
+        root.dataSection = "sources"
+        const st = hostShell ? hostShell.sourceWorkbenchState() : ({})
+        const id = root.selectedId || String(st.selectedId || "")
+        if (root.sourceById(id)) root.selectSource(id)
+        else if (hostShell) hostShell.activatePageWithSession("dataSources","collection")
+        root.syncInspector()
+    }
+    function openMemberCollection() {
+        root.remember()
+        if(root.hostShell)root.hostShell.activatePageWithSession("dataSources","collection")
+        root.dataSection="connections"
+        memberConnectionEditor.selectedConnectionId=""
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyTokens.spaceMd + 6
-        spacing: HyTokens.spaceMd
-
-        // ── 页头 ────────────────────────────────────────────────────────
+        anchors.margins: HyTokens.spaceMd
+        spacing: HyTokens.spaceSm
         RowLayout {
             Layout.fillWidth: true
-            spacing: HyTokens.spaceMd
-
-            Button { text: "数据源"; highlighted: root.dataSection === "sources"; onClicked: root.dataSection = "sources" }
-            Button { text: "工程点位"; highlighted: root.dataSection === "tags"; onClicked: root.dataSection = "tags" }
-            Button { text: "成员连接"; highlighted: root.dataSection === "connections"; onClicked: root.dataSection = "connections" }
-
-            ColumnLayout {
+            Text {
                 Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    text: "数据源管理"
-                    color: HyTokens.textPrimary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: 18
-                    font.bold: true
-                }
-                Text {
-                    text: "配置外部数据源连接定义；Designer 不直接控制现场设备，连接语义由 Adapter 独占。"
-                    color: HyTokens.textSecondary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: 12
-                }
+                text: root.dataSection === "sources" ? "数据源定义" : "成员连接"
+                color: HyTokens.textPrimary; font.family: HyTokens.fontFamily; font.pixelSize: 18; font.bold: true
             }
-
-            Rectangle {
-                implicitWidth: stateChipText.implicitWidth + 20
-                implicitHeight: 24
-                radius: HyTokens.radiusMd
-                color: HyTokens.surfacePanel
-                border.color: HyTokens.borderSubtle
-                border.width: 1
-                Text {
-                    id: stateChipText
-                    anchors.centerIn: parent
-                    text: !root.hasProject ? "未打开工程" : (root.readOnly ? "只读" : "可编辑")
-                    color: !root.canEdit ? HyTokens.textSecondary : HyTokens.brandPrimary
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: 12
-                }
+            Text { text: root.hasProject ? (root.readOnly ? "只读" : "设计期 · 无现场连接") : "未打开工程"
+                color: HyTokens.textSecondary; font.pixelSize: HyTokens.fontSizeCaption }
+        }
+        Flow {
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            spacing: 4
+            HyButton { objectName:"dataSourcesSectionButton"; text:"数据源"; variant:root.dataSection==="sources"?"primary":"ghost"; onClicked:root.openSources() }
+            HyButton { objectName:"dataPointsSectionButton"; text:"工程点位"; variant:"ghost"; onClicked:{ root.remember(); if(root.hostShell)root.hostShell.activatePage("tags") } }
+            HyButton { objectName:"dataConnectionsSectionButton"; text:"成员连接"; variant:root.dataSection==="connections"?"primary":"ghost"; onClicked:root.openMemberCollection() }
+        }
+        Text { visible:root.dataSection==="sources"&&root.feedback.length>0; Layout.fillWidth:true; wrapMode:Text.WordWrap
+            text:root.feedback; color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeBody }
+        ColumnLayout {
+            objectName:"dataSectionSources"
+            Layout.fillWidth:true; Layout.fillHeight:true
+            visible:root.dataSection==="sources"
+            spacing:HyTokens.spaceSm
+            Flow {
+                Layout.fillWidth:true; Layout.preferredHeight:implicitHeight; spacing:6
+                HyButton { objectName:"sourceAddButton"; text:"新增定义"; variant:"secondary"; enabled:root.canEdit&&!root.stagedChanges.length; onClicked:root.addSource() }
+                HyButton { objectName:"sourceEditButton"; text:"编辑所选"; variant:"secondary"; enabled:root.canEdit&&!!root.selectedSource()&&!root.pendingRemove(root.selectedId); onClicked:root.openSourceForm() }
+                HyButton { objectName:"sourceStageRemoveButton"; text:"暂存删除"; variant:"ghost"; enabled:root.canEdit&&!!root.selectedSource()&&!root.stagedCount(root.selectedId); onClicked:root.removeSource(root.selectedId) }
+                HyButton { objectName:"sourceDiscardRowButton"; text:"撤销所选草稿"; variant:"ghost"; enabled:root.canEdit&&root.stagedCount(root.selectedId)>0; onClicked:root.discardSelectedDraft() }
             }
-        }
-
-        Text {
-            Layout.fillWidth: true
-            visible: root.feedback.length > 0
-            text: root.feedback
-            color: HyTokens.textSecondary
-            wrapMode: Text.WordWrap
-            font.pixelSize: 12
-        }
-        RowLayout {
-            objectName: "dataSectionSources"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: root.dataSection === "sources"
-            spacing: HyTokens.spaceMd
-
-            // ── 左：数据源列表 ──────────────────────────────────────────
-            Rectangle {
-                Layout.preferredWidth: 380
-                Layout.fillHeight: true
-                radius: HyTokens.radiusLg
-                color: HyTokens.fillReadOnly
-                border.color: HyTokens.borderSubtle
-                border.width: 1
-
+            Flow {
+                Layout.fillWidth:true; Layout.preferredHeight:implicitHeight; spacing:6
+                TextField { objectName:"sourceFilterField"; width:Math.min(240, parent.width); placeholderText:"搜索名称 / 协议 / 主机"; text:root.filterText; onTextEdited:root.filterText=text }
+                HyButton { objectName:"sourcePreviewBatchButton"; text:"预览批次 ("+root.stagedChanges.length+")"; enabled:root.canEdit&&root.stagedChanges.length>0; onClicked:root.previewChanges() }
+                HyButton { objectName:"sourceDiscardBatchButton"; text:"撤销全部草稿"; variant:"ghost"; enabled:root.stagedChanges.length>0; onClicked:{root.stagedChanges=[];root.invalidatePreview();root.feedback="未应用草稿已撤销"} }
+            }
+            RowLayout {
+                Layout.fillWidth:true
+                visible:root.reviewingBatch
+                Text { Layout.fillWidth:true; text:root.previewCurrent ? "批次预览 · "+(root.batchPreview.ok?"可确认":"有阻断，整批不应用") : "编辑修订已变化 · 原预览失效"
+                    color:root.previewCurrent&&root.batchPreview.ok?HyTokens.textPrimary:HyTokens.stateCritical
+                    font.pixelSize:HyTokens.fontSizeBody; wrapMode:Text.WordWrap }
+                HyButton { objectName:"sourceConfirmBatchButton"; text:"确认应用"; enabled:root.canEdit&&root.previewCurrent&&!!root.batchPreview.ok; onClicked:root.confirmBatch() }
+                HyButton { text:"返回列表"; variant:"secondary"; onClicked:{root.reviewingBatch=false;root.remember()} }
+            }
+            ScrollView {
+                id: resultScroll
+                objectName:"sourceBatchPreviewPanel"
+                visible:root.reviewingBatch
+                Layout.fillWidth:true; Layout.fillHeight:true
+                clip:true; contentWidth:availableWidth
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: HyTokens.spaceMd
-                    spacing: HyTokens.spaceSm
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Text {
-                            Layout.fillWidth: true
-                            text: "数据源（" + root.sources.length + "）"
-                            color: HyTokens.textPrimary
-                            font.family: HyTokens.fontFamily
-                            font.pixelSize: 13
-                            font.bold: true
-                        }
-                        Rectangle {
-                            implicitWidth: 64
-                            implicitHeight: 26
-                            radius: HyTokens.radiusSm
-                            color: !root.canEdit ? HyTokens.borderSubtle : HyTokens.brandPrimary
-                            Text {
-                                anchors.centerIn: parent
-                                text: "新增"
-                                color: HyTokens.textOnAccent
-                                font.family: HyTokens.fontFamily
-                                font.pixelSize: 12
-                            }
-                            MouseArea {
-                                anchors.fill: parent
-                                enabled: root.canEdit
-                                cursorShape: root.canEdit ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: root.addSource()
-                            }
+                    width:resultScroll.availableWidth; spacing:4
+                    Text { Layout.fillWidth:true; text:root.batchPreview.sourceId ? root.sourceName(root.batchPreview.sourceId)+"："+String(root.batchPreview.message||"批次被拒绝") : String(root.batchPreview.message || "预览不会写入工程。文本字段的审查摘要已去敏。"); color:HyTokens.textSecondary; wrapMode:Text.WordWrap; font.pixelSize:HyTokens.fontSizeBody }
+                    Repeater {
+                        model:root.batchPreview.changes || root.stagedChanges.map(function(c){return {sourceId:c.sourceId,field:c.field,operation:c.operation,pending:true}})
+                        delegate: GridLayout {
+                            required property var modelData
+                            columns: root.width>600?3:2
+                            Layout.fillWidth:true; Layout.maximumWidth:560; Layout.alignment:Qt.AlignLeft
+                            columnSpacing:12; rowSpacing:2
+                            Text { Layout.columnSpan:root.width>600?1:2; Layout.preferredWidth:220; Layout.maximumWidth:root.width>600?240:560; Layout.fillWidth:root.width<=600; text:root.sourceName(modelData.sourceId); color:HyTokens.textPrimary; font.pixelSize:HyTokens.fontSizeBody; wrapMode:Text.WordWrap }
+                            Text { Layout.preferredWidth:110; text:modelData.operation==="remove"?"删除定义":root.fieldName(modelData.field); color:HyTokens.textPrimary; font.pixelSize:HyTokens.fontSizeBody; wrapMode:Text.WordWrap }
+                            Text { Layout.fillWidth:true; text:modelData.pending?"待审操作":modelData.redacted?"文本差额（去敏）":(modelData.operation==="remove"?"拟删除":root.previewValue(modelData.field,modelData.before)+" → "+root.previewValue(modelData.field,modelData.after)); color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeBody; wrapMode:Text.WordWrap }
                         }
                     }
-
-                    ListView {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-                        model: root.sources
-                        spacing: 6
+                    Text { Layout.fillWidth:true; text:"引用影响（"+(root.batchPreview.impacts || []).length+"）"; font.bold:true; color:HyTokens.textPrimary; font.pixelSize:HyTokens.fontSizeBody }
+                    Repeater {
+                        model:root.previewImpacts
                         delegate: Rectangle {
                             required property var modelData
                             required property int index
-                            width: ListView.view.width
-                            height: 64
-                            radius: HyTokens.radiusMd
-                            color: modelData.id === root.selectedId
-                                ? HyTokens.selectionBackground
-                                : (index % 2 === 0 ? HyTokens.surfacePanel : HyTokens.fillReadOnly)
-                            border.color: modelData.id === root.selectedId
-                                ? HyTokens.brandPrimary : HyTokens.borderSubtle
-                            border.width: 1
-
-                            // Row selection is behind its Delete control, not over it.
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: root.selectedId = modelData.id
-                            }
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 10
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.alignment: Qt.AlignVCenter
-                                    width: 10
-                                    height: 10
-                                    radius: 5
-                                    color: HyTokens.selectedForeground(modelData.id === root.selectedId, root.statusColor(modelData.status))
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 2
-                                    Text {
-                                        text: modelData.name
-                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.textPrimary)
-                                        font.family: HyTokens.fontFamily
-                                        font.pixelSize: 13
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                    Text {
-                                        text: modelData.protocol + " · " + modelData.host
-                                              + (modelData.port > 0 ? ":" + modelData.port : "")
-                                              + " · " + root.statusLabel(modelData.status)
-                                        color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.textSecondary)
-                                        font.family: HyTokens.fontCodeFamily
-                                        font.pixelSize: 11
-                                        elide: Text.ElideRight
-                                        Layout.fillWidth: true
-                                    }
-                                }
-                                Text {
-                                    visible: root.canEdit
-                                    text: "删除"
-                                    color: HyTokens.selectedForeground(modelData.id === root.selectedId, HyTokens.stateCritical)
-                                    font.family: HyTokens.fontFamily
-                                    font.pixelSize: 12
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        enabled: root.canEdit
-                                        onClicked: {
-                                            root.pendingDeleteSourceId = modelData.id
-                                            deleteSourceDialog.open()
-                                        }
-                                    }
+                            Layout.fillWidth:true; implicitHeight:impactBody.implicitHeight+12
+                            color:index%2?HyTokens.surfacePanelAlt:HyTokens.surfacePanel
+                            ColumnLayout {
+                                id:impactBody; anchors.fill:parent; anchors.margins:6
+                                Text { Layout.fillWidth:true; text:(modelData.sourceId===root.batchPreview.sourceId?"阻断引用 · ":"")+root.impactText(modelData); wrapMode:Text.WordWrap; color:HyTokens.textPrimary; font.pixelSize:HyTokens.fontSizeBody }
+                                Flow {
+                                    Layout.fillWidth:true; Layout.preferredHeight:implicitHeight; spacing:4
+                                    HyButton { objectName:"sourceImpactMemberButton"; text:"定位成员"; variant:"secondary"; visible:!!modelData.connectionId&&!!modelData.objectInstanceId; enabled:root.previewCurrent; onClicked:root.locateImpact(modelData,"member") }
+                                    HyButton { objectName:"sourceImpactPointButton"; text:"定位点位"; variant:"secondary"; visible:!!modelData.pointId; enabled:root.previewCurrent; onClicked:root.locateImpact(modelData,"point") }
+                                    HyButton { objectName:"sourceImpactCanvasButton"; text:"定位画面"; variant:"secondary"; visible:!!modelData.pageId&&!!modelData.objectId; enabled:root.previewCurrent; onClicked:root.locateImpact(modelData,"canvas") }
                                 }
                             }
                         }
                     }
-
-                    // 空状态（#1177 目标 4：覆盖 empty）
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.topMargin: 20
-                        visible: root.sources.length === 0
-                        text: root.hasProject
-                            ? "暂无数据源。点击「新增」创建第一个连接定义。"
-                            : "请先新建或打开工程，再配置数据源。"
-                        color: HyTokens.textSecondary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: 12
-                        horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.WordWrap
-                    }
                 }
             }
-
-            // ── 右：检查器（连接定义表单）────────────────────────────────
             Rectangle {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                radius: HyTokens.radiusLg
-                color: HyTokens.fillReadOnly
-                border.color: HyTokens.borderSubtle
-                border.width: 1
-
+                visible:!root.reviewingBatch
+                Layout.fillWidth:true; Layout.fillHeight:true
+                border.color:HyTokens.borderSubtle; color:HyTokens.surfacePanel; clip:true
                 ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: HyTokens.spaceMd
-                    spacing: HyTokens.spaceSm
-
-                    Text {
-                        text: root.selectedSource() ? "连接定义 · " + root.selectedSource().name : "连接定义"
-                        color: HyTokens.textPrimary
-                        font.family: HyTokens.fontFamily
-                        font.pixelSize: 13
-                        font.bold: true
+                    anchors.fill:parent; anchors.margins:1; spacing:0
+                    Row {
+                        Layout.fillWidth:true; Layout.leftMargin:8; Layout.preferredHeight:30
+                        visible:!root.compactTable
+                        Cell { text:"名称"; width:root.sourceColumn("name"); height:30; heading:true }
+                        Cell { text:"协议"; width:root.sourceColumn("protocol"); height:30; heading:true }
+                        Cell { text:"主机 / 端口"; width:root.sourceColumn("host"); height:30; heading:true }
+                        Cell { text:"定义状态"; width:root.sourceColumn("state"); height:30; heading:true }
+                        Cell { text:"草稿"; width:root.sourceColumn("draft"); height:30; heading:true }
                     }
-
-                    ScrollView {
-                        id: inspectorScroll
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        clip: true
-
-                        ColumnLayout {
-                            width: inspectorScroll.width
-                            spacing: HyTokens.spaceSm
-
-                            Repeater {
-                                model: root.selectedSource() ? [
-                                    { key: "name", label: "名称" },
-                                    { key: "protocol", label: "协议" },
-                                    { key: "host", label: "主机" },
-                                    { key: "port", label: "端口" },
-                                    { key: "credential", label: "凭据" },
-                                    { key: "description", label: "说明" }
-                                ] : []
-                                delegate: RowLayout {
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    spacing: HyTokens.spaceSm
-                                    Text {
-                                        Layout.preferredWidth: 64
-                                        text: modelData.label
-                                        color: HyTokens.textSecondary
-                                        font.family: HyTokens.fontFamily
-                                        font.pixelSize: 12
-                                    }
-                                    Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: 30
-                                        radius: HyTokens.radiusSm
-                                        color: root.readOnly ? HyTokens.fillReadOnly : HyTokens.surfacePanel
-                                        border.color: HyTokens.borderSubtle
-                                        border.width: 1
-                                        TextInput {
-                                            anchors.fill: parent
-                                            anchors.margins: 7
-                                            text: {
-                                                const src = root.selectedSource()
-                                                return src ? String(src[modelData.key]) : ""
-                                            }
-                                            readOnly: !root.canEdit || modelData.key === "credential"
-                                                || modelData.key === "description"
-                                            color: HyTokens.textPrimary
-                                            font.family: modelData.key === "host" || modelData.key === "port"
-                                                ? HyTokens.fontCodeFamily : HyTokens.fontFamily
-                                            font.pixelSize: 12
-                                            selectByMouse: true
-                                            property string editingSourceId: ""
-                                            onActiveFocusChanged: {
-                                                if (activeFocus) editingSourceId = root.selectedId
-                                            }
-                                            onEditingFinished: {
-                                                const src = root.sources.find(function(d) {
-                                                    return d.id === editingSourceId
-                                                })
-                                                if (!src || !root.canEdit) return
-                                                const key = modelData.key
-                                                const field = key === "name" ? "label"
-                                                    : key === "host" ? "config.host"
-                                                    : key === "port" ? "config.port"
-                                                    : key === "protocol" ? "type" : ""
-                                                if (!field) return
-                                                const value = key === "protocol" ? root.protocolType(text) : text
-                                                if (!root.updateField(src.id, field, value))
-                                                    text = String(src[key])
-                                            }
-                                        }
-                                    }
+                    Cell { Layout.fillWidth:true; Layout.preferredHeight:30; visible:root.compactTable; text:"数据源 / 状态"; heading:true }
+                    ListView {
+                        id:sourceList
+                        objectName:"sourceDefinitionTable"
+                        Layout.fillWidth:true; Layout.fillHeight:true
+                        model:root.sources; clip:true
+                        ScrollBar.vertical:ScrollBar {}
+                        delegate: ItemDelegate {
+                            id:sr
+                            required property var modelData
+                            required property int index
+                            width:ListView.view.width; height:root.compactTable?52:36
+                            leftPadding:8; rightPadding:8; topPadding:0; bottomPadding:0
+                            highlighted:modelData.id===root.selectedId
+                            objectName:"sourceDefinitionRow"
+                            onClicked:root.selectSource(modelData.id)
+                            onDoubleClicked:{root.selectSource(modelData.id);root.openSourceForm()}
+                            background:Rectangle { color:sr.highlighted?HyTokens.selectionBackground:sr.hovered?HyTokens.surfacePanelAlt:sr.index%2?HyTokens.surfacePanelAlt:HyTokens.surfacePanel; border.color:sr.activeFocus?HyTokens.brandPrimary:"transparent" }
+                            contentItem:Item {
+                                Row {
+                                    anchors.fill:parent; visible:!root.compactTable
+                                    Cell { text:String(sr.modelData.label || "未命名")+(root.pendingRemove(sr.modelData.id)?"（拟删）":""); width:root.sourceColumn("name"); height:parent.height; chosen:sr.highlighted }
+                                    Cell { text:root.protocolLabel(sr.modelData.type); width:root.sourceColumn("protocol"); height:parent.height; chosen:sr.highlighted }
+                                    Cell { text:String((sr.modelData.config||{}).host||(sr.modelData.config||{}).endpoint||"未配置")+((sr.modelData.config||{}).port?":"+sr.modelData.config.port:""); width:root.sourceColumn("host"); height:parent.height; chosen:sr.highlighted }
+                                    Cell { text:sr.modelData.enabled===true?"启用 · 未验证":"未启用"; width:root.sourceColumn("state"); height:parent.height; chosen:sr.highlighted }
+                                    Cell { text:root.stagedCount(sr.modelData.id)>0?root.stagedCount(sr.modelData.id)+" 项":"—"; width:root.sourceColumn("draft"); height:parent.height; chosen:sr.highlighted }
+                                }
+                                Column {
+                                    anchors.fill:parent; anchors.topMargin:5; visible:root.compactTable; spacing:2
+                                    Cell {width:parent.width; height:20; text:String(sr.modelData.label||"未命名")+(root.pendingRemove(sr.modelData.id)?"（拟删）":""); chosen:sr.highlighted}
+                                    Cell {width:parent.width; height:20; text:root.protocolLabel(sr.modelData.type)+" · "+(sr.modelData.enabled===true?"启用 · 未验证":"未启用")+(root.stagedCount(sr.modelData.id)?" · "+root.stagedCount(sr.modelData.id)+"项草稿":""); chosen:sr.highlighted}
                                 }
                             }
-
-                            // 状态与操作
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.topMargin: HyTokens.spaceSm
-                                spacing: HyTokens.spaceSm
-
-                                Rectangle {
-                                    implicitWidth: enabledText.implicitWidth + 24
-                                    implicitHeight: 30
-                                    radius: HyTokens.radiusSm
-                                    color: root.canEdit && root.selectedSource()
-                                        ? HyTokens.brandPrimary : HyTokens.borderSubtle
-                                    Text {
-                                        id: enabledText
-                                        anchors.centerIn: parent
-                                        text: root.selectedSource() && root.selectedSource().status === "enabled"
-                                            ? "停用定义" : "启用定义"
-                                        color: HyTokens.textOnAccent
-                                        font.family: HyTokens.fontFamily
-                                        font.pixelSize: 12
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        enabled: root.canEdit && !!root.selectedSource()
-                                        onClicked: {
-                                            const src = root.selectedSource()
-                                            if (src) root.updateField(src.id, "enabled", src.status !== "enabled")
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    implicitWidth: roBtnText.implicitWidth + 24
-                                    implicitHeight: 30
-                                    radius: HyTokens.radiusSm
-                                    color: HyTokens.surfacePanel
-                                    border.color: HyTokens.borderSubtle
-                                    border.width: 1
-                                    Text {
-                                        id: roBtnText
-                                        anchors.centerIn: parent
-                                        text: root.readOnly ? "切换为可编辑" : "切换为只读"
-                                        color: HyTokens.textPrimary
-                                        font.family: HyTokens.fontFamily
-                                        font.pixelSize: 12
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.readOnly = !root.readOnly
-                                    }
-                                }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "仅保存连接定义；实际连接与凭据由 Runtime Adapter 管理。"
-                                    color: HyTokens.textSecondary
-                                    font.family: HyTokens.fontFamily
-                                    font.pixelSize: 12
-                                    wrapMode: Text.WordWrap
-                                }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                visible: true
-                                text: "未执行真实连接测试；启用定义不代表设备在线。"
-                                color: HyTokens.textSecondary
-                                font.family: HyTokens.fontFamily
-                                font.pixelSize: 11
-                                wrapMode: Text.WordWrap
-                            }
-
                         }
+                        Label { anchors.centerIn:parent; visible:sourceList.count===0; text:root.hasProject?(root.filterText?"无匹配数据源":"暂无数据源，请新增未启用定义"):"请先打开工程"; color:HyTokens.textSecondary; font.pixelSize:HyTokens.fontSizeBody }
                     }
                 }
             }
-        }
-
-        // ── 工程点位：集中呈现本工程点位，真实编辑在点位页完成 ──
-        Rectangle {
-            objectName: "dataSectionTags"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: root.dataSection === "tags"
-            radius: HyTokens.radiusLg
-            color: HyTokens.surfacePanel
-            border.width: 1; border.color: HyTokens.borderSubtle
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 8
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { text: "工程点位（设计期定义）"; color: HyTokens.textPrimary; font.pixelSize: 16; font.bold: true }
-                    Item { Layout.fillWidth: true }
-                    Button { text: "前往点位页编辑"; onClicked: { if (root.hostShell) root.hostShell.activatePage("tags") } }
-                }
-                ListView {
-                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                    model: (root.hostShell && root.hostShell.projectTags) || []
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        width: ListView.view.width
-                        text: (modelData.name || "") + "  [" + (modelData.dataType || "未指定") + "]"
-                        font.family: HyTokens.fontFamily
-                    }
-                }
+            RowLayout {
+                Layout.fillWidth:true
+                Text { Layout.fillWidth:true; text:root.sources.length+" 个定义 · "+root.stagedChanges.length+" 项草稿 · 实际连接由 Runtime Adapter 验证"; color:HyTokens.textSecondary; wrapMode:Text.WordWrap; font.pixelSize:HyTokens.fontSizeCaption }
+                CheckBox { text:"只读"; checked:root.readOnly; onToggled:root.readOnly=checked }
             }
         }
-
-        // ── 成员连接：数据工作区直接创建/配置/删除，模型工作区只摘要与定位 ──
-        Rectangle {
-            objectName: "dataSectionConnections"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: root.dataSection === "connections"
-            radius: HyTokens.radiusLg
-            color: HyTokens.surfacePanel
-            border.width: 1; border.color: HyTokens.borderSubtle
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 8
-                RowLayout {
-                    Layout.fillWidth: true
-                    Label { text: "成员连接采集端点"; color: HyTokens.textPrimary; font.pixelSize: 16; font.bold: true }
-                    Item { Layout.fillWidth: true }
-                    Label {
-                        text: "选择对象与测量成员后建立连接；配置真实 MQTT 来源与路径。"
-                        color: HyTokens.textSecondary; font.pixelSize: 11; font.family: HyTokens.fontFamily
-                    }
-                }
+        ColumnLayout {
+            objectName:"dataSectionConnections"
+            Layout.fillWidth:true; Layout.fillHeight:true
+            visible:root.dataSection==="connections"
                 HyMemberConnectionEditor {
                     id: memberConnectionEditor
                     objectName: "memberConnectionEditor"
@@ -614,38 +517,38 @@ Rectangle {
                     onSelectedApplicationIdChanged: { if (root.hostShell) root.hostShell.selectedApplicationId = selectedApplicationId }
                     Component.onCompleted: root.refreshConnectionEditor()
                 }
-            }
         }
     }
-
     Dialog {
-        id: deleteSourceDialog
-        title: "确认删除数据源"
-        modal: true
-        anchors.centerIn: parent
-        standardButtons: Dialog.Yes | Dialog.No
-        Text {
-            text: {
-                let affected = 0
-                const all = root.sources || []
-                for (let i = 0; i < all.length; ++i) {
-                    if (all[i] && all[i].id === root.pendingDeleteSourceId)
-                        affected = (all[i].tagMappings || []).length
-                }
-                return affected > 0
-                    ? ("删除当前连接定义？该源配置了 " + affected + " 个 tag 映射；"
-                       + "若有图元绑定依赖这些点位，删除将被拒绝并提示先解除绑定。"
-                       + "保存工程后才会写入文件。")
-                    : "删除当前连接定义？保存工程后才会写入文件。"
-            }
-            color: HyTokens.textPrimary
-            wrapMode: Text.WordWrap
+        id:sourceForm
+        objectName:"sourceDefinitionDialog"
+        parent:Overlay.overlay
+        anchors.centerIn:parent
+        title:"编辑数据源定义"
+        modal:true
+        width:Math.min(520, parent.width-24)
+        standardButtons:Dialog.Cancel
+        ColumnLayout {
+            width:parent.width; spacing:6
+            Label { text:"名称"; color:HyTokens.textPrimary }
+            TextField { id:sourceLabel; objectName:"sourceLabelField"; Layout.fillWidth:true }
+            Label { text:"协议"; color:HyTokens.textPrimary }
+            ComboBox { id:sourceProtocol; objectName:"sourceProtocolField"; Layout.fillWidth:true; model:root.protocols; textRole:"label"; valueRole:"key" }
+            Label { text:"主机（不含路径、凭据）"; color:HyTokens.textPrimary }
+            TextField { id:sourceHost; objectName:"sourceHostField"; Layout.fillWidth:true }
+            Label { text:"端口"; color:HyTokens.textPrimary }
+            TextField { id:sourcePort; objectName:"sourcePortField"; Layout.fillWidth:true; inputMethodHints:Qt.ImhDigitsOnly }
+            CheckBox { id:sourceEnabled; objectName:"sourceEnabledField"; text:"启用连接定义（未执行现场连接）" }
+            Text { Layout.fillWidth:true; text:root.sourceFormNewDefinition?"已创建的未启用定义将保留。取消仅放弃本次配置；暂存后再预览并确认应用。":"暂存后可选择其他数据源组成一批，再预览并确认应用。取消不会修改工程。"; color:HyTokens.textSecondary; wrapMode:Text.WordWrap; font.pixelSize:HyTokens.fontSizeBody }
+            HyButton { objectName:"sourceStageFormButton"; text:"暂存修改"; Layout.alignment:Qt.AlignRight; onClicked:root.stageForm() }
         }
-        onAccepted: {
-            const id = root.pendingDeleteSourceId
-            root.pendingDeleteSourceId = ""
-            if (id.length > 0) root.removeSource(id)
-        }
-        onRejected: root.pendingDeleteSourceId = ""
+    }
+    component Cell: Text {
+        property bool heading:false
+        property bool chosen:false
+        color:heading?HyTokens.textSecondary:HyTokens.selectedForeground(chosen,HyTokens.textPrimary)
+        font.family:HyTokens.fontFamily; font.pixelSize:HyTokens.fontSizeBody; font.bold:heading
+        elide:Text.ElideRight; verticalAlignment:Text.AlignVCenter
+        leftPadding:6
     }
 }

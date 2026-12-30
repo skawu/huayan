@@ -190,6 +190,8 @@ foreach(_t ProjectSession:project_session_main
     list(GET _pair 1 _src)
     huayan_designer_add_qml_test(${_suffix} ${_src}.cpp)
 endforeach()
+# SR23 Case36 exercises the actual light/dark desktop workbench.
+target_sources(HuayanDesignerDataWorkspaceLoop PRIVATE "${HUAYAN_DESIGNER_DIR}/src/hydesignerappearance.h")
 
 # ── 2o) #1222 Round-5：生产级会话污染回归（真实 HyDesignerWindow.qml 路径） ──
 add_executable(HuayanDesignerSessionContamination
