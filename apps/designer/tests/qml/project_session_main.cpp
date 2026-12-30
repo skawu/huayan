@@ -27,6 +27,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QImage>
+#include <QElapsedTimer>
 #include <QQuickItem>
 #include <QPointF>
 #include <cstdio>
@@ -487,6 +488,133 @@ int main(int argc, char* argv[])
         eng::check(r1 == driveFile && r2 == QStringLiteral("/Users/me/b.hy") && r3 == QStringLiteral("C:/a/b.hy"),
             QStringLiteral("P1 urlToLocalFile: r1=%1 r2=%2 r3=%3").arg(r1).arg(r2).arg(r3).toLocal8Bit().constData());
     }
+
+    // ZT110: actual bottom status follows ownership, not the old timed
+    // string. Existing project transitions and storage are used unmodified.
+    window->resize(1280,720);QTest::qWait(200);
+    const auto status=[&]() {
+        auto *text=window->findChild<QQuickItem*>(QStringLiteral("workbenchStatusMessage"));
+        return text && text->isVisible()?text->property("text").toString():QString();
+    };
+    const auto owner=[&]() { return window->property("projectFeedbackKey").toString(); };
+    const auto pathNow=[&]() {return window->property("currentProjectFilePath").toString();};
+    const auto bytes=[](const QString& path){QFile f(path);return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray();};
+    const auto clickControl=[&](const QString& name) {
+        auto *item=window->findChild<QQuickItem*>(name);
+        if(!item || !item->isVisible() || !item->isEnabled()) return false;
+        const QPoint center=item->mapToItem(window->contentItem(),QPointF(item->width()/2,item->height()/2)).toPoint();
+        if(!QRect(QPoint(0,0),window->size()).contains(center)) return false;
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,center);QTest::qWait(100);
+        return true;
+    };
+    const auto snap=[&](const QString& name) {
+        const QString evidence=qEnvironmentVariable("HUAYAN_PROJECT_FEEDBACK_EVIDENCE_DIR");
+        if(!evidence.isEmpty()) eng::check(window->grabWindow().save(QDir(evidence).filePath(name+".png")),"ZT110 actual shell screenshot");
+    };
+    const auto late=[&](const QString& msg,const QString& oldKey) {
+        QVariant answer;
+        return QMetaObject::invokeMethod(window,"showProjectStatus",Q_RETURN_ARG(QVariant,answer),
+            Q_ARG(QVariant,QVariant(msg)),Q_ARG(QVariant,QVariant(oldKey))) && !answer.toBool();
+    };
+    // Clear only the prior test's transient message before running the
+    // reproduction. The real timer is tested independently below.
+    QMetaObject::invokeMethod(window,"showStatus",Q_ARG(QVariant,QVariant(QString())));
+    eng::openAndLoad(window,aPath);QTest::qWait(180);
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status().contains(aPath),
+        "ZT110 actual canvas save exposes the current A path in Shell");
+    const QString scopeA=owner();
+    snap("a-saved");
+    const QByteArray aSaved=bytes(aPath), bBefore=bytes(bPath);
+    QElapsedTimer switchClock;switchClock.start();
+    eng::check(eng::invokeBool(window,"openProjectAt",QVariant(bPath)),"ZT110 actual A to B open command succeeds");
+    QTest::qWait(200);
+    const QString scopeB=owner();
+    eng::check(switchClock.elapsed()<5000 && pathNow()==bPath && scopeB!=scopeA
+        && status().contains(bPath) && !status().contains(aPath),
+        "ZT110 within original five-second timer B status replaces A's saved path");
+    eng::check(bytes(aPath)==aSaved && bytes(bPath)==bBefore && !window->property("projectDirty").toBool(),
+        "ZT110 switching feedback itself never changes either file or dirty state");
+    snap("b-opened-before-a-timer");
+    const QString openedB=status();
+    eng::check(late(QStringLiteral("已保存：")+aPath,scopeA) && status()==openedB,
+        "ZT110 defensive callback with captured old A session key cannot overwrite B status (no fake async save)");
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status().contains(bPath)
+        && status().startsWith(QStringLiteral("已保存：")),"ZT110 overview save publishes exact current B feedback");
+    snap("b-overview-saved");
+    const QString copyPath=tmp.filePath(QStringLiteral("B-copy.hy"));
+    if(!eng::invokeBool(window,"saveProjectToPath",QVariant(copyPath))) {
+        eng::check(false,"ZT110 real Save As command");return 1;
+    }
+    QTest::qWait(150);
+    const QString copiedScope=owner();
+    eng::check(pathNow()==copyPath && copiedScope!=scopeB
+        && window->property("currentProject").toMap().value("projectId").toString()==bId
+        && status().contains(copyPath) && !bytes(copyPath).isEmpty() && bytes(copyPath)==bytes(bPath),
+        "ZT110 Save As same project ID transfers path-scoped feedback and preserves exact exported bytes");
+    eng::check(late(QStringLiteral("已保存：")+bPath,scopeB) && status().contains(copyPath),
+        "ZT110 late B-original-path feedback cannot replace same-ID copy feedback");
+    snap("b-copy-saved");
+    eng::check(eng::invokeBool(window,"openProjectAt",QVariant(copyPath)),"ZT110 real reopen same ID and same path");
+    QTest::qWait(150);
+    const QString reopenedScope=owner();
+    eng::check(reopenedScope!=copiedScope && late(QStringLiteral("旧会话迟到反馈"),copiedScope) && status().contains(copyPath),
+        "ZT110 same-file reopen invalidates previous generation feedback");
+    const auto copyAuthority=controller.editingDocument();
+    const auto copyRevision=controller.editingRevision();
+    const QByteArray copyBytes=bytes(copyPath);
+    eng::check(!eng::invokeBool(window,"openProjectAt",QVariant(corruptPath)) && pathNow()==copyPath
+        && owner()==reopenedScope && status().contains(QStringLiteral("打开失败")) && status().contains(corruptPath)
+        && controller.editingDocument()==copyAuthority && controller.editingRevision()==copyRevision
+        && bytes(copyPath)==copyBytes && !window->property("projectDirty").toBool(),
+        "ZT110 genuine malformed open reports exact failure and preserves current B-copy authority/revision/file");
+    snap("failed-open-current-copy");
+    eng::activateP11(window);QTest::qWait(180);
+    eng::invokeVoidArgs(eng::canvasItem(window),"updateWidgetPos",QVariantList()<<0<<246<<246);
+    QTest::qWait(100);
+    const auto beforeCancel=controller.editingDocument();
+    const auto cancelRevision=controller.editingRevision();
+    const QString beforeCancelStatus=status();
+    eng::check(window->property("projectDirty").toBool()
+        && !eng::invokeBool(window,"openProjectAt",QVariant(aPath))
+        && window->property("openConfirm").toMap().value("active").toBool(),
+        "ZT110 actual dirty project switch requires confirmation");
+    QTest::qWait(150);
+    eng::check(clickControl(QStringLiteral("openConfirmCancel")) && pathNow()==copyPath && owner()==reopenedScope
+        && !window->property("openConfirm").toMap().value("active").toBool()
+        && window->property("projectDirty").toBool() && controller.editingDocument()==beforeCancel
+        && controller.editingRevision()==cancelRevision && bytes(copyPath)==copyBytes
+        && status()==beforeCancelStatus && !status().contains(aPath),
+        "ZT110 real pointer cancel keeps valid old feedback and unsaved authority; no false new-project success");
+    snap("cancel-current-copy");
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status().contains(copyPath),
+        "ZT110 canvas save after cancel publishes actual B-copy result");
+    // Actual existing application error path, intentionally unscoped.
+    QVariant rejected;
+    QMetaObject::invokeMethod(window,"navigateTo",Q_RETURN_ARG(QVariant,rejected),
+        Q_ARG(QVariant,QVariant(QStringLiteral("feedback.invalid.intent"))),Q_ARG(QVariant,QVariant(QVariantMap())));
+    const QString globalError=status();
+    eng::check(!rejected.toBool() && globalError.contains(QStringLiteral("无法定位目标"))
+        && window->property("statusFeedbackOwner").toString().isEmpty(),"ZT110 existing global error path retains unscoped feedback");
+    eng::check(eng::invokeBool(window,"openProjectAt",QVariant(aPath)) && status()==globalError,
+        "ZT110 successful switch does not erase important unscoped feedback");
+    eng::check(clickControl(QStringLiteral("topbar-validate")) && window->property("validationRan").toBool()
+        && status()==globalError,"ZT110 real validation cannot overwrite active global error with normal summary");
+    snap("global-error-kept");
+    QTest::qWait(5200);
+    eng::check(window->property("statusMessage").toString().isEmpty()
+        && window->property("statusFeedbackOwner").toString().isEmpty() && !status().isEmpty(),
+        "ZT110 same five-second timer clears message and owner and reveals steady engineering status");
+    eng::check(clickControl(QStringLiteral("topbar-save")) && status().contains(aPath),
+        "ZT110 next explicit save reports A after global feedback expires");
+    const auto preValidateAuthority=controller.editingDocument();const auto preValidateRevision=controller.editingRevision();const auto preValidateBytes=bytes(aPath);
+    eng::check(clickControl(QStringLiteral("topbar-validate")) && window->property("validationRan").toBool()
+        && status().contains(QStringLiteral("校验完成"))
+        && status().contains(QString::number(window->property("validationErrors").toList().size())+QStringLiteral(" 项错误"))
+        && status().contains(QString::number(window->property("validationWarnings").toList().size())+QStringLiteral(" 项警告"))
+        && controller.editingDocument()==preValidateAuthority && controller.editingRevision()==preValidateRevision
+        && bytes(aPath)==preValidateBytes && !window->property("projectDirty").toBool(),
+        "ZT110 actual validation status uses current result counts, not old save text, with no edit or file write");
+    snap("a-validated");
 
     std::printf(eng::g_failures == 0
         ? "PROJECT-SESSION PASS (switch/cancel/rollback, real-edit dirty, save-success/failure/cancel/discard, two failure paths, controller-state restored, no residual, new/exit protection, mouse-operated confirm dialog, dialog screenshots)\n"

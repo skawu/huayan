@@ -771,7 +771,7 @@ ApplicationWindow {
             projectDocumentController.endEditing()
         root.ensureCurrentProject()
         root.activatePage("welcome")
-        root.showStatus("已关闭当前工程，返回项目入口")
+        root.completeProjectFeedback("已关闭当前工程，返回项目入口")
     }
 
     function requestCloseCurrentProject() {
@@ -962,16 +962,51 @@ ApplicationWindow {
     // 禁止把工程 A 的页面缓存写入工程 B。
     property string _loadedPagesProjectId: ""
     property string statusMessage: ""
+    // Only engineering lifecycle feedback is scoped here. The existing
+    // showStatus(msg) remains the unscoped application/error feedback API.
+    // A path and generation distinguish Save As, two copies with one project
+    // ID, and reopening even the same file. This is transient UI state.
+    readonly property string projectFeedbackKey: JSON.stringify([
+        String((root.currentProject || {}).projectId || ""),
+        String(root.currentProjectFilePath || ""), root.bindingDocumentGeneration])
+    property string statusFeedbackOwner: ""
+    readonly property string visibleStatusMessage:
+        !root.statusFeedbackOwner || root.statusFeedbackOwner === root.projectFeedbackKey
+            ? root.statusMessage : ""
     // 操作反馈是瞬时事件，不能长期覆盖统一工作台状态；5 秒后自动回到稳态。
     Timer {
         id: statusFeedbackTimer
         interval: 5000
-        onTriggered: root.statusMessage = ""
+        onTriggered: {
+            root.statusMessage = ""
+            root.statusFeedbackOwner = ""
+        }
     }
-    function showStatus(msg) {
-        root.statusMessage = (msg ? msg : "")
+    function setStatusFeedback(msg, owner) {
+        root.statusFeedbackOwner = msg ? String(owner || "") : ""
+        root.statusMessage = msg ? String(msg) : ""
         if (root.statusMessage.length > 0) statusFeedbackTimer.restart()
         else statusFeedbackTimer.stop()
+    }
+    function showStatus(msg) { root.setStatusFeedback(msg, "") }
+    function showProjectStatus(msg, capturedKey) {
+        if (!capturedKey || capturedKey !== root.projectFeedbackKey) return false
+        root.setStatusFeedback(msg, capturedKey)
+        return true
+    }
+    function showProjectSuccess(msg, capturedKey) {
+        if (!capturedKey || capturedKey !== root.projectFeedbackKey) return false
+        // A normal lifecycle result must not erase an active unscoped error
+        // or explicit conflict-resolution feedback. It naturally expires.
+        if (root.statusMessage.length > 0 && !root.statusFeedbackOwner) return false
+        return root.showProjectStatus(msg, capturedKey)
+    }
+    function completeProjectFeedback(msg) {
+        // Called only at an actual successful session/path transition.
+        // Never clear a global error on speculative open or cancel.
+        if (root.statusFeedbackOwner && root.statusFeedbackOwner !== root.projectFeedbackKey)
+            root.setStatusFeedback("", "")
+        root.showProjectSuccess(msg, root.projectFeedbackKey)
     }
     // projectSettings 只读信息的唯一刷新入口：从 Controller 的投影读取 canonical metadata，
     // 不在 QML 侧维护第二份工程事实。author 不在 canonical metadata 中，projectSettings 明确显示未记录。
@@ -2161,6 +2196,7 @@ ApplicationWindow {
     // 扫描跨页绑定，找出引用了已不存在数据源（tag 不在 tagCatalog）的悬空绑定；
     // 同时调用 C++ 真实分级校验（页面/图元结构、点位定义、入口页），合并呈现。
     function runValidation() {
+        const feedbackKey = root.projectFeedbackKey
         // Validate the same authoritative pages and binding projection used
         // for saving, not detached overlay entries belonging to deleted items.
         const document = root.buildValidationDocument()
@@ -2173,7 +2209,8 @@ ApplicationWindow {
                 ? "无法校验：跨画面重复图元身份存在未定位的绑定编辑，隔离预览已拒绝。"
                 : "无法校验：当前工程或校验服务不可用。",
                 sourceFb: "", objectId: "", targetPageId: "validation" }]
-            root.showStatus("校验失败：当前工程或校验服务不可用")
+            if (!root.statusMessage || root.statusFeedbackOwner)
+                root.showProjectStatus("校验失败：当前工程或校验服务不可用", feedbackKey)
             return root.validationErrors
         }
         const allErrors = root.asNativeArray(result.errors)
@@ -2185,6 +2222,7 @@ ApplicationWindow {
         root.validationFactKey = root.currentValidationFactKey()
         root.validationTime = new Date().toISOString()
         root.validationRan = true
+        root.showProjectSuccess("校验完成：" + allErrors.length + " 项错误 / " + structWarnings.length + " 项警告", feedbackKey)
         return allErrors
     }
     // 从问题行按领域意图回到对象：带画面身份的问题直接进入所属画面并选中对象；
@@ -2566,8 +2604,9 @@ ApplicationWindow {
     // 合并进每个页面各 widget 的 bindingModels（基线+增量），经控制器真实落盘 .hy。
     // 画布被 Loader 销毁（停留在 bindings 等页）时仍能为画布页持久化 Binding 编辑。
     function commitProject(savePath) {
+        const feedbackKey = root.projectFeedbackKey
         if (!projectDocumentController || !savePath) {
-            root.showStatus("保存失败：无工程会话或路径")
+            root.showProjectStatus("保存失败：无工程会话或路径", feedbackKey)
             return false
         }
         const ctrl = projectDocumentController
@@ -2575,25 +2614,25 @@ ApplicationWindow {
         // 禁止保存尚未加载完成或把工程 A 的页面缓存写入工程 B。
         const cur = root.currentProject || {}
         if (!cur.projectId) {
-            root.showStatus("保存失败：尚无有效工程会话")
+            root.showProjectStatus("保存失败：尚无有效工程会话", feedbackKey)
             return false
         }
         // #3073 R2 质量门：缓存归属必须「已建立且精确匹配」。旧版只在归属非空且不匹配时
         // 拦截，导致新建工程/失败回滚/尚未 ready 时（_loadedPages 非空但归属为空）可把
         // 工程 A 的页面缓存写进工程 B。这里改为 fail-closed。
         if (!root.projectReady) {
-            root.showStatus("保存失败：工程会话尚未就绪")
+            root.showProjectStatus("保存失败：工程会话尚未就绪", feedbackKey)
             return false
         }
         if (root._loadedPagesProjectId.length === 0 || root._loadedPagesProjectId !== cur.projectId) {
-            root.showStatus("保存失败：页面缓存与当前工程不一致")
+            root.showProjectStatus("保存失败：页面缓存与当前工程不一致", feedbackKey)
             return false
         }
         // #3073 R2 质量门：目标路径必须确实是当前工程已打开/保存的路径。
         // 否则把工程 A 的页面缓存写进一个全新的 B 文件会绕过身份比对（首次提交无 previous）。
         const ownerPath = (root.currentProjectFilePath || "").toString()
         if (ownerPath.length === 0 || String(savePath) !== ownerPath) {
-            root.showStatus("保存失败：目标路径不属于当前工程")
+            root.showProjectStatus("保存失败：目标路径不属于当前工程", feedbackKey)
             return false
         }
         const hasAuthority = ctrl.hasEditingSession
@@ -2601,18 +2640,18 @@ ApplicationWindow {
                 && (typeof ctrl.saveEditingProject === "function")
         const authority = hasAuthority ? (ctrl.editingDocument || {}).project : null
         if (hasAuthority && (!authority || String(authority.projectId || "") !== String(cur.projectId))) {
-            root.showStatus("保存失败：当前编辑工程身份不一致")
+            root.showProjectStatus("保存失败：当前编辑工程身份不一致", feedbackKey)
             return false
         }
         // Newly inserted/removed pages and kit members may not exist in the
         // last visited canvas cache. Enumerate the live authority on every save.
         const srcPages = root.asNativeArray(hasAuthority ? authority.pages : root._loadedPages)
         if (srcPages.length === 0) {
-            root.showStatus("保存失败：尚无已加载的页面")
+            root.showProjectStatus("保存失败：尚无已加载的页面", feedbackKey)
             return false
         }
         if (root.ambiguousBindingOverlayId(srcPages)) {
-            root.showStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改")
+            root.showProjectStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改", feedbackKey)
             return false
         }
         const counts = root.bindingIdentityCounts(srcPages)
@@ -2679,11 +2718,11 @@ ApplicationWindow {
             root.projectThemeEdited = false  // Theme 补丁已落盘，清除一次性编辑标记
             if (hasAuthority) root.refreshProjectMetadata(ctrl.editingDocument)
             if (pages.length > 0) { root._loadedPages = pages.map(function (p) { return p.cached }); root._loadedPagesProjectId = cur.projectId }
-            root.showStatus("已保存：" + savePath)
+            root.showProjectSuccess("已保存：" + savePath, feedbackKey)
         } else {
             const le = projectDocumentController.lastError
             const detail = (typeof le === "function") ? le.call(projectDocumentController) : le
-            root.showStatus("保存失败：" + (detail ? detail : "IO/权限错误"))
+            root.showProjectStatus("保存失败：" + (detail ? detail : "IO/权限错误"), feedbackKey)
         }
         return ok
     }
@@ -2698,35 +2737,37 @@ ApplicationWindow {
         saveAsFileDialog.open()
     }
     function saveProjectToPath(filePath) {
+        const feedbackKey = root.projectFeedbackKey
         if (!projectDocumentController || !filePath) {
-            root.showStatus("另存失败：未选择有效文件")
+            root.showProjectStatus("另存失败：未选择有效文件", feedbackKey)
             return false
         }
         let path = String(filePath)
         if (path.length > 0 && path.slice(-3).toLowerCase() !== ".hy") path += ".hy"
         const source = String(root.currentProjectFilePath || "")
-        if (!source) { root.showStatus("另存失败：当前工程尚无保存位置"); return false }
+        if (!source) { root.showProjectStatus("另存失败：当前工程尚无保存位置", feedbackKey); return false }
         // 先把当前编辑按既有权威路径完整落盘（目标已有 canonical baseline，
         // 保留全部模型 slot），再字节级复制到用户位置，最后切换保存目标。
-        if (!root.saveActivePage()) { root.showStatus("另存失败：当前工程保存失败"); return false }
-        if (source === path) { root.showStatus("工程已保存到 " + path); return true }
+        if (!root.saveActivePage()) { root.showProjectStatus("另存失败：当前工程保存失败", feedbackKey); return false }
+        if (source === path) { root.showProjectSuccess("工程已保存到 " + path, feedbackKey); return true }
         // 全新路径若走 QML 投影「首次保存」，saveProject 只携带
         // objects/presentation/data/monitoring 四个 slot，会静默丢失对象类型/
         // 应用定义/应用实例（试用实测数据丢失）。复用 C++ 工程副本契约按字节保真。
         const copy = projectDocumentController.exportEngineeringCopy(source, path)
         if (!copy || !copy.ok) {
-            root.showStatus("另存失败：" + String((copy && copy.error) || "无法写入目标位置"))
+            root.showProjectStatus("另存失败：" + String((copy && copy.error) || "无法写入目标位置"), feedbackKey)
             return false
         }
         root.currentProjectFilePath = path
         root.recordProjectAccess(String((root.currentProject || {}).projectId || ""),
             String((root.currentProject || {}).name || ""), path)
-        root.showStatus("工程已另存到 " + path)
+        root.completeProjectFeedback("工程已另存到 " + path)
         return true
     }
     function saveActivePage() {
+        const feedbackKey = root.projectFeedbackKey
         if (root.ambiguousBindingOverlayId()) {
-            root.showStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改")
+            root.showProjectStatus("保存失败：跨画面重复图元身份存在未定位的绑定编辑，原工程未修改", feedbackKey)
             return false
         }
         // #1177 ENG-P0/Fix-D：保存路径优先用壳持有的 currentProjectFilePath（测试/EnsureCurrentProject 已设为目标路径），
@@ -2763,6 +2804,11 @@ ApplicationWindow {
                     String(root.currentProjectFilePath || ""))
             }
             root.refreshProjectStructure()   // #1177 包 C：保存后刷新真实画面/数据源
+            // Canvas already performed the actual save. Publish its result
+            // to the same Shell feedback channel; never save a second time.
+            if (ok) root.showProjectSuccess("已保存：" + savePath, feedbackKey)
+            else root.showProjectStatus(it.statusIsError && it.statusText
+                ? String(it.statusText) : "保存失败：画布保存未完成", feedbackKey)
             return ok
         }
         // 活动页非画布（如 bindings）：画布页已刷新，直接提交全部页面。
@@ -2917,6 +2963,7 @@ ApplicationWindow {
             root.objectTabs = []
             root.bindingEditorContext = null
             root.bindingDocumentGeneration += 1
+            root.completeProjectFeedback("已新建：" + String(p.name || "未命名工程"))
             root.clearTypedSelection()
             root.lastSessionByPage = ({})
             root.lastPageByWorkspace = ({})
@@ -2945,7 +2992,7 @@ ApplicationWindow {
         const rec = root.readRecentHistory()[String(recordKey || "")]
         if (!rec || Recent.availability(rec.path, root.recentPathExists) !== true) {
             root.lastOpenError = "最近工程文件不可用，请检查位置或重新选择工程文件"
-            root.showStatus(root.lastOpenError)
+            root.showProjectStatus(root.lastOpenError, root.projectFeedbackKey)
             root.refreshRecentProjects()
             return false
         }
@@ -3022,7 +3069,7 @@ ApplicationWindow {
         if (!ok) {
             // #1177 P0-B A：保存失败 → 保留原工程身份、全部未保存编辑、dirty 状态与用户上下文，明确报错，不执行待定动作。
             root.lastOpenError = "保存失败：未保存当前工程，已取消操作"
-            root.showStatus(root.lastOpenError)
+            root.showProjectStatus(root.lastOpenError, root.projectFeedbackKey)
             return false
         }
         root._performPendingActionWithIdentity(act, f, restoreContext, String(pending.expectedRecentId || ""))
@@ -3076,6 +3123,7 @@ ApplicationWindow {
     function _doOpenWithIdentity(filePath, restoreContext, expectedRecentId) {
         if (!projectDocumentController || !filePath) return false
         const shouldRestoreContext = !!restoreContext
+        const feedbackKey = root.projectFeedbackKey
         // 打开事务：loadProject 会改用户目录/lastError/persistenceState。任何失败点在
         // C++ 权威层原子回滚全部内存状态（不标脏、不 emit、不清空失败原因），再设置本层错误。
         const txToken = (typeof projectDocumentController.beginOpenTransaction === "function")
@@ -3083,7 +3131,7 @@ ApplicationWindow {
         const rollbackOpen = function (message) {
             if (txToken >= 0) projectDocumentController.rollbackOpenTransaction(txToken)
             root.lastOpenError = message
-            root.showStatus(root.lastOpenError)
+            root.showProjectStatus(root.lastOpenError, feedbackKey)
             return false
         }
         const doc = projectDocumentController.loadProject(filePath)
@@ -3174,6 +3222,7 @@ ApplicationWindow {
         // I2：欢迎/新建是工程外临时入口，进入真实工程后不留在工作页签中。
         root.openTabs = []
         root.bindingDocumentGeneration += 1
+        root.completeProjectFeedback("已打开：" + String(filePath))
         root.lastSessionByPage = ({})
         root.lastPageByWorkspace = ({})
         root.activeSessionKey = "page|projectOverview"
@@ -4331,13 +4380,14 @@ ApplicationWindow {
             }
 
             Text {
+                objectName: "workbenchStatusMessage"
                 Layout.fillWidth: true
                 // 保存/另存/绑定等动作通过 showStatus 写入 statusMessage；此前这里硬编码
                 // 「工程会话已加载」，导致所有失败与成功反馈对用户都不可见。
-                text: root.statusMessage.length > 0
-                      ? root.statusMessage
+                text: root.visibleStatusMessage.length > 0
+                      ? root.visibleStatusMessage
                       : root.workbench.view.statusText
-                color: root.statusMessage.length > 0 ? HyTokens.textPrimary : HyTokens.textSecondary
+                color: root.visibleStatusMessage.length > 0 ? HyTokens.textPrimary : HyTokens.textSecondary
                 font.family: HyTokens.fontFamily
                 font.pixelSize: HyTokens.fontSizeCaption
                 horizontalAlignment: Text.AlignHCenter
