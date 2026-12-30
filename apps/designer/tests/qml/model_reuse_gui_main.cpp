@@ -4,6 +4,8 @@
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QUuid>
 #include <QGuiApplication>
 #include <QImage>
 #include <QJsonArray>
@@ -61,6 +63,65 @@ int typeText(QQuickWindow* window, QQuickItem* item, const QString& text)
         ++typed;
     }
     return typed;
+}
+QObject* modelPage(QQuickWindow* window)
+{
+    auto* host = window->findChild<QObject*>(QStringLiteral("pageHost"));
+    return host ? host->property("item").value<QObject*>() : nullptr;
+}
+QString contextField(QQuickWindow* window, const QString& label)
+{
+    const auto context = window->property("contextSelection").toMap();
+    for (const auto& field : context.value(QStringLiteral("fields")).toList()) {
+        const auto map = field.toMap();
+        if (map.value(QStringLiteral("label")).toString() == label)
+            return map.value(QStringLiteral("value")).toString();
+    }
+    return {};
+}
+QString instanceSessionKey(QQuickWindow* window, const QString& kind, const QString& id)
+{
+    QVariant key;
+    QMetaObject::invokeMethod(window, "objectTabKey", Q_RETURN_ARG(QVariant, key),
+        Q_ARG(QVariant, QVariant(kind)), Q_ARG(QVariant, QVariant(id)),
+        Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))), Q_ARG(QVariant, QVariant(QString())));
+    return key.toString();
+}
+bool activeInstanceSession(QQuickWindow* window, const QString& kind, const QString& id, const QString& title)
+{
+    const QString key = instanceSessionKey(window, kind, id);
+    const QVariantMap project = window->property("currentProject").toMap();
+    const QVariantMap typed = window->property("typedSelection").toMap();
+    const QVariantMap active = window->property("activeEditorSession").toMap();
+    auto* tab = visibleItem(window->contentItem(), QStringLiteral("editorTabTitle-") + key);
+    return !key.isEmpty() && window->property("activeSessionKey").toString() == key
+        && typed.value(QStringLiteral("projectId")) == project.value(QStringLiteral("projectId"))
+        && typed.value(QStringLiteral("resourceKind")).toString() == kind
+        && typed.value(QStringLiteral("resourceId")).toString() == id
+        && active.value(QStringLiteral("objectId")).toString() == id
+        && active.value(QStringLiteral("title")).toString() == title
+        && tab && tab->parentItem() && tab->parentItem()->property("isActiveTab").toBool();
+}
+bool selectPickerIndex(QQuickWindow* window, QQuickItem* picker, int index)
+{
+    if (!picker || index < 0 || index >= picker->property("count").toInt()
+        || !clickItem(window, picker)) return false;
+    QTest::keyClick(window, Qt::Key_Home, Qt::NoModifier, 30);
+    for (int i = 0; i < index; ++i)
+        QTest::keyClick(window, Qt::Key_Down, Qt::NoModifier, 30);
+    QTest::keyClick(window, Qt::Key_Return, Qt::NoModifier, 30);
+    QTest::qWait(250);
+    return picker->property("currentIndex").toInt() == index;
+}
+void captureInstanceEvidence(QQuickWindow* window, const QString& filename)
+{
+    const QByteArray evidenceDir = qgetenv("HUAYAN_MODEL_REUSE_EVIDENCE_DIR");
+    if (evidenceDir.isEmpty()) return;
+    const QString dir = QString::fromLocal8Bit(evidenceDir);
+    const auto image = window->grabWindow();
+    eng::check(!image.isNull() && QDir().mkpath(dir)
+        && image.save(dir + QLatin1Char('/') + filename, "PNG"),
+        "Bug25 actual model instance window evidence captured");
 }
 QString idOf(const QVariantMap& m) { return m.value(QStringLiteral("id")).toString(); }
 QVariantMap findById(const QVariantList& list, const QString& id)
@@ -231,6 +292,38 @@ int main(int argc, char* argv[])
     QTest::qWait(250);
     eng::openAndLoad(window, path);
 
+    // Bug25: enter the actual instance workbench without navigating to a
+    // preselected object. A nonempty model must offer a discoverable choice,
+    // yet no parameter action or global connection count may imply selection.
+    QMetaObject::invokeMethod(window, "activatePage",
+        Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
+    QTest::qWait(450);
+    auto* initialPicker = visibleItem(window->contentItem(), QStringLiteral("objectParameterPicker"));
+    auto* initialUpdate = visibleItem(window->contentItem(), QStringLiteral("updateInstanceParametersButton"));
+    auto* initialState = visibleItem(window->contentItem(), QStringLiteral("instanceSelectionState"));
+    std::printf("Bug25 initial picker count=%d index=%d updateEnabled=%d selectedEmpty=%d contextEmpty=%d\n",
+        initialPicker ? initialPicker->property("count").toInt() : -99,
+        initialPicker ? initialPicker->property("currentIndex").toInt() : -99,
+        initialUpdate && initialUpdate->isEnabled(),
+        modelPage(window) && modelPage(window)->property("selectedObjectId").toString().isEmpty(),
+        contextField(window, QStringLiteral("采集连接")).isEmpty());
+    eng::check(initialPicker && initialPicker->property("count").toInt() == 1
+        && initialPicker->property("currentIndex").toInt() == -1
+        && initialPicker->property("displayText").toString().contains(QStringLiteral("选择对象实例"))
+        && initialUpdate && !initialUpdate->isEnabled()
+        && initialState && initialState->property("text").toString().contains(QStringLiteral("尚未选择"))
+        && modelPage(window) && modelPage(window)->property("selectedObjectId").toString().isEmpty()
+        && contextField(window, QStringLiteral("采集连接")).isEmpty(),
+        "Bug25 nonempty instance list has explicit unselected prompt and no global context/action");
+    captureInstanceEvidence(window, QStringLiteral("instance-picker-unselected.png"));
+    eng::check(selectPickerIndex(window, initialPicker, 0)
+        && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == sourceId
+        && contextField(window, QStringLiteral("对象身份")) == sourceId
+        && activeInstanceSession(window, QStringLiteral("industrialObject"), sourceId, QStringLiteral("调节阀 A"))
+        && contextField(window, QStringLiteral("采集连接")).startsWith(QStringLiteral("1 条")),
+        "Bug25 actual dropdown selection establishes the unique object and its own connection only");
+    captureInstanceEvidence(window, QStringLiteral("instance-picker-selected.png"));
+
     QMetaObject::invokeMethod(window, "activateObjectTab",
         Q_ARG(QVariant, QVariant(QStringLiteral("industrialObject"))),
         Q_ARG(QVariant, QVariant(sourceId)),
@@ -282,6 +375,10 @@ int main(int argc, char* argv[])
             && findById(afterManual, manualId).value(QStringLiteral("parameterValues"))
                 .toMap().value(memberId).toDouble() == 88.5,
         "manual GUI path creates one independent object with the typed parameter");
+    QTest::qWait(120);
+    eng::check(!manualId.isEmpty() && activeInstanceSession(window, QStringLiteral("industrialObject"), manualId,
+        QStringLiteral("manual")) && contextField(window, QStringLiteral("对象身份")) == manualId,
+        "Bug25 created instance opens its own active tab and context");
     // 手工路径的角色/连接入口必须在应用工作区可见，才可能继续构成同等完整任务。
     auto* applicationsSection = visibleItem(window->contentItem(),
         QStringLiteral("modelSection-applications"));
@@ -293,13 +390,27 @@ int main(int argc, char* argv[])
             && visibleItem(window->contentItem(), QStringLiteral("assignObjectToApplicationButton"))
             && visibleItem(window->contentItem(), QStringLiteral("addMemberConnectionButton")),
         "manual path exposes real application, object, role and connection controls");
+    eng::check(window->property("activeSessionKey").toString() == QStringLiteral("page|modelInstances")
+        && window->property("typedSelection").toMap().isEmpty(),
+        "Bug25 switching instance section uses collection tab without old object highlight");
+    const QVariantList apps = controller.editingApplicationInstances();
+    int appIndex = -1, roleObjectIndex = -1;
+    for (int i = 0; i < apps.size(); ++i) if (idOf(apps.at(i).toMap()) == appId) appIndex = i;
+    for (int i = 0; i < afterManual.size(); ++i) if (idOf(afterManual.at(i).toMap()) == manualId) roleObjectIndex = i;
+    auto* appPicker = visibleItem(window->contentItem(), QStringLiteral("applicationInstancePicker"));
+    const QString appName = findById(apps, appId).value(QStringLiteral("name")).toString();
+    eng::check(selectPickerIndex(window, appPicker, appIndex)
+        && activeInstanceSession(window, QStringLiteral("industrialApp"), appId, appName),
+        "Bug25 application selection activates the application session");
+    auto* appObjectPicker = visibleItem(window->contentItem(), QStringLiteral("applicationObjectPicker"));
+    eng::check(selectPickerIndex(window, appObjectPicker, roleObjectIndex)
+        && activeInstanceSession(window, QStringLiteral("industrialApp"), appId, appName)
+        && contextField(window, QStringLiteral("应用身份")) == appId
+        && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == manualId,
+        "Bug25 role object picker preserves the application tab and its context");
     auto* manualHost = window->findChild<QObject*>(QStringLiteral("pageHost"));
     QObject* manualPage = manualHost ? manualHost->property("item").value<QObject*>() : nullptr;
-    if (manualPage) {
-        manualPage->setProperty("selectedApplicationId", appId);
-        manualPage->setProperty("selectedRoleId", roleId);
-        manualPage->setProperty("selectedObjectId", manualId);
-    }
+    if (manualPage) manualPage->setProperty("selectedRoleId", roleId);
     auto* assignButton = visibleItem(window->contentItem(),
         QStringLiteral("assignObjectToApplicationButton"));
     if (assignButton && clickItem(window, assignButton)) ++manualActions;
@@ -821,6 +932,125 @@ int main(int argc, char* argv[])
     eng::check(window->property("typedSelection").toMap().value(QStringLiteral("revision")).toInt()
             == controller.editingRevision(),
         "re-activating the same object tab refreshes its revision without rebinding identity");
+    // Bug25: use the genuine selector/editor for a second object of the same
+    // type. The first object's value and every connection identity must remain
+    // unchanged; then an actual save and independent reopen prove durability.
+    const QVariantList instancesBeforeEdit = controller.editingObjectInstances();
+    int manualIndex = -1;
+    for (int i = 0; i < instancesBeforeEdit.size(); ++i)
+        if (idOf(instancesBeforeEdit.at(i).toMap()) == manualId) manualIndex = i;
+    const QVariant sourceValueBefore = findById(instancesBeforeEdit, sourceId)
+        .value(QStringLiteral("parameterValues")).toMap().value(memberId);
+    const QVariantList connectionsBeforeEdit = controller.editingMeasurementConnections();
+    const int beforeSwitchRevision = controller.editingRevision();
+    auto* firstDraftField = visibleItem(window->contentItem(), QStringLiteral("instanceParameter-") + memberId);
+    eng::check(firstDraftField && typeText(window, firstDraftField, QStringLiteral("91.5")) > 0
+        && controller.editingRevision() == beforeSwitchRevision,
+        "Bug25 existing object tab stores a distinct uncommitted parameter draft");
+    auto* picker = visibleItem(window->contentItem(), QStringLiteral("objectParameterPicker"));
+    eng::check(picker && picker->property("count").toInt() == instancesBeforeEdit.size()
+        && selectPickerIndex(window, picker, manualIndex)
+        && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == manualId
+        && activeInstanceSession(window, QStringLiteral("industrialObject"), manualId, QStringLiteral("manual")),
+        "Bug25 actual nonempty multi-instance dropdown selects the intended object by stable ID and active tab");
+    auto* firstTab = visibleItem(window->contentItem(), QStringLiteral("editorTabTitle-")
+        + instanceSessionKey(window, QStringLiteral("industrialObject"), newId));
+    const bool firstTabClicked = firstTab && clickItem(window, firstTab);
+    QTest::qWait(200);
+    eng::check(firstTabClicked
+        && activeInstanceSession(window, QStringLiteral("industrialObject"), newId, QStringLiteral("调节阀 A 复用"))
+        && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == newId
+        && contextField(window, QStringLiteral("对象身份")) == newId
+        && modelPage(window)->property("parameterInputs").toMap().value(memberId).toString() == QStringLiteral("91.5")
+        && controller.editingRevision() == beforeSwitchRevision,
+        "Bug25 actual old tab restores its own context and draft without authority writes");
+    picker = visibleItem(window->contentItem(), QStringLiteral("objectParameterPicker"));
+    eng::check(selectPickerIndex(window, picker, manualIndex)
+        && activeInstanceSession(window, QStringLiteral("industrialObject"), manualId, QStringLiteral("manual"))
+        && modelPage(window) && modelPage(window)->property("selectedObjectId").toString() == manualId
+        && modelPage(window)->property("parameterInputs").toMap().value(memberId).toString() != QStringLiteral("91.5"),
+        "Bug25 returning to manual restores its independent draft and active tab");
+    auto* identity = visibleItem(window->contentItem(), QStringLiteral("selectedInstanceIdentity"));
+    auto* summary = visibleItem(window->contentItem(), QStringLiteral("selectedInstanceConnectionSummary"));
+    eng::check(identity && identity->property("text").toString().contains(manualId)
+        && !identity->property("text").toString().contains(sourceId)
+        && summary && summary->property("text").toString().startsWith(QStringLiteral("1 条"))
+        && contextField(window, QStringLiteral("对象身份")) == manualId
+        && contextField(window, QStringLiteral("采集连接")).startsWith(QStringLiteral("1 条")),
+        "Bug25 selected object identity and one member connection replace the other object's context");
+    eng::check(visibleItem(window->contentItem(), QStringLiteral("selectedInstanceConnection-") + manualConnectionId)
+        && !visibleItem(window->contentItem(), QStringLiteral("selectedInstanceConnection-") + sourceConnectionId),
+        "Bug25 visible member rows belong only to the selected object");
+    auto* editField = visibleItem(window->contentItem(), QStringLiteral("instanceParameter-") + memberId);
+    auto* update = visibleItem(window->contentItem(), QStringLiteral("updateInstanceParametersButton"));
+    const int beforeEditRevision = controller.editingRevision();
+    eng::check(editField && typeText(window, editField, QStringLiteral("83.25")) > 0
+        && update && update->isEnabled() && clickItem(window, update),
+        "Bug25 real independent parameter editor and Update button used");
+    const auto afterEdit = controller.editingObjectInstances();
+    eng::check(controller.editingRevision() == beforeEditRevision + 1
+        && findById(afterEdit, manualId).value(QStringLiteral("parameterValues"))
+               .toMap().value(memberId).toDouble() == 83.25
+        && findById(afterEdit, sourceId).value(QStringLiteral("parameterValues"))
+               .toMap().value(memberId) == sourceValueBefore
+        && controller.editingMeasurementConnections() == connectionsBeforeEdit
+        && activeInstanceSession(window, QStringLiteral("industrialObject"), manualId, QStringLiteral("manual"))
+        && contextField(window, QStringLiteral("对象身份")) == manualId,
+        "Bug25 one selected instance changed, other instance and connections unchanged, tab/context match");
+    captureInstanceEvidence(window, QStringLiteral("instance-parameter-updated.png"));
+    auto* saveUpdated = visibleItem(window->contentItem(), QStringLiteral("topbar-save"));
+    eng::check(saveUpdated && saveUpdated->isEnabled() && clickItem(window, saveUpdated),
+        "Bug25 actual top-bar save persists selected-object parameter change");
+    QTest::qWait(250);
+    ProjectDocumentController reopenedEdited;
+    const QVariantMap editedDoc = reopenedEdited.loadProject(path);
+    eng::check(reopenedEdited.beginEditing(editedDoc)
+        && findById(reopenedEdited.editingObjectInstances(), manualId)
+            .value(QStringLiteral("parameterValues")).toMap().value(memberId).toDouble() == 83.25
+        && findById(reopenedEdited.editingObjectInstances(), sourceId)
+            .value(QStringLiteral("parameterValues")).toMap().value(memberId) == sourceValueBefore
+        && reopenedEdited.editingMeasurementConnections() == connectionsBeforeEdit,
+        "Bug25 independent reopen preserves changed/unchanged instance values and connections");
+
+    // A new project with the same contained object IDs is deliberately the
+    // difficult cross-project case: selection/drafts must not follow those IDs.
+    const QString otherPath = dir.filePath(QStringLiteral("independent-project.hy"));
+    const QString otherProjectId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    QFile savedProject(path);
+    QFile otherProject(otherPath);
+    bool otherReady = false;
+    if (savedProject.open(QIODevice::ReadOnly)) {
+        auto obj = QJsonDocument::fromJson(savedProject.readAll()).object();
+        auto metadata = obj.value(QStringLiteral("metadata")).toObject();
+        metadata.insert(QStringLiteral("id"), otherProjectId);
+        metadata.insert(QStringLiteral("name"), QStringLiteral("Independent selection fixture"));
+        obj.insert(QStringLiteral("metadata"), metadata);
+        if (otherProject.open(QIODevice::WriteOnly)) {
+            const QByteArray bytes = QJsonDocument(obj).toJson(QJsonDocument::Indented);
+            otherReady = otherProject.write(bytes) == bytes.size();
+            otherProject.close();
+        }
+    }
+    eng::check(otherReady, "Bug25 isolated second project with overlapping object IDs prepared");
+    if (otherReady) {
+        eng::openAndLoad(window, otherPath);
+        QMetaObject::invokeMethod(window, "activatePage",
+            Q_ARG(QVariant, QVariant(QStringLiteral("modelInstances"))));
+        QTest::qWait(450);
+        auto* otherPicker = visibleItem(window->contentItem(), QStringLiteral("objectParameterPicker"));
+        auto* otherUpdate = visibleItem(window->contentItem(), QStringLiteral("updateInstanceParametersButton"));
+        QObject* otherPage = modelPage(window);
+        eng::check(window->property("currentProject").toMap().value(QStringLiteral("projectId")).toString() == otherProjectId
+            && otherPicker && otherPicker->property("count").toInt() == instancesBeforeEdit.size()
+            && otherPicker->property("currentIndex").toInt() == -1
+            && otherPage && otherPage->property("selectedObjectId").toString().isEmpty()
+            && otherPage->property("parameterInputs").toMap().isEmpty()
+            && otherUpdate && !otherUpdate->isEnabled()
+            && contextField(window, QStringLiteral("采集连接")).isEmpty(),
+            "Bug25 cross-project transition clears identity, draft and context despite overlapping object IDs");
+        captureInstanceEvidence(window, QStringLiteral("instance-cross-project-unselected.png"));
+    }
+
     std::printf("AUTOMATION EVENTS manual=%d elapsed=%lldms "
                 "(object+role+connection+widget+ref); "
                 "reuse=%d elapsed=%lldms (object+role+connection+widget+ref); "
