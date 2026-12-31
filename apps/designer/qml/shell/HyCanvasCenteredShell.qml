@@ -40,18 +40,78 @@ ApplicationWindow {
     palette.highlightedText: HyTokens.selectionText
     property bool projectDirty: false
     property bool allowDiscardClose: false
+    property string savedReceiptDigest: ""
+    property string currentReceiptDigest: ""
+    property string sourceFingerprint: ""
+    property string savedProjectionFingerprint: ""
+    property bool saveGuardUnknown: false
+    readonly property bool recoveryBlocked: saveGuardUnknown || controller.recoveryRequired
+    readonly property bool saveAvailable: projectDirty && context.hasAuthority && !recoveryBlocked && !context.activeOperation
+    function updateDirtyFromReceipt(digest, initial) {
+        if (!savedReceiptDigest && initial && !projectDirty) savedReceiptDigest = initial
+        currentReceiptDigest = digest
+        projectDirty = !savedReceiptDigest || currentReceiptDigest !== savedReceiptDigest
+    }
+    function projectionFingerprint() {
+        // Comparison-only dirty indicator. It is never replayed or persisted.
+        return Qt.md5(JSON.stringify(controller.editingDocument))
+    }
+    function diskFingerprint(path) {
+        const text = controller.readTextFile(path)
+        // Single-writer preflight only: detect an already changed file before
+        // entering the canonical repository. This is NOT an atomic cross-process
+        // compare-and-swap or a second writable document/serializer.
+        return text ? Qt.md5(text) : ""
+    }
+    function saveProjectAt(path) {
+        if (recoveryBlocked) { context.status = "保存结果待恢复，禁止重新提交；请先核对原工程"; return false }
+        if (!context.hasAuthority || context.activeOperation || !path
+                || path !== context.canonicalSourcePath || controller.canonicalProjectSourcePath(path) !== path) {
+            context.status = "保存被拒绝：当前工程、路径或操作状态不一致"
+            return false
+        }
+        if (!projectDirty) { context.status = "没有待保存修改"; return true }
+        const current = diskFingerprint(path)
+        if (!current || current !== sourceFingerprint) {
+            context.status = "磁盘工程已变化或无法读取；未提交，请保留当前修改并核对原工程"
+            return false
+        }
+        context.invalidateGesture()
+        if (!controller.saveEditingProject(path)) {
+            context.status = controller.recoveryRequired ? "保存结果未知 · 禁止重试，请核对原工程并恢复"
+                : controller.canRetrySafely ? "保存未提交 · 可在解决问题后重试：" + controller.lastError
+                : "保存被拒绝 · 未确认提交：" + controller.lastError
+            return false
+        }
+        const saved = diskFingerprint(path)
+        if (!saved) {
+            saveGuardUnknown = true
+            context.status = "保存后无法核对文件 · 禁止重试，请先恢复"
+            return false
+        }
+        sourceFingerprint = saved
+        savedReceiptDigest = currentReceiptDigest
+        savedProjectionFingerprint = projectionFingerprint()
+        projectDirty = false
+        context.status = "已保存工程 · " + path
+        return true
+    }
     readonly property alias canvasContext: context
 
     function openProjectAt(filePath) {
+        if (recoveryBlocked) { context.status = "当前工程保存结果待恢复，禁止切换工程"; return false }
         if (projectDirty) {
-            context.status = "尚不支持保存：请关闭并明确放弃修改后，再打开其他工程"
+            context.status = "请先保存修改，或关闭并明确放弃后打开其他工程"
             return false
         }
         context.invalidateGesture()
         const source = controller.canonicalProjectSourcePath(filePath)
         if (!source) { context.status = "无法定位真实工程文件"; return false }
         // Same existing safe open transaction and editing authority as the
-        // established ProjectSession. A0 deliberately does not implement save.
+        // established ProjectSession. B1a writes only the current authority.
+        const fingerprint = diskFingerprint(source)
+        if (!fingerprint) { context.status = "无法读取工程文件"; return false }
+        context.openingSession = true
         const tx = controller.beginOpenTransaction()
         const doc = controller.loadProject(source)
         const project = doc && doc.project
@@ -66,6 +126,7 @@ ApplicationWindow {
         if (!project || !project.projectId || !validPages
                 || !controller.beginEditing(doc)) {
             controller.rollbackOpenTransaction(tx)
+            context.openingSession = false
             context.status = "打开工程失败，保留上一有效会话"
             return false
         }
@@ -75,16 +136,23 @@ ApplicationWindow {
         if (!context.adoptSession(project.projectId, source, project.entryPageId || "")) {
             controller.rollbackOpenTransaction(tx)
             if (previousId) context.adoptSession(previousId, previousPath, previousPage)
+            context.openingSession = false
             context.status = "工程画面身份无效，保留上一有效会话"
             return false
         }
         controller.commitOpenTransaction(tx)
+        context.openingSession = false
+        sourceFingerprint = fingerprint
+        savedReceiptDigest = ""
+        currentReceiptDigest = ""
+        savedProjectionFingerprint = projectionFingerprint()
+        projectDirty = false
         resourceTree.resetView()
         context.status = "已打开 " + (project.name || project.projectId)
         return true
     }
     onClosing: function(close) {
-        if (projectDirty && !allowDiscardClose) {
+        if ((projectDirty || recoveryBlocked) && !allowDiscardClose) {
             close.accepted = false
             discardClose.open()
         }
@@ -95,7 +163,13 @@ ApplicationWindow {
         objectName: "canvasInteractionContext"
         controller: root.controller
         canvas: canvasPanel
-        onGeometryCommitted: function(receipt) { root.projectDirty = true }
+        recoveryBlocked: root.recoveryBlocked
+        onGeometryCommitted: function(receipt) { root.updateDirtyFromReceipt(receipt.afterDigest, receipt.beforeDigest) }
+        onHistoryCommitted: function(receipt,redo) { root.updateDirtyFromReceipt(redo ? receipt.afterDigest : receipt.beforeDigest, "") }
+        onExternalAuthorityChanged: {
+            root.savedReceiptDigest = ""; root.currentReceiptDigest = ""
+            root.projectDirty = root.projectionFingerprint() !== root.savedProjectionFingerprint
+        }
     }
     FileDialog {
         id: openDialog
@@ -105,8 +179,9 @@ ApplicationWindow {
     }
     Dialog {
         id: discardClose
+        objectName: "b1aDiscardClose"
         anchors.centerIn: parent
-        title: "放弃未保存的位置修改？"
+        title: root.recoveryBlocked ? "保存结果未知，确认关闭并保留磁盘恢复证据？" : "放弃未保存的位置修改？"
         modal: true
         standardButtons: Dialog.Discard | Dialog.Cancel
         onDiscarded: {
@@ -115,6 +190,9 @@ ApplicationWindow {
         }
     }
 
+    Shortcut { sequences: [StandardKey.Save]; enabled: root.saveAvailable; onActivated: root.saveProjectAt(context.canonicalSourcePath) }
+    Shortcut { sequences: [StandardKey.Undo]; enabled: context.canUndo; onActivated: context.applyPositionHistory(false) }
+    Shortcut { sequences: [StandardKey.Redo]; enabled: context.canRedo; onActivated: context.applyPositionHistory(true) }
     ColumnLayout {
         anchors.fill: parent
         spacing: 1
@@ -127,12 +205,16 @@ ApplicationWindow {
                 anchors.margins: HyTokens.spaceSm
                 spacing: HyTokens.spaceSm
                 Label { text: "HUAYAN"; font.bold: true; font.pixelSize: HyTokens.fontSizePanelTitle; color: HyTokens.brandPrimary }
-                HyButton { objectName: "a1OpenProject"; text: "打开工程"; enabled: !root.projectDirty; onClicked: openDialog.open() }
+                HyButton { objectName: "a1OpenProject"; text: "打开工程"; enabled: !root.projectDirty && !root.recoveryBlocked; onClicked: openDialog.open() }
+                HyButton { objectName: "b1aSave"; text: "保存"; enabled: root.saveAvailable; onClicked: root.saveProjectAt(context.canonicalSourcePath)
+                    ToolTip.visible: hovered; ToolTip.text: "单写者工程；保存前检查文件是否已变化，不支持多个进程同时保存" }
+                HyButton { objectName: "b1aUndo"; text: "撤销"; enabled: context.canUndo; variant: "secondary"; onClicked: context.applyPositionHistory(false) }
+                HyButton { objectName: "b1aRedo"; text: "重做"; enabled: context.canRedo; variant: "secondary"; onClicked: context.applyPositionHistory(true) }
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 1
                     Label { Layout.fillWidth: true; text: root.projectReady ? (root.currentProject.name || root.currentProject.projectId) : "未打开工程"; elide: Text.ElideRight; font.bold: true; font.pixelSize: HyTokens.fontSizePanelTitle; color: HyTokens.textPrimary }
-                    Label { Layout.fillWidth: true; text: root.projectDirty ? "位置已修改 · 尚不支持保存；请关闭并明确放弃后重开" : "设计工作台 · R4 开发候选"; elide: Text.ElideRight; font.pixelSize: HyTokens.fontSizeCaption; color: root.projectDirty ? HyTokens.stateWarning : HyTokens.textSecondary }
+                    Label { Layout.fillWidth: true; text: root.recoveryBlocked ? "保存待恢复 · 禁止重试" : root.projectDirty ? "位置已修改 · 尚未保存" : "设计工作台 · R4 开发候选 · 单写者"; elide: Text.ElideRight; font.pixelSize: HyTokens.fontSizeCaption; color: root.projectDirty ? HyTokens.stateWarning : HyTokens.textSecondary }
                 }
                 HyButton { objectName: "a1TreeToggle"; text: root.treeVisible ? "隐藏工程树" : "显示工程树"; variant: "secondary"; onClicked: root.treeVisible = !root.treeVisible }
                 HyButton { objectName: "a1InspectorToggle"; text: root.inspectorVisible ? "隐藏检查器" : "显示检查器"; variant: "secondary"; onClicked: root.inspectorVisible = !root.inspectorVisible }
@@ -318,7 +400,7 @@ ApplicationWindow {
             }
             Label {
                 Layout.fillWidth: true
-                text: context.status || "位置命令仅修改内存，不写盘"
+                text: context.status || "位置命令先编辑，保存后写入工程"
                 elide: Text.ElideRight
                 color: HyTokens.textSecondary
             }

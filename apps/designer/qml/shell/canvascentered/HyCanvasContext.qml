@@ -4,7 +4,7 @@ import QtQuick
 import "HyIdentityReadout.js" as Identity
 
 // UI interaction state only. All engineering values are fresh projections of
-// the existing editing authority. A0 implements one command: position.
+// the existing editing authority. B1a adds receipt-based position history.
 QtObject {
     id: root
     required property var controller
@@ -22,6 +22,17 @@ QtObject {
     property var activeOperation: null
     property string status: ""
     signal geometryCommitted(var receipt)
+    signal historyCommitted(var receipt, bool redo)
+    signal externalAuthorityChanged()
+    property var undoReceipts: []
+    property var redoReceipts: []
+    property int historyRevision: -1
+    property bool ownCanvasTransaction: false
+    property bool openingSession: false
+    property bool recoveryBlocked: false
+    onRecoveryBlockedChanged: if (recoveryBlocked) invalidateGesture()
+    readonly property bool canUndo: historyAvailable(false)
+    readonly property bool canRedo: historyAvailable(true)
 
     readonly property var authority: controller && controller.hasEditingSession
         ? (controller.editingDocument.project || {}) : ({})
@@ -138,7 +149,10 @@ QtObject {
     function authorityMatches() {
         return !!canonicalSourcePath && !!projectId && !!controller && controller.hasEditingSession
             && (controller.editingDocument.project || {}).projectId === projectId
-            && !controller.recoveryRequired && generation === controller.editingSessionGeneration
+            && generation === controller.editingSessionGeneration
+    }
+    function writeAllowed() {
+        return authorityMatches() && !recoveryBlocked && !controller.recoveryRequired
     }
     function freshPages() {
         return authorityMatches() ? asList((controller.editingDocument.project || {}).pages) : []
@@ -218,8 +232,61 @@ QtObject {
         canvas.fitCanvas()
         return true
     }
+    function resetHistory() {
+        undoReceipts = []
+        redoReceipts = []
+        historyRevision = controller && controller.hasEditingSession ? controller.editingRevision : -1
+    }
+    function historyAvailable(redo) {
+        const stack = redo ? redoReceipts : undoReceipts
+        const entry = stack.length ? stack[stack.length-1] : null
+        return !!entry && writeAllowed() && projectionMatches() && !activeOperation && !ownCanvasTransaction
+            && historyRevision === controller.editingRevision && entry.pageId === activePageId
+            && entry.projectId === projectId && entry.sourcePath === canonicalSourcePath && entry.generation === generation
+    }
+    function recordPositionReceipt(receipt) {
+        const entry = Object.freeze({receipt:receipt, pageId:receipt.pageId, projectId:projectId,
+            sourcePath:canonicalSourcePath, generation:generation})
+        const next = undoReceipts.concat([entry])
+        undoReceipts = next.length > 50 ? next.slice(next.length-50) : next
+        redoReceipts = []
+        historyRevision = controller.editingRevision
+    }
+    function applyPositionHistory(redo) {
+        if (!historyAvailable(redo)) {
+            status = "无法撤销或重做：工程、画面或修订已变化"
+            return false
+        }
+        invalidateGesture()
+        const source = redo ? redoReceipts : undoReceipts
+        const entry = source[source.length-1]
+        const expectedRevision = historyRevision
+        let ok = false
+        ownCanvasTransaction = true
+        try { ok = controller.applyEditingCanvasHistory(entry.receipt, redo, expectedRevision) }
+        finally { ownCanvasTransaction = false }
+        if (!ok) {
+            status = "工程拒绝撤销或重做：" + (controller.lastError || "修订或内容冲突")
+            return false
+        }
+        // Only an acknowledged canonical transaction moves the history cursor.
+        if (redo) { redoReceipts = source.slice(0,-1); undoReceipts = undoReceipts.concat([entry]) }
+        else { undoReceipts = source.slice(0,-1); redoReceipts = redoReceipts.concat([entry]) }
+        historyRevision = controller.editingRevision
+        status = (redo ? "已重做位置" : "已撤销位置") + " · 修订 " + historyRevision
+        historyCommitted(entry.receipt, redo)
+        return true
+    }
+    function noteExternalAuthorityChange() {
+        if (ownCanvasTransaction || openingSession || !authorityMatches()) return
+        // An intervening edit, even if a later rollback restores its revision,
+        // invalidates the receipt chain. It can never revive by ABA.
+        resetHistory()
+        externalAuthorityChanged()
+    }
     function adoptSession(id, sourcePath, entryId) {
         invalidateGesture()
+        resetHistory()
         treeEpoch += 1
         generation = controller.editingSessionGeneration
         projectId = id
@@ -246,7 +313,7 @@ QtObject {
         activeOperation = null
         const current = resolveSelection(selectedWidgetIds)
         const item = uniqueItem(uniquePage(activePageId), current.primaryWidgetId)
-        if (current.identityKind !== "single" || !validGeometry(item) || item.groupId) {
+        if (!writeAllowed() || current.identityKind !== "single" || !validGeometry(item) || item.groupId) {
             status = "当前选择不能执行单图元位置命令"
             return null
         }
@@ -265,7 +332,7 @@ QtObject {
         // The caller's token is a receipt, never the source of an updated
         // revision. Compare against the private frozen gesture itself.
         return !!token && !!frozen && token.sequence === frozen.sequence
-            && frozen.commandId === "canvas.position" && authorityMatches()
+            && frozen.commandId === "canvas.position" && writeAllowed()
             && frozen.sessionKey.projectId === projectId
             && frozen.sessionKey.canonicalSourcePath === canonicalSourcePath
             && frozen.sessionKey.generation === generation
@@ -295,6 +362,12 @@ QtObject {
             status = "图元位置超出画面或几何无效，未写入"
             return false
         }
+        // Match existing Designer logical-pixel positioning. A zoomed
+        // pointer maps to binary fractions, not an authored precision value.
+        // Quantize only changed axes; a click or unchanged authored axis
+        // must not rewrite historical fractional geometry.
+        x = x === item.x ? item.x : Math.min(Math.floor(page.width - item.width), Math.round(x))
+        y = y === item.y ? item.y : Math.min(Math.floor(page.height - item.height), Math.round(y))
         if (x === item.x && y === item.y) {
             status = "位置未变化"
             return true
@@ -305,11 +378,15 @@ QtObject {
         // operation uses the display widgets' reconstructed serialization.
         const patches = asList(page.items).map(value => value.id === item.id
             ? { id: value.id, x: x, y: y } : { id: value.id })
-        const receipt = controller.commitEditingCanvasItems(frozen.pageId, patches, frozen.expectedRevision)
+        let receipt
+        ownCanvasTransaction = true
+        try { receipt = controller.commitEditingCanvasItems(frozen.pageId, patches, frozen.expectedRevision) }
+        finally { ownCanvasTransaction = false }
         if (!receipt || receipt.pageId !== frozen.pageId || receipt.beforeDigest === receipt.afterDigest) {
             status = "工程拒绝位置命令：" + (controller.lastError || "修订或标识冲突")
             return false
         }
+        recordPositionReceipt(receipt)
         status = "已提交图元位置 · 修订 " + controller.editingRevision
         geometryCommitted(receipt)
         return true
@@ -321,6 +398,7 @@ QtObject {
         target: root.controller
         function onEditingRevisionChanged() {
             root.treeEpoch += 1
+            root.noteExternalAuthorityChange()
             // Some existing save-projection paths intentionally advance only
             // the revision. A rollback can then restore that revision alone.
             root.invalidateGesture()
@@ -329,6 +407,7 @@ QtObject {
         }
         function onEditingDocumentChanged() {
             root.treeEpoch += 1
+            root.noteExternalAuthorityChange()
             // Rollback may restore an earlier revision without a document signal. A
             // gesture must never revive after *any* intervening document edit.
             // The successful A0 commit has already consumed its token.
