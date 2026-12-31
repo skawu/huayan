@@ -44,4 +44,15 @@ PhysicalManifestParseResult parsePhysicalManifest(std::string_view bytes);
 // Checks size and SHA-256 of provided bytes only. No disk or content semantics.
 PhysicalManifestError verifyPhysicalResourceBytes(const PhysicalResource& resource,
                                                   std::string_view bytes);
+// B2a only: strict property valueType preflight, not complete schema or
+// package admission. Trust is supplied by the verified calling authority, never
+// by a self-declared manifest. MigrationRequired is a rejection, not a waiver.
+enum class ComponentSourceProof { Unverified, VerifiedPinnedBuiltin };
+enum class ComponentPropertyTypeResult {
+    Pass, PhysicalResourceRejected, InvalidJson, IdentityMismatch,
+    InvalidPropertyDefinition, UnsupportedValueType, LegacyBuiltinPumpNeedsMigration
+};
+ComponentPropertyTypeResult preflightComponentPropertyTypes(
+    const PhysicalResource& resource, std::string_view bytes,
+    ComponentSourceProof source = ComponentSourceProof::Unverified);
 } // namespace huayan::service::engineeringasset

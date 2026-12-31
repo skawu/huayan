@@ -69,7 +69,8 @@ std::optional<std::string> sha(std::string_view bytes) {
 // First pass preserves exact number lexemes and catches duplicate decoded keys,
 // before DOM lookup can silently collapse them. Depth and string bounds apply to
 // all JSON, including malformed/unknown properties.
-struct StrictScan : rapidjson::BaseReaderHandler<rapidjson::UTF8<>, StrictScan> {
+template<bool ManifestNumbersOnly = true>
+struct StrictScan : rapidjson::BaseReaderHandler<rapidjson::UTF8<>, StrictScan<ManifestNumbersOnly>> {
     Error error=Error::SchemaInvalid;
     std::vector<std::set<std::string>> keys;
     bool begin(){if(keys.size()==64){error=Error::ResourceLimit;return false;}keys.emplace_back();return true;}
@@ -85,8 +86,11 @@ struct StrictScan : rapidjson::BaseReaderHandler<rapidjson::UTF8<>, StrictScan> 
         if(!keys.back().emplace(p,n).second){error=Error::DuplicateIdentity;return false;}
         return true;
     }
-    bool RawNumber(const char* p,rapidjson::SizeType n,bool){std::uint64_t v{};return uintLex({p,n},v);}
-    bool Null(){return false;}
+    bool RawNumber(const char* p,rapidjson::SizeType n,bool){
+        if constexpr (!ManifestNumbersOnly) return true;
+        std::uint64_t v{};return uintLex({p,n},v);
+    }
+    bool Null(){return !ManifestNumbersOnly;}
 };
 
 bool fields(const J& j,std::initializer_list<const char*> names) {
@@ -165,7 +169,7 @@ PhysicalManifestParseResult parsePhysicalManifest(std::string_view bytes){
     auto reject=[](Error e){return PhysicalManifestParseResult{e,std::nullopt};};
     if(bytes.size()>manifestLimit)return reject(Error::ResourceLimit);
     if(bytes.empty()||bytes.starts_with("\xef\xbb\xbf")||bytes.find('\0')!=bytes.npos)return reject(Error::SchemaInvalid);
-    rapidjson::MemoryStream input(bytes.data(),bytes.size());StrictScan strict;
+    rapidjson::MemoryStream input(bytes.data(),bytes.size());StrictScan<> strict;
     rapidjson::Reader reader;
     if(!reader.Parse<rapidjson::kParseValidateEncodingFlag|rapidjson::kParseNumbersAsStringsFlag>(input,strict))
         return reject(strict.error);
@@ -237,5 +241,53 @@ PhysicalManifestError verifyPhysicalResourceBytes(const PhysicalResource& r,std:
     if(r.bytes!=bytes.size())return Error::ContentMismatch;
     auto digest=sha(bytes);if(!digest)return Error::IoFailure;
     return *digest==r.sha256?Error::None:Error::ContentMismatch;
+}
+ComponentPropertyTypeResult preflightComponentPropertyTypes(
+    const PhysicalResource& r, std::string_view bytes, ComponentSourceProof source) {
+    using Result = ComponentPropertyTypeResult;
+    if (r.kind != "component" || verifyPhysicalResourceBytes(r, bytes) != Error::None)
+        return Result::PhysicalResourceRejected;
+    if (bytes.empty() || bytes.starts_with("\xef\xbb\xbf") || bytes.find('\0') != bytes.npos)
+        return Result::InvalidJson;
+    // The manifest's integer-only and non-null policy is deliberately not
+    // inherited by arbitrary component default values.
+    rapidjson::MemoryStream input(bytes.data(), bytes.size());
+    StrictScan<false> scan;
+    rapidjson::Reader reader;
+    if (!reader.Parse<rapidjson::kParseValidateEncodingFlag |
+                      rapidjson::kParseNumbersAsStringsFlag>(input, scan))
+        return Result::InvalidJson;
+    rapidjson::Document j;
+    j.Parse<rapidjson::kParseValidateEncodingFlag>(bytes.data(), bytes.size());
+    if (j.HasParseError() || !j.IsObject()) return Result::InvalidJson;
+    std::string componentId, componentVersion;
+    if (!j.HasMember("id") || !j.HasMember("version") ||
+        !getIdVersion(j, "id", "version", componentId, componentVersion) ||
+        componentId != r.id || componentVersion != r.version)
+        return Result::IdentityMismatch;
+
+    bool invalidType = false;
+    for (const char* category : {"editableProperties", "bindableProperties"}) {
+        if (!j.HasMember(category)) continue; // optional in component schema
+        if (!j[category].IsArray()) return Result::InvalidPropertyDefinition;
+        for (const auto& property : j[category].GetArray()) {
+            if (!property.IsObject() || !property.HasMember("valueType") ||
+                !property["valueType"].IsString())
+                return Result::InvalidPropertyDefinition;
+            const auto& t = property["valueType"];
+            if (!oneOf({t.GetString(), t.GetStringLength()},
+                       {"bool", "int64", "double", "string", "enum", "color", "tagRef"}))
+                invalidType = true;
+        }
+    }
+    if (!invalidType) return Result::Pass;
+    // Exact historical bytes only, never an alias for int and never accepted.
+    if (source == ComponentSourceProof::VerifiedPinnedBuiltin &&
+        r.path == "components/component.industrial-pump.json" &&
+        r.id == "component.industrial.pump" && r.version == "0.1.0" &&
+        r.bytes == 2017 &&
+        r.sha256 == "b1b77e42bf5d115c3b3d5bed8e2afe62d4f011c039b7e609532c0cf705abf57b")
+        return Result::LegacyBuiltinPumpNeedsMigration;
+    return Result::UnsupportedValueType;
 }
 } // namespace huayan::service::engineeringasset

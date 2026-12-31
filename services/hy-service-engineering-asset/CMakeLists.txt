@@ -16,7 +16,7 @@ huayan_hy_service_executable(hy-service-engineering-asset
 if(HUAYAN_BUILD_TESTS)
     huayan_hy_service_test(test_engineering_asset_physical_manifest
         tests/unit/test_PhysicalManifest.cpp
-        LINK hy_asset_physical_manifest rapidjson
+        LINK hy_asset_physical_manifest rapidjson OpenSSL::Crypto
         DEFINITIONS HUAYAN_ASSET_FIXTURE_ROOT="${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets")
     huayan_hy_service_test(test_engineering_asset_service
         tests/unit/test_AssetService.cpp
