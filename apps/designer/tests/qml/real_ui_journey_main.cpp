@@ -32,6 +32,10 @@
 #include <QMouseEvent>
 #include <QStandardPaths>
 #include <QFile>
+#include <QDir>
+#include <QSet>
+#include <QMap>
+#include <QCryptographicHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -133,6 +137,9 @@ void typeInto(QQuickWindow* window, QQuickItem* field, const QString& text)
     QTest::qWait(100);
 }
 const QString kJourneyLabel = QStringLiteral("出口压力(真实UI旅程)");
+const QString kBindingTarget = QStringLiteral("journey-binding-target");
+const QString kBindingLabel = QStringLiteral("真实新增绑定目标");
+const QString kBindingId = QStringLiteral("journey-binding-target-binding-value");
 }  // namespace
 
 // [INDEPENDENT-PROCESS-RELOAD] 新 OS 进程用完整 Designer QML/Controller 重开并核对。
@@ -336,6 +343,21 @@ int main(int argc, char** argv)
         theme.insert(QStringLiteral("designerThemeIndex"), 0);
         theme.insert(QStringLiteral("unknownPreserved"), QStringLiteral("keep-me"));
         presentation.insert(QStringLiteral("theme"), theme);
+        // Preserve the original existing value<-pressure binding. Create only
+        // a distinct unbound numeric metric in this disposable fixture.
+        QJsonArray seededPages=presentation.value("pages").toArray();bool added=false;
+        for(qsizetype pi=0;pi<seededPages.size()&&!added;++pi){
+            auto page=seededPages.at(pi).toObject();auto rows=page.value("items").toArray();
+            for(qsizetype wi=0;wi<rows.size();++wi){
+                auto target=rows.at(wi).toObject();if(target.value("id").toString()!="metric-pressure")continue;
+                target.insert("id",kBindingTarget);target.insert("label",kBindingLabel);
+                target.insert("bindingModels",QJsonArray{});target.insert("bindings",QJsonArray{});
+                target.insert("inherit",false);target.insert("x",40);target.insert("y",680);
+                rows.append(target);page.insert("items",rows);seededPages[pi]=page;added=true;break;
+            }
+        }
+        check(added,QStringLiteral("[FIXTURE] distinct unbound numeric metric seeded; original bindings preserved"));
+        presentation.insert("pages",seededPages);
         content.insert(QStringLiteral("presentation"), presentation);
         doc.insert(QStringLiteral("content"), content);
         QFile wf(userCopy);
@@ -367,8 +389,64 @@ int main(int argc, char** argv)
         const QVariantMap catalog = controller.assetCatalog();
         const QVariantList templates = catalog.value(QStringLiteral("templates")).toList();
         const QVariantList components = catalog.value(QStringLiteral("components")).toList();
-        check(templates.size() == 4 && components.size() == 9,
-              QStringLiteral("[C++-AUTHORITY] all installed templates/components are projected to Designer"));
+        // The pinned original nine and the two new presentation assets must
+        // all survive the actual installation, not merely increase a count.
+        const QSet<QString> componentIds{
+            "component.industrial.pump", "component.industrial.metric-card", "component.industrial.status-light",
+            "component.industrial.labeled-value", "component.industrial.tank", "component.industrial.valve",
+            "component.industrial.pipe", "component.industrial.motor", "component.industrial.belt-conveyor",
+            "component.industrial.metric-readout", "component.industrial.state-badge"};
+        const QSet<QString> templateIds{"template.pump-station.overview", "template.industrial.overview-p0",
+            "template.industrial.process-p0", "template.industrial.video-p0"};
+        const auto readBytes=[](const QString &path) { QFile f(path); return f.open(QIODevice::ReadOnly)?f.readAll():QByteArray{}; };
+        const auto sourcePackage=QStringLiteral(HUAYAN_SOURCE_ROOT)+"/assets/primitives/industrial-assets";
+        const auto sourceManifest=QJsonDocument::fromJson(readBytes(sourcePackage+"/catalog.json")).object();
+        const QString appDir=QCoreApplication::applicationDirPath();
+        const QStringList bases{appDir,QDir(appDir).filePath(".."),QDir(appDir).filePath("../.."),QDir(appDir).filePath("../../..")};
+        QSet<QString> installedRoots;
+        for (const auto &base:bases) {
+            const QDir package(QDir(base).filePath("assets/primitives/industrial-assets"));
+            if(QFile::exists(package.filePath("catalog.json")))installedRoots.insert(package.canonicalPath());
+        }
+        const auto catalogExact=[&](const QString &kind,const QVariantList &rows,const QSet<QString> &ids) {
+            const auto field=kind+"s";const auto paths=sourceManifest.value(field).toArray();
+            QMap<QString,QJsonObject> expected;QMap<QString,QString> digests;bool valid=!installedRoots.isEmpty();
+            for (const auto &ref:sourceManifest.value("resources").toArray()) {
+                const auto r=ref.toObject();if(r.value("kind").toString()!=kind)continue;
+                const auto path=r.value("path").toString();const auto digest=r.value("sha256").toString();
+                if(path.isEmpty()||digest.size()!=64||digests.contains(path)){valid=false;continue;}
+                digests.insert(path,digest);
+            }
+            for (const auto &p:paths) {
+                const auto relative=p.toString();const auto raw=readBytes(sourcePackage+"/"+relative);
+                const auto definition=QJsonDocument::fromJson(raw).object();const auto id=definition.value("id").toString();
+                const auto digest=QString::fromLatin1(QCryptographicHash::hash(raw,QCryptographicHash::Sha256).toHex());
+                if(raw.isEmpty()||expected.contains(id)||!ids.contains(id)||definition.value("version").toString()!="0.1.0"||digests.value(relative)!=digest){valid=false;continue;}
+                expected.insert(id,definition);
+                for(const auto &root:installedRoots) {
+                    const auto installedManifest=QJsonDocument::fromJson(readBytes(root+"/catalog.json")).object();
+                    int matches=0;for(const auto &entry:installedManifest.value("resources").toArray()){
+                        const auto resource=entry.toObject();if(resource.value("path").toString()!=relative)continue;
+                        ++matches;if(resource.value("kind").toString()!=kind||resource.value("sha256").toString()!=digest||resource.value("bytes").toInteger(-1)!=raw.size())valid=false;
+                    }
+                    if(matches!=1||readBytes(root+"/"+relative)!=raw)valid=false;
+                }
+            }
+            if(expected.size()!=ids.size()||rows.size()!=ids.size())valid=false;
+            QSet<QString> seen;
+            for(const auto &value:rows) {
+                const auto row=value.toMap();const auto id=row.value("id").toString();const auto definition=expected.value(id);
+                if(!ids.contains(id)||seen.contains(id)||row.value("version").toString()!=definition.value("version").toString())valid=false;
+                seen.insert(id);
+                if(kind=="component") {
+                    for(const auto &key:{QStringLiteral("type"),QStringLiteral("designerEntryUri"),QStringLiteral("runtimeEntryUri")})
+                        if(row.value(key).toString()!=definition.value(key).toString())valid=false;
+                } else if(row.value("key").toString()!=definition.value("key").toString()&&definition.contains("key"))valid=false;
+            }
+            return valid&&seen==ids;
+        };
+        check(catalogExact("template",templates,templateIds)&&catalogExact("component",components,componentIds),
+              QStringLiteral("[C++-AUTHORITY] all 4 installed templates and 11 components (9 pinned + 2 modern) have exact identities, versions, definition hashes and renderer projection"));
         bool overviewFound = false;
         bool processFound = false;
         for (const auto& value : templates) {
@@ -557,34 +635,79 @@ int main(int argc, char** argv)
         const QVariantList vwarn = root->property("validationWarnings").value<QVariantList>();
         const QVariantList vinf = root->property("validationInfos").value<QVariantList>();
 
-        // bindings：真实键盘在绑定面板 sourcePath 输入 + 真实鼠标点「添加绑定」。
-        // 保持在 canvas：Inspector 的 binding tab 在 canvas 右侧面板常驻；切到独立 bindings 页
-        // 会让该面板 visible=false（真实原因），故只切 activeInspectorTab。
-        QObject* panel = root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
-        check(panel != nullptr, QStringLiteral("[REAL-UI] bindings binding panel present"));
-        root->setProperty("activeInspectorTab", QVariant(QStringLiteral("binding")));
-        QTest::qWait(120);
-        const QVariantList tags = panel ? panel->property("projectTags").value<QVariantList>() : QVariantList();
-        const QVariantList bpo = panel ? panel->property("bindingPropertyOptions").value<QVariantList>() : QVariantList();
-        check(tags.contains(QStringLiteral("pressure")), QStringLiteral("[C++-AUTHORITY] canonical tag pressure available"));
-        if (panel && !bpo.isEmpty()) {
-            QString bindProp = bpo.contains(QStringLiteral("flow")) ? QStringLiteral("flow") : bpo.first().toString();
-            panel->setProperty("bindingProperty", QVariant(bindProp));
-            QMetaObject::invokeMethod(panel, "bindingPropertyChangedByUser", Q_ARG(QString, bindProp));
-            panel->setProperty("bindingTag", QVariant(QStringLiteral("pressure")));
-            QMetaObject::invokeMethod(panel, "bindingTagChangedByUser", Q_ARG(QString, QStringLiteral("pressure")));
-            QQuickItem* srcField = findItem(panel, QStringLiteral("bindingSourcePathField"));
-            typeInto(window, srcField, QStringLiteral("data.value"));
-            check(clickButton(window, panel, QStringLiteral("applyBindingButton")),
-                  QStringLiteral("[REAL-MOUSE] clicked 添加绑定"));
-            const QString sel = root->property("selectedObjectId").toString();
-            bool bindOk = false;
-            for (const QVariant& b : root->property("objectBindings").toMap().value(sel).value<QVariantList>())
-                if (b.toMap().value(QStringLiteral("targetProperty")).toString() == bindProp
-                    && b.toMap().value(QStringLiteral("sourceRef")).toString() == QStringLiteral("pressure"))
-                    bindOk = true;
-            check(bindOk, QStringLiteral("[C++-AUTHORITY] real UI added canonical binding %1<-pressure").arg(bindProp));
+        // Existing metric-pressure already owns bm.pressure. Exercise a
+        // genuine new binding on the independent unbound fixture instead.
+        const auto originalBinding=controller.editingItem("metric-pressure").value("bindingModels").toList();
+        const auto originalProperties=controller.editingItem("metric-pressure").value("properties");
+        const bool viaSelect=QMetaObject::invokeMethod(root,"selectWidgetById",Q_ARG(QVariant,QVariant(kBindingTarget)));
+        QTest::qWait(100);
+        check(viaSelect&&root->property("selectedObjectId").toString()==kBindingTarget,
+              QStringLiteral("[REAL-QML-COMMAND] exact new binding target selected"));
+        const auto targetBefore=controller.editingItem(kBindingTarget);
+        check(targetBefore.value("id").toString()==kBindingTarget&&targetBefore.value("bindingModels").toList().isEmpty()&&
+              targetBefore.value("bindings").toList().isEmpty()&&originalBinding.size()==1,
+              QStringLiteral("[C++-AUTHORITY] target genuinely unbound and original canonical binding exists before click"));
+        root->setProperty("activeInspectorTab",QVariant(QStringLiteral("binding")));
+        QTest::qWait(180);
+        QObject* panel=root->findChild<QObject*>(QStringLiteral("bindingActionsPanel"));
+        check(panel!=nullptr,QStringLiteral("[REAL-UI] bindings binding panel present"));
+        const QVariantList tags=panel?panel->property("projectTags").toList():QVariantList{};
+        const QVariantList options=panel?panel->property("bindingPropertyOptions").toList():QVariantList{};
+        check(tags.contains(QStringLiteral("pressure"))&&options.contains(QStringLiteral("value")),
+              QStringLiteral("[C++-AUTHORITY] exact numeric pressure source and unbound value target available"));
+        if(panel&&options.contains(QStringLiteral("value"))) {
+            panel->setProperty("bindingProperty",QVariant(QStringLiteral("value")));
+            QMetaObject::invokeMethod(panel,"bindingPropertyChangedByUser",Q_ARG(QString,QStringLiteral("value")));
+            panel->setProperty("bindingTag",QVariant(QStringLiteral("pressure")));
+            QMetaObject::invokeMethod(panel,"bindingTagChangedByUser",Q_ARG(QString,QStringLiteral("pressure")));
+            typeInto(window,findItem(panel,QStringLiteral("bindingSourcePathField")),QStringLiteral("value"));
+            auto *button=findItem(panel,QStringLiteral("applyBindingButton"));
+            check(button&&button->property("text").toString()==QStringLiteral("添加绑定")&&root->property("selectedObjectId").toString()==kBindingTarget,
+                  QStringLiteral("[REAL-UI] new-add command, not existing-binding update"));
+            // A visible QQuickItem may still be clipped by its two scrolling
+            // ancestors. Focus invokes the product's revealFocusedControl;
+            // never count a synthetic click outside the actual viewport.
+            if(button)button->forceActiveFocus();
+            QTest::qWait(180);
+            bool clickable=button&&button->isVisible()&&button->isEnabled();
+            QPointF clickPoint;
+            if(clickable){
+                clickPoint=button->mapToItem(window->contentItem(),QPointF(button->width()/2,button->height()/2));
+                clickable=QRectF(0,0,window->contentItem()->width(),window->contentItem()->height()).contains(clickPoint);
+                for(auto *ancestor=button->parentItem();ancestor;ancestor=ancestor->parentItem())if(ancestor->clip()){
+                    const auto point=ancestor->mapFromItem(window->contentItem(),clickPoint);
+                    const bool inside=QRectF(0,0,ancestor->width(),ancestor->height()).contains(point);
+                    std::printf("INFO bind click clip %s point %.1f,%.1f viewport %.1fx%.1f inside=%d\n",ancestor->objectName().toUtf8().constData(),point.x(),point.y(),ancestor->width(),ancestor->height(),inside?1:0);
+                    clickable=clickable&&inside;
+                }
+            }
+            check(clickable,QStringLiteral("[REAL-UI] add button focused and click position within window and all clipping ancestors"));
+            if(clickable){QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,clickPoint.toPoint());QTest::qWait(180);}
+            const auto receipt=root->property("objectBindings").toMap().value(kBindingTarget).toList();
+            const auto receiptRow=receipt.value(0).toMap();
+            std::printf("INFO binding after actual click selected=%s property=%s tag=%s path=%s receipt=%lld error=%s status=%s\n",
+                root->property("selectedObjectId").toString().toUtf8().constData(),panel->property("bindingProperty").toString().toUtf8().constData(),
+                panel->property("bindingTag").toString().toUtf8().constData(),panel->property("bindingSourcePath").toString().toUtf8().constData(),
+                static_cast<long long>(receipt.size()),panel->property("bindingFallbackError").toString().toUtf8().constData(),root->property("statusMessage").toString().toUtf8().constData());
+            check(clickable&&receipt.size()==1&&receiptRow.value("targetProperty").toString()=="value"&&receiptRow.value("sourceRef").toString()=="pressure",
+                  QStringLiteral("[REAL-MOUSE] actual add click produced new editor receipt (not final authority)"));
+            // Existing editor commits its pending canvas projection on the next
+            // ordinary inspector command. Use the real subsequent label edit,
+            // not a test-only Controller write, before the normal Save click.
+            root->setProperty("activeInspectorTab",QVariant(QStringLiteral("properties")));
+            QTest::qWait(150);
+            const auto committedLabel=kBindingLabel+QStringLiteral("（已编辑）");
+            typeInto(window,findItem(root,QStringLiteral("inspLabel")),committedLabel);
+            check(controller.editingItem(kBindingTarget).value("label").toString()==committedLabel,
+                  QStringLiteral("[REAL-KEY] subsequent ordinary inspector edit commits current canvas authority"));
         }
+        const auto targetAfter=controller.editingItem(kBindingTarget);
+        const auto newBindings=targetAfter.value("bindingModels").toList();
+        const auto matchesNew=[&](const QVariantMap &b){return b.value("id").toString()==kBindingId&&b.value("targetProperty").toString()=="value"&&b.value("sourceRef").toString()=="pressure"&&b.value("sourcePath").toString()=="value";};
+        check(newBindings.size()==targetBefore.value("bindingModels").toList().size()+1&&matchesNew(newBindings.value(0).toMap())&&
+              controller.editingItem("metric-pressure").value("bindingModels").toList()==originalBinding&&
+              controller.editingItem("metric-pressure").value("properties")==originalProperties,
+              QStringLiteral("[C++-AUTHORITY] real new binding exact ID/target/source added once; original binding and properties unchanged"));
 
         // 真实鼠标点击顶栏「保存」按钮 -> Controller 落盘 .hy，并观察后置条件：
         // 文件存在 + dirty 清除。不允许以控件不可见 / 内部命令回退伪装点击 PASS。
@@ -595,6 +718,19 @@ int main(int argc, char** argv)
         check(QFile::exists(userCopy), QStringLiteral("[C++-AUTHORITY] save command wrote .hy to disk"));
         check(!root->property("projectDirty").toBool(),
               QStringLiteral("[C++-AUTHORITY] real 保存 click cleared projectDirty"));
+        QFile savedFixture(userCopy);const bool savedOpen=savedFixture.open(QIODevice::ReadOnly);
+        const auto savedDoc=QJsonDocument::fromJson(savedOpen?savedFixture.readAll():QByteArray{}).object();savedFixture.close();
+        QJsonObject savedTarget,savedOriginal;
+        for(const auto &pg:savedDoc.value("content").toObject().value("presentation").toObject().value("pages").toArray())
+            for(const auto &v:pg.toObject().value("items").toArray()) {
+                const auto item=v.toObject();if(item.value("id").toString()==kBindingTarget)savedTarget=item;
+                else if(item.value("id").toString()=="metric-pressure")savedOriginal=item;
+            }
+        const auto persisted=savedTarget.value("bindingModels").toArray().toVariantList();
+        check(savedOpen&&persisted.size()==1&&matchesNew(persisted.value(0).toMap())&&
+              savedOriginal.value("bindingModels").toArray().toVariantList()==originalBinding&&
+              savedOriginal.value("properties").toObject().toVariantMap()==originalProperties.toMap(),
+              QStringLiteral("[C++-AUTHORITY] actual saved canonical contains one new exact binding and preserves original source"));
 
         // validation 空错误页引导必须在保存完成后再导航核对；保存前切离 canvas 会重建画布，
         // 使尚未落盘的 Inspector 编辑丢失，污染"真实 UI 保存→重启"闭环。

@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
+import "qrc:/apps/common/qml/components/display" as ModernDisplay
+import "qrc:/apps/common/qml/components/status" as ModernStatus
 import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 
@@ -118,6 +120,20 @@ Item {
         } catch (e) { /* 预览组件未声明该属性时保持默认 */ }
     }
 
+    // Loader.item is only an Item. Verify the actual installed concrete
+    // preview base classes, which declare the modern presentation contract.
+    function matchesModernPreview(target: Item, modern: var): bool {
+        if (modern.type === "IndustrialMetricReadout") {
+            const concrete = target as ModernDisplay.HyIndustrialMetricReadout
+            return concrete !== null && concrete.modernPresentationKind === "metric-readout"
+        }
+        if (modern.type === "IndustrialStateBadge") {
+            const concrete = target as ModernStatus.HyIndustrialStateBadge
+            return concrete !== null && concrete.modernPresentationKind === "state-badge"
+        }
+        return false
+    }
+
     function syncLoadedItem() {
         const item = componentLoader.item as Item
         if (!item) {
@@ -158,9 +174,7 @@ Item {
             || String(metadata.sourceVersion || "") !== modern.version
             || String(metadata.designerEntryUri || "") !== modern.designer
             || String(metadata.runtimeEntryUri || "") !== modern.runtime
-            || !("designPreview" in item) || !("appearancePalette" in item)
-            || !("modernPresentationKind" in item)
-            || item["modernPresentationKind"] !== (modern.type === "IndustrialMetricReadout" ? "metric-readout" : "state-badge"))
+            || !host.matchesModernPreview(item, modern))
         if (modern) {
             // The installed concrete preview provides these capabilities;
             // QtQuick.Item itself does not declare them. Fail closed for a
