@@ -53,6 +53,8 @@ class ProjectDocumentController : public QObject {
     // 每次受控变更 +1。QML 提交投影时必须携带其基于的修订号；过期投影被拒绝，
     // 防止陈旧 QML 缓存反向覆盖期间发生的属性/Binding 编辑。
     Q_PROPERTY(int editingRevision READ editingRevision NOTIFY editingRevisionChanged)
+    // Session lifetime identity, independent of individual document revisions.
+    Q_PROPERTY(qulonglong editingSessionGeneration READ editingSessionGeneration NOTIFY editingDocumentChanged)
 
 public:
     explicit ProjectDocumentController(QObject *parent = nullptr);
@@ -375,6 +377,8 @@ public:
     /// 在 C++ 边界用 QUrl::toLocalFile() 转换为本地路径，正确解码百分号转义并兼容
     /// Windows/macOS/Linux；避免在 QML 手动剥离 `file://` 前缀导致的相对路径/转义错误。
     Q_INVOKABLE QString urlToLocalFile(const QString &url) const;
+    // Source identity of an existing local engineering file; empty on failure.
+    Q_INVOKABLE QString canonicalProjectSourcePath(const QString &filePath) const;
     /// 只读文件存在性检查（最近工程列表标记失效文件用；无副作用、不写盘）。
     Q_INVOKABLE bool fileExists(const QString &filePath) const;
     // true: readable regular file; false: confirmed absent; invalid: uncertain/unavailable.
@@ -389,6 +393,7 @@ public:
     QVariantMap editingDocument() const { return m_editingDocument; }
     bool hasEditingSession() const { return !m_editingDocument.isEmpty(); }
     int editingRevision() const { return m_editingRevision; }
+    qulonglong editingSessionGeneration() const { return m_editingSessionGeneration; }
 
     QString lastError() const;
     QString lastErrorDetail() const;
@@ -472,6 +477,8 @@ private:
     // #1177 组态编辑：当前编辑工程的唯一内存权威（project.pages[].items 形状）。
     QVariantMap m_editingDocument;
     int m_editingRevision = 0;
+    // Monotonic even if an open transaction rolls back a document revision.
+    qulonglong m_editingSessionGeneration = 0;
     // Explicit page deletion is a structural user command, unlike a stale
     // UI page projection missing a page. Only a save of THIS editing authority
     // may apply these tombstones to the canonical presentation.
