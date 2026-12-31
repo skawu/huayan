@@ -7,6 +7,7 @@
 #include "hypageactionedit.h"
 #include "objectdraftediting.h"
 #include "applicationdraftediting.h"
+#include "assetupgradeimpact.h"
 #include "runtimepackageexporter.h"
 #include "FormalRuntimePackageProducer.h"
 #include "ReleaseAuthority.h"
@@ -163,7 +164,8 @@ QStringList resolveIndustrialAssetPackageDirs()
     return result;
 }
 
-huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog(const QStringList& packageDirs)
+huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAssetPackageCatalog(const QStringList& packageDirs,
+    huayan::designer::assetimpact::ConflictKeys* componentConflicts = nullptr)
 {
     huayan::application::assets::DesignerAssetCatalogSnapshot merged;
     for (const auto& dir : packageDirs) {
@@ -185,7 +187,10 @@ huayan::application::assets::DesignerAssetCatalogSnapshot resolveIndustrialAsset
                        << QString::fromStdString(key.first) << QString::fromStdString(key.second);
         }
     };
-    collapse(merged.components);
+    if (componentConflicts) {
+        const auto keys = huayan::application::assets::collapseVerifiedCatalogEntries(merged.components);
+        componentConflicts->insert(keys.begin(), keys.end());
+    } else collapse(merged.components);
     collapse(merged.kits);
     collapse(merged.templates);
     return merged;
@@ -8032,6 +8037,43 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
         setLastError(QString::fromStdString(e.what()));
         return {};
     }
+}
+
+QVariantMap ProjectDocumentController::analyzeAssetUpgradeImpact(const QString &filePath,
+    const QString &projectId, const QString &revisionId, qlonglong revisionSequence,
+    const QString &assetId, const QString &fromVersion, const QString &toVersion) const
+{
+    const auto reject = [](const char *status) { return QVariantMap{
+        {"status",QString::fromLatin1(status)}, {"readOnly",true}, {"upgradePerformed",false}}; };
+    if (filePath.isEmpty()) return reject("INVALID_REQUEST");
+    try {
+        const auto doc = huayan::infrastructure::engineering::ProjectRepository::readDocumentFromPath(
+            std::filesystem::path(filePath.toStdU16String()));
+        if (!doc) return reject("INVALID_DOCUMENT");
+        // No bootstrap fallback: impact analysis requires actual verified package records.
+        huayan::designer::assetimpact::ConflictKeys conflicts;
+        const auto snapshot = resolveIndustrialAssetPackageCatalog(resolveIndustrialAssetPackageDirs(), &conflicts);
+        return huayan::designer::assetimpact::analyze(*doc, snapshot, conflicts, projectId, revisionId,
+            revisionSequence, assetId, fromVersion, toVersion);
+    } catch (const std::exception&) { return reject("READ_FAILED"); }
+}
+
+QVariantMap ProjectDocumentController::compareAssetRecordVersions(const QString &assetId,
+    const QString &fromVersion, const QString &toVersion) const
+{
+    QVariantMap out{{"readOnly",true},{"upgradePerformed",false},{"source",QStringLiteral("repository-record")}};
+    if (!m_assetRepository) { out.insert("status",QStringLiteral("REPOSITORY_UNAVAILABLE")); return out; }
+    try {
+        const auto report=m_assetRepository->inspectAssetVersions(toStd(assetId),toStd(fromVersion),toStd(toVersion));
+        const auto record=[](const auto &a) { return a?QVariantMap{{"id",fromStd(a->assetId)},
+            {"version",fromStd(a->assetVersion)},{"status",fromStd(a->status)},{"type",fromStd(a->assetType)}}:QVariantMap{}; };
+        QVariantList risks;
+        for (const auto &r:report.risks) risks.append(QVariantMap{{"severity",fromStd(r.severity)},
+            {"code",fromStd(r.code)},{"identity",fromStd(r.sourceId)}});
+        out.insert("status",fromStd(report.status)); out.insert("oldRecord",record(report.oldRecord));
+        out.insert("proposedRecord",record(report.proposedRecord)); out.insert("payloadChanged",report.payloadChanged);
+        out.insert("risks",risks); return out;
+    } catch (const std::exception&) { out.insert("status",QStringLiteral("READ_FAILED")); return out; }
 }
 
 QVariantMap ProjectDocumentController::assetCatalog()

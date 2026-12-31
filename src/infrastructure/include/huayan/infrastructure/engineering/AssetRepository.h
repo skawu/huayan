@@ -26,6 +26,17 @@ public:
 
     [[nodiscard]] std::vector<domain::engineering::EngineeringAsset> listAssets() const override;
 
+    // ZT-123: inspect exact historical records under the existing repository
+    // mutex; no acceptance/publish, no latest fallback, no filesystem writes.
+    struct VersionImpact {
+        std::string status;
+        std::optional<domain::engineering::EngineeringAsset> oldRecord, proposedRecord;
+        std::vector<domain::engineering::AssetValidationItem> risks;
+        bool payloadChanged{false};
+    };
+    [[nodiscard]] VersionImpact inspectAssetVersions(std::string_view assetId,
+        std::string_view oldVersion, std::string_view proposedVersion) const;
+
     [[nodiscard]] domain::engineering::AssetPackage createAssetPackage(
         const domain::engineering::AssetPackage& package) override;
 
