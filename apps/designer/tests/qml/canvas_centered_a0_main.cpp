@@ -402,7 +402,32 @@ int main(int argc, char** argv)
     }
     window->show();
     QTest::qWait(200);
-    if (app.arguments().contains("--a1")) return testA1(window, context, canvas, controller, appearance);
+    if (app.arguments().contains("--a1")) {
+        const int a1 = testA1(window, context, canvas, controller, appearance);
+        auto* theme = engine.singletonInstance<QObject*>("Huayan.DesignSystem", "HyTheme");
+        if (!theme) { eng::check(false, "A1 canonical theme singleton exists"); return 1; }
+        appearance.setDesired("Dark");
+        QTest::qWait(60);
+        QObject otherProvider;
+        const QVariant owner = QVariant::fromValue(static_cast<QObject*>(&appearance));
+        const QVariant other = QVariant::fromValue(&otherProvider);
+        eng::check(theme->property("effective").toString() == "Dark", "A1 actual shell owns active dark provider");
+        call(theme, "detachAppearance", {other});
+        call(theme, "detachAppearance", {QVariant::fromValue(static_cast<QObject*>(nullptr))});
+        eng::check(theme->property("effective").toString() == "Dark", "A1 wrong/null provider cannot clear active provider");
+        call(theme, "detachAppearance", {owner});
+        eng::check(theme->property("desired").toString() == "System"
+                   && theme->property("effective").toString() == "Light", "A1 matching detach restores default theme");
+        call(theme, "detachAppearance", {owner});
+        eng::check(theme->property("effective").toString() == "Light", "A1 repeated detach is idempotent");
+        call(theme, "attachAppearance", {owner});
+        eng::check(theme->property("effective").toString() == "Dark", "A1 reattach restores real provider theme");
+        delete window;
+        QCoreApplication::processEvents();
+        eng::check(theme->property("desired").toString() == "System"
+                   && theme->property("effective").toString() == "Light", "A1 actual window destruction releases its provider");
+        return a1 || eng::g_failures ? 1 : 0;
+    }
     const int emptyRev = controller.editingRevision();
     eng::check(token(context).toMap().isEmpty() && controller.editingRevision() == emptyRev,
                "no authority cannot start geometry");

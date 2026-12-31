@@ -29,7 +29,7 @@ ApplicationWindow {
     property bool treeVisible: true
     property bool inspectorVisible: true
     Component.onCompleted: if (desktopAppearance) HyTheme.attachAppearance(desktopAppearance)
-    Component.onDestruction: if (desktopAppearance && HyTheme.appearanceProvider === desktopAppearance) HyTheme.attachAppearance(null)
+    Component.onDestruction: if (desktopAppearance) HyTheme.detachAppearance(desktopAppearance)
     palette.window: HyTokens.surfacePanel
     palette.windowText: HyTokens.textPrimary
     palette.base: HyTokens.surfacePanel
