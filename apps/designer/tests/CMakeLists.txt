@@ -81,6 +81,8 @@ target_sources(HuayanDesignerCanvasCenteredA0 PRIVATE "${HUAYAN_DESIGNER_DIR}/sr
 add_test(NAME Designer.Shell.CanvasCenteredA1
     COMMAND HuayanDesignerCanvasCenteredA0 --a1)
 set_tests_properties(Designer.Shell.CanvasCenteredA1 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+add_test(NAME Designer.Shell.CanvasCenteredB1a COMMAND HuayanDesignerCanvasCenteredA0 --b1a)
+set_tests_properties(Designer.Shell.CanvasCenteredB1a PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 
 
