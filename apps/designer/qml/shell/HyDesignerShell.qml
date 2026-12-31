@@ -3,6 +3,7 @@
 import QtQuick
 import "../app/DesignerWorkbench.js" as Workbench
 import "../app/DesignerCatalogs.js" as Catalogs
+import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 import "../app/DesignerRecentProjects.js" as Recent
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -1122,6 +1123,10 @@ ApplicationWindow {
             root.showStatus("资产不存在或存在多个版本，请从资产库选择明确版本")
             return ""
         }
+        if (ModernPresentation.identity(matches[0].type, matches[0].id)) {
+            root.showStatus("新图元放置能力尚未开放")
+            return ""
+        }
         {
             const payload = root.catalogComponentPayload(matches[0])
             // 放置状态不预创建工程对象，也不改 selectedObjectId/检查器；
@@ -1177,6 +1182,22 @@ ApplicationWindow {
         return true
     }
 
+    property var legacyModernGeneration: null
+    function noteLegacyModernProject() {
+        const ctrl = projectDocumentController
+        if (!ctrl || !ctrl.hasEditingSession) return false
+        const receipt = ModernPresentation.legacySessionLock((ctrl.editingDocument || {}).project || {},
+            ctrl.editingSessionGeneration, root.legacyModernGeneration)
+        root.legacyModernGeneration = receipt.generation
+        return receipt.locked
+    }
+    function denyLegacyModernWrite(item) {
+        if ((item && ModernPresentation.identity(item.type || item.componentType, item.assetId)) || root.noteLegacyModernProject()) {
+            root.showStatus("当前旧工作台仅查看；新图元编辑/保存能力尚未开放")
+            return true
+        }
+        return false
+    }
     function linkSelectedWidgetToMemberConnection(connectionId, targetProperty) {
         const ctrl = projectDocumentController
         const target = root.checkedBindingIdentity(root.bindingEditorTarget)
@@ -1189,6 +1210,7 @@ ApplicationWindow {
         }
         const pageId = target.pageId
         const item = target.item
+        if (root.denyLegacyModernWrite(item)) return false
         if (!item || root.bindingSourceOccupied(item.bindingModels, prop)
                 || root.bindingSourceOccupied(item.bindings, prop)
                 || root.bindingSourceOccupied((root.objectBindings || {})[widgetId], prop)) {
@@ -1454,6 +1476,7 @@ ApplicationWindow {
         // 兼容旧单参数调用（仅传 tag）：以 tag 名作为默认 targetProperty。
         const tgt = targetProperty || String(sourceRef)
         const item = target.item
+        if (root.denyLegacyModernWrite(item)) return false
         if (!item) {
             root.showStatus("绑定失败：所选图元已不存在或身份不唯一")
             return false
@@ -1537,6 +1560,7 @@ ApplicationWindow {
     function unbindTagFromWidget(identity, targetProperty) {
         const target = root.checkedBindingIdentity(identity)
         const item = target ? target.item : null
+        if (root.denyLegacyModernWrite(item)) return false
         if (!item || !targetProperty) {
             root.showStatus("解绑失败：所选图元或目标属性无效")
             return false
@@ -1577,6 +1601,10 @@ ApplicationWindow {
         const w = c.selectedWidget
         const ctrl = projectDocumentController
         if (!w || !ctrl) return
+        if (root.denyLegacyModernWrite(w) || (field === "__appearance" && value && ModernPresentation.identity(value.type, value.assetId))) {
+            root.showStatus("当前旧工作台仅查看；新图元编辑能力尚未开放")
+            return
+        }
         const oid = String(w.id || "")
         if (oid.length === 0) return
         // 先把画布本地增删/拖拽结果同步进权威，避免属性编辑覆盖尚未提交的几何变更。
@@ -1645,7 +1673,7 @@ ApplicationWindow {
         for (let i = 0; i < comps.length; ++i) {
             const c = comps[i] || {}
             const t = String(c.type || "")
-            if (t.length === 0) continue
+            if (t.length === 0 || ModernPresentation.identity(t, c.id)) continue
             out.push({
                 type: t,
                 label: String(c.name || c.id || t),
@@ -1828,6 +1856,7 @@ ApplicationWindow {
             root.showStatus("图元已切换，未写入旧属性")
             return false
         }
+        if (root.denyLegacyModernWrite(canvas.selectedWidget)) return false
         const desc = root.inspectorPropertyRows(canvas.selectedWidget).find(function(d) { return d.id === propertyId })
         if (!desc || desc.conflict || (!desc.editable && !desc.bindable)) return false
         const ctrl = projectDocumentController
@@ -2571,6 +2600,7 @@ ApplicationWindow {
             return false
         }
         const ctrl = projectDocumentController
+        if (root.denyLegacyModernWrite(null)) return false
         // #1177 P0-1/P0-3：仅当存在有效工程会话、目标路径属于当前工程、且页面缓存归属一致时才保存；
         // 禁止保存尚未加载完成或把工程 A 的页面缓存写入工程 B。
         const cur = root.currentProject || {}
@@ -3548,7 +3578,7 @@ ApplicationWindow {
         for (let i = 0; i < components.length; ++i) {
             const c = components[i] || {}
             const id = String(c.id || "")
-            if (id.length > 0) result.push({ id: id, label: String(c.name || c.label || id),
+            if (id.length > 0 && !ModernPresentation.identity(c.type, id)) result.push({ id: id, label: String(c.name || c.label || id),
                                             previewUri: root.palettePreviewUri(id) })
         }
         return result
@@ -4905,6 +4935,7 @@ ApplicationWindow {
                 // I2：成功变更即时投影资源树。refreshProjectStructure 优先取 editingDocument，
                 // 同工程不会重读磁盘覆盖未保存编辑；不再只在保存后手工刷新。
                 function onEditingDocumentChanged() {
+                    root.noteLegacyModernProject()
                     if (root.projectReady) root.refreshProjectStructure()
                 }
             }
