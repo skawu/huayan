@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "qrc:/apps/common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 import QtQuick.Controls
 import Huayan.DesignSystem 1.0
 
@@ -82,8 +83,11 @@ Item {
                                                   ? designerEntry
                                                   : ("qrc:/" + designerEntry))
                                                : "")
+    property bool previewInterfaceInvalid: false
     readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
+                                  && !host.previewInterfaceInvalid
     readonly property bool previewFailed: host.effectiveSource.length === 0 || componentLoader.status === Loader.Error
+                                          || host.previewInterfaceInvalid
 
     function applyPropertyMap(target, propertyMap) {
         if (!target || !propertyMap) {
@@ -116,7 +120,10 @@ Item {
 
     function syncLoadedItem() {
         const item = componentLoader.item as Item
-        if (!item) return
+        if (!item) {
+            host.previewInterfaceInvalid = false
+            return
+        }
         item.x = 0
         item.y = 0
         item.width = host.width
@@ -144,7 +151,40 @@ Item {
                 if (!(key in props) && key in item) item[key] = resets[key]
             }
         }
-        applyPropertyMap(item, host.componentProperties)
+        const metadata = host.componentMetadata || {}
+        const modern = ModernPresentation.identity(type, metadata.assetId || metadata.id)
+        host.previewInterfaceInvalid = !!modern && (
+            type !== modern.type || String(metadata.assetId || metadata.id || "") !== modern.id
+            || String(metadata.sourceVersion || "") !== modern.version
+            || String(metadata.designerEntryUri || "") !== modern.designer
+            || String(metadata.runtimeEntryUri || "") !== modern.runtime
+            || !("designPreview" in item) || !("appearancePalette" in item)
+            || !("modernPresentationKind" in item)
+            || item["modernPresentationKind"] !== (modern.type === "IndustrialMetricReadout" ? "metric-readout" : "state-badge"))
+        if (modern) {
+            // The installed concrete preview provides these capabilities;
+            // QtQuick.Item itself does not declare them. Fail closed for a
+            // mismatched loaded component and use the existing dynamic
+            // property-map boundary only after verifying its capabilities.
+            if (host.previewInterfaceInvalid) {
+                console.warn("HyComponentHost: invalid modern presentation preview interface")
+                return
+            }
+            if (ModernPresentation.safeProperties(modern, host.componentProperties)) {
+                const configured = host.componentProperties || {}
+                // A reused Loader must not retain a former configured value.
+                const resets = modern.type === "IndustrialMetricReadout"
+                    ? { value: undefined, status: undefined, title: "指标读数", unit: "", appearancePalette: "graphite" }
+                    : { state: undefined, label: "设备状态", showLabel: true, appearancePalette: "graphite" }
+                for (const key of Object.keys(resets)) if (!(key in configured) && key in item) item[key] = resets[key]
+                applyPropertyMap(item, configured)
+                applyPropertyMap(item, {designPreview: true})
+            } else {
+                // Keep a visibly invalid design state instead of allowing
+                // project properties to inject sample quality or preview mode.
+                applyPropertyMap(item, {appearancePalette: "invalid", designPreview: true})
+            }
+        } else applyPropertyMap(item, host.componentProperties)
         if ("offlinePreview" in item)
             applyPropertyMap(item, {offlinePreview: host.offlinePreview})
         // Only pass a binding model when the concrete component declares
@@ -159,7 +199,9 @@ Item {
     }
 
     onComponentMetadataChanged: {
-        if (host.componentMetadata && ["IndustrialStatusLight", "IndustrialPump", "IndustrialValve", "IndustrialTank"].indexOf(host.componentMetadata.type) >= 0)
+        if (host.previewInterfaceInvalid || (host.componentMetadata
+                && (["IndustrialStatusLight", "IndustrialPump", "IndustrialValve", "IndustrialTank"].indexOf(host.componentMetadata.type) >= 0
+                    || ModernPresentation.identity(host.componentMetadata.type, host.componentMetadata.assetId))))
             syncLoadedItem()
     }
     onOfflinePreviewChanged: syncLoadedItem()
@@ -172,6 +214,7 @@ Item {
         id: componentLoader
         anchors.fill: parent
         active: host.effectiveSource.length > 0
+        visible: !host.previewInterfaceInvalid
         source: host.effectiveSource
         asynchronous: false
 

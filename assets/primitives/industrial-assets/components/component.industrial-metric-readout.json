@@ -1,0 +1,53 @@
+{
+  "id": "component.industrial.metric-readout",
+  "type": "IndustrialMetricReadout",
+  "name": "工业指标读数",
+  "version": "0.1.0",
+  "category": "数据组件",
+  "description": "高对比工业数值读数；明确质量与来源，不包含控制动作。",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialMetricReadoutPreview.qml",
+  "runtimeEntryUri": "qrc:/apps/common/qml/components/display/HyIndustrialMetricReadout.qml",
+  "defaultSize": {
+    "width": 256,
+    "height": 116
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "指标名称",
+      "valueType": "string",
+      "defaultValue": "指标读数"
+    },
+    {
+      "id": "unit",
+      "name": "工程单位",
+      "valueType": "string",
+      "defaultValue": ""
+    },
+    {
+      "id": "appearancePalette",
+      "name": "工程表现配色",
+      "valueType": "enum",
+      "defaultValue": "graphite",
+      "options": [
+        "graphite",
+        "light",
+        "high-contrast"
+      ]
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "value",
+      "name": "测量值",
+      "valueType": "double"
+    },
+    {
+      "id": "status",
+      "name": "状态",
+      "valueType": "string"
+    }
+  ],
+  "bindingModels": [],
+  "actions": []
+}

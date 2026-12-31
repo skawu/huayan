@@ -1,0 +1,48 @@
+{
+  "id": "component.industrial.state-badge",
+  "type": "IndustrialStateBadge",
+  "name": "工业状态徽标",
+  "version": "0.1.0",
+  "category": "数据组件",
+  "description": "以文字、形状和色彩明确表达工业状态与样本质量，不包含控制动作。",
+  "designerEntryUri": "qrc:/huayan/designer/components/HyIndustrialStateBadgePreview.qml",
+  "runtimeEntryUri": "qrc:/apps/common/qml/components/status/HyIndustrialStateBadge.qml",
+  "defaultSize": {
+    "width": 200,
+    "height": 56
+  },
+  "editableProperties": [
+    {
+      "id": "label",
+      "name": "标签文本",
+      "valueType": "string",
+      "defaultValue": "设备状态"
+    },
+    {
+      "id": "showLabel",
+      "name": "显示标签",
+      "valueType": "bool",
+      "defaultValue": true
+    },
+    {
+      "id": "appearancePalette",
+      "name": "工程表现配色",
+      "valueType": "enum",
+      "defaultValue": "graphite",
+      "options": [
+        "graphite",
+        "light",
+        "high-contrast"
+      ]
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "state",
+      "name": "状态",
+      "valueType": "string"
+    }
+  ],
+  "bindingModels": [],
+  "actions": []
+}

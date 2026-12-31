@@ -6,3 +6,5 @@ HyPageHeader 1.0 HyPageHeader.qml
 
 HyTrend 1.0 HyTrend.qml
 HyGauge 1.0 HyGauge.qml
+
+HyIndustrialMetricReadout 1.0 HyIndustrialMetricReadout.qml
