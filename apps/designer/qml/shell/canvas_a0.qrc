@@ -2,5 +2,8 @@
     <qresource prefix="/">
         <file alias="apps/designer/qml/shell/HyCanvasCenteredShell.qml">HyCanvasCenteredShell.qml</file>
         <file alias="apps/designer/qml/shell/canvascentered/HyCanvasContext.qml">canvascentered/HyCanvasContext.qml</file>
+        <file alias="apps/designer/qml/shell/canvascentered/HyEngineeringResourceTree.qml">canvascentered/HyEngineeringResourceTree.qml</file>
+        <file alias="apps/designer/qml/shell/canvascentered/HyElementInspector.qml">canvascentered/HyElementInspector.qml</file>
+        <file alias="apps/designer/qml/shell/canvascentered/HyIdentityReadout.js">canvascentered/HyIdentityReadout.js</file>
     </qresource>
 </RCC>

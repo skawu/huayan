@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "HyIdentityReadout.js" as Identity
 
 // UI interaction state only. All engineering values are fresh projections of
 // the existing editing authority. A0 implements one command: position.
@@ -15,6 +16,7 @@ QtObject {
     property string activePageId: ""
     property var selectedWidgetIds: []
     property int selectionEpoch: 0
+    property int treeEpoch: 0
     property int projectionRevision: -1
     property int operationSequence: 0
     property var activeOperation: null
@@ -28,6 +30,105 @@ QtObject {
     readonly property var pages: { projectionRevision; return freshPages() }
     readonly property var activePage: { projectionRevision; return uniquePage(activePageId) }
     readonly property var selection: resolveSelection(selectedWidgetIds)
+    readonly property var selectedItem: {
+        projectionRevision
+        const current = selection
+        return current.identityKind === "single" ? uniqueItem(uniquePage(activePageId), current.primaryWidgetId) : null
+    }
+    // Actual canonical identity only, re-evaluated on current authority and
+    // revision. Selection remains the graphic identity; this view cannot write.
+    readonly property var selectedIdentity: {
+        projectionRevision
+        const item = selectedItem
+        if (!item || !authorityMatches() || !projectionMatches()) return null
+        const objects = asList(controller.editingObjectInstances())
+        const types = asList(controller.editingObjectTypes())
+        const connections = asList(controller.editingMeasurementConnections())
+        const allRefs = asList(controller.editingMemberPresentationRefs())
+        const builtins = asList((controller.assetCatalog() || {}).components)
+        const local = asList((controller.userComponentCatalog() || {}).components)
+        const asset = Identity.assetIdentity(item,builtins,local)
+        let schema = []
+        // For a declared but unresolved version/ID never borrow a different
+        // asset's property definitions. Unpinned legacy and explicitly
+        // matched catalog items can use the actual component registry.
+        if (asset.state === "matched" || asset.state === "unpinned" || asset.state === "unspecified") {
+            if (asset.definition && asset.definition.propertySchema)
+                schema = asList(asset.definition.propertySchema)
+            else
+                schema = asList((controller.componentSchemaFor(item.type) || {}).properties)
+        }
+        const explicit = Identity.explicitObject(item,objects,types)
+        const member = Identity.memberIdentity(item,activePageId,objects,types,connections,allRefs,schema)
+        const separateAsset = item.assetRef === undefined ? ""
+            : (typeof item.assetRef === "string" ? item.assetRef : JSON.stringify(item.assetRef))
+        return { asset: asset, explicit: explicit, member: member, legacyAssetRef: separateAsset }
+    }
+    // Page-qualified immutable row receipts: no stale revision/ABA or session callback.
+    readonly property var resourceRows: {
+        treeEpoch
+        const rows = []
+        for (const page of freshPages()) {
+            const key = { projectId: projectId, generation: generation, source: canonicalSourcePath,
+                          revision: controller.editingRevision, epoch: treeEpoch, pageId: page.id }
+            const items = asList(page.items)
+            const titles = items.map((item, index) => root.displayItemTitle(item, index))
+            const types = items.map(item => root.displayItemType(item))
+            const row = (item, index) => Object.freeze(Object.assign({}, key, {
+                itemId: item ? item.id : "",
+                title: item ? (titles.filter(title => title === titles[index]).length > 1
+                    ? titles[index] + " · " + types[index] + (titles.filter((title, i) => title === titles[index] && types[i] === types[index]).length > 1 ? " " + (index+1) : "")
+                    : titles[index]) : String(page.title || "未命名画面"),
+                type: item ? (item.type || "") : "画面"
+            }))
+            rows.push(row(null))
+            for (let index = 0; index < items.length; ++index) rows.push(row(items[index], index))
+        }
+        return rows
+    }
+    function displayItemType(item) {
+        const translated = canvas.widgetTypeLabel(item)
+        return translated === item.type || !translated ? "图元" : translated
+    }
+    function displayItemTitle(item, index) {
+        const authorTitle = item.properties && (item.properties.title || item.properties.label) || item.title || item.label || item.displayLabel
+        if (authorTitle) return String(authorTitle)
+        const label = displayItemType(item)
+        const page = uniquePage(activePageId)
+        const ordinal = index === undefined && page
+            ? asList(page.items).findIndex(value => value.id === item.id) : index
+        return label + (ordinal >= 0 ? " " + (ordinal + 1) : "")
+    }
+    function activateResource(row) {
+        if (!row || !authorityMatches() || row.projectId !== projectId
+                || row.generation !== generation || row.source !== canonicalSourcePath
+                || row.revision !== controller.editingRevision || row.epoch !== treeEpoch) {
+            status = "工程树上下文已变化，请重新选择"
+            return false
+        }
+        const page = uniquePage(row.pageId)
+        if (!page || (row.itemId && !uniqueItem(page, row.itemId))) {
+            status = "无法定位唯一图元或画面"
+            return false
+        }
+        if ((activePageId !== row.pageId || !projectionMatches()) && !switchPage(row.pageId))
+            return false
+        if (!row.itemId) { select([]); return true }
+        if (select([row.itemId]) !== "single") return false
+        const item = uniqueItem(page, row.itemId)
+        // At 100% or a panned viewport, bring an off-screen target into view.
+        const v = canvas.canvasViewportItem
+        const layer = canvas.canvasItemsLayerItem
+        const center = layer.mapToItem(v, item.x + item.width/2, item.y + item.height/2)
+        if (center.x < canvas.canvasRulerSize || center.y < canvas.canvasRulerSize
+                || center.x > v.width || center.y > v.height) {
+            canvas.fitMode = false
+            canvas.canvasPanX += (v.width + canvas.canvasRulerSize)/2 - center.x
+            canvas.canvasPanY += (v.height + canvas.canvasRulerSize)/2 - center.y
+        }
+        status = "已定位 " + (item.properties && item.properties.title || item.id)
+        return true
+    }
 
     function asList(value) {
         if (!value || typeof value !== "object" || typeof value.length !== "number")
@@ -119,6 +220,7 @@ QtObject {
     }
     function adoptSession(id, sourcePath, entryId) {
         invalidateGesture()
+        treeEpoch += 1
         generation = controller.editingSessionGeneration
         projectId = id
         canonicalSourcePath = sourcePath
@@ -129,7 +231,7 @@ QtObject {
         const entry = uniquePage(entryId)
         const list = freshPages()
         return entry ? switchPage(entryId)
-            : (list.length > 0 && uniquePage(list[0].id) ? switchPage(list[0].id) : false)
+            : (list.length > 0 && uniquePage(list[0].id) ? switchPage(list[0].id) : list.length === 0)
     }
 
     function finiteCoordinate(v) {
@@ -218,6 +320,7 @@ QtObject {
     property Connections authorityChanges: Connections {
         target: root.controller
         function onEditingRevisionChanged() {
+            root.treeEpoch += 1
             // Some existing save-projection paths intentionally advance only
             // the revision. A rollback can then restore that revision alone.
             root.invalidateGesture()
@@ -225,6 +328,7 @@ QtObject {
                 root.projectionRevision = -1
         }
         function onEditingDocumentChanged() {
+            root.treeEpoch += 1
             // Rollback may restore an earlier revision without a document signal. A
             // gesture must never revive after *any* intervening document edit.
             // The successful A0 commit has already consumed its token.

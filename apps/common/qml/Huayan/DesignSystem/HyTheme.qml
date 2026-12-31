@@ -27,6 +27,11 @@ QtObject {
         appearanceProvider = provider
         return previous
     }
+    // Release only the provider that owns this attachment. A stale shell
+    // must not clear a different provider, and repeated release is a no-op.
+    function detachAppearance(provider) {
+        if (provider && appearanceProvider === provider) attachAppearance(null)
+    }
     function syncAppearance() {
         if (appearanceProvider)
             HyTokens.applyDesignerPalette(appearanceProvider.effective, appearanceProvider.systemColors, appearanceProvider.textScale, appearanceProvider.reducedMotion)
