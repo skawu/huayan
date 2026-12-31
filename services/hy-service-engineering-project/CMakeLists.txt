@@ -31,6 +31,11 @@ if(HUAYAN_BUILD_TESTS)
         tests/unit/test_CanonicalProjectReader.cpp
         LINK hy_application hy_domain hy_infrastructure hy_foundation
              hy_infrastructure_storage)
+    huayan_hy_service_test(test_engineering_presentation_geometry
+        tests/unit/test_HyPresentationGeometryInspector.cpp
+        SOURCES src/ProjectRepository.cpp
+        LINK hy_domain hy_infrastructure hy_foundation hy_infrastructure_storage
+        DEFINITIONS EXAMPLE_PROJECT_DIR="${CMAKE_SOURCE_DIR}/examples/projects")
     huayan_hy_service_test(test_engineering_project_physical_commit
         tests/unit/test_PhysicalFileCommit.cpp
         LINK hy_infrastructure hy_foundation Threads::Threads hy_infrastructure_storage
