@@ -70,6 +70,14 @@ set_tests_properties(Designer.DesignSystem.Evidence PROPERTIES
 # ── 2) 应用壳契约：7 工作区、welcome-publish 路由和工作区上下文恢复（AT-02） ──
 huayan_designer_add_qml_test(RouteContract tst_shell_contract.cpp)
 
+# #132: opt-in candidate resource, never loaded by the default product shell.
+huayan_designer_add_qml_test(CanvasCenteredA0 canvas_centered_a0_main.cpp
+    "${HUAYAN_DESIGNER_QML_DIR}/shell/canvas_a0.qrc")
+target_compile_definitions(HuayanDesignerCanvasCenteredA0 PRIVATE
+    A0_PUMP_SAMPLE="${HUAYAN_REPO_ROOT}/examples/projects/pump-station-monitoring-canonical.hy"
+    A0_TANK_SAMPLE="${HUAYAN_REPO_ROOT}/examples/projects/tank-level-monitoring-canonical.hy")
+
+
 # ── 2b) #1177/#2991：23 页全路由机械走查（IA 归属 + 死链 + 上下文保持） ──
 huayan_designer_add_qml_test(PageMatrix shell_page_matrix_main.cpp)
 target_compile_definitions(HuayanDesignerPageMatrix PRIVATE

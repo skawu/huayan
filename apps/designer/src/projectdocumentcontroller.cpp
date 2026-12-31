@@ -4706,6 +4706,7 @@ bool ProjectDocumentController::beginEditing(const QVariantMap &document)
     }
     m_deletedEditingPageIds.clear();
     m_editingDocument = document;
+    ++m_editingSessionGeneration;
     resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -4718,6 +4719,7 @@ bool ProjectDocumentController::replaceEditingDocument(const QVariantMap &docume
     if (document.isEmpty() || !document.contains(QStringLiteral("project"))) return false;
     m_deletedEditingPageIds.clear();
     m_editingDocument = document;
+    ++m_editingSessionGeneration;
     resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -4730,6 +4732,7 @@ void ProjectDocumentController::endEditing()
     if (m_editingDocument.isEmpty()) return;
     m_deletedEditingPageIds.clear();
     m_editingDocument.clear();
+    ++m_editingSessionGeneration;
     resetObjectDraftEditingBaseline();
     ++m_editingRevision;
     emit editingRevisionChanged();
@@ -8652,6 +8655,12 @@ std::string ProjectDocumentController::toStd(const QString &q)
 QString ProjectDocumentController::fromStd(const std::string &s)
 {
     return QString::fromStdString(s);
+}
+
+QString ProjectDocumentController::canonicalProjectSourcePath(const QString &filePath) const
+{
+    const QFileInfo info(filePath);
+    return info.isFile() ? info.canonicalFilePath() : QString();
 }
 
 // #1177 P0-B/P1：FileDialog 选中 url → 本地路径。在 C++ 边界用 QUrl::toLocalFile()
