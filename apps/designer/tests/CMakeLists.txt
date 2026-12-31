@@ -75,7 +75,13 @@ huayan_designer_add_qml_test(CanvasCenteredA0 canvas_centered_a0_main.cpp
     "${HUAYAN_DESIGNER_QML_DIR}/shell/canvas_a0.qrc")
 target_compile_definitions(HuayanDesignerCanvasCenteredA0 PRIVATE
     A0_PUMP_SAMPLE="${HUAYAN_REPO_ROOT}/examples/projects/pump-station-monitoring-canonical.hy"
-    A0_TANK_SAMPLE="${HUAYAN_REPO_ROOT}/examples/projects/tank-level-monitoring-canonical.hy")
+    A0_TANK_SAMPLE="${HUAYAN_REPO_ROOT}/examples/projects/tank-level-monitoring-canonical.hy"
+    A1_DUAL_PUMP_SAMPLE="${HUAYAN_REPO_ROOT}/examples/projects/dual-pump-monitoring-canonical.hy")
+target_sources(HuayanDesignerCanvasCenteredA0 PRIVATE "${HUAYAN_DESIGNER_DIR}/src/hydesignerappearance.h")
+add_test(NAME Designer.Shell.CanvasCenteredA1
+    COMMAND HuayanDesignerCanvasCenteredA0 --a1)
+set_tests_properties(Designer.Shell.CanvasCenteredA1 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 
 
 # ── 2b) #1177/#2991：23 页全路由机械走查（IA 归属 + 死链 + 上下文保持） ──

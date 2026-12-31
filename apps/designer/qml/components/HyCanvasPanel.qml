@@ -45,6 +45,7 @@ Rectangle {
     property string currentTool: "select"
     property bool selectedLibraryActive: false
     // 集成工作台已有资源/资产树；默认把中心留给画布。需要时显式打开同一真实构件库。
+    property bool embeddedWorkbenchRenderer: false
     property bool toolboxOpen: !root.shellRoot
     readonly property bool toolboxCanDock: root.hasProject && root.width >= 620
     readonly property bool toolboxVisible: root.toolboxCanDock && root.toolboxOpen
@@ -2479,7 +2480,7 @@ Rectangle {
 
         Rectangle {
             // 单画面已经由全局编辑会话/资源树标识，不重复占用一整行。
-            visible: !root.shellRoot || root.pageModel.length !== 1
+            visible: !root.embeddedWorkbenchRenderer && (!root.shellRoot || root.pageModel.length !== 1)
             Layout.fillWidth: true
             radius: HyTokens.radiusSm
             color: root.panel
@@ -2592,6 +2593,7 @@ Rectangle {
 
         DesignerComponents.HyCanvasToolbar {
             objectName: "canvasToolbar"
+            visible: !root.embeddedWorkbenchRenderer
             Layout.fillWidth: true
             currentPageTitle: root.currentPageTitle
             currentPageTemplateLabel: root.currentPageTemplateLabel
@@ -2670,7 +2672,7 @@ Rectangle {
             objectName: "canvasReadingStrip"
             Layout.fillWidth: true
             Layout.preferredHeight: readingLayout.implicitHeight + 2 * HyTokens.spaceXs
-            visible: root.hasProject
+            visible: root.hasProject && !root.embeddedWorkbenchRenderer
             radius: HyTokens.radiusXs
             color: HyTokens.surfacePanel
             border.color: HyTokens.borderStrong
@@ -3322,7 +3324,7 @@ Rectangle {
                                     required property int index
                                     readonly property real nx: root._handleNX[index]
                                     readonly property real ny: root._handleNY[index]
-                                    visible: root.selectedWidgetIndex === widgetCard.cardIndex && !root.multiSelect
+                                    visible: !root.embeddedWorkbenchRenderer && root.selectedWidgetIndex === widgetCard.cardIndex && !root.multiSelect
                                     width: 8; height: 8; radius: 2; z: 30
                                     color: HyTokens.surfacePanel
                                     border.width: 1
