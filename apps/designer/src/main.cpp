@@ -687,7 +687,12 @@ int main(int argc, char *argv[]) {
     //   HyDesignerApp.qml → DesignerShell.HyDesignerShell；
     //   HyDesignerWindow.qml（legacy-reference）与 HyPrototypeReviewApp.qml（prototype-review）
     //   已显式分类为 non-production，禁止在此加载为生产根。
+#ifdef HUAYAN_DESIGNER_CANVAS_A0
+    // A deliberately limited engineering candidate: one Controller, one shell.
+    const QUrl url(QStringLiteral("qrc:/apps/designer/qml/shell/HyCanvasCenteredShell.qml"));
+#else
     const QUrl url(QStringLiteral("qrc:/apps/designer/qml/app/HyDesignerApp.qml"));
+#endif
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreated,

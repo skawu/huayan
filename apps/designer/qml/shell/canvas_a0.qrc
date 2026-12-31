@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="apps/designer/qml/shell/HyCanvasCenteredShell.qml">HyCanvasCenteredShell.qml</file>
+        <file alias="apps/designer/qml/shell/canvascentered/HyCanvasContext.qml">canvascentered/HyCanvasContext.qml</file>
+    </qresource>
+</RCC>

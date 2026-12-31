@@ -29,6 +29,14 @@ qt_add_executable(HuayanDesigner
     "${HUAYAN_DESIGNER_DIR}/app_icon.rc"
 )
 
+# Limited R4 A0 engineering candidate. Never replace the default product entry.
+option(HUAYAN_DESIGNER_CANVAS_A0 "Build the limited canvas-centered A0 candidate" OFF)
+if(HUAYAN_DESIGNER_CANVAS_A0)
+    target_sources(HuayanDesigner PRIVATE
+        "${HUAYAN_DESIGNER_QML_DIR}/shell/canvas_a0.qrc")
+    target_compile_definitions(HuayanDesigner PRIVATE HUAYAN_DESIGNER_CANVAS_A0=1)
+endif()
+
 target_include_directories(HuayanDesigner PRIVATE
     ${HUAYAN_DESIGNER_INCLUDE_DIRS}
     ${CMAKE_SOURCE_DIR}/src/runtime
