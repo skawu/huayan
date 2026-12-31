@@ -1929,6 +1929,18 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
         }
     }
 
+    // Check both sides of the application identity/member graph whenever an
+    // owned subkey can change one of its references. This includes object-only
+    // saves: a concurrent change to the other subkey may leave a dangling role
+    // even if this session never edited application or measurement records.
+    // Projects without application facts are explicitly accepted by the validator.
+    if ((m_objectTypesDirty || m_objectInstancesDirty ||
+         m_applicationDefinitionsDirty || m_applicationInstancesDirty || m_measurementConnectionsDirty) &&
+        !huayan::designer::applicationdraft::validApplicationGraph(canonical.content)) {
+        setLastError(QStringLiteral("APPLICATION_MODEL_REFERENCE_INVALID"));
+        return false;
+    }
+
     //    Designer 不再自行编排 serialize+commit+decode（D2/D5）；ordinary save 始终
     //    提交由 C++ canonical adapter 组装的 content 权威（既有目标基于完整读回的
     //    权威事实，首个保存建立富 Designer-owned 事实）。
@@ -3364,7 +3376,9 @@ QVariantMap ProjectDocumentController::instantiateEditingApplicationDraft(
     }
     const QJsonObject ref{{QStringLiteral("id"), definitionId},
                           {QStringLiteral("version"), version}};
-    if (ad::findExactDefinition(defined.toArray(), ref).isEmpty()) {
+    const auto resolvedDefinition = ad::findExactDefinition(defined.toArray(), ref);
+    if (!ad::resolvesDraftDefinition(resolvedDefinition,
+            definitions.value(QStringLiteral("objectTypes")).toArray())) {
         setLastError(QStringLiteral("APPLICATION_DEFINITION_VERSION_UNRESOLVED"));
         return {};
     }
@@ -3438,8 +3452,8 @@ QVariantMap ProjectDocumentController::assignEditingObjectToApplicationRole(
         return {};
     }
     const auto inputAssignments = app.value(QStringLiteral("roleAssignments"));
-    if (!inputAssignments.isArray() ||
-        !ad::uniqueRoleAssignments(inputAssignments.toArray())) {
+    if (!ad::validApplicationAssignments(app, definition,
+            definitions.value(QStringLiteral("objectTypes")).toArray(), availableObjects.toArray())) {
         setLastError(QStringLiteral("APPLICATION_ASSIGNMENTS_INVALID"));
         return {};
     }
@@ -4117,7 +4131,7 @@ QVariantMap ProjectDocumentController::createEditingMeasurementConnectionDraft(
     QString assignmentId;
     int assignmentCount = 0;
     const QJsonArray assignments = application.value(QStringLiteral("roleAssignments")).toArray();
-    if (!ad::uniqueRoleAssignments(assignments)) {
+    if (!ad::validApplicationAssignments(application, appDef, typeDefs.toArray(), objectInstances.toArray())) {
         setLastError(QStringLiteral("MEMBER_CONNECTION_ROLE_BINDINGS_INVALID"));
         return {};
     }
@@ -7085,7 +7099,10 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
             const auto definitionsArray = defs.toArray();
             const auto appsArray = apps.toArray();
             for (const auto &defValue : definitionsArray) {
-                if (!defValue.isObject() || !ad::isDraftDefinition(defValue.toObject())) {
+                const auto definition = defValue.toObject();
+                const QJsonObject ref{{QStringLiteral("id"), definition.value(QStringLiteral("id"))},
+                    {QStringLiteral("version"), definition.value(QStringLiteral("version"))}};
+                if (!defValue.isObject() || ad::findExactDefinition(definitionsArray, ref).isEmpty()) {
                     errors.append(issue(QStringLiteral("error"),
                         QStringLiteral("APPLICATION_DEFINITION_INVALID"),
                         QStringLiteral("存在格式非法的工业应用定义。")));
@@ -7113,9 +7130,8 @@ QVariantMap ProjectDocumentController::validateDesignerDocument(const QVariantMa
                 const auto def = ad::findExactDefinition(definitionsArray,
                     app.value(QStringLiteral("definitionRef")).toObject());
                 const auto assigned = app.value(QStringLiteral("roleAssignments"));
-                if (def.isEmpty() || app.value(QStringLiteral("status")).toString()
-                        != QStringLiteral("draft") || !assigned.isArray() ||
-                    !ad::uniqueRoleAssignments(assigned.toArray())) {
+                if (def.isEmpty() || !ad::isDraftApplicationInstance(app) ||
+                    ad::findInstance(appsArray, app.value(QStringLiteral("id")).toString()).isEmpty()) {
                     errors.append(issue(QStringLiteral("error"),
                         QStringLiteral("APPLICATION_BINDING_INVALID"),
                         QStringLiteral("工业应用实例的定义版本或角色分配无效。"),

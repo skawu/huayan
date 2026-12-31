@@ -290,3 +290,6 @@ if(WIN32)
     set_property(TEST Designer.Diagnostics.StartupTrace APPEND PROPERTY
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
+
+# ZT-122: native application model identity/reference contract, no Shell/QML.
+huayan_designer_add_unit_test(ApplicationIdentity tst_application_identity.cpp TIMEOUT 60)
