@@ -3,6 +3,10 @@
 #include <rapidjson/writer.h>
 #include <rapidjson/stringbuffer.h>
 #include <algorithm>
+#include <openssl/evp.h>
+#include <array>
+#include <filesystem>
+#include <set>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -22,6 +26,113 @@ std::string serialize(const rapidjson::Document& d){rapidjson::StringBuffer b;ra
 rapidjson::Document parsed(){rapidjson::Document d;d.Parse(fixture.c_str());return d;}
 void reject(std::string_view data,E error,std::string_view what){
     auto r=parsePhysicalManifest(data);check(!r.manifest&&r.error==error,what);
+}
+std::string readFixture(std::string_view path){
+    std::ifstream in(std::string(HUAYAN_ASSET_FIXTURE_ROOT)+"/"+std::string(path),std::ios::binary);
+    if(!in)throw std::runtime_error("asset fixture absent");
+    return {std::istreambuf_iterator<char>(in),{}};
+}
+std::string actualSha(std::string_view data){
+    std::array<unsigned char,EVP_MAX_MD_SIZE> digest{}; unsigned size{};
+    if(EVP_Digest(data.data(),data.size(),digest.data(),&size,EVP_sha256(),nullptr)!=1||size!=32)
+        throw std::runtime_error("digest failed");
+    std::string hex; constexpr char digits[]="0123456789abcdef";
+    for(unsigned i=0;i<size;++i){hex+=digits[digest[i]>>4];hex+=digits[digest[i]&15];}
+    return hex;
+}
+void testComponentPropertyTypes(){
+    using R=ComponentPropertyTypeResult;
+    using S=ComponentSourceProof;
+    const auto catalogue=readFixture("catalog.json");
+    rapidjson::Document cat;cat.Parse(catalogue.data(),catalogue.size());
+    check(!cat.HasParseError()&&cat["id"]=="catalog.huayan.industrial-assets"&&
+        cat["version"]=="0.1.0"&&cat["kind"]=="builtin-asset-package",
+        "actual pinned built-in catalogue identity");
+    const std::set<std::string> originalIds{
+        "belt-conveyor","labeled-value","metric-card","motor","pipe",
+        "pump","status-light","tank","valve"
+    };
+    const std::set<std::string> modernIds{"metric-readout","state-badge"};
+    std::set<std::string> actualIds,actualPaths;
+    int components=0,strictPasses=0,legacyRejections=0;
+    PhysicalResource pump;std::string pumpBytes;
+    for(const auto& record:cat["resources"].GetArray()){
+        if(record["kind"]!="component")continue;
+        PhysicalResource r;r.path=record["path"].GetString();r.kind="component";r.usageType="definition";
+        r.bytes=record["bytes"].GetUint64();r.sha256=record["sha256"].GetString();
+        const auto bytes=readFixture(r.path);
+        rapidjson::Document component;component.Parse(bytes.data(),bytes.size());
+        r.id=component["id"].GetString();r.version=component["version"].GetString();
+        constexpr std::string_view prefix="component.industrial.";
+        const auto shortId=r.id.starts_with(prefix)?r.id.substr(prefix.size()):std::string{};
+        check((originalIds.contains(shortId)||modernIds.contains(shortId))&&r.version=="0.1.0"&&
+            r.path=="components/component.industrial-"+shortId+".json",
+            "explicit locked component identity/path/version "+r.id);
+        check(actualIds.insert(shortId).second&&actualPaths.insert(r.path).second,"unique component identity and path "+r.id);
+        check(verifyPhysicalResourceBytes(r,bytes)==E::None,"real catalogue byte proof "+r.id);
+        // The test owns this exact checked-in fixture, not a remote manifest.
+        auto result=preflightComponentPropertyTypes(r,bytes,S::VerifiedPinnedBuiltin);
+        ++components;
+        if(r.id=="component.industrial.pump"){
+            check(result==R::LegacyBuiltinPumpNeedsMigration,"exact historical pump remains rejected");
+            check(preflightComponentPropertyTypes(r,bytes)==R::UnsupportedValueType,"no trusted proof: no legacy classification");
+            legacyRejections+=result==R::LegacyBuiltinPumpNeedsMigration;
+            pump=r;pumpBytes=bytes;
+        }else{
+            check(result==R::Pass,r.id);strictPasses+=result==R::Pass;
+            check(preflightComponentPropertyTypes(r,bytes)==R::Pass,"strict property types do not require legacy provenance");
+        }
+    }
+    std::set<std::string> diskPaths;
+    const auto componentDir=std::filesystem::path(HUAYAN_ASSET_FIXTURE_ROOT)/"components";
+    for(const auto& entry:std::filesystem::directory_iterator(componentDir)){
+        if(entry.path().extension() != ".json")continue;
+        check(entry.is_regular_file()&&!entry.is_symlink(),"real component file (not alias)");
+        diskPaths.insert("components/"+entry.path().filename().string());
+    }
+    check(diskPaths==actualPaths,"actual catalog covers exactly all component JSON files");
+    auto expected=originalIds;
+    // The two explicitly known qualified additions are one complete set.
+    // Neither may be missing from the corresponding catalogue or disk.
+    const bool hasModern=std::any_of(modernIds.begin(),modernIds.end(),[&](const std::string& id){
+        return actualIds.contains(id)||diskPaths.contains("components/component.industrial-"+id+".json");
+    });
+    if(hasModern)expected.insert(modernIds.begin(),modernIds.end());
+    check(actualIds==expected&&components==static_cast<int>(expected.size())&&
+        strictPasses==static_cast<int>(expected.size())-1&&legacyRejections==1,
+        "complete explicit locked identities, all except historical pump property-type PASS");
+    std::cout<<"B2a actual component catalogue "<<components<<" definitions: "<<strictPasses
+        <<" property-type PASS, "<<legacyRejections<<" migration rejection\n";
+    auto withDigest=[](PhysicalResource r,std::string_view data){r.bytes=data.size();r.sha256=actualSha(data);return r;};
+    auto wrong=pump;wrong.path="components/other.json";
+    check(preflightComponentPropertyTypes(wrong,pumpBytes,S::VerifiedPinnedBuiltin)==R::UnsupportedValueType,"wrong path cannot receive legacy classification");
+    wrong=pump;wrong.id="component.other";
+    check(preflightComponentPropertyTypes(wrong,pumpBytes,S::VerifiedPinnedBuiltin)==R::IdentityMismatch,"wrong declared id");
+    wrong=pump;wrong.version="0.2.0";
+    check(preflightComponentPropertyTypes(wrong,pumpBytes,S::VerifiedPinnedBuiltin)==R::IdentityMismatch,"wrong declared version");
+    auto data=pumpBytes+" ";
+    check(preflightComponentPropertyTypes(pump,data,S::VerifiedPinnedBuiltin)==R::PhysicalResourceRejected,"tampered bytes without matching digest rejected");
+    check(preflightComponentPropertyTypes(withDigest(pump,data),data,S::VerifiedPinnedBuiltin)==R::UnsupportedValueType,"rehashed altered historical bytes not legacy");
+    auto basic=std::string(R"({"id":"component.fixture","version":"1.0.0","editableProperties":[{"valueType":"bool","defaultValue":null}],"bindableProperties":[{"valueType":"double","defaultValue":-1.5}]})");
+    PhysicalResource r{"components/fixture.json","component","component.fixture","1.0.0","definition",0,{}};
+    auto evaluate=[&](std::string_view x){return preflightComponentPropertyTypes(withDigest(r,x),x,S::VerifiedPinnedBuiltin);};
+    check(evaluate(basic)==R::Pass,"legal component numeric and null defaults");
+    for(std::string_view type:{"bool","int64","double","string","enum","color","tagRef"})
+        check(evaluate(replace(basic,"\"valueType\":\"bool\"","\"valueType\":\""+std::string(type)+"\""))==R::Pass,type);
+    for(std::string_view type:{"int","float","unknown","BOOL",""})
+        check(evaluate(replace(basic,"\"valueType\":\"bool\"","\"valueType\":\""+std::string(type)+"\""))==R::UnsupportedValueType,"unknown editable type");
+    check(evaluate(replace(basic,"\"double\"","\"int\""))==R::UnsupportedValueType,"non-pump bindable int rejected");
+    check(evaluate(replace(basic,"\"valueType\":\"bool\"","\"valueType\":true"))==R::InvalidPropertyDefinition,"nonstring valueType");
+    check(evaluate(replace(basic,"\"valueType\":\"bool\",",""))==R::InvalidPropertyDefinition,"missing valueType");
+    check(evaluate(replace(basic,"[{\"valueType\":\"bool\",\"defaultValue\":null}]","null"))==R::InvalidPropertyDefinition,"nonarray editable");
+    check(evaluate(replace(basic,"{\"valueType\":\"double\",\"defaultValue\":-1.5}","3"))==R::InvalidPropertyDefinition,"nonobject bindable");
+    check(evaluate(replace(basic,"\"valueType\":\"bool\"","\"valueType\":\"int\",\"valueType\":\"bool\""))==R::InvalidJson,"duplicate valueType rejected before DOM");
+    check(evaluate(replace(basic,"\"valueType\":\"bool\"","\"valueType\":\"int\",\"valueTy\\u0070e\":\"bool\""))==R::InvalidJson,"escaped duplicate key");
+    check(evaluate(replace(basic,"null","{\"a\":1,\"a\":2}"))==R::InvalidJson,"nested default duplicate key");
+    check(evaluate(basic+std::string(1,'\0'))==R::InvalidJson,"embedded NUL rejected");
+    check(evaluate(basic+"{}")==R::InvalidJson,"trailing root rejected");
+    check(evaluate(std::string(1024*1024+1,' '))==R::PhysicalResourceRejected,"B1 size bound before JSON");
+    check(evaluate(R"({"id":"component.fixture","version":"1.0.0"})")==R::Pass,"optional arrays absent");
 }
 }
 int main(){
@@ -115,5 +226,8 @@ int main(){
     for(int i=0;i<17;++i){rapidjson::Value x(dj,da);dep["dependencies"].PushBack(x,da);}
     reject(serialize(dep),E::ResourceLimit,"dependency count bound");
     std::cout<<"B1 targeted manifest checks "<<passed<<"/"<<total<<"\n";
+    const int b1Total=total,b1Passed=passed;
+    testComponentPropertyTypes();
+    std::cout<<"B2a targeted property-type checks "<<passed-b1Passed<<"/"<<total-b1Total<<"\n";
     return passed==total?0:1;
 }
