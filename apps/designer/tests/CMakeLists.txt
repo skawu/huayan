@@ -81,6 +81,8 @@ target_sources(HuayanDesignerCanvasCenteredA0 PRIVATE "${HUAYAN_DESIGNER_DIR}/sr
 add_test(NAME Designer.Shell.CanvasCenteredA1
     COMMAND HuayanDesignerCanvasCenteredA0 --a1)
 set_tests_properties(Designer.Shell.CanvasCenteredA1 PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+add_test(NAME Designer.Shell.CanvasCenteredB1a COMMAND HuayanDesignerCanvasCenteredA0 --b1a)
+set_tests_properties(Designer.Shell.CanvasCenteredB1a PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 
 
@@ -159,6 +161,7 @@ endif()
 # ── 2h) #1177：右侧检查器真实可操作验证（真实控件路径，不用内部 apply 函数） ──
 huayan_designer_add_qml_test(InspectorEdit inspector_edit_main.cpp)
 huayan_designer_add_qml_test(DesktopAppearance desktop_appearance_main.cpp "${HUAYAN_DESIGNER_DIR}/src/hydesignerappearance.h")
+huayan_designer_add_qml_test(ModernPresentationAsset modern_presentation_asset_main.cpp "${HUAYAN_DESIGNER_DIR}/src/hydesignerappearance.h")
 
 # ── 2i) #1177：画布「再制（Ctrl+D）」在删除图元后不得生成重复 objectId ──
 huayan_designer_add_qml_test(DuplicateId duplicate_id_main.cpp)

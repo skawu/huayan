@@ -46,7 +46,8 @@ void testComponentPropertyTypes(){
     const auto catalogue=readFixture("catalog.json");
     rapidjson::Document cat;cat.Parse(catalogue.data(),catalogue.size());
     check(!cat.HasParseError()&&cat["id"]=="catalog.huayan.industrial-assets"&&
-        cat["version"]=="0.1.0"&&cat["kind"]=="builtin-asset-package",
+        cat["kind"]=="builtin-asset-package"&&cat["source"]=="installation"&&
+        cat["readOnly"].IsBool()&&cat["readOnly"].GetBool(),
         "actual pinned built-in catalogue identity");
     const std::set<std::string> originalIds{
         "belt-conveyor","labeled-value","metric-card","motor","pipe",
@@ -98,6 +99,7 @@ void testComponentPropertyTypes(){
         return actualIds.contains(id)||diskPaths.contains("components/component.industrial-"+id+".json");
     });
     if(hasModern)expected.insert(modernIds.begin(),modernIds.end());
+    check(cat["version"]==(hasModern?"0.2.0":"0.1.0"),"exact catalogue version matches explicit locked component set");
     check(actualIds==expected&&components==static_cast<int>(expected.size())&&
         strictPasses==static_cast<int>(expected.size())-1&&legacyRejections==1,
         "complete explicit locked identities, all except historical pump property-type PASS");

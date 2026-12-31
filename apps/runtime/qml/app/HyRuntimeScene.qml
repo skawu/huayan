@@ -5,6 +5,7 @@ import "../components" as RuntimeComponents
 import "../../templates" as Templates
 import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 import "BindingSpecBuilder.js" as BindingSpecBuilder
+import "../../../common/qml/components/presentation/HyModernPresentation.js" as ModernPresentation
 
 import "../theme" as Theme
 Item {
@@ -31,6 +32,15 @@ Item {
     // #1177 阶段②诚实合规：最近一次源/会话连接态（TagConnectivity 整数值），
     // 由 tagSignalSourceRef.sourceConnectivityChanged 更新；驱动断连诚实呈现。
     property int sourceConnectivity: 0
+    // Native composition-root flag, never sourced from the project document.
+    readonly property bool modernMockBackendActive:
+        (typeof runtimeMockTagBackendActive !== "undefined") && runtimeMockTagBackendActive === true
+    onModernMockBackendActiveChanged: {
+        for (const widget of runtimeWidgets || []) {
+            if (widget && (widget.modernPresentationKind === "metric-readout" || widget.modernPresentationKind === "state-badge"))
+                refreshBoundTagState(widget)
+        }
+    }
     readonly property var tagSignalSourceRef: (typeof runtimeDataBridge !== "undefined" && runtimeDataBridge)
                                               ? runtimeDataBridge
                                               : ((typeof tagManager !== "undefined" && tagManager) ? tagManager : null)
@@ -328,7 +338,9 @@ Item {
     function refreshBoundTagState(target) {
         if (!target) return
         const tags = boundQualityTagsByWidget[target.objectName] || []
+        const modern = target.modernPresentationKind === "metric-readout" || target.modernPresentationKind === "state-badge"
         if (tags.length === 0) {
+            if (modern) target.tagObservationOrigin = ModernPresentation.originForSamples([], modernMockBackendActive)
             applyTagState(target)
             return
         }
@@ -350,10 +362,12 @@ Item {
         let allConnected = true
         let anyConnecting = false
         let anyUnknown = false
+        const observations = []
         for (const tagName of tags) {
             const info = tagSignalSourceRef
                 && typeof tagSignalSourceRef.getTagInfo === "function"
                 ? tagSignalSourceRef.getTagInfo(tagName) : null
+            if (modern) observations.push(info)
             const freshness = info && info.freshness ? String(info.freshness).toLowerCase() : ""
             if (freshness === "stale") stale = true
             else if (freshness !== "fresh") neverObserved = true
@@ -367,6 +381,7 @@ Item {
             if (conn === "connecting") anyConnecting = true
             else if (conn !== "connected" && conn !== "disconnected" && conn !== "error") anyUnknown = true
         }
+        if (modern) target.tagObservationOrigin = ModernPresentation.originForSamples(observations, modernMockBackendActive)
         if ("tagFreshness" in target)
             target.tagFreshness = neverObserved ? "never-observed" : stale ? "stale" : "fresh"
         if ("tagQuality" in target)
@@ -635,7 +650,13 @@ Item {
         if (!entry || !entry.target) return false
         entry.appliedLiveSequence = 0
         const value = resolveRuntimeBindingValue(entry.bindingSpec)
-        const applied = applyBindingValue(entry.target, entry.propertyName, entry.bindingSpec, value)
+        // New direct numeric readout never coerces false, strings or a missing value to a measured zero.
+        const strictReadout = entry.target.modernPresentationKind === "metric-readout" && entry.propertyName === "value"
+        const strictState = (entry.target.modernPresentationKind === "state-badge" && entry.propertyName === "state")
+            || (entry.target.modernPresentationKind === "metric-readout" && entry.propertyName === "status")
+        const applied = (!strictReadout || (typeof value === "number" && Number.isFinite(value)))
+            && (!strictState || typeof value === "string")
+            && applyBindingValue(entry.target, entry.propertyName, entry.bindingSpec, value)
         entry.evaluationFailed = !applied
         if (!applied || !tagSignalSourceRef || typeof tagSignalSourceRef.getTagInfo !== "function")
             return applied
@@ -727,10 +748,48 @@ Item {
         refreshBoundTagState(target)
     }
 
+    Component {
+        id: rejectedModernPresentation
+        Rectangle {
+            property string detail: "工业表现图元不可用"
+            color: ModernPresentation.palette("graphite").surface
+            border.color: ModernPresentation.palette("graphite").critical
+            border.width: 2
+            Text {
+                anchors.fill: parent; anchors.margins: 6
+                text: parent.detail
+                color: ModernPresentation.palette("graphite").critical
+                font.pixelSize: 15
+                wrapMode: Text.Wrap
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+            }
+        }
+    }
+    function showModernRejection(itemData) {
+        const stage = sceneViewport.runtimeStageHost ? sceneViewport.runtimeStageHost : sceneRoot
+        const errorVisual = rejectedModernPresentation.createObject(stage, {
+            objectName: "modernAssetRejected-" + String(itemData.id || ""),
+            x: itemData.x || 0, y: itemData.y || 0, z: itemData.zIndex || 0,
+            width: itemData.width || 184, height: itemData.height || 52,
+            visible: itemData.visible !== false,
+            detail: "工业表现图元不可用 · 身份或版本未验证"
+        })
+        // Do not expose a rejected identity to actions or register bindings.
+        if (errorVisual) runtimeWidgets.push(errorVisual)
+    }
     function createRuntimeWidget(itemData) {
         const catalog = widgetCatalogRef || null
         const componentMeta = catalog && catalog.componentMetadata ? catalog.componentMetadata(itemData.type) : ({})
         const meta = catalog && catalog.widgetMeta ? catalog.widgetMeta(itemData.type) : null
+        const modern = ModernPresentation.identity(itemData.type, itemData.assetId)
+        if (modern && (!ModernPresentation.runtimeItemMatches(modern, itemData, componentMeta)
+                || !ModernPresentation.safeProperties(modern, itemData.properties)
+                || !ModernPresentation.directReadOnlyBindings(modern, itemData))) {
+            console.warn("Modern presentation identity or renderer unavailable", itemData.id)
+            showModernRejection(itemData)
+            return
+        }
         const resolvedProperties = mergePropertyMaps(componentMeta && componentMeta.defaultProperties ? componentMeta.defaultProperties : null,
                                                     itemData && itemData.properties ? itemData.properties : null)
         let widget = null
@@ -747,6 +806,11 @@ Item {
         }
 
         if (!widget) {
+            if (modern) {
+                console.warn("Modern presentation renderer failed; no fallback", itemData.id)
+                showModernRejection(itemData)
+                return
+            }
             if (!meta || !meta.moduleUri || !meta.qmlTypeName) {
                 console.warn("No widget meta for type", itemData.type)
                 return
@@ -779,7 +843,7 @@ Item {
         if (itemData.id) {
             widgetById[itemData.id] = widget
         }
-        registerActions(widget, itemData, componentMeta)
+        if (!modern) registerActions(widget, itemData, componentMeta)
         registerBindings(widget, itemData, componentMeta)
         syncTagValue(widget)
         runtimeWidgets.push(widget)

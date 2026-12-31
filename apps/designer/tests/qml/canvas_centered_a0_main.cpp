@@ -6,6 +6,10 @@
 #include <QSignalSpy>
 #include <QImageReader>
 #include <QImage>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <huayan/infrastructure/storage/PhysicalFileCommit.h>
 #include "hydesignerappearance.h"
 
 namespace {
@@ -320,6 +324,7 @@ int testA1(QQuickWindow* window, QObject* context, QQuickItem* canvas, ProjectDo
     eng::check(click(window, "a1TreeToggle") && click(window, "a1InspectorToggle"), "A1 panels restore");
     eng::check(click(window, "a1100") && click(window, "a1Fit") && controller.editingRevision() == revision,
                "A1 viewport controls do not write");
+    const int duplicateTxn = controller.beginOpenTransaction();
     const auto second = controller.duplicateEditingPage(pageId, revision).value("id").toString();
     QTest::qWait(150);
     eng::check(!second.isEmpty() && !call(context, "activateResource", {oldRow}).toBool(),
@@ -328,6 +333,8 @@ int testA1(QQuickWindow* window, QObject* context, QQuickItem* canvas, ProjectDo
                "A1 real duplicated page selected using tree");
     eng::check(click(window, "a1Resource-" + pageId + "-") && context->property("activePageId") == pageId,
                "A1 returns via actual page tree");
+    controller.rollbackOpenTransaction(duplicateTxn);
+    eng::check(!window->property("projectDirty").toBool(),"A1 fixture page rollback restores clean authority before switching");
     eng::check(click(window,"a1TreeSearch"),"A1 enter filter before switching projects");
     for (char key : QByteArray("pump-02")) QTest::keyClick(window,key);
     QTest::qWait(100);
@@ -372,6 +379,154 @@ int testA1(QQuickWindow* window, QObject* context, QQuickItem* canvas, ProjectDo
     eng::check(QImageReader::supportedImageFormats().contains("svg"), "A1 actual Qt SVG decoder available");
     return eng::g_failures ? 1 : 0;
 }
+
+QByteArray rawFile(const QString& path) { QFile f(path); return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray{}; }
+bool writeFile(const QString& path,const QByteArray& bytes) { QFile f(path); return f.open(QIODevice::WriteOnly|QIODevice::Truncate)&&f.write(bytes)==bytes.size(); }
+int testB1a(QQuickWindow* window,QObject* context,QQuickItem* canvas,ProjectDocumentController& controller) {
+    QTemporaryDir isolated; if(!isolated.isValid())return 1;
+    const QString reference=QStringLiteral(HUAYAN_SOURCE_ROOT)+"/examples/projects/conveyor-monitoring-canonical.hy";
+    const QByteArray originalReference=rawFile(reference);
+    auto source=QJsonDocument::fromJson(originalReference).object();
+    auto content=source.value("content").toObject();auto presentation=content.value("presentation").toObject();
+    auto pgs=presentation.value("pages").toArray();auto page=pgs[0].toObject();auto items=page.value("items").toArray();
+    auto first=items[0].toObject();first.insert("opaqueB1a",QJsonObject{{"owner","fixture"},{"keep",true}});
+    items[0]=first;page["items"]=items;pgs[0]=page;
+    auto secondPage=page;secondPage["id"]="layout-review-secondary";secondPage["title"]=QStringLiteral("辅助布局");secondPage["items"]=QJsonArray{};
+    pgs.append(secondPage);presentation["pages"]=pgs;content["presentation"]=presentation;source["content"]=content;
+    const QString path=isolated.filePath("conveyor-maintenance.hy"), otherPath=isolated.filePath("other.hy");
+    if(!writeFile(path,QJsonDocument(source).toJson())||!writeFile(otherPath,rawFile(QStringLiteral(A0_TANK_SAMPLE))))return 1;
+    const QByteArray initialBytes=rawFile(path), otherBytes=rawFile(otherPath);
+    window->resize(1600,1000);QTest::qWait(100);
+    if(!call(window,"openProjectAt",{path}).toBool()) {eng::check(false,"B1a isolated real conveyor opens");return 1;}
+    QTest::qWait(170);
+    const auto pageId=context->property("activePageId").toString();
+    const auto before=controller.editingDocument();const auto beforeFirst=itemOf(controller,pageId,"conveyor-1"),beforeOther=itemOf(controller,pageId,"conveyor-2");
+    const int initialRev=controller.editingRevision();
+    auto* inspector=findItem(window->contentItem(),"a1Inspector");
+    auto* layer=qobject_cast<QQuickItem*>(canvas->property("canvasItemsLayerItem").value<QObject*>());
+    const bool usable=inspector&&layer&&!beforeFirst.isEmpty()&&!beforeOther.isEmpty();
+    eng::check(usable,"B1a actual two non-pump objects and canvas present");if(!usable)return 1;
+    eng::check(click(window,"a1Resource-"+pageId+"-conveyor-1")&&selection(context).value("primaryWidgetId")=="conveyor-1", "B1a user selects actual first conveyor by project tree");
+    auto point=[&](QVariantMap item,double dx=0,double dy=0){return layer->mapToItem(window->contentItem(),{item.value("x").toDouble()+item.value("width").toDouble()/2+dx,item.value("y").toDouble()+item.value("height").toDouble()/2+dy}).toPoint();};
+    const auto drag=[&](QVariantMap item,double dx,double dy){QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,point(item));QTest::mouseMove(window,point(item,dx,dy),80);QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,point(item,dx,dy));QTest::qWait(130);};
+    drag(beforeFirst,44,30);
+    auto moved=itemOf(controller,pageId,"conveyor-1");auto normalizedMoved=moved;normalizedMoved["x"]=beforeFirst.value("x");normalizedMoved["y"]=beforeFirst.value("y");
+    eng::check(controller.editingRevision()==initialRev+1&&moved!=beforeFirst&&normalizedMoved==beforeFirst&&itemOf(controller,pageId,"conveyor-2")==beforeOther
+          &&normalize(inspector->property("item")).toMap()==moved&&rawFile(path)==initialBytes&&window->property("projectDirty").toBool(),"B1a real drag changes only first canonical position once, inspector agrees, disk not yet written");
+    eng::check(moved.value("x").toDouble()==qRound64(moved.value("x").toDouble())&&moved.value("y").toDouble()==qRound64(moved.value("y").toDouble()),"B1a changed drag coordinates use exact logical pixels, not viewport floating residue");
+    const auto movedDoc=controller.editingDocument();
+    eng::check(click(window,"a1Resource-layout-review-secondary-")&&!context->property("canUndo").toBool()
+        &&!call(context,"applyPositionHistory",{false}).toBool()&&controller.editingRevision()==initialRev+1&&controller.editingDocument()==movedDoc,
+        "B1a actual other page rejects old page receipt without touching engineering state");
+    eng::check(click(window,"a1Resource-"+pageId+"-")&&context->property("canUndo").toBool(),"B1a returning original page restores same session undo eligibility");
+    eng::check(click(window,"b1aUndo")&&controller.editingRevision()==initialRev+2&&controller.editingDocument()==before&&!window->property("projectDirty").toBool(),"B1a actual Undo restores exact canonical pre-move and clean savepoint");
+    eng::check(click(window,"b1aRedo")&&controller.editingRevision()==initialRev+3&&itemOf(controller,pageId,"conveyor-1")==moved&&window->property("projectDirty").toBool(),"B1a actual Redo restores exact move once");
+    eng::check(!call(window,"saveProjectAt",{otherPath}).toBool()&&rawFile(otherPath)==otherBytes&&rawFile(path)==initialBytes,"B1a wrong engineering path rejects save with zero disk mutation");
+    // Real external same-path file change is rejected by the comparison-only preflight.
+    const auto externallyChanged=initialBytes+"\n";
+    eng::check(writeFile(path,externallyChanged)&&!call(window,"saveProjectAt",{path}).toBool()&&rawFile(path)==externallyChanged
+        &&window->property("projectDirty").toBool()&&writeFile(path,initialBytes),"B1a externally changed disk file is not overwritten; fixture restores its own baseline");
+    using namespace huayan::infrastructure::storage;
+    setPhysicalCommitFaultMask(static_cast<unsigned>(PhysicalCommitFault::Replace));
+    const bool precommitClick=click(window,"b1aSave");setPhysicalCommitFaultMask(0u);
+    eng::check(precommitClick&&controller.canRetrySafely()&&!controller.recoveryRequired()&&window->property("projectDirty").toBool()&&rawFile(path)==initialBytes,
+        "B1a real repository precommit fault preserves file and unsaved state; explicit retry only");
+    eng::check(click(window,"b1aSave")&&!window->property("projectDirty").toBool()&&!controller.recoveryRequired()&&rawFile(path)!=initialBytes,
+        "B1a actual Save commits modified project and clears dirty only on success");
+    auto saved=QJsonDocument::fromJson(rawFile(path)).object();
+    auto expected=content;auto ep=expected["presentation"].toObject();auto ePages=ep["pages"].toArray();auto ePage=ePages[0].toObject();auto eItems=ePage["items"].toArray();auto eItem=eItems[0].toObject();
+    eItem["x"]=QJsonValue::fromVariant(moved.value("x"));eItem["y"]=QJsonValue::fromVariant(moved.value("y"));eItems[0]=eItem;ePage["items"]=eItems;ePages[0]=ePage;ep["pages"]=ePages;expected["presentation"]=ep;
+    eng::check(saved.value("content").toObject()==expected,"B1a disk canonical content differs only first position; other object/member/Tag/unknown facts preserved");
+    eng::check(saved.value("metadata").toObject().value("id")==source.value("metadata").toObject().value("id")
+        &&saved.value("revision").toObject().value("sequence").toInt()==source.value("revision").toObject().value("sequence").toInt()+1,"B1a real disk project identity and exactly one committed revision preserved");
+    eng::check(call(window,"openProjectAt",{otherPath}).toBool()&&!context->property("canUndo").toBool()&&!context->property("canRedo").toBool(),"B1a project switch clears old session history");
+    const auto unrelated=controller.editingDocument();const auto unrelatedRev=controller.editingRevision();
+    eng::check(!call(context,"applyPositionHistory",{false}).toBool()&&controller.editingDocument()==unrelated&&controller.editingRevision()==unrelatedRev,"B1a obsolete history cannot affect other project");
+    const bool reopened=call(window,"openProjectAt",{path}).toBool();
+    eng::check(reopened&&itemOf(controller,pageId,"conveyor-1")==moved&&itemOf(controller,pageId,"conveyor-2")==beforeOther,
+        "B1a reopen actual saved engineering file, stable moved and unchanged second object");
+    ProjectDocumentController independentReader;
+    const auto independentDoc=independentReader.loadProject(path);
+    eng::check(independentReader.beginEditing(independentDoc)&&itemOf(independentReader,pageId,"conveyor-1")==moved
+        &&itemOf(independentReader,pageId,"conveyor-2")==beforeOther,"B1a independent fresh Controller reads same committed file and exact object facts");
+    QTest::qWait(140);eng::check(click(window,"a1Resource-"+pageId+"-conveyor-1"),"B1a reopened first conveyor remains navigable");
+    const auto after=controller.editingDocument();const auto ar=controller.editingRevision();
+    // An intervening real authority edit and rollback must invalidate history even when its revision/digest returns.
+    drag(moved,22,16);const auto newer=controller.editingDocument();
+    QTest::keyClick(window,Qt::Key_Z,Qt::ControlModifier);QTest::qWait(100);
+    eng::check(controller.editingDocument()==after,"B1a actual desktop Ctrl+Z undoes the committed second geometry move");
+    QTest::keyClick(window,Qt::Key_Y,Qt::ControlModifier);QTest::qWait(100);
+    eng::check(controller.editingDocument()==newer,"B1a actual desktop Ctrl+Y redoes the committed second move");
+    const int newerRev=controller.editingRevision();
+    const int tx=controller.beginOpenTransaction();controller.updateEditingItem("conveyor-2",{{"x",beforeOther.value("x").toDouble()+8}});controller.rollbackOpenTransaction(tx);
+    eng::check(controller.editingDocument()==newer&&controller.editingRevision()==newerRev&&!context->property("canUndo").toBool()&&!call(context,"applyPositionHistory",{false}).toBool(),"B1a external revision ABA permanently invalidates old undo receipt");
+    eng::check(window->property("projectDirty").toBool()&&newerRev>ar&&newer!=after,"B1a actual dirty authority remains visible after external rollback");
+    const QByteArray beforeUnknown=rawFile(path);
+    setPhysicalCommitFaultMask(static_cast<unsigned>(PhysicalCommitFault::PostCommitConfirmation));
+    const bool unknownClick=click(window,"b1aSave");setPhysicalCommitFaultMask(0u);
+    const auto uncertainBytes=rawFile(path);
+    eng::check(unknownClick&&controller.recoveryRequired()&&!controller.canRetrySafely()&&window->property("projectDirty").toBool()&&!window->property("saveAvailable").toBool(),"B1a real postcommit uncertainty disables save and retains dirty/recovery status");
+    eng::check(!call(window,"saveProjectAt",{path}).toBool()&&!call(window,"openProjectAt",{otherPath}).toBool()&&rawFile(path)==uncertainBytes&&uncertainBytes!=beforeUnknown,
+        "B1a unknown outcome cannot retry or switch project, actual disk committed once; original data left for recovery");
+    eng::check(context->property("hasAuthority").toBool()&&token(context).toMap().isEmpty()&&!context->property("canUndo").toBool(),
+        "B1a native recovery retains read context but rejects new geometry and history");
+    eng::check(rawFile(reference)==originalReference&&rawFile(otherPath)==otherBytes,"B1a original official sample and unrelated isolated engineering file never modified");
+
+    // A separate real shell/Controller uses its own private copy. First force
+    // a genuine precommit failure, then on actual Native commit-success state
+    // move its committed fixture aside before Shell performs file readback.
+    // This is controlled post-save readback unavailability, not a fake save.
+    const QString rbPath=isolated.filePath("readback.hy"), rbEvidence=isolated.filePath("readback-committed.hy");
+    if(!writeFile(rbPath,initialBytes))return 1;
+    ProjectDocumentController rbController;
+    QQmlApplicationEngine rbEngine;rbEngine.addImportPath(QStringLiteral("qrc:/"));
+    rbEngine.rootContext()->setContextProperty(QStringLiteral("projectDocumentController"),&rbController);
+    rbEngine.rootContext()->setContextProperty(QStringLiteral("designerAppearance"),QVariant::fromValue(static_cast<QObject*>(nullptr)));
+    rbEngine.load(QUrl(QStringLiteral("qrc:/apps/designer/qml/shell/HyCanvasCenteredShell.qml")));
+    auto* rbWindow=rbEngine.rootObjects().isEmpty()?nullptr:qobject_cast<QQuickWindow*>(rbEngine.rootObjects().first());
+    auto* rbContext=rbWindow?rbWindow->findChild<QObject*>("canvasInteractionContext"):nullptr;
+    if(!rbWindow||!rbContext){eng::check(false,"B1a readback-failure shell loads");return 1;}
+    rbWindow->show();QTest::qWait(80);
+    eng::check(call(rbWindow,"openProjectAt",{rbPath}).toBool(),"B1a readback-failure fixture opens actual isolated project");
+    QTest::qWait(80);choose(rbContext,{"conveyor-1"});
+    const auto rbOld=itemOf(rbController,pageId,"conveyor-1");const auto rbGesture=token(rbContext);
+    eng::check(commit(rbContext,rbGesture,rbOld.value("x").toDouble()+12,rbOld.value("y").toDouble()+9),"B1a readback fixture commits actual changed position");
+    setPhysicalCommitFaultMask(static_cast<unsigned>(PhysicalCommitFault::Replace));
+    const bool rbFirst=call(rbWindow,"saveProjectAt",{rbPath}).toBool();setPhysicalCommitFaultMask(0u);
+    eng::check(!rbFirst&&rbController.canRetrySafely()&&rawFile(rbPath)==initialBytes,"B1a readback fixture real known precommit failure prepares state transition");
+    bool movedAfterCommit=false;
+    const auto rbConnection=QObject::connect(&rbController,&ProjectDocumentController::persistenceStateChanged,&rbController,[&](){
+        if(rbController.persistenceState()==QStringLiteral("canonical-opened"))movedAfterCommit=QFile::rename(rbPath,rbEvidence);
+    },Qt::DirectConnection);
+    const auto rbBefore=rbController.editingDocument();const int rbRev=rbController.editingRevision();
+    const bool rbSave=call(rbWindow,"saveProjectAt",{rbPath}).toBool();QObject::disconnect(rbConnection);
+    const QByteArray committedEvidence=rawFile(rbEvidence);
+    const auto committedObject=QJsonDocument::fromJson(committedEvidence).object();
+    const auto committedRevision=committedObject.value("revision").toObject().value("sequence").toInt();
+    eng::check(!rbSave&&movedAfterCommit&&!QFile::exists(rbPath)&&!committedEvidence.isEmpty()
+        &&committedRevision==source.value("revision").toObject().value("sequence").toInt()+1
+        &&rbController.persistenceState()==QStringLiteral("canonical-opened")&&!rbController.recoveryRequired()
+        &&rbWindow->property("saveGuardUnknown").toBool()&&rbWindow->property("recoveryBlocked").toBool(),
+        "B1a genuine Native save committed once but readback unavailable; shell recovery lock is independent of Native success");
+    ProjectDocumentController rbIndependent;
+    eng::check(rbIndependent.beginEditing(rbIndependent.loadProject(rbEvidence))&&itemOf(rbIndependent,pageId,"conveyor-1")==itemOf(rbController,pageId,"conveyor-1"),
+        "B1a relocated authentic committed file retains exact moved object");
+    choose(rbContext,{"conveyor-1"});
+    eng::check(rbContext->property("hasAuthority").toBool()&&selection(rbContext).value("primaryWidgetId")=="conveyor-1"
+        &&token(rbContext).toMap().isEmpty()&&!rbContext->property("canUndo").toBool()&&!rbContext->property("canRedo").toBool()
+        &&!call(rbContext,"applyPositionHistory",{false}).toBool()&&!commit(rbContext,rbGesture,21,21)
+        &&rbController.editingDocument()==rbBefore&&rbController.editingRevision()==rbRev,
+        "B1a readback recovery retains visible context but rejects all new and old write receipts");
+    eng::check(!call(rbWindow,"saveProjectAt",{rbPath}).toBool()&&!call(rbWindow,"openProjectAt",{otherPath}).toBool()&&rawFile(rbEvidence)==committedEvidence&&!QFile::exists(rbPath),
+        "B1a readback recovery prevents retry/recreate or switching, preserves committed evidence");
+    // Explicitly isolate the close predicate from dirty state: recovery alone
+    // must prompt even if the UI dirty bit happens to be false.
+    rbWindow->setProperty("projectDirty",false);rbWindow->close();QTest::qWait(80);
+    auto* recoveryDialog=rbWindow->findChild<QObject*>("b1aDiscardClose");
+    eng::check(rbWindow->isVisible()&&recoveryDialog&&recoveryDialog->property("visible").toBool(),"B1a recovery alone blocks silent close and opens evidence-retention prompt");
+    return eng::g_failures?1:0;
+}
+
 }
 
 int main(int argc, char** argv)
@@ -402,6 +557,7 @@ int main(int argc, char** argv)
     }
     window->show();
     QTest::qWait(200);
+    if (app.arguments().contains("--b1a")) return testB1a(window,context,canvas,controller);
     if (app.arguments().contains("--a1")) {
         const int a1 = testA1(window, context, canvas, controller, appearance);
         auto* theme = engine.singletonInstance<QObject*>("Huayan.DesignSystem", "HyTheme");
@@ -452,6 +608,7 @@ int main(int argc, char** argv)
     choose(context, {id});
     const auto old = token(context);
     const int oldRevision = controller.editingRevision();
+    const int duplicateTxn = controller.beginOpenTransaction();
     const auto duplicate = controller.duplicateEditingPage(pageId, oldRevision);
     const auto second = duplicate.value("id").toString();
     if (second.isEmpty()) { eng::check(false, "actual authority makes second page"); return 1; }
@@ -476,6 +633,8 @@ int main(int argc, char** argv)
     choose(context, {id});
     eng::check(!commit(context, samePageToken, 20, 20) && controller.editingRevision() == twoPagesRev,
                "away-and-back selection cannot revive token");
+    controller.rollbackOpenTransaction(duplicateTxn);
+    eng::check(!window->property("projectDirty").toBool(),"A0 fixture page rollback restores clean authority before reopen");
     choose(context, {id});
     const auto sameFileToken = token(context);
     eng::check(call(window, "openProjectAt", {pump}).toBool(), "explicitly reopen same source");

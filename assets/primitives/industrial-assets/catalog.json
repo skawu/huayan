@@ -1,7 +1,7 @@
 {
   "id": "catalog.huayan.industrial-assets",
   "name": "Huayan Industrial Asset Catalog",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "kind": "builtin-asset-package",
   "source": "installation",
   "readOnly": true,
@@ -116,6 +116,18 @@
       "kind": "kit",
       "bytes": 1332,
       "sha256": "ebab9e4122c7126cd0586ac878bbc30e399f478689d69e70c58e860572160bca"
+    },
+    {
+      "path": "components/component.industrial-metric-readout.json",
+      "kind": "component",
+      "bytes": 1272,
+      "sha256": "f2774ba5928271de06aa275d656cd7976d6ce91d6a563dfc0e393344e42c41fa"
+    },
+    {
+      "path": "components/component.industrial-state-badge.json",
+      "kind": "component",
+      "bytes": 1188,
+      "sha256": "1fb1c6abf085ed3cb307801b3aec4f4570b9f81ec738c162fd8ba543f0b82771"
     }
   ],
   "templates": [
@@ -139,6 +151,8 @@
     "components/component.industrial-valve.json",
     "components/component.industrial-pipe.json",
     "components/component.industrial-motor.json",
-    "components/component.industrial-belt-conveyor.json"
+    "components/component.industrial-belt-conveyor.json",
+    "components/component.industrial-metric-readout.json",
+    "components/component.industrial-state-badge.json"
   ]
 }
