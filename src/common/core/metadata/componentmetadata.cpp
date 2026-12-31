@@ -1,6 +1,7 @@
 #include "componentmetadata.h"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
@@ -117,6 +118,10 @@ ComponentMetadata ComponentMetadata::fromComponentJson(const QJsonObject &json)
             if (o.contains(QStringLiteral("defaultValue"))) {
                 desc.insert(QStringLiteral("defaultValue"), o.value(QStringLiteral("defaultValue")).toVariant());
             }
+            if ((metadata.type == QStringLiteral("IndustrialMetricReadout") || metadata.type == QStringLiteral("IndustrialStateBadge"))
+                && id == QStringLiteral("appearancePalette")) {
+                desc.insert(QStringLiteral("options"), o.value(QStringLiteral("options")).toArray().toVariantList());
+            }
             metadata.propertySchema.append(desc);
         }
     };
@@ -186,7 +191,13 @@ QStringList assetCatalogCandidates()
 void ComponentMetadataRegistry::loadBuiltinAssetCatalog()
 {
     ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
-    for (const QString &dir : assetCatalogCandidates()) {
+    const QString bundledModernDir = QStringLiteral(":/assets/primitives/industrial-assets");
+    // QFile resource paths use :/, not the qrc: URL scheme. Only this added pass
+    // registers the new typed assets; the original legacy search stays unchanged.
+    QStringList candidates{bundledModernDir};
+    candidates.append(assetCatalogCandidates());
+    for (const QString &dir : candidates) {
+        const bool modernOnly = dir == bundledModernDir;
         QFile catalogFile(QDir(dir).filePath(QStringLiteral("catalog.json")));
         if (!catalogFile.exists() || !catalogFile.open(QIODevice::ReadOnly)) {
             continue;
@@ -205,11 +216,47 @@ void ComponentMetadataRegistry::loadBuiltinAssetCatalog()
                 continue;
             }
             QJsonParseError e2;
-            const QJsonDocument d = QJsonDocument::fromJson(f.readAll(), &e2);
+            const QByteArray raw = f.readAll();
+            const QJsonDocument d = QJsonDocument::fromJson(raw, &e2);
             if (e2.error != QJsonParseError::NoError) {
                 continue;
             }
-            const ComponentMetadata meta = ComponentMetadata::fromComponentJson(d.object());
+            const QJsonObject def = d.object();
+            const QString type = def.value(QStringLiteral("type")).toString();
+            const QString id = def.value(QStringLiteral("id")).toString();
+            const bool readout = type == QStringLiteral("IndustrialMetricReadout") || id == QStringLiteral("component.industrial.metric-readout");
+            const bool badge = type == QStringLiteral("IndustrialStateBadge") || id == QStringLiteral("component.industrial.state-badge");
+            if (modernOnly != (readout || badge)) continue;
+            if (readout || badge) {
+                // New read-only renderers are admitted only through immutable bundled QRC metadata.
+                // Keep old registrations and their legacy search behavior exactly unchanged.
+                const QString expectedType = readout ? QStringLiteral("IndustrialMetricReadout") : QStringLiteral("IndustrialStateBadge");
+                const QString expectedId = readout ? QStringLiteral("component.industrial.metric-readout") : QStringLiteral("component.industrial.state-badge");
+                const QString expectedPath = readout ? QStringLiteral("components/component.industrial-metric-readout.json") : QStringLiteral("components/component.industrial-state-badge.json");
+                const QString expectedRuntime = readout ? QStringLiteral("qrc:/apps/common/qml/components/display/HyIndustrialMetricReadout.qml") : QStringLiteral("qrc:/apps/common/qml/components/status/HyIndustrialStateBadge.qml");
+                const QString expectedDesigner = readout ? QStringLiteral("qrc:/huayan/designer/components/HyIndustrialMetricReadoutPreview.qml") : QStringLiteral("qrc:/huayan/designer/components/HyIndustrialStateBadgePreview.qml");
+                const auto resources = doc.object().value(QStringLiteral("resources")).toArray();
+                int matches = 0;
+                bool verified = false;
+                for (const auto &resource : resources) {
+                    const auto entry = resource.toObject();
+                    if (entry.value(QStringLiteral("path")).toString() != expectedPath) continue;
+                    ++matches;
+                    verified = entry.value(QStringLiteral("kind")).toString() == QStringLiteral("component")
+                        && entry.value(QStringLiteral("bytes")).toInteger(-1) == raw.size()
+                        && entry.value(QStringLiteral("sha256")).toString().toLatin1() == QCryptographicHash::hash(raw, QCryptographicHash::Sha256).toHex();
+                }
+                if (!modernOnly || readout == badge
+                    || type != expectedType || id != expectedId || v.toString() != expectedPath
+                    || def.value(QStringLiteral("version")).toString() != QStringLiteral("0.1.0")
+                    || def.value(QStringLiteral("runtimeEntryUri")).toString() != expectedRuntime
+                    || def.value(QStringLiteral("designerEntryUri")).toString() != expectedDesigner
+                    || matches != 1 || !verified) {
+                    qWarning() << "[AssetCatalog] 新工业表现图元可信身份校验拒绝:" << type;
+                    continue;
+                }
+            }
+            const ComponentMetadata meta = ComponentMetadata::fromComponentJson(def);
             if (!meta.type.isEmpty()) {
                 registry.registerMetadata(meta);
                 ++registered;
@@ -218,7 +265,7 @@ void ComponentMetadataRegistry::loadBuiltinAssetCatalog()
         if (registered > 0) {
             qInfo() << "[AssetCatalog] 已从 JSON 资产目录加载" << registered
                     << "个组件:" << dir;
-            return;
+            if (!modernOnly) return;
         }
     }
     qInfo() << "[AssetCatalog] 未发现 JSON 组件目录，仅使用 C++ 内置注册。";
