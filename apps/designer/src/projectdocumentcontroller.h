@@ -336,6 +336,13 @@ public:
     /// 工业资产 bootstrap（IndustrialAssetCatalog，最终由 ADR-HY-012 的 AssetPackage
     /// 加载链路替代）；控件现由 HyWorkspacePane → HyComponentLibraryPanel 消费。
     Q_INVOKABLE QVariantMap assetCatalog();
+    // ZT-123: only inspect an explicitly identified saved canonical revision
+    // and the verified installation catalog; does not mutate the edit session.
+    Q_INVOKABLE QVariantMap analyzeAssetUpgradeImpact(const QString &filePath,
+        const QString &projectId, const QString &revisionId, qlonglong revisionSequence,
+        const QString &assetId, const QString &fromVersion, const QString &toVersion) const;
+    Q_INVOKABLE QVariantMap compareAssetRecordVersions(const QString &assetId,
+        const QString &fromVersion, const QString &toVersion) const;
 
     /// #1177 模型驱动复用：把"类型默认 → 实例继承 + 差异化覆盖"合并语义暴露给 QML。
     /// 传入类型默认 editableProperties（id->defaultValue）与 bindingModels（{sourceRef,targetProperty}），

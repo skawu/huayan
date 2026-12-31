@@ -1,4 +1,8 @@
 #include <huayan/infrastructure/engineering/AssetRepository.h>
+#include <huayan/domain/engineering/IndustrialObjectModel.h>
+#include <set>
+#include <map>
+#include <tuple>
 
 #include <algorithm>
 #include <fstream>
@@ -647,6 +651,118 @@ std::optional<domain::engineering::EngineeringAsset> AssetRepository::getAsset(
         return std::nullopt;
     }
     return it->second;
+}
+
+AssetRepository::VersionImpact AssetRepository::inspectAssetVersions(std::string_view assetId,
+    std::string_view oldVersion, std::string_view proposedVersion) const
+{
+    using namespace domain::engineering;
+    VersionImpact result;
+    const auto safeId = [](std::string_view id) {
+        return !id.empty() && id != "." && id != ".." && std::all_of(id.begin(),id.end(),[](char c) {
+            return (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='-' || c=='_' || c=='.';
+        });
+    };
+    const auto validVersion = [](std::string_view v) { return isExactObjectVersion(std::string(v)); };
+    if (!safeId(assetId) || !validVersion(oldVersion) || !validVersion(proposedVersion)) {
+        result.status="INVALID_REQUEST"; return result;
+    }
+    // The record comparison endpoint does not authorize upgrades. Reject
+    // reverse numeric version order (and noncanonical aliases of equal value)
+    // rather than describe a downgrade as a proposed newer record.
+    const auto numericVersion=[](std::string_view version) {
+        std::vector<std::string_view> parts;
+        while(!version.empty()) {
+            const auto dot=version.find('.'); auto part=version.substr(0,dot);
+            while(part.size()>1&&part.front()=='0')part.remove_prefix(1);
+            parts.push_back(part);
+            if(dot==std::string_view::npos)break;
+            version.remove_prefix(dot+1);
+        }
+        return parts;
+    };
+    if(oldVersion!=proposedVersion) {
+        const auto a=numericVersion(oldVersion),b=numericVersion(proposedVersion);int order=0;
+        for(std::size_t i=0;i<a.size()&&!order;++i)
+            order=a[i].size()==b[i].size()?a[i].compare(b[i]):a[i].size()<b[i].size()?-1:1;
+        if(order>=0){result.status="INVALID_REQUEST";return result;}
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    bool identityConflict=false;
+    const auto readExact = [&](std::string_view id, std::string_view version) -> std::optional<EngineeringAsset> {
+        if (!safeId(id) || !validVersion(version)) { identityConflict=true; return std::nullopt; }
+        if (!m_assets.contains(std::string(id))) return std::nullopt;
+        const auto path=assetVersionPath(id,version);
+        // Do not follow substituted intermediate paths or a version-record link.
+        std::error_code ec;
+        for (const auto &p : {m_storageRoot / "assets",assetDir(id),path.parent_path(),path}) {
+            const auto state=std::filesystem::symlink_status(p,ec);
+            if (ec || !std::filesystem::exists(state)) return std::nullopt;
+            if (std::filesystem::is_symlink(state)) { identityConflict=true; return std::nullopt; }
+        }
+        if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path,ec)) || ec) return std::nullopt;
+        const auto bytes=std::filesystem::file_size(path,ec);
+        if (ec || bytes>16*1024*1024) return std::nullopt;
+        const auto raw=readFile(path);
+        if (raw.empty()) return std::nullopt;
+        auto record=deserializeAsset(raw);
+        if (serializeAsset(record)!=raw || record.assetId!=id || record.assetVersion!=version || record.assetType.empty() ||
+            (record.status!="draft" && record.status!="released" && record.status!="deprecated")) {
+            identityConflict=true; return std::nullopt;
+        }
+        return record;
+    };
+    result.oldRecord=readExact(assetId,oldVersion);
+    result.proposedRecord=readExact(assetId,proposedVersion);
+    if (identityConflict) { result.status="IDENTITY_CONFLICT"; return result; }
+    if (!result.oldRecord || !result.proposedRecord) { result.status="MISSING_DEPENDENCY"; return result; }
+    const auto &a=*result.oldRecord, &b=*result.proposedRecord;
+    if (a.assetType!=b.assetType) { result.status="IDENTITY_CONFLICT"; return result; }
+    result.payloadChanged=a.modelPayloadJson!=b.modelPayloadJson;
+    bool missing=false;
+    // Resolve pinned required dependencies against the same read-locked record
+    // authority, never the latest version. Report an unavailable or unsupported
+    // edge rather than declaring physical package or permission qualification.
+    using Key=std::pair<std::string,std::string>;
+    const auto walk=[&](const EngineeringAsset &root) {
+    std::map<Key,int> seen;
+    std::vector<std::pair<EngineeringAsset,std::size_t>> stack{{root,0}};
+    seen[{root.assetId,root.assetVersion}]=1;
+    while (!stack.empty()) {
+        auto &frame=stack.back();
+        if (frame.second>=frame.first.dependencies.size()) {
+            seen[{frame.first.assetId,frame.first.assetVersion}]=2; stack.pop_back(); continue;
+        }
+        const auto edge=frame.first.dependencies[frame.second++];
+        const Key key{edge.targetId,edge.targetVersion};
+        if (edge.dependencyType!="asset") {
+            result.risks.push_back({"error","ASSET_DEPENDENCY_UNSUPPORTED","dependency type cannot be resolved",edge.targetId}); missing=true; continue;
+        }
+        if (seen[key]==1) {
+            result.risks.push_back({"error","ASSET_DEPENDENCY_CYCLE","cycle in exact dependency records",edge.targetId}); identityConflict=true; continue;
+        }
+        if (seen[key]==2) continue;
+        const auto target=readExact(edge.targetId,edge.targetVersion);
+        if (!target || target->status=="deprecated") {
+            result.risks.push_back({edge.required?"error":"warning","ASSET_DEPENDENCY_MISSING","exact dependency record unavailable",edge.targetId});
+            missing=missing||edge.required; continue;
+        }
+        seen[key]=1; stack.emplace_back(*target,0);
+    }
+    };
+    walk(a);
+    if(oldVersion!=proposedVersion) walk(b);
+    const auto edges=[](const auto &asset) {
+        std::set<std::tuple<std::string,std::string,std::string,bool>> v;
+        for (const auto &d : asset.dependencies) v.emplace(d.dependencyType,d.targetId,d.targetVersion,d.required);
+        return v;
+    };
+    if (edges(a)!=edges(b)) result.risks.push_back({"warning","ASSET_DEPENDENCIES_CHANGED","pinned dependency set differs",b.assetId});
+    if (a.status!=b.status) result.risks.push_back({"warning","ASSET_STATUS_CHANGED","record lifecycle status differs",b.assetId});
+    if (a.status=="deprecated" || b.status=="deprecated") result.risks.push_back({"warning","ASSET_DEPRECATED","deprecated record must not be upgraded automatically",b.assetId});
+    result.risks.push_back({"warning","ASSET_RECORD_VALIDATION_ONLY","records are not physical package, permission or publication proof",b.assetId});
+    result.status=identityConflict?"IDENTITY_CONFLICT":missing?"MISSING_DEPENDENCY":oldVersion==proposedVersion?"NO_CHANGE":"IMPACT_AVAILABLE";
+    return result;
 }
 
 std::vector<domain::engineering::EngineeringAsset> AssetRepository::listAssets() const

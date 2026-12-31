@@ -299,3 +299,8 @@ endif()
 
 # ZT-122: native application model identity/reference contract, no Shell/QML.
 huayan_designer_add_unit_test(ApplicationIdentity tst_application_identity.cpp TIMEOUT 60)
+
+# ZT-123: read-only canonical asset impact and real repository record lifecycle.
+huayan_designer_add_unit_test(AssetUpgradeImpact tst_asset_upgrade_impact.cpp TIMEOUT 60)
+target_sources(HuayanDesignerAssetUpgradeImpact PRIVATE
+    "${HUAYAN_REPO_ROOT}/services/hy-service-engineering-asset/src/AssetServiceImpl.cpp")
